@@ -10,10 +10,10 @@ namespace Duet
         static readonly string FilePath = Path.Combine(Log.DataDir, "settings.json");
 
         public int VideoBitrateMbps = 16;
-        public int MaxFps = 60;
+        public int FrameRateLimit;
         public int MaxSize;
         public bool TurnScreenOff = true;
-        public int AudioBufferMs = 200;
+        public int AudioDelayMs = 100;
         public bool StopOnLock = true;
         public bool MirrorNotifications = true;
 

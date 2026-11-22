@@ -96,6 +96,7 @@ class Link(private val context: Context) {
     private val random = SecureRandom()
     private val session = AtomicReference<Session?>(null)
     private val offers = ConcurrentHashMap<String, Offer>()
+    private val wifiLock = StreamWifiLock(context)
     private val ringer = Ringer(context) { ringing ->
         if (ringing) DuetNotifications.showRinging(context) else DuetNotifications.cancelRinging(context)
     }
@@ -146,6 +147,7 @@ class Link(private val context: Context) {
         }
         linkScope.launch { acceptSessions(server) }
         linkScope.launch { wirelessDebugging.state.collect { session.get()?.post(it) } }
+        linkScope.launch { stream.collect { wifiLock.hold(it.mode != "idle") } }
     }
 
     fun stop() {
@@ -158,6 +160,7 @@ class Link(private val context: Context) {
         context.unregisterReceiver(batteryReceiver)
         wirelessDebugging.stop()
         multicastLock?.release()
+        wifiLock.hold(false)
         ringer.stop()
         pairingDecision?.complete(false)
         _connectedPc.value = null

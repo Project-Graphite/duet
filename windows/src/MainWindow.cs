@@ -137,7 +137,7 @@ namespace Duet
           <Border Style='{StaticResource Panel}'>
             <StackPanel>
               <TextBlock Style='{StaticResource Heading}' Text='Screen mirroring'/>
-              <TextBlock Style='{StaticResource Note}' Text='Higher settings need a strong 5 GHz Wi-Fi signal. Changes apply the next time you start mirroring.'/>
+              <TextBlock Style='{StaticResource Note}' Text='Higher settings need a strong 5 GHz Wi-Fi signal. Changes apply straight away, restarting a running stream.'/>
               <DockPanel Style='{StaticResource Row}'>
                 <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='BitrateOptions' Orientation='Horizontal'/></Border>
                 <TextBlock Style='{StaticResource Label}' Text='Quality'/>
@@ -159,10 +159,10 @@ namespace Duet
           <Border Style='{StaticResource Panel}'>
             <StackPanel>
               <TextBlock Style='{StaticResource Heading}' Text='Audio'/>
-              <TextBlock Style='{StaticResource Note}' Text='Audio is sent uncompressed. A longer buffer rides out a busy network at the cost of delay.'/>
+              <TextBlock Style='{StaticResource Note}' Text='Audio is sent uncompressed. Pick the lowest delay that plays without crackling on your Wi-Fi.'/>
               <DockPanel Style='{StaticResource Row}'>
                 <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='BufferOptions' Orientation='Horizontal'/></Border>
-                <TextBlock Style='{StaticResource Label}' Text='Audio-only buffer'/>
+                <TextBlock Style='{StaticResource Label}' Text='Audio delay'/>
               </DockPanel>
             </StackPanel>
           </Border>
@@ -297,11 +297,11 @@ namespace Duet
             Switch("StartupSwitch", StartupShortcut.Exists, on => { if (on) StartupShortcut.Create(); else StartupShortcut.Remove(); });
             Switch("LockSwitch", settings.StopOnLock, on => { settings.StopOnLock = on; settings.Save(); });
             Switch("NotificationsSwitch", settings.MirrorNotifications, on => { settings.MirrorNotifications = on; settings.Save(); });
-            Switch("ScreenOffSwitch", settings.TurnScreenOff, on => { settings.TurnScreenOff = on; settings.Save(); });
-            Options("BitrateOptions", new[] { Tuple.Create("8 Mbps", 8), Tuple.Create("16 Mbps", 16), Tuple.Create("24 Mbps", 24) }, settings.VideoBitrateMbps, v => { settings.VideoBitrateMbps = v; settings.Save(); });
-            Options("FpsOptions", new[] { Tuple.Create("30", 30), Tuple.Create("60", 60), Tuple.Create("120", 120) }, settings.MaxFps, v => { settings.MaxFps = v; settings.Save(); });
-            Options("SizeOptions", new[] { Tuple.Create("Full", 0), Tuple.Create("1920", 1920), Tuple.Create("1280", 1280) }, settings.MaxSize, v => { settings.MaxSize = v; settings.Save(); });
-            Options("BufferOptions", new[] { Tuple.Create("100 ms", 100), Tuple.Create("200 ms", 200), Tuple.Create("300 ms", 300) }, settings.AudioBufferMs, v => { settings.AudioBufferMs = v; settings.Save(); });
+            Switch("ScreenOffSwitch", settings.TurnScreenOff, on => { settings.TurnScreenOff = on; settings.Save(); controller.ApplyStreamSettings(); });
+            Options("BitrateOptions", new[] { Tuple.Create("8 Mbps", 8), Tuple.Create("16 Mbps", 16), Tuple.Create("24 Mbps", 24) }, settings.VideoBitrateMbps, v => { settings.VideoBitrateMbps = v; settings.Save(); controller.ApplyStreamSettings(); });
+            Options("FpsOptions", new[] { Tuple.Create("60", 60), Tuple.Create("120", 120), Tuple.Create("Phone max", 0) }, settings.FrameRateLimit, v => { settings.FrameRateLimit = v; settings.Save(); controller.ApplyStreamSettings(); });
+            Options("SizeOptions", new[] { Tuple.Create("Full", 0), Tuple.Create("1920", 1920), Tuple.Create("1280", 1280) }, settings.MaxSize, v => { settings.MaxSize = v; settings.Save(); controller.ApplyStreamSettings(); });
+            Options("BufferOptions", new[] { Tuple.Create("50 ms", 50), Tuple.Create("100 ms", 100), Tuple.Create("200 ms", 200) }, settings.AudioDelayMs, v => { settings.AudioDelayMs = v; settings.Save(); controller.ApplyStreamSettings(); });
         }
 
         void Switch(string name, bool initial, Action<bool> changed)

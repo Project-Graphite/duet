@@ -555,6 +555,10 @@ namespace Duet
 
         async Task<string> ConnectAdbAsync()
         {
+            var model = Phone.Model;
+            var usb = await Task.Run(() => Engine.UsbSerial(model));
+            if (usb != null) return usb;
+            if (session == null) throw new StreamFailure("adb-unavailable", "The phone disconnected.");
             var host = session.Host.ToString();
             if (!Adb.WirelessDebugging && Adb.CanEnable && Adb.TlsPort == null)
             {
@@ -628,13 +632,19 @@ namespace Duet
 
         string EngineArguments(StreamMode mode, string serial)
         {
-            if (mode == StreamMode.Audio)
-                return "-s " + serial + " --no-video --no-control --no-window --audio-codec=raw --audio-buffer=" + Settings.AudioBufferMs + " --audio-output-buffer=20";
-            return "-s " + serial + " --video-bit-rate=" + Settings.VideoBitrateMbps + "M --max-fps=" + Settings.MaxFps
+            var audio = " --audio-codec=raw --audio-buffer=" + Settings.AudioDelayMs + " --audio-output-buffer=20";
+            if (mode == StreamMode.Audio) return "-s " + serial + " --no-video --no-control --no-window" + audio;
+            return "-s " + serial + " --video-bit-rate=" + Settings.VideoBitrateMbps + "M"
+                + (Settings.FrameRateLimit > 0 ? " --max-fps=" + Settings.FrameRateLimit : "")
                 + (Settings.MaxSize > 0 ? " --max-size=" + Settings.MaxSize : "")
-                + " --audio-codec=raw --audio-buffer=100 --audio-output-buffer=20"
+                + audio
                 + (Settings.TurnScreenOff ? " --turn-screen-off" : "")
                 + " --window-title=\"" + (Phone?.Name ?? "Phone").Replace("\"", "'") + "\"";
+        }
+
+        public void ApplyStreamSettings()
+        {
+            if (Mode == StreamMode.Audio || Mode == StreamMode.Screen) StartStream(Mode);
         }
 
         void KillEngine()

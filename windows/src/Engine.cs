@@ -58,6 +58,16 @@ namespace Duet
             }
         }
 
+        public static string UsbSerial(string model)
+        {
+            var adbModel = "model:" + Regex.Replace(model ?? "", "[^A-Za-z0-9]", "_");
+            return RunAdb("devices -l", 5000).Split('\n')
+                .Select(line => Regex.Split(line.Trim(), @"\s+"))
+                .Where(parts => parts.Length > 2 && parts[1] == "device" && parts.Any(p => p.StartsWith("usb:")) && parts.Contains(adbModel))
+                .Select(parts => parts[0])
+                .FirstOrDefault();
+        }
+
         public static string ConnectedSerial(string target)
         {
             var reply = RunAdb("connect " + target, 10000);
