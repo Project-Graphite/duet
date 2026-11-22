@@ -1,0 +1,17 @@
+Duet
+Copyright (c) 2026 Project Graphite contributors
+Licensed under the MIT License (see LICENSE).
+
+Duet for Windows embeds the unmodified scrcpy 5.0.1 Windows release
+(https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1), which it extracts at runtime.
+That release and its own licence file contain:
+
+- scrcpy, Copyright (C) 2018 Genymobile and Romain Vimont, Apache License 2.0
+- adb (Android SDK Platform-Tools), The Android Open Source Project, Apache License 2.0
+- FFmpeg libraries (avcodec, avformat, avutil, swresample), GNU LGPL 2.1 or later,
+  source at https://ffmpeg.org
+- SDL 3, zlib License, https://libsdl.org
+- libusb, GNU LGPL 2.1 or later, source at https://libusb.info
+
+The Android app uses AndroidX, Jetpack Compose, Kotlin and kotlinx libraries under the
+Apache License 2.0.

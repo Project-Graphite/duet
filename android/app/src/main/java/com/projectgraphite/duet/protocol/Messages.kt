@@ -1,0 +1,117 @@
+package com.projectgraphite.duet.protocol
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+const val PROTOCOL_VERSION = 1
+const val DISCOVERY_PORT = 47820
+const val SESSION_PORT = 47821
+const val MAX_LINE_BYTES = 1 shl 20
+
+val DuetJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
+fun parseMessage(line: String): Pair<String, JsonObject>? {
+    val element = runCatching { DuetJson.parseToJsonElement(line).jsonObject }.getOrNull() ?: return null
+    val type = element["t"]?.jsonPrimitive?.contentOrNull ?: return null
+    return type to element
+}
+
+inline fun <reified T> JsonObject.decode(): T = DuetJson.decodeFromJsonElement(this)
+
+@Serializable
+data class Discover(val v: Int, val pcId: String, val pcName: String)
+
+@Serializable
+data class Announce(
+    val id: String,
+    val name: String,
+    val model: String,
+    val manufacturer: String,
+    val port: Int,
+    val v: Int = PROTOCOL_VERSION,
+    val t: String = "announce",
+)
+
+@Serializable
+data class PairRequest(val v: Int, val pcId: String, val pcName: String, val nonce: String)
+
+@Serializable
+data class Hello(val v: Int, val pcId: String, val pcName: String, val token: String, val app: String = "")
+
+@Serializable
+data class Paired(val token: String, val t: String = "paired")
+
+@Serializable
+data class Rejected(val reason: String, val t: String = "rejected")
+
+@Serializable
+data class Welcome(
+    val id: String,
+    val name: String,
+    val model: String,
+    val manufacturer: String,
+    val android: String,
+    val sdk: Int,
+    val app: String,
+    val v: Int = PROTOCOL_VERSION,
+    val t: String = "welcome",
+)
+
+@Serializable
+data class Pong(val t: String = "pong")
+
+@Serializable
+data class Battery(val level: Int, val charging: Boolean, val t: String = "battery")
+
+@Serializable
+data class AdbState(
+    val wirelessDebugging: Boolean,
+    val canEnable: Boolean,
+    val tlsPort: Int?,
+    val pairingPort: Int?,
+    val t: String = "adb",
+)
+
+@Serializable
+data class NotificationPosted(
+    val key: String,
+    @SerialName("package") val packageName: String,
+    val app: String,
+    val title: String,
+    val text: String,
+    val time: Long,
+    val t: String = "notification",
+)
+
+@Serializable
+data class NotificationRemoved(val key: String, val t: String = "notificationRemoved")
+
+@Serializable
+data class Clipboard(val text: String, val t: String = "clipboard")
+
+@Serializable
+data class StreamRequest(val mode: String, val t: String = "streamRequest")
+
+@Serializable
+data class StreamState(val mode: String, val error: String? = null)
+
+@Serializable
+data class FileOffer(val id: String, val name: String, val size: Long, val mime: String, val t: String = "fileOffer")
+
+@Serializable
+data class FileGet(val pcId: String, val token: String, val id: String)
+
+@Serializable
+data class FilePut(val pcId: String, val token: String, val name: String, val size: Long, val mime: String = "application/octet-stream")
+
+@Serializable
+data class FileSaved(val name: String, val t: String = "fileSaved")

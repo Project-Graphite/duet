@@ -1,0 +1,4 @@
+.claude/
+windows/bin/
+windows/obj/
+dist/

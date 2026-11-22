@@ -1,0 +1,466 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+
+namespace Duet
+{
+    enum View { Home, Pair, Settings, Setup }
+
+    sealed class MainWindow : Window
+    {
+        const string Layout = @"
+<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+        Background='#0C0C0E' TextElement.Foreground='#E8E8EA' TextElement.FontFamily='Segoe UI Variable Display, Segoe UI'>
+" + GraphiteXaml.Resources + @"
+  <DockPanel>
+    <DockPanel DockPanel.Dock='Top' Margin='24,18,24,12'>
+      <Button x:Name='HeaderButton' DockPanel.Dock='Right' Style='{StaticResource Quiet}'/>
+      <TextBlock x:Name='HeaderTitle' FontSize='20' FontWeight='SemiBold' VerticalAlignment='Center'/>
+    </DockPanel>
+    <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='24,0,24,10'>
+      <Grid>
+        <StackPanel x:Name='HomeView'>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel Margin='0,0,0,14'>
+              <DockPanel>
+                <TextBlock x:Name='Battery' DockPanel.Dock='Right' Style='{StaticResource Value}' MinWidth='0'/>
+                <TextBlock x:Name='PhoneName' FontSize='18' FontWeight='SemiBold' TextTrimming='CharacterEllipsis'/>
+              </DockPanel>
+              <TextBlock x:Name='PhoneDetails' Style='{StaticResource Hint}' Margin='0,2,0,10'/>
+              <StackPanel Orientation='Horizontal'>
+                <Ellipse x:Name='StatusDot' Width='8' Height='8' Margin='0,0,8,0' VerticalAlignment='Center'/>
+                <TextBlock x:Name='StatusText' FontSize='13' Foreground='#8B8B95' VerticalAlignment='Center'/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Stream'/>
+              <TextBlock x:Name='StreamHint' Style='{StaticResource Note}'/>
+              <UniformGrid Columns='2' Margin='0,0,0,14'>
+                <Button x:Name='AudioButton' Margin='0,0,6,0'/>
+                <Button x:Name='ScreenButton' Margin='6,0,0,0'/>
+              </UniformGrid>
+            </StackPanel>
+          </Border>
+          <Border x:Name='ActionsPanel' Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Phone'/>
+              <TextBlock Style='{StaticResource Note}' Text='Drop files on this window to send them to your phone.'/>
+              <WrapPanel Margin='0,0,0,6'>
+                <Button x:Name='RingButton' Style='{StaticResource Secondary}' Margin='0,0,8,8'/>
+                <Button x:Name='ClipboardButton' Style='{StaticResource Secondary}' Margin='0,0,8,8' Content='Send clipboard'/>
+                <Button x:Name='FilesButton' Style='{StaticResource Secondary}' Margin='0,0,8,8' Content='Send files'/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <DockPanel Style='{StaticResource Lead}'>
+                <Button x:Name='ClearButton' DockPanel.Dock='Right' Style='{StaticResource Quiet}' Content='Clear'/>
+                <TextBlock Style='{StaticResource Heading}' Text='Notifications' VerticalAlignment='Center' Margin='0'/>
+              </DockPanel>
+              <TextBlock x:Name='NoNotifications' Style='{StaticResource Note}'/>
+              <StackPanel x:Name='NotificationList' Margin='0,4,0,6'/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <StackPanel x:Name='PairView'>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Add your phone'/>
+              <TextBlock Style='{StaticResource Note}' Text='Install Duet on your Android phone, open it on the same Wi-Fi as this PC, then pick the phone below.'/>
+              <Button x:Name='GetAppButton' Style='{StaticResource Secondary}' HorizontalAlignment='Left' Margin='0,0,0,14' Content='Get Duet for Android'/>
+            </StackPanel>
+          </Border>
+          <Border x:Name='FoundPanel' Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Phones on this network'/>
+              <TextBlock x:Name='Searching' Style='{StaticResource Note}' Text='Looking for phones running Duet…'/>
+              <StackPanel x:Name='FoundList' Margin='0,4,0,0'/>
+            </StackPanel>
+          </Border>
+          <Border x:Name='CodePanel' Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock x:Name='CodeTitle' Style='{StaticResource Heading}'/>
+              <TextBlock x:Name='PairCode' FontFamily='Cascadia Mono, Consolas' FontSize='36' FontWeight='SemiBold' Margin='0,6,0,8'/>
+              <TextBlock x:Name='CodeHint' Style='{StaticResource Note}'/>
+              <Button x:Name='CancelPairButton' Style='{StaticResource Secondary}' HorizontalAlignment='Left' Margin='0,0,0,14' Content='Cancel'/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <StackPanel x:Name='SettingsView'>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='General' Margin='0,0,0,14'/>
+              <DockPanel Style='{StaticResource Row}'>
+                <ToggleButton x:Name='StartupSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0'/>
+                <TextBlock Style='{StaticResource Label}' TextWrapping='Wrap' Text='Start Duet when I sign in'/>
+              </DockPanel>
+              <DockPanel Style='{StaticResource Row}'>
+                <ToggleButton x:Name='LockSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0'/>
+                <TextBlock Style='{StaticResource Label}' TextWrapping='Wrap' Text='Stop streaming when this PC locks or sleeps'/>
+              </DockPanel>
+              <DockPanel Style='{StaticResource Row}'>
+                <ToggleButton x:Name='NotificationsSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0'/>
+                <TextBlock Style='{StaticResource Label}' TextWrapping='Wrap' Text='Show phone notifications'/>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Screen mirroring'/>
+              <TextBlock Style='{StaticResource Note}' Text='Higher settings need a strong 5 GHz Wi-Fi signal. Changes apply the next time you start mirroring.'/>
+              <DockPanel Style='{StaticResource Row}'>
+                <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='BitrateOptions' Orientation='Horizontal'/></Border>
+                <TextBlock Style='{StaticResource Label}' Text='Quality'/>
+              </DockPanel>
+              <DockPanel Style='{StaticResource Row}'>
+                <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
+                <TextBlock Style='{StaticResource Label}' Text='Frame rate'/>
+              </DockPanel>
+              <DockPanel Style='{StaticResource Row}'>
+                <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='SizeOptions' Orientation='Horizontal'/></Border>
+                <TextBlock Style='{StaticResource Label}' Text='Resolution'/>
+              </DockPanel>
+              <DockPanel Style='{StaticResource Row}'>
+                <ToggleButton x:Name='ScreenOffSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0'/>
+                <TextBlock Style='{StaticResource Label}' TextWrapping='Wrap' Text='Turn the phone screen off while mirroring'/>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Audio'/>
+              <TextBlock Style='{StaticResource Note}' Text='Audio is sent uncompressed. A longer buffer rides out a busy network at the cost of delay.'/>
+              <DockPanel Style='{StaticResource Row}'>
+                <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='BufferOptions' Orientation='Horizontal'/></Border>
+                <TextBlock Style='{StaticResource Label}' Text='Audio-only buffer'/>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Phone'/>
+              <TextBlock x:Name='PairedText' Style='{StaticResource Note}'/>
+              <WrapPanel Margin='0,0,0,6'>
+                <Button x:Name='PairOtherButton' Style='{StaticResource Secondary}' Margin='0,0,8,8' Content='Pair a different phone'/>
+                <Button x:Name='ForgetButton' Style='{StaticResource Danger}' Margin='0,0,8,8' Content='Forget this phone'/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='About'/>
+              <TextBlock x:Name='AboutText' Style='{StaticResource Note}'/>
+              <WrapPanel Margin='0,0,0,6'>
+                <Button x:Name='LogsButton' Style='{StaticResource Secondary}' Margin='0,0,8,8' Content='Open logs folder'/>
+                <Button x:Name='ReleasesButton' Style='{StaticResource Secondary}' Margin='0,0,8,8' Content='Releases'/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <StackPanel x:Name='SetupView'>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Set up streaming'/>
+              <TextBlock Style='{StaticResource Note}' Text='Duet streams through Android&apos;s wireless debugging. Pair this PC once:'/>
+              <TextBlock Style='{StaticResource Note}' Text='1. On your phone, open Settings, then Developer options, and turn on Wireless debugging.&#10;2. Tap Wireless debugging, then Pair device with pairing code.&#10;3. Type the six-digit code it shows here.'/>
+              <TextBlock Style='{StaticResource Note}' Text='No Developer options? Open Settings, About phone, Software information and tap Build number seven times.'/>
+              <TextBlock x:Name='PairingPortText' Style='{StaticResource Note}'/>
+              <DockPanel Style='{StaticResource Row}'>
+                <Button x:Name='AdbPairButton' DockPanel.Dock='Right' Style='{StaticResource Primary}' Margin='10,0,0,0' Content='Pair'/>
+                <TextBox x:Name='AdbCode' Style='{StaticResource Input}' MaxLength='6'/>
+              </DockPanel>
+              <TextBlock x:Name='AdbPairError' Style='{StaticResource Note}' Foreground='#F2A09A'/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </DockPanel>
+</Border>";
+
+        static readonly SolidColorBrush Live = Frozen(0x46, 0xB9, 0x7A);
+        static readonly SolidColorBrush Wip = Frozen(0xD7, 0xA5, 0x4A);
+        static readonly SolidColorBrush Muted = Frozen(0x8B, 0x8B, 0x95);
+        static readonly SolidColorBrush Line = Frozen(0x26, 0x26, 0x2C);
+
+        readonly PhoneController controller;
+        readonly FrameworkElement root;
+        View view = View.Home;
+
+        public MainWindow(PhoneController controller)
+        {
+            this.controller = controller;
+            Title = "Duet";
+            Width = 440;
+            Height = 700;
+            MinWidth = 380;
+            MinHeight = 420;
+            Background = new SolidColorBrush(Color.FromRgb(0x0C, 0x0C, 0x0E));
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
+                Icon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            root = (FrameworkElement)XamlReader.Parse(Layout);
+            Content = root;
+            AllowDrop = true;
+            Drop += (s, e) =>
+            {
+                if (e.Data.GetData(DataFormats.FileDrop) is string[] files) controller.SendFiles(files);
+            };
+            SourceInitialized += (s, e) =>
+            {
+                var dark = 1;
+                DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, sizeof(int));
+            };
+            Wire();
+            controller.Changed += Render;
+            Closed += (s, e) =>
+            {
+                controller.Changed -= Render;
+                controller.AddingPhone = false;
+            };
+            Render();
+        }
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+        static SolidColorBrush Frozen(byte r, byte g, byte b)
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush.Freeze();
+            return brush;
+        }
+
+        T Find<T>(string name) where T : class => root.FindName(name) as T;
+
+        void On(string button, Action action) => Find<Button>(button).Click += (s, e) => action();
+
+        void Wire()
+        {
+            On("HeaderButton", () => Show(view == View.Home || (view == View.Pair && controller.Phone == null) ? View.Settings : View.Home));
+            On("AudioButton", () => Toggle(StreamMode.Audio));
+            On("ScreenButton", () => Toggle(StreamMode.Screen));
+            On("RingButton", controller.Ring);
+            On("ClipboardButton", controller.SendClipboard);
+            On("FilesButton", () =>
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Send files to " + controller.Phone?.Name };
+                if (dialog.ShowDialog(this) == true) controller.SendFiles(dialog.FileNames);
+            });
+            On("ClearButton", controller.ClearNotifications);
+            On("GetAppButton", () => Process.Start(Installer.ReleasesUrl));
+            On("CancelPairButton", controller.CancelPairing);
+            On("PairOtherButton", () => Show(View.Pair));
+            On("ForgetButton", () =>
+            {
+                if (MessageBox.Show(this, "Forget " + controller.Phone?.Name + "? You can pair it again later.", "Duet", MessageBoxButton.OKCancel) == MessageBoxResult.OK) controller.Forget();
+            });
+            On("LogsButton", () => { System.IO.Directory.CreateDirectory(Log.LogsDir); Process.Start("explorer.exe", "\"" + Log.LogsDir + "\""); });
+            On("ReleasesButton", () => Process.Start(Installer.ReleasesUrl));
+            On("AdbPairButton", PairWirelessDebugging);
+            Find<TextBox>("AdbCode").KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) PairWirelessDebugging(); };
+
+            var settings = controller.Settings;
+            Switch("StartupSwitch", StartupShortcut.Exists, on => { if (on) StartupShortcut.Create(); else StartupShortcut.Remove(); });
+            Switch("LockSwitch", settings.StopOnLock, on => { settings.StopOnLock = on; settings.Save(); });
+            Switch("NotificationsSwitch", settings.MirrorNotifications, on => { settings.MirrorNotifications = on; settings.Save(); });
+            Switch("ScreenOffSwitch", settings.TurnScreenOff, on => { settings.TurnScreenOff = on; settings.Save(); });
+            Options("BitrateOptions", new[] { Tuple.Create("8 Mbps", 8), Tuple.Create("16 Mbps", 16), Tuple.Create("24 Mbps", 24) }, settings.VideoBitrateMbps, v => { settings.VideoBitrateMbps = v; settings.Save(); });
+            Options("FpsOptions", new[] { Tuple.Create("30", 30), Tuple.Create("60", 60), Tuple.Create("120", 120) }, settings.MaxFps, v => { settings.MaxFps = v; settings.Save(); });
+            Options("SizeOptions", new[] { Tuple.Create("Full", 0), Tuple.Create("1920", 1920), Tuple.Create("1280", 1280) }, settings.MaxSize, v => { settings.MaxSize = v; settings.Save(); });
+            Options("BufferOptions", new[] { Tuple.Create("100 ms", 100), Tuple.Create("200 ms", 200), Tuple.Create("300 ms", 300) }, settings.AudioBufferMs, v => { settings.AudioBufferMs = v; settings.Save(); });
+        }
+
+        void Switch(string name, bool initial, Action<bool> changed)
+        {
+            var toggle = Find<ToggleButton>(name);
+            toggle.IsChecked = initial;
+            toggle.Click += (s, e) => changed(toggle.IsChecked == true);
+        }
+
+        void Options(string panelName, Tuple<string, int>[] options, int current, Action<int> picked)
+        {
+            var panel = Find<StackPanel>(panelName);
+            foreach (var option in options)
+            {
+                var radio = new RadioButton { Content = option.Item1, GroupName = panelName, IsChecked = option.Item2 == current, Style = (Style)root.FindResource("Segment") };
+                var value = option.Item2;
+                radio.Checked += (s, e) => picked(value);
+                panel.Children.Add(radio);
+            }
+        }
+
+        void Toggle(StreamMode mode)
+        {
+            if (controller.Mode == mode) controller.StopStream(null);
+            else controller.StartStream(mode);
+        }
+
+        async void PairWirelessDebugging()
+        {
+            var code = Find<TextBox>("AdbCode").Text.Trim();
+            var error = Find<TextBlock>("AdbPairError");
+            if (code.Length != 6 || !code.All(char.IsDigit))
+            {
+                error.Text = "Type the six digits shown on the phone.";
+                return;
+            }
+            if (controller.Adb.PairingPort == null)
+            {
+                error.Text = "Open Pair device with pairing code on the phone first.";
+                return;
+            }
+            error.Text = "";
+            Find<Button>("AdbPairButton").IsEnabled = false;
+            var paired = await controller.PairWirelessDebuggingAsync(code);
+            Find<Button>("AdbPairButton").IsEnabled = true;
+            if (paired)
+            {
+                Find<TextBox>("AdbCode").Text = "";
+                Show(View.Home);
+            }
+            else error.Text = "That did not work. Check the code, or close and reopen the pairing screen on the phone for a new one.";
+        }
+
+        public void ShowStreamingSetup() => Show(View.Setup);
+
+        void Show(View next)
+        {
+            view = next;
+            Render();
+        }
+
+        void Render()
+        {
+            var phone = controller.Phone;
+            var shown = phone == null && view == View.Home ? View.Pair : view;
+            controller.AddingPhone = shown == View.Pair;
+            Find<StackPanel>("HomeView").Visibility = shown == View.Home ? Visibility.Visible : Visibility.Collapsed;
+            Find<StackPanel>("PairView").Visibility = shown == View.Pair ? Visibility.Visible : Visibility.Collapsed;
+            Find<StackPanel>("SettingsView").Visibility = shown == View.Settings ? Visibility.Visible : Visibility.Collapsed;
+            Find<StackPanel>("SetupView").Visibility = shown == View.Setup ? Visibility.Visible : Visibility.Collapsed;
+            Find<TextBlock>("HeaderTitle").Text = shown == View.Settings ? "Settings" : shown == View.Setup ? "Streaming" : shown == View.Pair ? "Pair a phone" : "Duet";
+            Find<Button>("HeaderButton").Content = shown == View.Home || (shown == View.Pair && phone == null) ? "Settings" : "Back";
+            if (shown == View.Home) RenderHome(phone);
+            if (shown == View.Pair) RenderPair();
+            if (shown == View.Settings) RenderSettings(phone);
+            if (shown == View.Setup) RenderSetup();
+        }
+
+        void RenderHome(PairedPhone phone)
+        {
+            var connected = controller.State == LinkState.Connected;
+            Find<TextBlock>("PhoneName").Text = phone.Name;
+            Find<TextBlock>("PhoneDetails").Text = string.Join(" · ", new[] { phone.Model, controller.AndroidVersion != null ? "Android " + controller.AndroidVersion : null }.Where(p => !string.IsNullOrEmpty(p)));
+            Find<TextBlock>("Battery").Text = connected && controller.BatteryLevel != null ? (controller.Charging ? "charging · " : "") + controller.BatteryLevel + "%" : "";
+            Find<Ellipse>("StatusDot").Fill = connected ? Live : Wip;
+            Find<TextBlock>("StatusText").Text = connected ? "Connected" : controller.State == LinkState.Connecting ? "Connecting…" : "Looking for your phone on this network";
+
+            var mode = controller.Mode;
+            Find<TextBlock>("StreamHint").Text = !connected ? "Streaming is available once your phone is connected."
+                : mode == StreamMode.Connecting ? "Connecting to your phone…"
+                : mode == StreamMode.Audio ? "Playing your phone's audio here. The phone itself stays silent."
+                : mode == StreamMode.Screen ? "Mirroring your phone with sound. Close the mirror window or press Stop to end."
+                : controller.StreamError == "adb-unavailable" ? "Turn on Wireless debugging in Developer options on your phone, then try again."
+                : controller.StreamError == "needs-adb-pairing" ? "This PC needs to be paired for wireless debugging first."
+                : "Play your phone's audio on this PC, or mirror its screen with sound.";
+            StreamButton("AudioButton", mode == StreamMode.Audio, "Stop audio", "Play audio", connected && mode != StreamMode.Connecting);
+            StreamButton("ScreenButton", mode == StreamMode.Screen, "Stop mirroring", "Mirror screen", connected && mode != StreamMode.Connecting);
+            Find<Border>("ActionsPanel").IsEnabled = connected;
+            Find<Button>("RingButton").Content = controller.Ringing ? "Stop ringing" : "Ring phone";
+
+            var list = Find<StackPanel>("NotificationList");
+            list.Children.Clear();
+            foreach (var notification in controller.Notifications) list.Children.Add(NotificationRow(notification));
+            var empty = Find<TextBlock>("NoNotifications");
+            empty.Visibility = controller.Notifications.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            empty.Text = controller.Settings.MirrorNotifications ? "Notifications from your phone show up here." : "Showing phone notifications is off in Settings.";
+            Find<Button>("ClearButton").Visibility = controller.Notifications.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        void StreamButton(string name, bool active, string activeText, string idleText, bool enabled)
+        {
+            var button = Find<Button>(name);
+            button.Style = (Style)root.FindResource(active ? "Primary" : "Secondary");
+            button.Content = active ? activeText : idleText;
+            button.IsEnabled = enabled || active;
+        }
+
+        UIElement NotificationRow(PhoneNotification notification)
+        {
+            var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            var top = new DockPanel();
+            var time = new TextBlock { Text = notification.Time.ToString(notification.Time.Date == DateTime.Today ? "HH:mm" : "d MMM"), FontSize = 11, Foreground = Muted, FontFamily = new FontFamily("Cascadia Mono, Consolas") };
+            DockPanel.SetDock(time, Dock.Right);
+            top.Children.Add(time);
+            top.Children.Add(new TextBlock { Text = notification.App, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis });
+            panel.Children.Add(top);
+            if (notification.Title.Length > 0) panel.Children.Add(new TextBlock { Text = notification.Title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) });
+            if (notification.Text.Length > 0) panel.Children.Add(new TextBlock { Text = notification.Text, FontSize = 13, Foreground = Muted, TextWrapping = TextWrapping.Wrap, MaxHeight = 54, TextTrimming = TextTrimming.CharacterEllipsis });
+            return new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 0), Margin = new Thickness(0, 0, 0, 12), Child = panel };
+        }
+
+        void RenderPair()
+        {
+            var pairing = controller.State == LinkState.Pairing;
+            Find<Border>("FoundPanel").Visibility = pairing ? Visibility.Collapsed : Visibility.Visible;
+            Find<Border>("CodePanel").Visibility = pairing ? Visibility.Visible : Visibility.Collapsed;
+            if (pairing)
+            {
+                var name = controller.PairingWith?.Name ?? "your phone";
+                Find<TextBlock>("CodeTitle").Text = controller.PairingCode == null ? "Connecting to " + name + "…" : "Confirm on " + name;
+                Find<TextBlock>("PairCode").Text = controller.PairingCode == null ? "" : controller.PairingCode.Substring(0, 3) + " " + controller.PairingCode.Substring(3);
+                Find<TextBlock>("CodeHint").Text = controller.PairingCode == null ? "" : "Check that your phone shows the same code, then tap Pair on the phone.";
+                return;
+            }
+            var list = Find<StackPanel>("FoundList");
+            list.Children.Clear();
+            var candidates = controller.Found.Values.Where(a => controller.Phone == null || a.Id != controller.Phone.Id).OrderBy(a => a.Name).ToList();
+            Find<TextBlock>("Searching").Text = candidates.Count == 0 ? "Looking for phones running Duet…" : "Pick your phone to pair it.";
+            foreach (var announce in candidates)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+                var pair = new Button { Content = "Pair", Style = (Style)root.FindResource("Primary") };
+                var target = announce;
+                pair.Click += (s, e) => controller.StartPairing(target);
+                DockPanel.SetDock(pair, Dock.Right);
+                row.Children.Add(pair);
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = announce.Name, FontSize = 14, FontWeight = FontWeights.SemiBold });
+                text.Children.Add(new TextBlock { Text = (announce.Model + " · " + announce.Address).TrimStart(' ', '·'), FontSize = 12, Foreground = Muted });
+                row.Children.Add(text);
+                list.Children.Add(row);
+            }
+        }
+
+        void RenderSettings(PairedPhone phone)
+        {
+            Find<TextBlock>("PairedText").Text = phone == null ? "No phone is paired." : "Paired with " + phone.Name + (string.IsNullOrEmpty(phone.Model) ? "" : " (" + phone.Model + ")") + ".";
+            Find<Button>("ForgetButton").Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
+            Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";
+            Find<TextBlock>("AboutText").Text = "Duet " + Installer.Version + " by Project Graphite. Streaming uses scrcpy " + Engine.ScrcpyVersion + ".";
+        }
+
+        void RenderSetup()
+        {
+            Find<TextBlock>("PairingPortText").Text = controller.State != LinkState.Connected ? "Your phone is not connected to Duet right now."
+                : controller.Adb.PairingPort != null ? "Your phone is ready to pair."
+                : "Waiting for the pairing screen on your phone…";
+        }
+    }
+}
