@@ -2,9 +2,9 @@ Duet
 Copyright (c) 2026 Project Graphite contributors
 Licensed under the MIT License (see LICENSE).
 
-Duet for Windows embeds the unmodified scrcpy 5.0.1 Windows release
-(https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1), which it extracts at runtime.
-That release and its own licence file contain:
+Duet for Windows ships the unmodified files of the scrcpy 5.0.1 Windows release
+(https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1) in its engine folder, leaving out
+the release's two helper scripts. That release and its own licence file contain:
 
 - scrcpy, Copyright (C) 2018 Genymobile and Romain Vimont, Apache License 2.0
 - adb (Android SDK Platform-Tools), The Android Open Source Project, Apache License 2.0

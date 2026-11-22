@@ -2,4 +2,5 @@
 <resources>
     <color name="paper">#FF0C0C0E</color>
     <color name="ink">#FFE8E8EA</color>
+    <color name="muted">#FF8B8B95</color>
 </resources>

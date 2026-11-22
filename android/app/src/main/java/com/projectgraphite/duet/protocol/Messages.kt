@@ -1,5 +1,9 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package com.projectgraphite.duet.protocol
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -37,6 +41,8 @@ data class Announce(
     val model: String,
     val manufacturer: String,
     val port: Int,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val disconnected: Boolean = false,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val resume: Boolean = false,
     val v: Int = PROTOCOL_VERSION,
     val t: String = "announce",
 )
@@ -45,7 +51,10 @@ data class Announce(
 data class PairRequest(val v: Int, val pcId: String, val pcName: String, val nonce: String)
 
 @Serializable
-data class Hello(val v: Int, val pcId: String, val pcName: String, val token: String, val app: String = "")
+data class Hello(val v: Int, val pcId: String, val pcName: String, val token: String, val app: String = "", val resume: Boolean = false)
+
+@Serializable
+data class Disconnect(val t: String = "disconnect")
 
 @Serializable
 data class Paired(val token: String, val t: String = "paired")
@@ -78,6 +87,7 @@ data class AdbState(
     val canEnable: Boolean,
     val tlsPort: Int?,
     val pairingPort: Int?,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val developerOptions: Boolean = false,
     val t: String = "adb",
 )
 

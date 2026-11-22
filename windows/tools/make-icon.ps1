@@ -17,19 +17,23 @@ function New-Frame([int]$size) {
     $g = [System.Drawing.Graphics]::FromImage($bitmap)
     $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-    $s = $size / 32.0
+    $s = $size / 64.0
     $paper = [System.Drawing.Color]::FromArgb(0x0C, 0x0C, 0x0E)
+    $muted = [System.Drawing.Color]::FromArgb(0x8B, 0x8B, 0x95)
     $ink = [System.Drawing.Color]::FromArgb(0xE8, 0xE8, 0xEA)
 
-    $g.FillPath((New-Object System.Drawing.SolidBrush $paper), (New-RoundedPath 0 0 $size $size (7 * $s)))
-    $stroke = [Math]::Max(1.5, 2.2 * $s)
-    $pen = New-Object System.Drawing.Pen $ink, $stroke
-    $g.DrawPath($pen, (New-RoundedPath (4.5 * $s) (7 * $s) (18 * $s) (13 * $s) (2.2 * $s)))
-    $g.DrawLine($pen, (9.5 * $s), (24.5 * $s), (14 * $s), (24.5 * $s))
-
-    $g.FillPath((New-Object System.Drawing.SolidBrush $paper), (New-RoundedPath (16 * $s) (10.5 * $s) (12.5 * $s) (18.5 * $s) (2.8 * $s)))
-    $g.FillPath((New-Object System.Drawing.SolidBrush $ink), (New-RoundedPath (17.8 * $s) (12.3 * $s) (8.9 * $s) (14.9 * $s) (1.8 * $s)))
-    $g.FillEllipse((New-Object System.Drawing.SolidBrush $paper), (21.1 * $s), (23.6 * $s), (2.3 * $s), (2.3 * $s))
+    $g.FillPath((New-Object System.Drawing.SolidBrush $paper), (New-RoundedPath 0 0 $size $size (14 * $s)))
+    $stroke = [Math]::Max(1.6, 5 * $s)
+    foreach ($hexagon in @(@(25.75, $muted), @(38.25, $ink))) {
+        $cx = $hexagon[0]
+        $points = foreach ($angle in 0, 60, 120, 180, 240, 300) {
+            $radians = $angle * [Math]::PI / 180
+            New-Object System.Drawing.PointF ([float](($cx + 12.5 * [Math]::Cos($radians)) * $s)), ([float]((32 + 12.5 * [Math]::Sin($radians)) * $s))
+        }
+        $pen = New-Object System.Drawing.Pen $hexagon[1], $stroke
+        $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+        $g.DrawPolygon($pen, [System.Drawing.PointF[]]$points)
+    }
     $g.Dispose()
     $stream = New-Object System.IO.MemoryStream
     $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)

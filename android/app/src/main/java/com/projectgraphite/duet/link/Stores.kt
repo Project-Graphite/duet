@@ -25,6 +25,14 @@ class AppPreferences(context: Context) {
     private val _mirrorNotifications = MutableStateFlow(prefs.getBoolean("mirrorNotifications", true))
     val mirrorNotifications: StateFlow<Boolean> = _mirrorNotifications.asStateFlow()
 
+    private val _disconnected = MutableStateFlow(prefs.getBoolean("disconnected", false))
+    val disconnected: StateFlow<Boolean> = _disconnected.asStateFlow()
+
+    fun setDisconnected(value: Boolean) {
+        prefs.edit { putBoolean("disconnected", value) }
+        _disconnected.value = value
+    }
+
     fun setStayAvailable(value: Boolean) {
         prefs.edit { putBoolean("stayAvailable", value) }
         _stayAvailable.value = value

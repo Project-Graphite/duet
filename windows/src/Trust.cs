@@ -18,6 +18,7 @@ namespace Duet
         public string SealedToken;
         public string Host;
         public int Port;
+        public bool Disconnected;
 
         [ScriptIgnore]
         public string Token

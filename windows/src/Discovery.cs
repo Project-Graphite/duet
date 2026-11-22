@@ -17,6 +17,8 @@ namespace Duet
         public string Manufacturer;
         public IPAddress Address;
         public int Port;
+        public bool Disconnected;
+        public bool Resume;
     }
 
     sealed class Discovery : IDisposable
@@ -109,7 +111,9 @@ namespace Duet
                     Model = message.Str("model") ?? "",
                     Manufacturer = message.Str("manufacturer") ?? "",
                     Address = from.Address,
-                    Port = message.Int("port") ?? 47821
+                    Port = message.Int("port") ?? 47821,
+                    Disconnected = message.Bool("disconnected"),
+                    Resume = message.Bool("resume")
                 });
             }
         }

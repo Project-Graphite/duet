@@ -35,6 +35,7 @@ class WirelessDebugging(private val context: Context) {
 
     fun start() {
         resolver.registerContentObserver(Settings.Global.getUriFor(ADB_WIFI_ENABLED), false, observer)
+        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED), false, observer)
         connectWatch.start()
         pairingWatch.start()
         refresh()
@@ -61,6 +62,7 @@ class WirelessDebugging(private val context: Context) {
         canEnable = canEnable(),
         tlsPort = tlsPort,
         pairingPort = pairingPort,
+        developerOptions = developerOptionsEnabled,
     )
 
     private inner class ServiceWatch(private val type: String, private val onPort: (Int?) -> Unit) : NsdManager.DiscoveryListener {

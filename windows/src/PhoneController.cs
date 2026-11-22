@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace Duet
 {
-    enum LinkState { NotPaired, Searching, Connecting, Pairing, Connected }
+    enum LinkState { NotPaired, Searching, Connecting, Pairing, Connected, Disconnected }
 
     enum StreamMode { Idle, Connecting, Audio, Screen }
 
@@ -27,6 +27,7 @@ namespace Duet
 
     sealed class AdbState
     {
+        public bool DeveloperOptions;
         public bool WirelessDebugging;
         public bool CanEnable;
         public int? TlsPort;
@@ -44,9 +45,10 @@ namespace Duet
         Process engine;
         DateTime lastDirectAttempt = DateTime.MinValue;
         bool connecting;
+        bool resumeOnHello;
+        StreamMode? pendingStream;
         byte[] pairingNonce;
         TaskCompletionSource<bool> tlsPortWaiter;
-        StreamMode requestedMode = StreamMode.Audio;
         bool batteryWarned;
         bool ringing;
 
@@ -76,8 +78,10 @@ namespace Duet
             reconnect.Tick += (s, e) => TryDirectReconnect();
             SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == SessionSwitchReason.SessionLock) StopForSystem("PC locked"); };
             SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == PowerModes.Suspend) StopForSystem("PC going to sleep"); };
-            State = Phone == null ? LinkState.NotPaired : LinkState.Searching;
+            State = IdleState;
         }
+
+        LinkState IdleState => Phone == null ? LinkState.NotPaired : Phone.Disconnected ? LinkState.Disconnected : LinkState.Searching;
 
         public void Start()
         {
@@ -95,6 +99,16 @@ namespace Duet
             Found[announce.Id] = announce;
             if (Phone != null && announce.Id == Phone.Id)
             {
+                if (Phone.Disconnected && announce.Resume)
+                {
+                    resumeOnHello = true;
+                    SetDisconnected(false);
+                }
+                else if (!Phone.Disconnected && announce.Disconnected && !resumeOnHello && session == null)
+                {
+                    SetDisconnected(true);
+                    return;
+                }
                 if (session == null && !connecting && State == LinkState.Searching) Connect(announce.Address, announce.Port, false);
             }
             else if (!known) Notify();
@@ -126,7 +140,7 @@ namespace Duet
                 if (opened.IsFaulted)
                 {
                     Log.Write("connect " + host + ":" + port + ": " + opened.Exception.GetBaseException().Message);
-                    if (State == LinkState.Connecting) State = Phone == null ? LinkState.NotPaired : LinkState.Searching;
+                    if (State == LinkState.Connecting) State = IdleState;
                     Notify();
                     return;
                 }
@@ -136,7 +150,7 @@ namespace Duet
                     return;
                 }
                 Attach(new PhoneSession(opened.Result));
-                session.Send(Json.Message("hello", "v", 1, "pcId", trust.PcId, "pcName", Environment.MachineName, "token", phone.Token, "app", Installer.Version));
+                session.Send(Json.Message("hello", "v", 1, "pcId", trust.PcId, "pcName", Environment.MachineName, "token", phone.Token, "app", Program.Version, "resume", resumeOnHello));
             }));
         }
 
@@ -155,7 +169,7 @@ namespace Duet
             Log.Write("session closed: " + reason);
             session = null;
             var wasPairing = State == LinkState.Pairing;
-            State = Phone == null ? LinkState.NotPaired : LinkState.Searching;
+            State = IdleState;
             PairingCode = null;
             PairingWith = null;
             BatteryLevel = null;
@@ -179,6 +193,7 @@ namespace Duet
                 case "clipboard": OnClipboard(message.Str("text")); break;
                 case "streamRequest": OnStreamRequest(message.Str("mode")); break;
                 case "fileOffer": OnFileOffer(message); break;
+                case "disconnect": OnPhoneDisconnected(); break;
             }
         }
 
@@ -192,9 +207,49 @@ namespace Duet
             phone.Port = session.Port;
             trust.Remember(phone);
             AndroidVersion = message.Str("android");
+            resumeOnHello = false;
             State = LinkState.Connected;
             SendStreamState();
             Notify();
+        }
+
+        void SetDisconnected(bool disconnected)
+        {
+            Phone.Disconnected = disconnected;
+            trust.Remember(Phone);
+            if (session == null && !connecting) State = IdleState;
+            Notify();
+        }
+
+        public void Disconnect()
+        {
+            if (Phone == null) return;
+            StopStream(null);
+            resumeOnHello = false;
+            SetDisconnected(true);
+            if (session != null)
+            {
+                session.Send(Json.Message("disconnect"));
+                session.Close("disconnected from the PC");
+            }
+        }
+
+        public void Reconnect()
+        {
+            if (Phone == null) return;
+            resumeOnHello = true;
+            lastDirectAttempt = DateTime.MinValue;
+            SetDisconnected(false);
+            discovery.ProbeNow();
+            TryDirectReconnect();
+        }
+
+        void OnPhoneDisconnected()
+        {
+            StopStream(null);
+            SetDisconnected(true);
+            Toast?.Invoke("Disconnected from " + Phone.Name, "The phone disconnected. Connect again from Duet or from the phone.", null);
+            session.Close("disconnected from the phone");
         }
 
         void OnRejected(Dictionary<string, object> message)
@@ -212,6 +267,7 @@ namespace Duet
                 trust.Forget(Phone.Id);
                 Toast?.Invoke("Pair again", name + " no longer knows this PC. Pair it again from Duet.", null);
             }
+            if (reason == "disconnected") SetDisconnected(true);
             session.Close("rejected: " + reason);
         }
 
@@ -246,7 +302,7 @@ namespace Duet
             var pairingSession = State == LinkState.Pairing ? session : null;
             PairingWith = null;
             PairingCode = null;
-            State = Phone == null ? LinkState.NotPaired : LinkState.Searching;
+            State = IdleState;
             pairingSession?.Close("pairing cancelled");
             Notify();
         }
@@ -306,6 +362,7 @@ namespace Duet
             Adb.CanEnable = message.Bool("canEnable");
             Adb.TlsPort = message.Int("tlsPort");
             Adb.PairingPort = message.Int("pairingPort");
+            Adb.DeveloperOptions = message.Bool("developerOptions");
             if (Adb.TlsPort != null) tlsPortWaiter?.TrySetResult(true);
             Notify();
         }
@@ -427,7 +484,6 @@ namespace Duet
         public async void StartStream(StreamMode mode)
         {
             if (session == null || State != LinkState.Connected || Mode == StreamMode.Connecting) return;
-            requestedMode = mode;
             KillEngine();
             Mode = StreamMode.Connecting;
             StreamError = null;
@@ -436,31 +492,65 @@ namespace Duet
             try
             {
                 var serial = await ConnectAdbAsync();
-                if (!Adb.CanEnable) await Task.Run(() => Engine.GrantSecureSettings(serial));
-                if (Mode != StreamMode.Connecting) return;
-                await Task.Run(() => Engine.Ensure());
+                if (!Adb.CanEnable) await GrantAutoEnableAsync(serial);
                 if (Mode != StreamMode.Connecting) return;
                 LaunchEngine(mode, serial);
             }
             catch (StreamFailure failure)
             {
-                FailStream(failure.Code, failure.Message);
+                FailStream(mode, failure.Code, failure.Message);
             }
-            catch (Exception error) when (error is IOException || error is System.ComponentModel.Win32Exception || error is UnauthorizedAccessException || error is InvalidDataException)
+            catch (System.ComponentModel.Win32Exception error)
             {
                 Log.Write("stream start: " + error);
-                FailStream("engine-failed", error.Message);
+                FailStream(mode, "engine-failed", error.Message);
             }
         }
 
-        void FailStream(string code, string message)
+        void FailStream(StreamMode mode, string code, string message)
         {
             Mode = StreamMode.Idle;
-            StreamError = code;
+            var needsSetup = !Adb.CanEnable && (code == "needs-adb-pairing" || code == "adb-unavailable");
+            StreamError = needsSetup ? null : code;
             SendStreamState();
             Notify();
-            if (code == "needs-adb-pairing") NeedsStreamingSetup?.Invoke();
+            if (needsSetup)
+            {
+                pendingStream = mode;
+                NeedsStreamingSetup?.Invoke();
+            }
             else Toast?.Invoke("Could not start streaming", message, null);
+        }
+
+        async Task GrantAutoEnableAsync(string serial)
+        {
+            await Task.Run(() => Engine.GrantSecureSettings(serial));
+            session?.Send(Json.Message("enableWirelessDebugging"));
+        }
+
+        public bool StreamingReady => Adb.CanEnable;
+
+        public async Task<string> SetUpStreamingAsync()
+        {
+            if (session == null || State != LinkState.Connected) return "Your phone isn't connected to Duet right now.";
+            try
+            {
+                await GrantAutoEnableAsync(await ConnectAdbAsync());
+            }
+            catch (StreamFailure failure)
+            {
+                return failure.Message;
+            }
+            catch (System.ComponentModel.Win32Exception error)
+            {
+                Log.Write("streaming setup: " + error);
+                return "Duet's streaming engine is missing. Reinstall Duet.";
+            }
+            var mode = pendingStream;
+            pendingStream = null;
+            Toast?.Invoke("Streaming is ready", "From now on Duet connects to " + Phone.Name + " for streaming on its own.", null);
+            if (mode != null) StartStream(mode.Value);
+            return null;
         }
 
         async Task<string> ConnectAdbAsync()
@@ -490,13 +580,12 @@ namespace Duet
             throw new StreamFailure("adb-unavailable", "Turn on Wireless debugging in Developer options on your phone, then try again.");
         }
 
-        public async Task<bool> PairWirelessDebuggingAsync(string code)
+        public async Task<string> PairWirelessDebuggingAsync(string code)
         {
-            if (session == null || Adb.PairingPort == null) return false;
+            if (session == null || Adb.PairingPort == null) return "Open Pair device with pairing code on the phone first.";
             var target = session.Host + ":" + Adb.PairingPort;
-            var paired = await Task.Run(() => Engine.Pair(target, code));
-            if (paired) StartStream(requestedMode);
-            return paired;
+            if (!await Task.Run(() => Engine.Pair(target, code))) return "That code didn't work. Check it, or close and reopen the pairing screen on the phone for a new one.";
+            return await SetUpStreamingAsync();
         }
 
         void LaunchEngine(StreamMode mode, string serial)
@@ -581,6 +670,7 @@ namespace Duet
             KillEngine();
             session?.Close("Duet quit");
             discovery.Dispose();
+            Engine.StopAdbServer();
         }
     }
 

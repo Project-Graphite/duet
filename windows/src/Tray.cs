@@ -50,6 +50,7 @@ namespace Duet
         {
             var phone = controller.Phone;
             if (phone == null) return "no phone paired";
+            if (controller.State == LinkState.Disconnected) return "disconnected from " + phone.Name;
             if (controller.State != LinkState.Connected) return "looking for " + phone.Name;
             var battery = controller.BatteryLevel != null ? " · " + controller.BatteryLevel + "%" : "";
             switch (controller.Mode)
@@ -81,6 +82,8 @@ namespace Duet
                 menu.Items.Add("Send files to phone…", null, (s, e) => PickAndSendFiles());
                 menu.Items.Add(new ToolStripSeparator());
             }
+            if (controller.State == LinkState.Disconnected) menu.Items.Add("Connect to " + controller.Phone.Name, null, (s, e) => controller.Reconnect());
+            else if (controller.Phone != null) menu.Items.Add("Disconnect", null, (s, e) => controller.Disconnect());
             menu.Items.Add("Open Duet", null, (s, e) => open());
             menu.Items.Add("Quit", null, (s, e) => quit());
         }

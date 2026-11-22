@@ -1,9 +1,6 @@
-using System;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -14,38 +11,12 @@ namespace Duet
         public const string ScrcpyVersion = "5.0.1";
         public const string AppPackage = "com.projectgraphite.duet";
 
-        static readonly string Dir = Path.Combine(Log.DataDir, "engine", "scrcpy-" + ScrcpyVersion);
+        static readonly string Dir = Path.Combine(Path.GetDirectoryName(typeof(Engine).Assembly.Location), "engine");
         public static readonly string AdbPath = Path.Combine(Dir, "adb.exe");
         public static readonly string ScrcpyPath = Path.Combine(Dir, "scrcpy.exe");
-        static readonly object Gate = new object();
-
-        public static void Ensure()
-        {
-            lock (Gate)
-            {
-                if (File.Exists(ScrcpyPath) && File.Exists(Path.Combine(Dir, "scrcpy-server")) && File.Exists(AdbPath)) return;
-                var staging = Dir + ".staging";
-                if (Directory.Exists(staging)) Directory.Delete(staging, true);
-                Directory.CreateDirectory(staging);
-                using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("scrcpy.zip"))
-                using (var zip = new ZipArchive(resource, ZipArchiveMode.Read))
-                {
-                    foreach (var entry in zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)))
-                    {
-                        var relative = string.Join("\\", entry.FullName.Split('/').Skip(1));
-                        var target = Path.Combine(staging, relative);
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        entry.ExtractToFile(target, true);
-                    }
-                }
-                if (Directory.Exists(Dir)) Directory.Delete(Dir, true);
-                Directory.Move(staging, Dir);
-            }
-        }
 
         public static string RunAdb(string arguments, int timeoutMs)
         {
-            Ensure();
             using (var process = Process.Start(new ProcessStartInfo(AdbPath, arguments)
             {
                 CreateNoWindow = true,
@@ -67,6 +38,23 @@ namespace Duet
                 var text = (output.Result + errors.Result).Trim();
                 Log.Write("adb " + arguments + ": " + text.Replace("\r", "").Replace("\n", " | "));
                 return text;
+            }
+        }
+
+        public static void StopAdbServer()
+        {
+            if (Process.GetProcessesByName("adb").Any(p => string.Equals(ProcessPath(p), AdbPath, System.StringComparison.OrdinalIgnoreCase))) RunAdb("kill-server", 5000);
+        }
+
+        static string ProcessPath(Process process)
+        {
+            try
+            {
+                return process.MainModule.FileName;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                return null;
             }
         }
 

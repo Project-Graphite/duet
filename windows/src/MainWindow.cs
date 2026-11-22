@@ -22,9 +22,13 @@ namespace Duet
         Background='#0C0C0E' TextElement.Foreground='#E8E8EA' TextElement.FontFamily='Segoe UI Variable Display, Segoe UI'>
 " + GraphiteXaml.Resources + @"
   <DockPanel>
-    <DockPanel DockPanel.Dock='Top' Margin='24,18,24,12'>
+    <DockPanel DockPanel.Dock='Top' Margin='24,20,24,14'>
       <Button x:Name='HeaderButton' DockPanel.Dock='Right' Style='{StaticResource Quiet}'/>
-      <TextBlock x:Name='HeaderTitle' FontSize='20' FontWeight='SemiBold' VerticalAlignment='Center'/>
+      <Image x:Name='HeaderMark' Width='36' Height='36' Margin='0,0,12,0' VerticalAlignment='Center'/>
+      <StackPanel VerticalAlignment='Center'>
+        <TextBlock Text='project graphite' FontFamily='Cascadia Mono, Consolas' FontSize='11' Foreground='#7D7D87'/>
+        <TextBlock x:Name='HeaderTitle' FontSize='22' FontWeight='SemiBold'/>
+      </StackPanel>
     </DockPanel>
     <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='24,0,24,10'>
       <Grid>
@@ -36,10 +40,22 @@ namespace Duet
                 <TextBlock x:Name='PhoneName' FontSize='18' FontWeight='SemiBold' TextTrimming='CharacterEllipsis'/>
               </DockPanel>
               <TextBlock x:Name='PhoneDetails' Style='{StaticResource Hint}' Margin='0,2,0,10'/>
-              <StackPanel Orientation='Horizontal'>
-                <Ellipse x:Name='StatusDot' Width='8' Height='8' Margin='0,0,8,0' VerticalAlignment='Center'/>
-                <TextBlock x:Name='StatusText' FontSize='13' Foreground='#8B8B95' VerticalAlignment='Center'/>
-              </StackPanel>
+              <DockPanel>
+                <Button x:Name='LinkButton' DockPanel.Dock='Right' VerticalAlignment='Center' Margin='8,0,-12,0'/>
+                <Border x:Name='StatusBadge' HorizontalAlignment='Left' VerticalAlignment='Center' CornerRadius='11' BorderThickness='1' Padding='8,2,9,3'>
+                  <StackPanel Orientation='Horizontal'>
+                    <Ellipse x:Name='StatusDot' Width='6' Height='6' Margin='0,1,6,0' VerticalAlignment='Center'/>
+                    <TextBlock x:Name='StatusText' FontSize='12' VerticalAlignment='Center'/>
+                  </StackPanel>
+                </Border>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <Border x:Name='SetupPanel' Style='{StaticResource Panel}'>
+            <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Set up streaming'/>
+              <TextBlock Style='{StaticResource Note}' Text='A one-time step so Duet can stream your phone&apos;s audio and screen at full quality. After this, streaming starts with one click.'/>
+              <Button x:Name='SetupButton' Style='{StaticResource Primary}' HorizontalAlignment='Left' Margin='0,0,0,14' Content='Set up streaming'/>
             </StackPanel>
           </Border>
           <Border Style='{StaticResource Panel}'>
@@ -176,10 +192,8 @@ namespace Duet
           <Border Style='{StaticResource Panel}'>
             <StackPanel>
               <TextBlock Style='{StaticResource Heading}' Text='Set up streaming'/>
-              <TextBlock Style='{StaticResource Note}' Text='Duet streams through Android&apos;s wireless debugging. Pair this PC once:'/>
-              <TextBlock Style='{StaticResource Note}' Text='1. On your phone, open Settings, then Developer options, and turn on Wireless debugging.&#10;2. Tap Wireless debugging, then Pair device with pairing code.&#10;3. Type the six-digit code it shows here.'/>
-              <TextBlock Style='{StaticResource Note}' Text='No Developer options? Open Settings, About phone, Software information and tap Build number seven times.'/>
-              <TextBlock x:Name='PairingPortText' Style='{StaticResource Note}'/>
+              <TextBlock Style='{StaticResource Note}' Text='Duet streams through Android&apos;s wireless debugging for the lowest delay and full quality. Do these once on your phone; each step ticks off by itself.'/>
+              <StackPanel x:Name='SetupSteps' Margin='0,4,0,4'/>
               <DockPanel Style='{StaticResource Row}'>
                 <Button x:Name='AdbPairButton' DockPanel.Dock='Right' Style='{StaticResource Primary}' Margin='10,0,0,0' Content='Pair'/>
                 <TextBox x:Name='AdbCode' Style='{StaticResource Input}' MaxLength='6'/>
@@ -196,7 +210,7 @@ namespace Duet
         static readonly SolidColorBrush Live = Frozen(0x46, 0xB9, 0x7A);
         static readonly SolidColorBrush Wip = Frozen(0xD7, 0xA5, 0x4A);
         static readonly SolidColorBrush Muted = Frozen(0x8B, 0x8B, 0x95);
-        static readonly SolidColorBrush Line = Frozen(0x26, 0x26, 0x2C);
+        static readonly SolidColorBrush LineSoft = Frozen(0x1C, 0x1C, 0x21);
 
         readonly PhoneController controller;
         readonly FrameworkElement root;
@@ -216,6 +230,8 @@ namespace Duet
                 Icon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             root = (FrameworkElement)XamlReader.Parse(Layout);
             Content = root;
+            using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
+                Find<Image>("HeaderMark").Source = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderByDescending(f => f.PixelWidth).First();
             AllowDrop = true;
             Drop += (s, e) =>
             {
@@ -263,7 +279,7 @@ namespace Duet
                 if (dialog.ShowDialog(this) == true) controller.SendFiles(dialog.FileNames);
             });
             On("ClearButton", controller.ClearNotifications);
-            On("GetAppButton", () => Process.Start(Installer.ReleasesUrl));
+            On("GetAppButton", () => Process.Start(Program.ReleasesUrl));
             On("CancelPairButton", controller.CancelPairing);
             On("PairOtherButton", () => Show(View.Pair));
             On("ForgetButton", () =>
@@ -271,8 +287,10 @@ namespace Duet
                 if (MessageBox.Show(this, "Forget " + controller.Phone?.Name + "? You can pair it again later.", "Duet", MessageBoxButton.OKCancel) == MessageBoxResult.OK) controller.Forget();
             });
             On("LogsButton", () => { System.IO.Directory.CreateDirectory(Log.LogsDir); Process.Start("explorer.exe", "\"" + Log.LogsDir + "\""); });
-            On("ReleasesButton", () => Process.Start(Installer.ReleasesUrl));
+            On("ReleasesButton", () => Process.Start(Program.ReleasesUrl));
             On("AdbPairButton", PairWirelessDebugging);
+            On("LinkButton", () => { if (controller.State == LinkState.Disconnected) controller.Reconnect(); else controller.Disconnect(); });
+            On("SetupButton", SetUpStreaming);
             Find<TextBox>("AdbCode").KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) PairWirelessDebugging(); };
 
             var settings = controller.Settings;
@@ -320,21 +338,26 @@ namespace Duet
                 error.Text = "Type the six digits shown on the phone.";
                 return;
             }
-            if (controller.Adb.PairingPort == null)
-            {
-                error.Text = "Open Pair device with pairing code on the phone first.";
-                return;
-            }
             error.Text = "";
             Find<Button>("AdbPairButton").IsEnabled = false;
-            var paired = await controller.PairWirelessDebuggingAsync(code);
+            var problem = await controller.PairWirelessDebuggingAsync(code);
             Find<Button>("AdbPairButton").IsEnabled = true;
-            if (paired)
+            if (problem != null)
             {
-                Find<TextBox>("AdbCode").Text = "";
-                Show(View.Home);
+                error.Text = problem;
+                return;
             }
-            else error.Text = "That did not work. Check the code, or close and reopen the pairing screen on the phone for a new one.";
+            Find<TextBox>("AdbCode").Text = "";
+            Show(View.Home);
+        }
+
+        async void SetUpStreaming()
+        {
+            var button = Find<Button>("SetupButton");
+            button.IsEnabled = false;
+            var problem = await controller.SetUpStreamingAsync();
+            button.IsEnabled = true;
+            if (problem != null) Show(View.Setup);
         }
 
         public void ShowStreamingSetup() => Show(View.Setup);
@@ -368,16 +391,24 @@ namespace Duet
             Find<TextBlock>("PhoneName").Text = phone.Name;
             Find<TextBlock>("PhoneDetails").Text = string.Join(" · ", new[] { phone.Model, controller.AndroidVersion != null ? "Android " + controller.AndroidVersion : null }.Where(p => !string.IsNullOrEmpty(p)));
             Find<TextBlock>("Battery").Text = connected && controller.BatteryLevel != null ? (controller.Charging ? "charging · " : "") + controller.BatteryLevel + "%" : "";
-            Find<Ellipse>("StatusDot").Fill = connected ? Live : Wip;
-            Find<TextBlock>("StatusText").Text = connected ? "Connected" : controller.State == LinkState.Connecting ? "Connecting…" : "Looking for your phone on this network";
+            var disconnected = controller.State == LinkState.Disconnected;
+            var tone = connected ? Live : disconnected ? Muted : Wip;
+            Find<Ellipse>("StatusDot").Fill = tone;
+            Find<TextBlock>("StatusText").Foreground = tone;
+            Find<Border>("StatusBadge").BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, tone.Color.R, tone.Color.G, tone.Color.B));
+            Find<TextBlock>("StatusText").Text = connected ? "Connected" : disconnected ? "Disconnected" : controller.State == LinkState.Connecting ? "Connecting…" : "Looking for your phone";
+            var link = Find<Button>("LinkButton");
+            link.Style = (Style)root.FindResource(disconnected ? "Primary" : "Quiet");
+            link.Content = disconnected ? "Connect" : "Disconnect";
+            link.Margin = new Thickness(8, 0, disconnected ? 0 : -12, 0);
+            Find<Border>("SetupPanel").Visibility = connected && !controller.StreamingReady ? Visibility.Visible : Visibility.Collapsed;
 
             var mode = controller.Mode;
-            Find<TextBlock>("StreamHint").Text = !connected ? "Streaming is available once your phone is connected."
+            Find<TextBlock>("StreamHint").Text = disconnected ? "Duet stays disconnected until you connect again, here or on the phone."
+                : !connected ? "Streaming is available once your phone is connected."
                 : mode == StreamMode.Connecting ? "Connecting to your phone…"
                 : mode == StreamMode.Audio ? "Playing your phone's audio here. The phone itself stays silent."
                 : mode == StreamMode.Screen ? "Mirroring your phone with sound. Close the mirror window or press Stop to end."
-                : controller.StreamError == "adb-unavailable" ? "Turn on Wireless debugging in Developer options on your phone, then try again."
-                : controller.StreamError == "needs-adb-pairing" ? "This PC needs to be paired for wireless debugging first."
                 : "Play your phone's audio on this PC, or mirror its screen with sound.";
             StreamButton("AudioButton", mode == StreamMode.Audio, "Stop audio", "Play audio", connected && mode != StreamMode.Connecting);
             StreamButton("ScreenButton", mode == StreamMode.Screen, "Stop mirroring", "Mirror screen", connected && mode != StreamMode.Connecting);
@@ -412,7 +443,7 @@ namespace Duet
             panel.Children.Add(top);
             if (notification.Title.Length > 0) panel.Children.Add(new TextBlock { Text = notification.Title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) });
             if (notification.Text.Length > 0) panel.Children.Add(new TextBlock { Text = notification.Text, FontSize = 13, Foreground = Muted, TextWrapping = TextWrapping.Wrap, MaxHeight = 54, TextTrimming = TextTrimming.CharacterEllipsis });
-            return new Border { BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 0), Margin = new Thickness(0, 0, 0, 12), Child = panel };
+            return new Border { BorderBrush = LineSoft, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 0), Margin = new Thickness(0, 0, 0, 12), Child = panel };
         }
 
         void RenderPair()
@@ -453,14 +484,40 @@ namespace Duet
             Find<TextBlock>("PairedText").Text = phone == null ? "No phone is paired." : "Paired with " + phone.Name + (string.IsNullOrEmpty(phone.Model) ? "" : " (" + phone.Model + ")") + ".";
             Find<Button>("ForgetButton").Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
             Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";
-            Find<TextBlock>("AboutText").Text = "Duet " + Installer.Version + " by Project Graphite. Streaming uses scrcpy " + Engine.ScrcpyVersion + ".";
+            Find<TextBlock>("AboutText").Text = "Duet " + Program.Version + " by Project Graphite. Streaming uses scrcpy " + Engine.ScrcpyVersion + ".";
         }
 
         void RenderSetup()
         {
-            Find<TextBlock>("PairingPortText").Text = controller.State != LinkState.Connected ? "Your phone is not connected to Duet right now."
-                : controller.Adb.PairingPort != null ? "Your phone is ready to pair."
-                : "Waiting for the pairing screen on your phone…";
+            var adb = controller.Adb;
+            var steps = Find<StackPanel>("SetupSteps");
+            steps.Children.Clear();
+            SetupStep(steps, controller.State == LinkState.Connected, "Duet is open on your phone", "Keep the phone on the same Wi-Fi as this PC.");
+            SetupStep(steps, adb.DeveloperOptions, "Turn on Developer options", "Settings, About phone, Software information, then tap Build number seven times.");
+            SetupStep(steps, adb.WirelessDebugging, "Turn on Wireless debugging", "Settings, Developer options, Wireless debugging. Allow it on this network when asked.");
+            SetupStep(steps, adb.PairingPort != null, "Open Pair device with pairing code", "Tap it inside Wireless debugging and keep that screen open.");
+            SetupStep(steps, false, "Type the six-digit code below", "Duet finishes the rest. You won't need to do this again.");
+            Find<TextBox>("AdbCode").IsEnabled = adb.PairingPort != null;
+            Find<Button>("AdbPairButton").IsEnabled = adb.PairingPort != null;
+        }
+
+        void SetupStep(StackPanel steps, bool done, string title, string detail)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+            var mark = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Margin = new Thickness(0, 4, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+            if (done) mark.Background = Live;
+            else
+            {
+                mark.BorderBrush = Muted;
+                mark.BorderThickness = new Thickness(1.5);
+            }
+            DockPanel.SetDock(mark, Dock.Left);
+            row.Children.Add(mark);
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = title, FontSize = 14, Foreground = done ? Muted : (Brush)new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xEA)) });
+            if (!done) text.Children.Add(new TextBlock { Text = detail, FontSize = 13, Foreground = Muted, TextWrapping = TextWrapping.Wrap });
+            row.Children.Add(text);
+            steps.Children.Add(row);
         }
     }
 }

@@ -18,7 +18,8 @@ object DeviceInfo {
         ).firstNotNullOfOrNull { lookup -> runCatching(lookup).getOrNull()?.takeIf { it.isNotBlank() } } ?: Build.MODEL
     }
 
-    fun announce(context: Context, id: String, port: Int) = Announce(id, name(context), Build.MODEL, Build.MANUFACTURER, port)
+    fun announce(context: Context, id: String, port: Int, disconnected: Boolean, resume: Boolean) =
+        Announce(id, name(context), Build.MODEL, Build.MANUFACTURER, port, disconnected, resume)
 
     fun welcome(context: Context, id: String) =
         Welcome(id, name(context), Build.MODEL, Build.MANUFACTURER, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, BuildConfig.VERSION_NAME)

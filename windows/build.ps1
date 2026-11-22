@@ -1,4 +1,4 @@
-param([string]$Version)
+param([string]$Version, [switch]$Setup)
 $ErrorActionPreference = "Stop"
 
 $scrcpyVersion = "5.0.1"
@@ -35,16 +35,35 @@ $framework = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319"
 $references = @(
     "mscorlib.dll", "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll",
     "System.Web.dll", "System.Web.Extensions.dll", "System.Xaml.dll", "System.Security.dll",
-    "System.IO.Compression.dll", "System.IO.Compression.FileSystem.dll",
     "System.Runtime.dll", "System.Threading.Tasks.dll",
     "WPF\PresentationCore.dll", "WPF\PresentationFramework.dll", "WPF\WindowsBase.dll"
 ) | ForEach-Object { "-reference:" + (Join-Path $framework $_) }
 
 $icon = Join-Path $PSScriptRoot "assets\app.ico"
 $out = Join-Path $PSScriptRoot "bin"
+if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null
 & $csc -nologo -noconfig -nostdlib -langversion:latest -optimize+ -platform:x64 -target:winexe -warnaserror `
-    "-win32icon:$icon" "-resource:$icon,app.ico" "-resource:$scrcpyZip,scrcpy.zip" "-out:$(Join-Path $out 'Duet.exe')" `
+    "-win32icon:$icon" "-resource:$icon,app.ico" "-out:$(Join-Path $out 'Duet.exe')" `
     @references (Get-ChildItem (Join-Path $PSScriptRoot "src") -Filter *.cs | ForEach-Object FullName) $stamp
 if ($LASTEXITCODE) { throw "Build failed." }
-Write-Output "Built $(Join-Path $out 'Duet.exe') $Version"
+
+$unpacked = Join-Path $obj "scrcpy"
+if (Test-Path $unpacked) { Remove-Item $unpacked -Recurse -Force }
+Expand-Archive $scrcpyZip $unpacked
+$engine = Join-Path $out "engine"
+New-Item -ItemType Directory -Force $engine | Out-Null
+Get-ChildItem (Join-Path $unpacked "scrcpy-win64-v$scrcpyVersion") -File | Where-Object { $_.Extension -notin ".bat", ".vbs" } | Copy-Item -Destination $engine
+Write-Output "Built $out (Duet.exe $Version and scrcpy $scrcpyVersion in engine)"
+
+if ($Setup) {
+    $iscc = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+        (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $iscc) { throw "Inno Setup 6 not found. Install it with: winget install JRSoftware.InnoSetup" }
+    $dist = Join-Path (Split-Path $PSScriptRoot) "dist"
+    & $iscc /Q "/DAppVersion=$Version" "/DSourceDir=$out" "/O$dist" (Join-Path $PSScriptRoot "installer\duet.iss")
+    if ($LASTEXITCODE) { throw "Installer build failed." }
+    Write-Output "Built $(Join-Path $dist "Duet-Setup-$Version.exe")"
+}

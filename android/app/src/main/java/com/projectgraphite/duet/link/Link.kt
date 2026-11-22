@@ -20,6 +20,7 @@ import android.service.notification.StatusBarNotification
 import com.projectgraphite.duet.protocol.Battery
 import com.projectgraphite.duet.protocol.Clipboard
 import com.projectgraphite.duet.protocol.DISCOVERY_PORT
+import com.projectgraphite.duet.protocol.Disconnect
 import com.projectgraphite.duet.protocol.Discover
 import com.projectgraphite.duet.protocol.DuetJson
 import com.projectgraphite.duet.protocol.FileGet
@@ -105,6 +106,7 @@ class Link(private val context: Context) {
     private var multicastLock: WifiManager.MulticastLock? = null
     private var pairingDecision: CompletableDeferred<Boolean>? = null
     private var battery = Battery(0, false)
+    @Volatile private var resumeUntil = 0L
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -160,6 +162,19 @@ class Link(private val context: Context) {
         pairingDecision?.complete(false)
         _connectedPc.value = null
         _stream.value = StreamStatus()
+    }
+
+    fun disconnect() {
+        preferences.setDisconnected(true)
+        session.get()?.let { active ->
+            active.post(Disconnect())
+            active.finish()
+        }
+    }
+
+    fun connect() {
+        preferences.setDisconnected(false)
+        resumeUntil = System.currentTimeMillis() + RESUME_WINDOW_MILLIS
     }
 
     fun requestStream(mode: String): Boolean = session.get()?.post(StreamRequest(mode)) != null
@@ -230,7 +245,8 @@ class Link(private val context: Context) {
             socket.receive(packet)
             val (type, body) = parseMessage(String(packet.data, 0, packet.length, Charsets.UTF_8)) ?: continue
             if (type != "discover" || runCatching { body.decode<Discover>() }.getOrNull()?.v != PROTOCOL_VERSION) continue
-            val reply = DuetJson.encodeToString(DeviceInfo.announce(context, preferences.deviceId, port)).toByteArray(Charsets.UTF_8)
+            val announce = DeviceInfo.announce(context, preferences.deviceId, port, preferences.disconnected.value, System.currentTimeMillis() < resumeUntil)
+            val reply = DuetJson.encodeToString(announce).toByteArray(Charsets.UTF_8)
             socket.send(DatagramPacket(reply, reply.size, packet.socketAddress))
         }
     }
@@ -285,7 +301,9 @@ class Link(private val context: Context) {
         when {
             pc == null -> output.writeMessage(Rejected("unknown-pc"))
             !trust.verify(hello.pcId, hello.token) -> output.writeMessage(Rejected("bad-token"))
+            preferences.disconnected.value && !hello.resume -> output.writeMessage(Rejected("disconnected"))
             else -> {
+                if (hello.resume) preferences.setDisconnected(false)
                 if (pc.name != hello.pcName) trust.rename(pc.id, hello.pcName)
                 runSession(socket, input, output, pc.id)
             }
@@ -337,6 +355,10 @@ class Link(private val context: Context) {
             }
             "unpair" -> {
                 trust.remove(active.pcId)
+                return false
+            }
+            "disconnect" -> {
+                preferences.setDisconnected(true)
                 return false
             }
         }
@@ -409,6 +431,10 @@ class Link(private val context: Context) {
             outbox.trySend(line)
         }
 
+        fun finish() {
+            outbox.close()
+        }
+
         fun close() {
             outbox.close()
             socket.close()
@@ -419,5 +445,6 @@ class Link(private val context: Context) {
         const val HANDSHAKE_TIMEOUT_MILLIS = 15_000
         const val SESSION_TIMEOUT_MILLIS = 30_000
         const val PAIRING_TIMEOUT_MILLIS = 60_000L
+        const val RESUME_WINDOW_MILLIS = 60_000L
     }
 }

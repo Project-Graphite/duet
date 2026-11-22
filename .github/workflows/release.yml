@@ -27,14 +27,15 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
+      - name: Install Inno Setup
+        shell: powershell
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+
       - name: Build
         shell: powershell
         run: |
           if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag $env:TAG is not a vX.Y.Z version" }
-          $version = $Matches[1]
-          ./windows/build.ps1 -Version $version
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item windows/bin/Duet.exe "dist/Duet-Setup-$version.exe"
+          ./windows/build.ps1 -Version $Matches[1] -Setup
 
       - name: Upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

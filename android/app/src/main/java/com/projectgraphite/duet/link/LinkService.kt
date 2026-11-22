@@ -28,13 +28,13 @@ class LinkService : Service() {
         super.onCreate()
         val link = link
         ServiceCompat.startForeground(
-            this, DuetNotifications.LINK_ID, DuetNotifications.link(this, null, StreamStatus()),
+            this, DuetNotifications.LINK_ID, DuetNotifications.link(this, null, StreamStatus(), link.preferences.disconnected.value),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
         )
         link.start()
         scope.launch {
-            combine(link.connectedPc, link.stream) { pc, stream -> pc?.name to stream }.collect { (pcName, stream) ->
-                getSystemService(NotificationManager::class.java).notify(DuetNotifications.LINK_ID, DuetNotifications.link(this@LinkService, pcName, stream))
+            combine(link.connectedPc, link.stream, link.preferences.disconnected) { pc, stream, disconnected -> Triple(pc?.name, stream, disconnected) }.collect { (pcName, stream, disconnected) ->
+                getSystemService(NotificationManager::class.java).notify(DuetNotifications.LINK_ID, DuetNotifications.link(this@LinkService, pcName, stream, disconnected))
                 TileService.requestListeningState(this@LinkService, ComponentName(this@LinkService, AudioTileService::class.java))
             }
         }

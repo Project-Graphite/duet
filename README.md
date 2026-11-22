@@ -8,7 +8,8 @@ each other by name on your Wi-Fi, so the phone needs no static IP.
 | :--- | :--- |
 | Phone audio | Plays the phone's sound on the PC, uncompressed, while the phone itself stays silent |
 | Screen mirroring | Shows the phone in a window you control with mouse and keyboard, with sound |
-| Found by name | The PC finds the phone on the network and shows its name, model and battery |
+| Found by name | The PC finds the phone on the network and shows its name, model and battery, and the two reconnect by themselves after a one-time pairing |
+| Disconnect anytime | Disconnect from the PC or the phone; Duet stays off until you press Connect on either side |
 | Notifications | Phone notifications appear as Windows notifications and in the Duet window |
 | Files | Share files from the phone to the PC (`Downloads\Duet`), or drop files on the Duet window to send them to the phone (`Downloads/Duet`) |
 | Clipboard | Send text from the phone's share sheet or the app to the PC clipboard, and the PC clipboard to the phone |
@@ -36,31 +37,34 @@ installs from your browser when asked). Open Duet and work through its checklist
 2. Set battery use to unrestricted. On Samsung this is Settings › Apps › Duet › Battery › Unrestricted.
 3. Allow notification access if you want phone notifications on the PC.
 
+Duet is not on Google Play yet. Because it uses notification access, Google Play Protect blocks
+installing it from a browser in some regions.
+
 ## First connection
 
 1. Open Duet on the PC and on the phone. The PC lists the phone under **Phones on this network**.
 2. Choose **Pair**. Both screens show the same six-digit code; tap **Pair** on the phone.
-3. To stream, turn on Developer options on the phone (Samsung: Settings › About phone › Software
-   information, tap Build number seven times), then Developer options › **Wireless debugging**.
-4. The first time you choose **Play audio** or **Mirror screen**, Duet asks for a wireless debugging
-   pairing code: on the phone, tap Wireless debugging › **Pair device with pairing code** and type
-   the code into Duet. This is needed once per PC.
+3. Choose **Set up streaming** on the PC. Duet streams through Android's wireless debugging for the
+   lowest delay and full quality, and the setup view ticks off each step as you do it on the phone:
+   turn on Developer options (Samsung: Settings › About phone › Software information, tap Build
+   number seven times), turn on Developer options › **Wireless debugging**, tap **Pair device with
+   pairing code**, and type the six-digit code into Duet.
 
-After the first stream, Duet grants its phone app permission to switch wireless debugging back on
-by itself, so you do not have to visit Developer options again when Android turns it off. If the
-phone already accepts adb on port 5555 (`adb tcpip 5555`), Duet uses that instead.
+Setup is needed once per PC. Duet then gives its phone app permission to switch wireless debugging
+back on by itself, so streaming starts with one click from then on. If the phone already accepts
+adb on port 5555 (`adb tcpip 5555`), Duet uses that and setup takes one click.
 
-The first time Duet streams, Windows may ask whether `adb.exe` may use the network. Allow it on
-private networks.
+During setup, Windows may ask whether `adb.exe` may use the network. Allow it on private networks.
 
 ## Using it
 
-- **PC window:** opens from the tray icon. Shows the phone, its battery, the Audio and Screen
-  buttons, Ring, Send clipboard, Send files, and the last 30 notifications. Drop files on it to send
-  them to the phone.
+- **PC window:** opens from the tray icon. Shows the phone, its battery, Disconnect or Connect, the
+  Audio and Screen buttons, Ring, Send clipboard, Send files, and the last 30 notifications. Drop
+  files on it to send them to the phone.
 - **Tray menu:** the same actions without opening the window. The icon gets a green dot while
   streaming.
-- **Phone app:** connection status, Play audio on PC, Mirror screen, Stop, and Send clipboard to PC.
+- **Phone app:** connection status, Play audio, Mirror screen, Stop streaming, Send clipboard to PC,
+  and Disconnect or Connect. The Duet notification has Disconnect or Connect too.
 - **Quick-settings tile:** add **PC audio** to the phone's quick settings to start and stop audio in
   one tap.
 - **Share sheet:** choose **Send to PC** from any app to send files or text.
@@ -95,15 +99,17 @@ transfers are encrypted with TLS.
 
 | Place | Contents |
 | :--- | :--- |
-| `%LOCALAPPDATA%\Duet` | `settings.json`, `trust.json` (the paired phone and its token, encrypted with Windows DPAPI), `engine\` (scrcpy and adb), `logs\` |
+| `%LOCALAPPDATA%\Programs\Duet` | `Duet.exe` and `engine\` (scrcpy and adb) |
+| `%LOCALAPPDATA%\Duet` | `settings.json`, `trust.json` (the paired phone and its token, encrypted with Windows DPAPI), `logs\` |
 | `Downloads\Duet` | Files received from the phone |
 | Startup folder, `Duet.lnk` | Only while Start Duet when I sign in is on |
 | Phone app storage | The paired PCs (token hashes only), settings and the TLS key in Android Keystore |
 
 ## Build
 
-- Windows: `windows\build.ps1` builds `windows\bin\Duet.exe`. It needs Visual Studio Build Tools
-  with the MSBuild component and downloads the pinned scrcpy release.
+- Windows: `windows\build.ps1` builds `windows\bin` (`Duet.exe` and the pinned scrcpy release in
+  `engine\`). It needs Visual Studio Build Tools with the MSBuild component. `-Setup` also builds
+  `dist\Duet-Setup-X.Y.Z.exe` with Inno Setup 6.
 - Android: `android\gradlew.bat assembleDebug`, with JDK 17 or later and the Android SDK.
 - Pushing a `vX.Y.Z` tag builds both and publishes a release with `Duet-Setup-X.Y.Z.exe` and
   `Duet-X.Y.Z.apk`.
@@ -116,5 +122,5 @@ transfers are encrypted with TLS.
 
 ## Licence
 
-MIT. Duet for Windows embeds scrcpy and its components under their own licences; see
+MIT. Duet for Windows ships scrcpy and its components under their own licences; see
 [NOTICE](NOTICE).

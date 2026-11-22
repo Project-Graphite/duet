@@ -15,34 +15,18 @@ namespace Duet
         [STAThread]
         static void Main(string[] args)
         {
-            if (args.Contains("--install")) Installer.Install(args.Contains("--startup") || StartupShortcut.Exists);
-            else if (args.Contains("--uninstall")) RunUninstall(args.Contains("--quiet"));
-            else if (Installer.IsSetup(ExePath)) new Application().Run(new SetupWindow());
+            if (args.Contains("--quit"))
+            {
+                if (EventWaitHandle.TryOpenExisting(QuitEventName, out var quit)) using (quit) quit.Set();
+            }
             else RunApp(args.Contains("--background"));
         }
 
         public static string ExePath => Process.GetCurrentProcess().MainModule.FileName;
 
-        public static bool AppRunning
-        {
-            get
-            {
-                if (!Mutex.TryOpenExisting(AppMutexName, out var existing)) return false;
-                existing.Dispose();
-                return true;
-            }
-        }
+        public static string Version => System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
 
-        public static void SignalQuit()
-        {
-            if (EventWaitHandle.TryOpenExisting(QuitEventName, out var quit)) using (quit) quit.Set();
-        }
-
-        static void RunUninstall(bool quiet)
-        {
-            if (!quiet && MessageBox.Show("Uninstall Duet?\n\nYour pairing and settings stay in " + Log.DataDir + ".", "Duet", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-            Installer.Uninstall();
-        }
+        public const string ReleasesUrl = "https://github.com/Project-Graphite/duet/releases/latest";
 
         static void RunApp(bool background)
         {

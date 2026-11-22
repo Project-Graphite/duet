@@ -33,8 +33,9 @@ object DuetNotifications {
         )
     }
 
-    fun link(context: Context, pcName: String?, stream: StreamStatus): Notification {
+    fun link(context: Context, pcName: String?, stream: StreamStatus, disconnected: Boolean): Notification {
         val text = when {
+            disconnected -> "Disconnected. Tap Connect when you want your PC back"
             pcName == null -> "Waiting for your PC on this Wi-Fi"
             stream.mode == "audio" -> "Playing audio on $pcName"
             stream.mode == "screen" -> "Mirroring screen to $pcName"
@@ -49,7 +50,11 @@ object DuetNotifications {
             .setOngoing(true)
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .apply { if (stream.mode != "idle") addAction(0, "Stop", ActionReceiver.intent(context, ActionReceiver.STOP_STREAM)) }
+            .apply {
+                if (stream.mode != "idle") addAction(0, "Stop streaming", ActionReceiver.intent(context, ActionReceiver.STOP_STREAM))
+                if (disconnected) addAction(0, "Connect", ActionReceiver.intent(context, ActionReceiver.CONNECT))
+                else addAction(0, "Disconnect", ActionReceiver.intent(context, ActionReceiver.DISCONNECT))
+            }
             .build()
     }
 

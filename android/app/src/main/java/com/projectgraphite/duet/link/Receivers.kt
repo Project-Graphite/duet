@@ -14,10 +14,14 @@ class ActionReceiver : BroadcastReceiver() {
             DECLINE_PAIRING -> link.decidePairing(false)
             STOP_STREAM -> link.requestStream("stop")
             STOP_RING -> link.stopRinging()
+            DISCONNECT -> link.disconnect()
+            CONNECT -> link.connect()
         }
     }
 
     companion object {
+        const val DISCONNECT = "com.projectgraphite.duet.DISCONNECT"
+        const val CONNECT = "com.projectgraphite.duet.CONNECT"
         const val ACCEPT_PAIRING = "com.projectgraphite.duet.ACCEPT_PAIRING"
         const val DECLINE_PAIRING = "com.projectgraphite.duet.DECLINE_PAIRING"
         const val STOP_STREAM = "com.projectgraphite.duet.STOP_STREAM"

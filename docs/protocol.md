@@ -27,7 +27,9 @@ The phone answers by unicast to the sender's address and port:
 {"t":"announce","v":1,"id":"b41e…","name":"Galaxy S24","model":"SM-S921B","manufacturer":"samsung","port":47821}
 ```
 
-`id` is a random UUID created on first launch and kept for the life of the install. The PC also
+`id` is a random UUID created on first launch and kept for the life of the install. Two optional
+flags appear only when true: `"disconnected": true` while the phone's user has disconnected, and
+`"resume": true` for 60 seconds after the phone's user chose Connect (see Disconnecting). The PC also
 connects straight to the last address it saw for a paired phone, so a sleeping phone that misses a
 broadcast is still found.
 
@@ -66,10 +68,12 @@ phone stores the PC id, name and the SHA-256 of the token.
 A paired PC opens every session with:
 
 ```json
-{"t":"hello","v":1,"pcId":"7f3c…","pcName":"DESKTOP-AMR","token":"<base64>","app":"1.0.0"}
+{"t":"hello","v":1,"pcId":"7f3c…","pcName":"DESKTOP-AMR","token":"<base64>","app":"1.0.1","resume":false}
 ```
 
-The phone answers `rejected` (`reason`: `unknown-pc` or `bad-token`) and closes, or:
+`resume` is true when the PC's user just chose Connect. The phone answers `rejected` (`reason`:
+`unknown-pc`, `bad-token`, or `disconnected` while disconnected and `resume` is false) and closes,
+or:
 
 ```json
 {"t":"welcome","v":1,"id":"b41e…","name":"Galaxy S24","model":"SM-S921B","manufacturer":"samsung","android":"16","sdk":36,"app":"1.0.0"}
@@ -88,12 +92,13 @@ session after 15 seconds without receiving anything, and the phone after 30 seco
 | Message | Meaning |
 | :--- | :--- |
 | `{"t":"battery","level":82,"charging":true}` | Sent at session start and whenever the level or charging state changes |
-| `{"t":"adb","wirelessDebugging":true,"canEnable":true,"tlsPort":37411,"pairingPort":null}` | Wireless debugging state. `canEnable`: the app holds `WRITE_SECURE_SETTINGS`. `tlsPort`: the phone's own `_adb-tls-connect._tcp` port, `null` when not found. `pairingPort`: the `_adb-tls-pairing._tcp` port while the system pairing dialog is open, else `null`. Sent at session start and on every change |
+| `{"t":"adb","wirelessDebugging":true,"canEnable":true,"tlsPort":37411,"pairingPort":null,"developerOptions":true}` | Wireless debugging state. `developerOptions`: Developer options are on, sent only when true. `canEnable`: the app holds `WRITE_SECURE_SETTINGS`. `tlsPort`: the phone's own `_adb-tls-connect._tcp` port, `null` when not found. `pairingPort`: the `_adb-tls-pairing._tcp` port while the system pairing dialog is open, else `null`. Sent at session start and on every change |
 | `{"t":"notification","key":"0|com.whatsapp|…","package":"com.whatsapp","app":"WhatsApp","title":"Sam","text":"On my way","time":1795000000000}` | A new or updated notification, when mirroring is on. Ongoing, silent group-summary and Duet's own notifications are not sent |
 | `{"t":"notificationRemoved","key":"…"}` | The notification was dismissed on the phone |
 | `{"t":"clipboard","text":"…"}` | Put this text on the PC clipboard |
 | `{"t":"streamRequest","mode":"audio"}` | The user asked from the phone. `mode`: `audio`, `screen` or `stop` |
 | `{"t":"fileOffer","id":"c2…","name":"IMG_2041.jpg","size":2481152,"mime":"image/jpeg"}` | The user shared a file to the PC; the PC fetches it |
+| `{"t":"disconnect"}` | The phone's user disconnected; the phone closes the session (see Disconnecting) |
 
 ## PC to phone
 
@@ -104,6 +109,20 @@ session after 15 seconds without receiving anything, and the phone after 30 seco
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
 | `{"t":"clipboard","text":"…"}` | Put this text on the phone clipboard |
 | `{"t":"unpair"}` | Forget this PC; the phone closes the session |
+| `{"t":"disconnect"}` | The PC's user disconnected; the phone closes the session (see Disconnecting) |
+
+## Disconnecting
+
+Either side's user can disconnect. Both sides then keep a persisted disconnected flag: the PC stops
+reconnecting, the phone answers `hello` with `rejected` / `disconnected`, and any stream stops.
+
+- The side that disconnects sets its flag, sends `{"t":"disconnect"}` if a session is open, and
+  closes it. The other side sets its flag when it receives that message.
+- When the phone's user disconnects with no session open, its `announce` carries
+  `"disconnected": true`, and the PC sets its flag when it sees it.
+- PC Connect clears the PC's flag and sends `hello` with `"resume": true`, which clears the phone's.
+- Phone Connect clears the phone's flag; its `announce` carries `"resume": true` for 60 seconds,
+  which clears the PC's flag, and the PC connects.
 
 ## File transfers
 
@@ -132,6 +151,12 @@ The PC writes exactly `size` raw bytes; the phone saves them to `Downloads/Duet`
 3. The PC runs `adb connect` against `host:tlsPort`, then `host:5555`, then the matching entry of
    `adb mdns services`.
 4. Once connected, if `canEnable` is false, the PC grants it:
-   `adb -s <serial> shell pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS`.
+   `adb -s <serial> shell pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS`,
+   then sends `enableWirelessDebugging` so the phone reports `canEnable: true`.
 5. The PC starts scrcpy against that serial and sends `streamState` `audio` or `screen`; it sends
    `idle` when scrcpy exits, and `idle` with `error` when a step fails.
+
+When adb cannot connect and `canEnable` is false, the PC opens its one-time streaming setup instead
+of reporting an error. Setup follows the phone's `adb` messages step by step, runs
+`adb pair host:pairingPort <code>` with the code the user types, then steps 3 and 4 above, and
+starts the stream the user asked for.
