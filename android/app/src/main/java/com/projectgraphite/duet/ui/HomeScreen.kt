@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -65,6 +66,14 @@ fun HomeScreen(link: Link, resumeCount: Int) {
     val connected = pc != null
     val setup = remember(resumeCount, adb) { SetupStatus.read(context, link) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val essentialsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    LaunchedEffect(Unit) {
+        val missing = buildList {
+            if (!setup.localNetwork) add(LOCAL_NETWORK)
+            if (!setup.notifications) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (missing.isNotEmpty()) essentialsLauncher.launch(missing.toTypedArray())
+    }
 
     Column(
         Modifier.fillMaxSize().background(Graphite.Paper).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
@@ -124,6 +133,11 @@ fun HomeScreen(link: Link, resumeCount: Int) {
             val developerOptions = setup.developerOptions
             PanelRows(
                 buildList {
+                    if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_SDK) add {
+                        ChecklistRow("Local network", "Lets your PC find and connect to this phone on your Wi-Fi", setup.localNetwork, "Allow") {
+                            permissionLauncher.launch(LOCAL_NETWORK)
+                        }
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add {
                         ChecklistRow("Notifications", "Shows the connection, pairing requests and received files", setup.notifications, "Allow") {
                             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -242,7 +256,11 @@ private fun streamDescription(mode: String, error: String?, connected: Boolean) 
     else -> "Open Duet on your PC on this Wi-Fi. It finds this phone by name."
 }
 
+private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+private const val LOCAL_NETWORK_SDK = 37
+
 private data class SetupStatus(
+    val localNetwork: Boolean,
     val notifications: Boolean,
     val unrestrictedBattery: Boolean,
     val notificationAccess: Boolean,
@@ -251,6 +269,7 @@ private data class SetupStatus(
 ) {
     companion object {
         fun read(context: Context, link: Link) = SetupStatus(
+            localNetwork = Build.VERSION.SDK_INT < LOCAL_NETWORK_SDK || granted(context, LOCAL_NETWORK),
             notifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted(context, Manifest.permission.POST_NOTIFICATIONS),
             unrestrictedBattery = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
             notificationAccess = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
