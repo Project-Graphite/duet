@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Net;
 using System.Runtime.InteropServices;
 
 namespace Duet
@@ -8,6 +7,7 @@ namespace Duet
     static class FileTransfer
     {
         static readonly Guid DownloadsFolderId = new Guid("374DE290-123F-4565-9164-39C4925E467B");
+        static readonly object OneAtATime = new object();
 
         [DllImport("shell32.dll")]
         static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid folderId, uint flags, IntPtr token, out IntPtr path);
@@ -28,42 +28,66 @@ namespace Duet
             }
         }
 
-        public static string Fetch(PairedPhone phone, string pcId, IPAddress host, int port, string id, string name, long size)
+        public static string Fetch(PairedPhone phone, string pcId, Route route, string id, string name, long size)
         {
-            Directory.CreateDirectory(ReceiveFolder);
-            var target = UniquePath(ReceiveFolder, SafeName(name));
-            var partial = target + ".part";
-            using (var channel = TlsChannel.Open(host, port, phone.Fingerprint, 10000))
+            lock (OneAtATime)
             {
-                channel.WriteLine(Json.Message("fileGet", "pcId", pcId, "token", phone.Token, "id", id));
-                using (var file = File.Create(partial))
+                var folder = ReceiveFolder;
+                Directory.CreateDirectory(folder);
+                var file = Reserve(folder, SafeName(name), out var target);
+                var partial = target + ".part";
+                try
                 {
-                    var buffer = new byte[81920];
-                    long remaining = size;
-                    while (remaining > 0)
+                    using (file)
+                    using (var channel = Open(phone, route))
                     {
-                        var read = channel.Stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
-                        if (read <= 0) throw new IOException("The phone stopped sending " + name + " with " + remaining + " bytes left");
-                        file.Write(buffer, 0, read);
-                        remaining -= read;
+                        channel.WriteLine(Json.Message("fileGet", "pcId", pcId, "token", phone.Token, "id", id));
+                        var buffer = new byte[81920];
+                        long remaining = size;
+                        while (remaining > 0)
+                        {
+                            var read = channel.Stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
+                            if (read <= 0) throw new IOException(remaining == size ? "The phone no longer has " + name + " ready. Share it again from the phone." : "The phone stopped sending " + name + " with " + remaining + " bytes left");
+                            file.Write(buffer, 0, read);
+                            remaining -= read;
+                        }
                     }
+                    File.Move(partial, target);
+                    return target;
+                }
+                catch
+                {
+                    File.Delete(partial);
+                    throw;
                 }
             }
-            File.Move(partial, target);
-            return target;
         }
 
-        public static string Send(PairedPhone phone, string pcId, IPAddress host, int port, string path)
+        static TlsChannel Open(PairedPhone phone, Route route)
         {
-            var info = new FileInfo(path);
-            using (var channel = TlsChannel.Open(host, port, phone.Fingerprint, 10000))
+            var channel = TlsChannel.Open(route, Route.TransferService, phone.Fingerprint, 10000);
+            channel.Stream.ReadTimeout = 30000;
+            channel.Stream.WriteTimeout = 30000;
+            return channel;
+        }
+
+        public static string Send(PairedPhone phone, string pcId, Route route, string path)
+        {
+            lock (OneAtATime)
             {
-                channel.WriteLine(Json.Message("filePut", "pcId", pcId, "token", phone.Token, "name", info.Name, "size", info.Length, "mime", System.Web.MimeMapping.GetMimeMapping(info.Name)));
-                using (var file = info.OpenRead()) file.CopyTo(channel.Stream, 81920);
-                channel.Stream.Flush();
-                var reply = Json.Read(channel.ReadLine() ?? "{}");
-                if (reply?.Str("t") != "fileSaved") throw new IOException("The phone did not save " + info.Name + ": " + (reply?.Str("reason") ?? "no answer"));
-                return reply.Str("name") ?? info.Name;
+                var info = new FileInfo(path);
+                using (var channel = Open(phone, route))
+                {
+                    channel.WriteLine(Json.Message("filePut", "pcId", pcId, "token", phone.Token, "name", info.Name, "size", info.Length, "mime", System.Web.MimeMapping.GetMimeMapping(info.Name)));
+                    using (var file = info.OpenRead()) file.CopyTo(channel.Stream, 81920);
+                    channel.Stream.Flush();
+                    var reply = Json.Read(channel.ReadLine() ?? "{}");
+                    var reason = reply?.Str("t") == "fileSaved" ? null : reply?.Str("reason") ?? "no answer";
+                    if (reason == "storage-permission") throw new IOException("Allow Storage for Duet on the phone, then send " + info.Name + " again.");
+                    if (reason == "save-failed") throw new IOException("The phone couldn't save " + info.Name + ". Its storage may be full.");
+                    if (reason != null) throw new IOException("The phone did not save " + info.Name + ": " + reason);
+                    return reply.Str("name") ?? info.Name;
+                }
             }
         }
 
@@ -74,13 +98,23 @@ namespace Duet
             return string.IsNullOrWhiteSpace(clean) ? "file" : clean;
         }
 
-        static string UniquePath(string folder, string name)
+        static FileStream Reserve(string folder, string name, out string target)
         {
-            var path = Path.Combine(folder, name);
             var stem = Path.GetFileNameWithoutExtension(name);
             var extension = Path.GetExtension(name);
-            for (int i = 1; File.Exists(path) || File.Exists(path + ".part"); i++) path = Path.Combine(folder, stem + " (" + i + ")" + extension);
-            return path;
+            for (int i = 0; ; i++)
+            {
+                target = Path.Combine(folder, i == 0 ? name : stem + " (" + i + ")" + extension);
+                if (File.Exists(target)) continue;
+                try
+                {
+                    return new FileStream(target + ".part", FileMode.CreateNew, FileAccess.Write);
+                }
+                catch (IOException) when (File.Exists(target + ".part"))
+                {
+                    continue;
+                }
+            }
         }
     }
 }

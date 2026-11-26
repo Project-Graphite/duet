@@ -7,7 +7,10 @@ import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.protocol.Announce
 import com.projectgraphite.duet.protocol.Welcome
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
+
+fun InetAddress.isNearby() = isLinkLocalAddress || (this is Inet4Address && isSiteLocalAddress)
 
 object DeviceInfo {
     fun name(context: Context): String {

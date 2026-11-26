@@ -7,12 +7,15 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import java.io.IOException
 
 class Ringer(private val context: Context, private val onChange: (Boolean) -> Unit) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = Runnable { silence() }
-    private var player: MediaPlayer? = null
+    @Volatile private var player: MediaPlayer? = null
+    val ringing: Boolean get() = player != null
     private var previousVolume = 0
 
     fun start() {
@@ -25,16 +28,27 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
 
     private fun play() {
         if (player != null) return
-        val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         previousVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
-        player = MediaPlayer().apply {
-            setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            setDataSource(context, tone)
-            isLooping = true
-            prepare()
-            start()
+        val next = MediaPlayer()
+        try {
+            next.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            next.setDataSource(
+                context,
+                listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE)
+                    .firstOrNull { RingtoneManager.getActualDefaultRingtoneUri(context, it) != null }
+                    ?.let(RingtoneManager::getDefaultUri) ?: Settings.System.DEFAULT_NOTIFICATION_URI,
+            )
+            next.isLooping = true
+            next.prepare()
+        } catch (unplayable: IOException) {
+            next.release()
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, previousVolume, 0)
+            onChange(false)
+            return
         }
+        next.start()
+        player = next
         handler.postDelayed(timeout, RING_MILLIS)
         onChange(true)
     }

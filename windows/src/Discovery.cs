@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -15,10 +16,30 @@ namespace Duet
         public string Name;
         public string Model;
         public string Manufacturer;
-        public IPAddress Address;
-        public int Port;
-        public bool Disconnected;
+        public Route Route;
         public bool Resume;
+        public readonly DateTime Seen = DateTime.UtcNow;
+
+        public static Announce Read(Dictionary<string, object> message, Route route) =>
+            message == null || message.Str("t") != "announce" || message.Str("id") == null ? null : new Announce
+            {
+                Id = message.Str("id"),
+                Name = message.Str("name") ?? "Android phone",
+                Model = message.Str("model") ?? "",
+                Manufacturer = message.Str("manufacturer") ?? "",
+                Route = route,
+                Resume = message.Bool("resume")
+            };
+
+        public static bool Unreadable(Exception error) => error is ArgumentException || error is FormatException || error is InvalidCastException || error is OverflowException;
+    }
+
+    sealed class FoundPhone
+    {
+        public Announce WiFi;
+        public Announce Bluetooth;
+
+        public Announce Preferred => WiFi ?? Bluetooth;
     }
 
     sealed class Discovery : IDisposable
@@ -26,6 +47,7 @@ namespace Duet
         public const int Port = 47820;
 
         readonly UdpClient udp = new UdpClient(new IPEndPoint(IPAddress.Any, 0)) { EnableBroadcast = true };
+        readonly Dictionary<string, object> request;
         readonly byte[] probe;
         Timer timer;
 
@@ -34,7 +56,18 @@ namespace Duet
 
         public Discovery(string pcId, string pcName)
         {
-            probe = Encoding.UTF8.GetBytes(Json.Write(Json.Message("discover", "v", 1, "pcId", pcId, "pcName", pcName)));
+            request = Json.Message("discover", "v", 1, "pcId", pcId, "pcName", pcName);
+            probe = Encoding.UTF8.GetBytes(Json.Write(request));
+        }
+
+        public Announce Ask(Route route, string pinnedFingerprint)
+        {
+            using (var channel = TlsChannel.Open(route, Route.SessionService, pinnedFingerprint, 4000))
+            {
+                channel.Stream.ReadTimeout = 10000;
+                channel.WriteLine(request);
+                return Announce.Read(Json.Read(channel.ReadLine() ?? "{}"), route) ?? throw new IOException(route + " did not announce itself");
+            }
         }
 
         public void Start()
@@ -90,31 +123,27 @@ namespace Duet
                 {
                     continue;
                 }
+                catch (SocketException error)
+                {
+                    Log.Write("discovery receive: " + error.SocketErrorCode);
+                    Thread.Sleep(1000);
+                    continue;
+                }
                 catch (ObjectDisposedException)
                 {
                     return;
                 }
-                Dictionary<string, object> message;
+                Announce announce;
                 try
                 {
-                    message = Json.Read(Encoding.UTF8.GetString(data));
+                    var message = Json.Read(Encoding.UTF8.GetString(data));
+                    announce = Announce.Read(message, Route.WiFi(from.Address, message?.Int("port") ?? 47821));
                 }
-                catch (ArgumentException)
+                catch (Exception error) when (Announce.Unreadable(error))
                 {
                     continue;
                 }
-                if (message == null || message.Str("t") != "announce" || message.Str("id") == null) continue;
-                Announced?.Invoke(new Announce
-                {
-                    Id = message.Str("id"),
-                    Name = message.Str("name") ?? "Android phone",
-                    Model = message.Str("model") ?? "",
-                    Manufacturer = message.Str("manufacturer") ?? "",
-                    Address = from.Address,
-                    Port = message.Int("port") ?? 47821,
-                    Disconnected = message.Bool("disconnected"),
-                    Resume = message.Bool("resume")
-                });
+                if (announce != null) Announced?.Invoke(announce);
             }
         }
 

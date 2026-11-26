@@ -49,16 +49,19 @@ namespace Duet
         string Status()
         {
             var phone = controller.Phone;
+            if (controller.State == LinkState.Pairing) return "pairing with " + controller.PairingWith.Name;
             if (phone == null) return "no phone paired";
             if (controller.State == LinkState.Disconnected) return "disconnected from " + phone.Name;
+            if (controller.State == LinkState.Connecting) return "connecting to " + phone.Name;
             if (controller.State != LinkState.Connected) return "looking for " + phone.Name;
             var battery = controller.BatteryLevel != null ? " · " + controller.BatteryLevel + "%" : "";
+            var transport = controller.OverBluetooth ? " · Bluetooth" : " · Wi-Fi";
             switch (controller.Mode)
             {
-                case StreamMode.Audio: return phone.Name + battery + " · audio";
-                case StreamMode.Screen: return phone.Name + battery + " · screen";
-                case StreamMode.Connecting: return phone.Name + battery + " · connecting";
-                default: return phone.Name + battery;
+                case StreamMode.Audio: return phone.Name + battery + transport + " · audio";
+                case StreamMode.Screen: return phone.Name + battery + transport + " · screen";
+                case StreamMode.Connecting: return phone.Name + battery + transport + " · connecting";
+                default: return phone.Name + battery + transport;
             }
         }
 
@@ -74,8 +77,8 @@ namespace Duet
             {
                 if (mode == StreamMode.Audio || mode == StreamMode.Screen || mode == StreamMode.Connecting)
                     menu.Items.Add(mode == StreamMode.Audio ? "Stop audio" : mode == StreamMode.Screen ? "Stop mirroring" : "Cancel", null, (s, e) => controller.StopStream(null));
-                if (mode != StreamMode.Audio) menu.Items.Add("Play phone audio", null, (s, e) => controller.StartStream(StreamMode.Audio));
-                if (mode != StreamMode.Screen) menu.Items.Add("Mirror phone screen", null, (s, e) => controller.StartStream(StreamMode.Screen));
+                if (mode != StreamMode.Audio && mode != StreamMode.Connecting) menu.Items.Add("Play phone audio", null, (s, e) => controller.StartStream(StreamMode.Audio));
+                if (mode != StreamMode.Screen && mode != StreamMode.Connecting) menu.Items.Add("Mirror phone screen", null, (s, e) => controller.StartStream(StreamMode.Screen));
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(controller.Ringing ? "Stop ringing" : "Ring phone", null, (s, e) => controller.Ring());
                 menu.Items.Add("Send clipboard to phone", null, (s, e) => controller.SendClipboard());

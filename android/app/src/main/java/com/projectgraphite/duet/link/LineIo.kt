@@ -18,6 +18,8 @@ fun InputStream.readLineUtf8(): String? {
     }
 }
 
+fun fitsOnOneLine(line: String) = line.toByteArray(Charsets.UTF_8).size < MAX_LINE_BYTES
+
 inline fun <reified T> OutputStream.writeMessage(message: T) {
     write((DuetJson.encodeToString(message) + "\n").toByteArray(Charsets.UTF_8))
     flush()

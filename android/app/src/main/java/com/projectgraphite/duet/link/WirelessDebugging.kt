@@ -32,22 +32,36 @@ class WirelessDebugging(private val context: Context) {
 
     private val connectWatch = ServiceWatch("_adb-tls-connect._tcp") { port -> _state.update { read(port, it.pairingPort) } }
     private val pairingWatch = ServiceWatch("_adb-tls-pairing._tcp") { port -> _state.update { read(it.tlsPort, port) } }
+    private var watchingServices = false
 
     fun start() {
         resolver.registerContentObserver(Settings.Global.getUriFor(ADB_WIFI_ENABLED), false, observer)
         resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED), false, observer)
-        connectWatch.start()
-        pairingWatch.start()
         refresh()
     }
 
     fun stop() {
         resolver.unregisterContentObserver(observer)
-        connectWatch.stop()
-        pairingWatch.stop()
+        watchServices(false)
     }
 
-    fun refresh() = _state.update { read(it.tlsPort, it.pairingPort) }
+    @Synchronized
+    fun watchServices(enabled: Boolean) {
+        watchingServices = enabled
+        if (enabled) return refresh()
+        connectWatch.stop()
+        pairingWatch.stop()
+        _state.update { read(null, null) }
+    }
+
+    @Synchronized
+    fun refresh() {
+        if (watchingServices) {
+            connectWatch.start()
+            pairingWatch.start()
+        }
+        _state.update { read(it.tlsPort, it.pairingPort) }
+    }
 
     fun enable() {
         if (!canEnable()) return
@@ -65,38 +79,50 @@ class WirelessDebugging(private val context: Context) {
         developerOptions = developerOptionsEnabled,
     )
 
-    private inner class ServiceWatch(private val type: String, private val onPort: (Int?) -> Unit) : NsdManager.DiscoveryListener {
+    private inner class ServiceWatch(private val type: String, private val onPort: (Int?) -> Unit) {
         private val pending = ArrayDeque<NsdServiceInfo>()
         private var resolving = false
         private var ownService: String? = null
-        private var active = false
+        @Volatile private var listener: NsdManager.DiscoveryListener? = null
 
         fun start() {
-            if (active) return
-            active = true
-            nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, this)
+            if (listener != null) return
+            val next = object : NsdManager.DiscoveryListener {
+                override fun onServiceFound(service: NsdServiceInfo) {
+                    handler.post {
+                        pending.addLast(service)
+                        resolveNext()
+                    }
+                }
+
+                override fun onServiceLost(service: NsdServiceInfo) {
+                    handler.post {
+                        if (service.serviceName == ownService) {
+                            ownService = null
+                            report(null)
+                        }
+                    }
+                }
+
+                override fun onDiscoveryStarted(serviceType: String) = Unit
+                override fun onDiscoveryStopped(serviceType: String) = Unit
+                override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                    if (listener === this) listener = null
+                }
+                override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+            }
+            listener = next
+            nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, next)
         }
 
         fun stop() {
-            if (!active) return
-            active = false
-            nsd.stopServiceDiscovery(this)
+            val current = listener ?: return
+            listener = null
+            nsd.stopServiceDiscovery(current)
         }
 
-        override fun onServiceFound(service: NsdServiceInfo) {
-            handler.post {
-                pending.addLast(service)
-                resolveNext()
-            }
-        }
-
-        override fun onServiceLost(service: NsdServiceInfo) {
-            handler.post {
-                if (service.serviceName == ownService) {
-                    ownService = null
-                    onPort(null)
-                }
-            }
+        private fun report(port: Int?) {
+            if (listener != null) onPort(port)
         }
 
         @Suppress("DEPRECATION")
@@ -117,20 +143,13 @@ class WirelessDebugging(private val context: Context) {
                         resolving = false
                         if (service.host?.hostAddress in DeviceInfo.localIpv4Addresses()) {
                             ownService = service.serviceName
-                            onPort(service.port)
+                            report(service.port)
                         }
                         resolveNext()
                     }
                 }
             })
         }
-
-        override fun onDiscoveryStarted(serviceType: String) = Unit
-        override fun onDiscoveryStopped(serviceType: String) = Unit
-        override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-            active = false
-        }
-        override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
     }
 
     private companion object {

@@ -1,10 +1,12 @@
 using System;
 using System.IO;
-using System.Text;
-using System.Web.Script.Serialization;
 
 namespace Duet
 {
+    enum ConnectOver { Auto, WiFi, Bluetooth }
+
+    enum AudioOver { WiFiOrUsb, Bluetooth }
+
     sealed class Settings
     {
         static readonly string FilePath = Path.Combine(Log.DataDir, "settings.json");
@@ -16,16 +18,16 @@ namespace Duet
         public int AudioDelayMs = 100;
         public bool StopOnLock = true;
         public bool MirrorNotifications = true;
+        public ConnectOver ConnectOver;
+        public AudioOver AudioOver;
 
         public event Action Changed;
 
-        public static Settings Load() =>
-            File.Exists(FilePath) ? new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FilePath, Encoding.UTF8)) : new Settings();
+        public static Settings Load() => Json.Load<Settings>(FilePath) ?? new Settings();
 
         public void Save()
         {
-            Directory.CreateDirectory(Log.DataDir);
-            File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(this), Encoding.UTF8);
+            Json.Save(FilePath, this);
             Changed?.Invoke();
         }
     }

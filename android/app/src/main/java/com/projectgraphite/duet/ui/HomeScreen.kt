@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.ui
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -24,7 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,6 +57,7 @@ import com.projectgraphite.duet.R
 import com.projectgraphite.duet.link.DeviceInfo
 import com.projectgraphite.duet.link.Link
 import com.projectgraphite.duet.link.LinkService
+import com.projectgraphite.duet.protocol.BluetoothState
 
 @Composable
 fun HomeScreen(link: Link, resumeCount: Int) {
@@ -63,13 +70,16 @@ fun HomeScreen(link: Link, resumeCount: Int) {
     val mirrorNotifications by link.preferences.mirrorNotifications.collectAsState()
     val pcs by link.trust.pcs.collectAsState()
     val disconnected by link.preferences.disconnected.collectAsState()
+    val overBluetooth by link.connectedOverBluetooth.collectAsState()
+    val bluetooth by link.bluetooth.state.collectAsState()
+    val pairedWithComputer by link.bluetooth.pairedWithComputer.collectAsState()
     val connected = pc != null
     val setup = remember(resumeCount, adb) { SetupStatus.read(context, link) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val essentialsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
     LaunchedEffect(Unit) {
         val missing = buildList {
-            if (!setup.localNetwork) add(LOCAL_NETWORK)
+            if (!setup.nearbyDevices) addAll(NEARBY_DEVICES)
             if (!setup.notifications) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         if (missing.isNotEmpty()) essentialsLauncher.launch(missing.toTypedArray())
@@ -92,15 +102,14 @@ fun HomeScreen(link: Link, resumeCount: Int) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when {
                     disconnected -> Badge("Disconnected", Graphite.Muted)
-                    connected -> Badge("Connected", Graphite.Live)
+                    connected -> Badge(if (overBluetooth) "Connected · Bluetooth" else "Connected · Wi-Fi", Graphite.Live)
                     else -> Badge("Waiting", Graphite.Wip)
                 }
-                Spacer(Modifier.weight(1f))
-                Eyebrow(DeviceInfo.name(context))
+                Eyebrow(DeviceInfo.name(context), Modifier.weight(1f).padding(start = 12.dp).wrapContentWidth(Alignment.End))
             }
-            Text(if (disconnected) "Disconnected" else pc?.name ?: "Your PC", style = Graphite.Title, modifier = Modifier.padding(top = 16.dp))
+            Text((pc ?: pcs.singleOrNull())?.name ?: "Your PC", style = Graphite.Title, modifier = Modifier.padding(top = 16.dp))
             Text(
-                if (disconnected) "Duet stays off until you connect again, from here or from your PC." else streamDescription(stream.mode, stream.error, connected),
+                if (disconnected) "Your PC won't reconnect until you press Connect here or on the PC." else streamDescription(stream.mode, stream.error, stream.via, connected),
                 style = Graphite.Small, color = Graphite.Muted, modifier = Modifier.padding(top = 4.dp, bottom = 20.dp),
             )
             if (disconnected) {
@@ -108,8 +117,8 @@ fun HomeScreen(link: Link, resumeCount: Int) {
                 return@Card
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GraphiteButton("Play audio", ButtonStyle.Primary, connected && stream.mode != "audio", Modifier.weight(1f)) { link.requestStream("audio") }
-                GraphiteButton("Mirror screen", ButtonStyle.Secondary, connected && stream.mode != "screen", Modifier.weight(1f)) { link.requestStream("screen") }
+                GraphiteButton("Play audio", ButtonStyle.Primary, connected && stream.mode != "audio" && stream.mode != "connecting", Modifier.weight(1f)) { link.requestStream("audio") }
+                GraphiteButton("Mirror screen", ButtonStyle.Secondary, connected && stream.mode != "screen" && stream.mode != "connecting", Modifier.weight(1f)) { link.requestStream("screen") }
             }
             if (stream.mode != "idle") {
                 Spacer(Modifier.size(8.dp))
@@ -118,24 +127,19 @@ fun HomeScreen(link: Link, resumeCount: Int) {
             Spacer(Modifier.size(8.dp))
             GraphiteButton("Send clipboard to PC", ButtonStyle.Quiet, connected, Modifier.fillMaxWidth()) {
                 val text = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-                val message = when {
-                    text.isNullOrEmpty() -> "Your clipboard is empty"
-                    link.sendClipboard(text) -> "Copied to your PC's clipboard"
-                    else -> LinkService.NOT_CONNECTED
-                }
+                val message = if (text.isNullOrEmpty()) "Your clipboard is empty" else link.sendClipboard(text).message
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
-            GraphiteButton("Disconnect", ButtonStyle.Quiet, true, Modifier.fillMaxWidth()) { link.disconnect() }
+            if (pcs.isNotEmpty()) GraphiteButton("Disconnect", ButtonStyle.Quiet, true, Modifier.fillMaxWidth()) { link.disconnect() }
         }
 
         Column {
             SectionHeading("Setup", "What Duet needs on this phone")
-            val developerOptions = setup.developerOptions
             PanelRows(
                 buildList {
-                    if (Build.VERSION.SDK_INT >= LOCAL_NETWORK_SDK) add {
-                        ChecklistRow("Local network", "Lets your PC find and connect to this phone on your Wi-Fi", setup.localNetwork, "Allow") {
-                            permissionLauncher.launch(LOCAL_NETWORK)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add {
+                        ChecklistRow("Nearby devices", "Lets your PC find this phone on Wi-Fi and connect over Bluetooth", setup.nearbyDevices, "Allow") {
+                            essentialsLauncher.launch(NEARBY_DEVICES.toTypedArray())
                         }
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add {
@@ -158,30 +162,45 @@ fun HomeScreen(link: Link, resumeCount: Int) {
                             permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                         }
                     }
-                    add {
+                },
+            )
+        }
+
+        Column {
+            SectionHeading("Connections", "Wi-Fi when both are on the same network, Bluetooth when they aren't")
+            val developerOptions = setup.developerOptions
+            PanelRows(
+                listOf(
+                    {
+                        when {
+                            bluetooth == BluetoothState.Unsupported -> ChecklistRow("Bluetooth", "This phone has no Bluetooth", false, null) { }
+                            bluetooth == BluetoothState.Denied -> ChecklistRow("Bluetooth", "Allow Nearby devices first", false, null) { }
+                            bluetooth == BluetoothState.Off -> ChecklistRow("Bluetooth", "Turn it on to connect without Wi-Fi", false, "Turn on") {
+                                context.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                            }
+                            !pairedWithComputer -> ChecklistRow("Bluetooth", "Pair this phone with your PC in Bluetooth settings", false, "Open") {
+                                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            }
+                            else -> ChecklistRow("Bluetooth", "Ready. Audio, notifications, clipboard and files work without Wi-Fi", true, null) { }
+                        }
+                    },
+                    {
                         ChecklistRow(
                             "Wireless debugging",
                             when {
-                                Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "Audio and screen streaming need Android 11 or later"
+                                Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "Uncompressed audio and screen mirroring over Wi-Fi need Android 11 or later"
+                                adb.wirelessDebugging -> "On. Your PC uses it for uncompressed audio and screen mirroring over Wi-Fi"
+                                adb.canEnable -> "Duet turns it on when your PC streams"
                                 !developerOptions -> "Turn on Developer options: Settings > About phone > Software information, tap Build number 7 times"
-                                adb.wirelessDebugging -> "On. Your PC streams audio and screen through it"
-                                else -> "Turn it on in Developer options to stream audio and screen"
+                                else -> "Turn it on in Developer options for uncompressed audio and screen mirroring over Wi-Fi"
                             },
-                            adb.wirelessDebugging,
+                            adb.wirelessDebugging || adb.canEnable,
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "Open" else null,
                         ) {
                             context.startActivity(Intent(if (developerOptions) Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS else Settings.ACTION_DEVICE_INFO_SETTINGS))
                         }
-                    }
-                    add {
-                        ChecklistRow(
-                            "Auto-enable wireless debugging",
-                            if (adb.canEnable) "Granted. Duet turns wireless debugging back on when your PC needs it" else "Your PC grants this the first time it streams",
-                            adb.canEnable,
-                            null,
-                        ) { }
-                    }
-                },
+                    },
+                ),
             )
         }
 
@@ -190,10 +209,7 @@ fun HomeScreen(link: Link, resumeCount: Int) {
             PanelRows(
                 listOf(
                     {
-                        SettingRow("Stay available", "Lets your PC find this phone in the background", stayAvailable) { enabled ->
-                            link.preferences.setStayAvailable(enabled)
-                            if (enabled) LinkService.start(context) else LinkService.stop(context)
-                        }
+                        SettingRow("Stay available", "Lets your PC find this phone in the background", stayAvailable) { link.preferences.setStayAvailable(it) }
                     },
                     { SettingRow("Mirror notifications", "Sends new notifications to your PC", mirrorNotifications) { link.preferences.setMirrorNotifications(it) } },
                 ),
@@ -245,22 +261,27 @@ fun HomeScreen(link: Link, resumeCount: Int) {
     }
 }
 
-private fun streamDescription(mode: String, error: String?, connected: Boolean) = when {
+private fun streamDescription(mode: String, error: String?, via: String?, connected: Boolean) = when {
     error == "needs-adb-pairing" -> "Your PC needs the wireless debugging pairing code. Follow Set up streaming on the PC."
     error == "adb-unavailable" -> "Your PC couldn't reach this phone through wireless debugging."
     error == "engine-failed" -> "Streaming stopped unexpectedly."
+    error == "needs-wifi" -> "Screen mirroring needs Wi-Fi or a USB cable."
+    error == "bluetooth-unavailable" -> "Your PC couldn't open Bluetooth audio. Check this phone is paired with it in Bluetooth settings."
+    mode == "audio" && via == "bluetooth" -> "Playing this phone's audio on your PC over Bluetooth"
     mode == "audio" -> "Playing this phone's audio on your PC"
     mode == "screen" -> "Mirroring this screen to your PC"
     mode == "connecting" -> "Connecting…"
     connected -> "Ready to stream"
-    else -> "Open Duet on your PC on this Wi-Fi. It finds this phone by name."
+    else -> "Open Duet on your PC. It finds this phone on Wi-Fi or over Bluetooth."
 }
 
-private const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
-private const val LOCAL_NETWORK_SDK = 37
+private val NEARBY_DEVICES = buildList {
+    if (Build.VERSION.SDK_INT >= 37) add("android.permission.ACCESS_LOCAL_NETWORK")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(Manifest.permission.BLUETOOTH_CONNECT)
+}
 
 private data class SetupStatus(
-    val localNetwork: Boolean,
+    val nearbyDevices: Boolean,
     val notifications: Boolean,
     val unrestrictedBattery: Boolean,
     val notificationAccess: Boolean,
@@ -269,7 +290,7 @@ private data class SetupStatus(
 ) {
     companion object {
         fun read(context: Context, link: Link) = SetupStatus(
-            localNetwork = Build.VERSION.SDK_INT < LOCAL_NETWORK_SDK || granted(context, LOCAL_NETWORK),
+            nearbyDevices = NEARBY_DEVICES.all { granted(context, it) },
             notifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted(context, Manifest.permission.POST_NOTIFICATIONS),
             unrestrictedBattery = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName),
             notificationAccess = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
@@ -283,7 +304,10 @@ private data class SetupStatus(
 
 @Composable
 private fun ChecklistRow(title: String, detail: String, done: Boolean, action: String?, onAction: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = if (done) "Done" else "Not done" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         StateMark(done)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -299,12 +323,15 @@ private fun ChecklistRow(title: String, detail: String, done: Boolean, action: S
 
 @Composable
 private fun SettingRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = Graphite.Body)
             Text(detail, style = Graphite.Small, color = Graphite.Muted)
         }
         Spacer(Modifier.width(12.dp))
-        GraphiteToggle(checked, onChange)
+        GraphiteToggle(checked)
     }
 }

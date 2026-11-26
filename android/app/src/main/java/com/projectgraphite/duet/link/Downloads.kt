@@ -59,7 +59,7 @@ object Downloads {
         return SavedFile(target.name, null)
     }
 
-    private fun copyExactly(input: InputStream, output: OutputStream, size: Long) {
+    fun copyExactly(input: InputStream, output: OutputStream, size: Long) {
         val buffer = ByteArray(64 * 1024)
         var remaining = size
         while (remaining > 0) {

@@ -16,13 +16,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Graphite.Paper.toArgb()), SystemBarStyle.dark(Graphite.Paper.toArgb()))
         super.onCreate(savedInstanceState)
-        if (link.preferences.stayAvailable.value) LinkService.start(this)
         setContent { DuetTheme { HomeScreen(link, resumeCount.intValue) } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        LinkService.start(this)
     }
 
     override fun onResume() {
         super.onResume()
         link.wirelessDebugging.refresh()
+        link.bluetooth.refresh()
         resumeCount.intValue++
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !link.preferences.stayAvailable.value) LinkService.stop(this)
     }
 }

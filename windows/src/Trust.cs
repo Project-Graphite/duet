@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
 using System.Web.Script.Serialization;
 
 namespace Duet
@@ -18,6 +17,7 @@ namespace Duet
         public string SealedToken;
         public string Host;
         public int Port;
+        public ulong BluetoothAddress;
         public bool Disconnected;
 
         [ScriptIgnore]
@@ -25,6 +25,23 @@ namespace Duet
         {
             get => Convert.ToBase64String(ProtectedData.Unprotect(Convert.FromBase64String(SealedToken), null, DataProtectionScope.CurrentUser));
             set => SealedToken = Convert.ToBase64String(ProtectedData.Protect(Convert.FromBase64String(value), null, DataProtectionScope.CurrentUser));
+        }
+
+        [ScriptIgnore]
+        public bool TokenReadable
+        {
+            get
+            {
+                try
+                {
+                    return Token != null;
+                }
+                catch (Exception error) when (error is CryptographicException || error is ArgumentNullException || error is FormatException)
+                {
+                    Log.Write("token for " + Name + " cannot be unsealed: " + error.Message);
+                    return false;
+                }
+            }
         }
     }
 
@@ -39,17 +56,14 @@ namespace Duet
 
         public static Trust Load()
         {
-            if (File.Exists(FilePath)) return new JavaScriptSerializer().Deserialize<Trust>(File.ReadAllText(FilePath, Encoding.UTF8));
-            var trust = new Trust();
+            var trust = Json.Load<Trust>(FilePath);
+            if (trust != null) return trust;
+            trust = new Trust();
             trust.Save();
             return trust;
         }
 
-        public void Save()
-        {
-            Directory.CreateDirectory(Log.DataDir);
-            File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(this), Encoding.UTF8);
-        }
+        public void Save() => Json.Save(FilePath, this);
 
         public void Remember(PairedPhone phone)
         {

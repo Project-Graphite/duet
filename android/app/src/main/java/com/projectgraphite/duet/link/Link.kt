@@ -18,6 +18,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.service.notification.StatusBarNotification
 import com.projectgraphite.duet.protocol.Battery
+import com.projectgraphite.duet.protocol.Bluetooth
 import com.projectgraphite.duet.protocol.Clipboard
 import com.projectgraphite.duet.protocol.DISCOVERY_PORT
 import com.projectgraphite.duet.protocol.Disconnect
@@ -31,11 +32,14 @@ import com.projectgraphite.duet.protocol.Hello
 import com.projectgraphite.duet.protocol.NotificationPosted
 import com.projectgraphite.duet.protocol.NotificationRemoved
 import com.projectgraphite.duet.protocol.PROTOCOL_VERSION
+import com.projectgraphite.duet.protocol.PairNonce
 import com.projectgraphite.duet.protocol.PairRequest
+import com.projectgraphite.duet.protocol.PairReveal
 import com.projectgraphite.duet.protocol.Paired
 import com.projectgraphite.duet.protocol.PairingCode
 import com.projectgraphite.duet.protocol.Pong
 import com.projectgraphite.duet.protocol.Rejected
+import com.projectgraphite.duet.protocol.RingState
 import com.projectgraphite.duet.protocol.SESSION_PORT
 import com.projectgraphite.duet.protocol.StreamRequest
 import com.projectgraphite.duet.protocol.StreamState
@@ -44,13 +48,20 @@ import com.projectgraphite.duet.protocol.parseMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
@@ -63,16 +74,25 @@ import java.io.OutputStream
 import java.net.BindException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
-data class StreamStatus(val mode: String = "idle", val error: String? = null)
+data class StreamStatus(val mode: String = "idle", val error: String? = null, val via: String? = null)
+
+enum class ClipboardSend(val message: String) {
+    Sent("Copied to your PC's clipboard"),
+    NotConnected(LinkService.NOT_CONNECTED),
+    TooLarge("Too much text to send. Share it as a file instead."),
+}
 
 data class PendingPairing(val pcId: String, val pcName: String, val code: String) {
     val formattedCode: String get() = code.chunked(3).joinToString(" ")
@@ -82,9 +102,13 @@ class Link(private val context: Context) {
     val preferences = AppPreferences(context)
     val trust = TrustStore(context)
     val wirelessDebugging = WirelessDebugging(context)
+    val bluetooth = BluetoothBridge(context)
 
     private val _connectedPc = MutableStateFlow<PairedPc?>(null)
     val connectedPc: StateFlow<PairedPc?> = _connectedPc.asStateFlow()
+
+    private val _connectedOverBluetooth = MutableStateFlow(false)
+    val connectedOverBluetooth: StateFlow<Boolean> = _connectedOverBluetooth.asStateFlow()
 
     private val _stream = MutableStateFlow(StreamStatus())
     val stream: StateFlow<StreamStatus> = _stream.asStateFlow()
@@ -99,15 +123,21 @@ class Link(private val context: Context) {
     private val wifiLock = StreamWifiLock(context)
     private val ringer = Ringer(context) { ringing ->
         if (ringing) DuetNotifications.showRinging(context) else DuetNotifications.cancelRinging(context)
+        session.get()?.post(RingState(ringing))
     }
+    private val unidentified = Semaphore(MAX_UNIDENTIFIED)
+    private val unidentifiedPeers = ConcurrentHashMap<InetAddress, Int>()
+    private val connections = ConcurrentHashMap.newKeySet<SSLSocket>()
+    private val pairingDecision = AtomicReference<CompletableDeferred<Boolean>?>(null)
 
     private var scope: CoroutineScope? = null
     private var discoverySocket: DatagramSocket? = null
     private var serverSocket: SSLServerSocket? = null
     private var multicastLock: WifiManager.MulticastLock? = null
-    private var pairingDecision: CompletableDeferred<Boolean>? = null
     private var battery = Battery(0, false)
-    @Volatile private var resumeUntil = 0L
+    @Volatile private var resumeRequested = false
+    @Volatile private var pairingQuietUntil = 0L
+    @Volatile private var outdatedPcNoticeAt = 0L
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -146,8 +176,13 @@ class Link(private val context: Context) {
             discovery.close()
         }
         linkScope.launch { acceptSessions(server) }
+        bluetooth.start(linkScope, server.localPort)
         linkScope.launch { wirelessDebugging.state.collect { session.get()?.post(it) } }
-        linkScope.launch { stream.collect { wifiLock.hold(it.mode != "idle") } }
+        linkScope.launch { bluetooth.state.collect { session.get()?.post(Bluetooth(it)) } }
+        linkScope.launch {
+            combine(stream, connectedOverBluetooth) { status, overBluetooth -> status.mode != "idle" && status.via != "bluetooth" && !overBluetooth }
+                .collect { wifiLock.hold(it) }
+        }
     }
 
     fun stop() {
@@ -159,16 +194,22 @@ class Link(private val context: Context) {
         linkScope.cancel()
         context.unregisterReceiver(batteryReceiver)
         wirelessDebugging.stop()
+        bluetooth.stop()
         multicastLock?.release()
         wifiLock.hold(false)
         ringer.stop()
-        pairingDecision?.complete(false)
+        connections.forEach { it.close() }
+        pairingDecision.get()?.complete(false)
+        _pendingPairing.value = null
+        DuetNotifications.cancelPairing(context)
         _connectedPc.value = null
+        _connectedOverBluetooth.value = false
         _stream.value = StreamStatus()
     }
 
     fun disconnect() {
         preferences.setDisconnected(true)
+        resumeRequested = false
         session.get()?.let { active ->
             active.post(Disconnect())
             active.finish()
@@ -177,17 +218,23 @@ class Link(private val context: Context) {
 
     fun connect() {
         preferences.setDisconnected(false)
-        resumeUntil = System.currentTimeMillis() + RESUME_WINDOW_MILLIS
+        resumeRequested = true
     }
 
     fun requestStream(mode: String): Boolean = session.get()?.post(StreamRequest(mode)) != null
 
-    fun sendClipboard(text: String): Boolean = session.get()?.post(Clipboard(text)) != null
+    fun sendClipboard(text: String): ClipboardSend {
+        val line = DuetJson.encodeToString(Clipboard(text))
+        if (!fitsOnOneLine(line)) return ClipboardSend.TooLarge
+        val active = session.get() ?: return ClipboardSend.NotConnected
+        active.enqueue(line)
+        return ClipboardSend.Sent
+    }
 
     fun stopRinging() = ringer.stop()
 
     fun decidePairing(accept: Boolean) {
-        pairingDecision?.complete(accept)
+        pairingDecision.get()?.complete(accept)
     }
 
     fun forget(pcId: String) {
@@ -210,7 +257,7 @@ class Link(private val context: Context) {
     }
 
     fun mirrorRemoved(notification: StatusBarNotification) {
-        if (preferences.mirrorNotifications.value) session.get()?.post(NotificationRemoved(notification.key))
+        if (preferences.mirrorNotifications.value && notification.packageName != context.packageName) session.get()?.post(NotificationRemoved(notification.key))
     }
 
     fun offerFiles(uris: List<Uri>): Boolean {
@@ -241,62 +288,141 @@ class Link(private val context: Context) {
         return socket
     }
 
-    private fun answerDiscovery(socket: DatagramSocket, port: Int) {
+    private suspend fun answerDiscovery(socket: DatagramSocket, port: Int) {
         val buffer = ByteArray(4096)
         while (!socket.isClosed) {
-            val packet = DatagramPacket(buffer, buffer.size)
-            socket.receive(packet)
-            val (type, body) = parseMessage(String(packet.data, 0, packet.length, Charsets.UTF_8)) ?: continue
-            if (type != "discover" || runCatching { body.decode<Discover>() }.getOrNull()?.v != PROTOCOL_VERSION) continue
-            val announce = DeviceInfo.announce(context, preferences.deviceId, port, preferences.disconnected.value, System.currentTimeMillis() < resumeUntil)
-            val reply = DuetJson.encodeToString(announce).toByteArray(Charsets.UTF_8)
-            socket.send(DatagramPacket(reply, reply.size, packet.socketAddress))
+            try {
+                val packet = DatagramPacket(buffer, buffer.size)
+                socket.receive(packet)
+                if (!packet.address.isNearby()) continue
+                val (type, body) = parseMessage(String(packet.data, 0, packet.length, Charsets.UTF_8)) ?: continue
+                if (type != "discover" || runCatching { body.decode<Discover>() }.getOrNull()?.v != PROTOCOL_VERSION) continue
+                val reply = DuetJson.encodeToString(announcement(port)).toByteArray(Charsets.UTF_8)
+                socket.send(DatagramPacket(reply, reply.size, packet.socketAddress))
+            } catch (failed: IOException) {
+                if (!socket.isClosed) delay(RETRY_MILLIS)
+            }
         }
     }
 
-    private fun acceptSessions(server: SSLServerSocket) {
+    @OptIn(DelicateCoroutinesApi::class)
+    private suspend fun acceptSessions(server: SSLServerSocket) {
         while (!server.isClosed) {
-            val socket = server.accept() as SSLSocket
-            scope?.launch { socket.use { handle(it) } } ?: socket.close()
+            val socket = try {
+                server.accept() as SSLSocket
+            } catch (failed: IOException) {
+                if (!server.isClosed) delay(RETRY_MILLIS)
+                continue
+            }
+            scope?.launch(start = CoroutineStart.ATOMIC) {
+                connections += socket
+                try {
+                    socket.use { handle(it) }
+                } finally {
+                    connections -= socket
+                }
+            } ?: socket.close()
         }
     }
+
+    private fun announcement(port: Int) =
+        DeviceInfo.announce(context, preferences.deviceId, port, preferences.disconnected.value, resumeRequested)
+
+    private fun SSLSocket.isBridged() = inetAddress.isLoopbackAddress && port in bluetooth.localPorts
 
     private suspend fun handle(socket: SSLSocket) {
-        socket.soTimeout = HANDSHAKE_TIMEOUT_MILLIS
-        socket.startHandshake()
+        val peer = socket.inetAddress
+        if (!socket.isBridged() && !peer.isNearby()) return
         val input = BufferedInputStream(socket.inputStream)
         val output = BufferedOutputStream(socket.outputStream)
-        val (type, body) = input.readLineUtf8()?.let(::parseMessage) ?: return
+        if (!unidentified.tryAcquire()) return
         try {
+            val (type, body, pairing) = try {
+                if (unidentifiedPeers.merge(peer, 1, Int::plus)!! > MAX_UNIDENTIFIED_PER_PEER && !peer.isLoopbackAddress) return
+                coroutineScope {
+                    val deadline = launch {
+                        delay(HANDSHAKE_TIMEOUT_MILLIS.toLong())
+                        socket.close()
+                    }
+                    socket.soTimeout = HANDSHAKE_TIMEOUT_MILLIS
+                    socket.startHandshake()
+                    input.readLineUtf8()?.let(::parseMessage)
+                        ?.let { (type, body) -> Triple(type, body, if (type == "pair") reveal(input, output, body.decode()) else null) }
+                        .also { deadline.cancel() }
+                }
+            } finally {
+                unidentified.release()
+                unidentifiedPeers.computeIfPresent(peer) { _, count -> (count - 1).takeIf { it > 0 } }
+            } ?: return
             when (type) {
-                "pair" -> pair(socket, input, output, body.decode())
+                "discover" -> if (body.decode<Discover>().v == PROTOCOL_VERSION) output.writeMessage(announcement(socket.localPort))
+                "pair" -> if (pairing == null) output.writeMessage(Rejected("malformed")) else pair(socket, input, output, pairing)
                 "hello" -> hello(socket, input, output, body.decode())
-                "fileGet" -> serveFile(output, body.decode())
-                "filePut" -> receiveFile(input, output, body.decode())
+                "fileGet" -> serveFile(socket, output, body.decode())
+                "filePut" -> receiveFile(socket, input, output, body.decode())
             }
         } catch (malformed: SerializationException) {
             output.writeMessage(Rejected("malformed"))
         }
     }
 
-    private suspend fun pair(socket: SSLSocket, input: InputStream, output: OutputStream, request: PairRequest) {
-        val nonce = runCatching { Base64.getDecoder().decode(request.nonce) }.getOrNull() ?: return
-        val pending = PendingPairing(request.pcId, request.pcName, PairingCode.compute(TlsIdentity.certificate.encoded, nonce))
+    private fun reveal(input: InputStream, output: OutputStream, request: PairRequest): PendingPairing? {
+        if (request.commit == null) {
+            if (System.currentTimeMillis() - outdatedPcNoticeAt >= PAIRING_QUIET_MILLIS) {
+                outdatedPcNoticeAt = System.currentTimeMillis()
+                DuetNotifications.showOutdatedPc(context, request.pcName)
+            }
+            return null
+        }
+        val commit = runCatching { Base64.getDecoder().decode(request.commit) }.getOrNull() ?: return null
+        val phoneNonce = ByteArray(16).also(random::nextBytes)
+        output.writeMessage(PairNonce(Base64.getEncoder().encodeToString(phoneNonce)))
+        val pcNonce = generateSequence { input.readLineUtf8() }.map(::parseMessage).firstOrNull { it?.first != "ping" }
+            ?.takeIf { (type, _) -> type == "pairReveal" }
+            ?.let { (_, body) -> runCatching { Base64.getDecoder().decode(body.decode<PairReveal>().nonce) }.getOrNull() }
+            ?.takeIf { PairingCode.revealMatches(commit, it) }
+            ?: return null
+        return PendingPairing(request.pcId, request.pcName, PairingCode.compute(TlsIdentity.certificate.encoded, pcNonce, phoneNonce))
+    }
+
+    private suspend fun pair(socket: SSLSocket, input: InputStream, output: OutputStream, pending: PendingPairing) {
         val decision = CompletableDeferred<Boolean>()
-        pairingDecision?.complete(false)
-        pairingDecision = decision
+        if (System.currentTimeMillis() < pairingQuietUntil || !pairingDecision.compareAndSet(null, decision)) return output.writeMessage(Rejected("busy"))
         _pendingPairing.value = pending
         DuetNotifications.showPairing(context, pending)
-        val accepted = withTimeoutOrNull(PAIRING_TIMEOUT_MILLIS) { decision.await() } ?: false
-        if (_pendingPairing.compareAndSet(pending, null)) DuetNotifications.cancelPairing(context)
-        if (!accepted) {
-            output.writeMessage(Rejected("declined"))
-            return
+        var accepted: Boolean? = null
+        try {
+            accepted = coroutineScope {
+                socket.soTimeout = PEER_POLL_MILLIS
+                val peerWatch = launch {
+                    while (true) {
+                        ensureActive()
+                        try {
+                            if (input.read() == -1) break
+                        } catch (idle: SocketTimeoutException) {
+                            continue
+                        }
+                    }
+                    decision.complete(false)
+                }
+                withTimeoutOrNull(PAIRING_TIMEOUT_MILLIS) { decision.await() }.also { peerWatch.cancelAndJoin() }
+            }
+        } finally {
+            if (accepted != true) pairingQuietUntil = System.currentTimeMillis() + PAIRING_QUIET_MILLIS
+            pairingDecision.set(null)
+            if (_pendingPairing.compareAndSet(pending, null)) DuetNotifications.cancelPairing(context)
         }
-        val token = ByteArray(32).also(random::nextBytes)
-        trust.add(request.pcId, request.pcName, token)
-        output.writeMessage(Paired(Base64.getEncoder().encodeToString(token)))
-        runSession(socket, input, output, request.pcId)
+        when (accepted) {
+            null -> output.writeMessage(Rejected("timeout"))
+            false -> output.writeMessage(Rejected("declined"))
+            true -> {
+                val token = ByteArray(32).also(random::nextBytes)
+                output.writeMessage(Paired(Base64.getEncoder().encodeToString(token)))
+                trust.add(pending.pcId, pending.pcName, token)
+                preferences.setDisconnected(false)
+                runSession(socket, input, output, pending.pcId)
+            }
+        }
     }
 
     private fun hello(socket: SSLSocket, input: InputStream, output: OutputStream, hello: Hello) {
@@ -315,12 +441,17 @@ class Link(private val context: Context) {
 
     private fun runSession(socket: SSLSocket, input: InputStream, output: OutputStream, pcId: String) {
         val linkScope = scope ?: return
+        val overBluetooth = socket.isBridged()
         val active = Session(socket, output, pcId, linkScope)
+        resumeRequested = false
         active.post(DeviceInfo.welcome(context, preferences.deviceId))
         active.post(battery)
-        wirelessDebugging.refresh()
-        active.post(wirelessDebugging.state.value)
         session.getAndSet(active)?.close()
+        wirelessDebugging.watchServices(!overBluetooth)
+        active.post(wirelessDebugging.state.value)
+        active.post(Bluetooth(bluetooth.state.value))
+        active.post(RingState(ringer.ringing))
+        _connectedOverBluetooth.value = overBluetooth
         _connectedPc.value = trust.find(pcId)
         socket.soTimeout = SESSION_TIMEOUT_MILLIS
         try {
@@ -338,7 +469,9 @@ class Link(private val context: Context) {
             active.close()
             if (session.compareAndSet(active, null)) {
                 _connectedPc.value = null
+                _connectedOverBluetooth.value = false
                 _stream.value = StreamStatus()
+                wirelessDebugging.watchServices(false)
             }
         }
     }
@@ -346,7 +479,7 @@ class Link(private val context: Context) {
     private fun onSessionMessage(active: Session, type: String, body: JsonObject): Boolean {
         when (type) {
             "ping" -> active.post(Pong())
-            "streamState" -> body.decode<StreamState>().let { _stream.value = StreamStatus(it.mode, it.error) }
+            "streamState" -> body.decode<StreamState>().let { _stream.value = StreamStatus(it.mode, it.error, it.via) }
             "enableWirelessDebugging" -> {
                 wirelessDebugging.enable()
                 active.post(wirelessDebugging.state.value)
@@ -368,24 +501,35 @@ class Link(private val context: Context) {
         return true
     }
 
-    private fun serveFile(output: OutputStream, request: FileGet) {
-        if (!trust.verify(request.pcId, request.token)) return output.writeMessage(Rejected("bad-token"))
-        val offer = offers.remove(request.id) ?: return output.writeMessage(Rejected("unknown-file"))
+    private fun serveFile(socket: SSLSocket, output: OutputStream, request: FileGet) {
+        if (!trust.verify(request.pcId, request.token)) return
+        val offer = offers.remove(request.id) ?: return
         val file = try {
             context.contentResolver.openInputStream(offer.uri)
         } catch (denied: SecurityException) {
             null
-        } ?: return output.writeMessage(Rejected("unreadable"))
-        file.use { it.copyTo(output, 64 * 1024) }
+        } ?: return
+        socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
+        file.use { Downloads.copyExactly(it, output, offer.size) }
         output.flush()
     }
 
-    private fun receiveFile(input: InputStream, output: OutputStream, request: FilePut) {
-        if (!trust.verify(request.pcId, request.token)) return output.writeMessage(Rejected("bad-token"))
+    private fun receiveFile(socket: SSLSocket, input: InputStream, output: OutputStream, request: FilePut) {
+        if (!trust.verify(request.pcId, request.token)) return
+        socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-        ) return output.writeMessage(Rejected("storage-permission"))
-        val saved = Downloads.save(context, request.name, request.mime, request.size, input)
+        ) {
+            Downloads.copyExactly(input, Discard, request.size)
+            return output.writeMessage(Rejected("storage-permission"))
+        }
+        val body = CountingInputStream(input)
+        val saved = try {
+            Downloads.save(context, request.name, request.mime, request.size, body)
+        } catch (failed: IOException) {
+            Downloads.copyExactly(input, Discard, request.size - body.count)
+            return output.writeMessage(Rejected("save-failed"))
+        }
         output.writeMessage(FileSaved(saved.name))
         DuetNotifications.showReceived(context, saved)
     }
@@ -413,6 +557,21 @@ class Link(private val context: Context) {
     private inline fun <reified T> Session.post(message: T): Unit = enqueue(DuetJson.encodeToString(message))
 
     private class Offer(val id: String, val uri: Uri, val name: String, val size: Long, val mime: String)
+
+    private object Discard : OutputStream() {
+        override fun write(byte: Int) = Unit
+
+        override fun write(buffer: ByteArray, offset: Int, length: Int) = Unit
+    }
+
+    private class CountingInputStream(private val source: InputStream) : InputStream() {
+        var count = 0L
+            private set
+
+        override fun read(): Int = source.read().also { if (it != -1) count++ }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = source.read(buffer, offset, length).also { if (it > 0) count += it }
+    }
 
     private class Session(private val socket: SSLSocket, private val output: OutputStream, val pcId: String, scope: CoroutineScope) {
         private val outbox = Channel<String>(Channel.UNLIMITED)
@@ -448,6 +607,11 @@ class Link(private val context: Context) {
         const val HANDSHAKE_TIMEOUT_MILLIS = 15_000
         const val SESSION_TIMEOUT_MILLIS = 30_000
         const val PAIRING_TIMEOUT_MILLIS = 60_000L
-        const val RESUME_WINDOW_MILLIS = 60_000L
+        const val PAIRING_QUIET_MILLIS = 10_000L
+        const val PEER_POLL_MILLIS = 500
+        const val MAX_UNIDENTIFIED = 8
+        const val MAX_UNIDENTIFIED_PER_PEER = 2
+        const val RETRY_MILLIS = 1_000L
+        const val TRANSFER_TIMEOUT_MILLIS = 30_000
     }
 }

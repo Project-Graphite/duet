@@ -55,7 +55,10 @@ namespace Duet
             <StackPanel>
               <TextBlock Style='{StaticResource Heading}' Text='Set up streaming'/>
               <TextBlock Style='{StaticResource Note}' Text='A one-time step so Duet can stream your phone&apos;s audio and screen at full quality. After this, streaming starts with one click.'/>
-              <Button x:Name='SetupButton' Style='{StaticResource Primary}' HorizontalAlignment='Left' Margin='0,0,0,14' Content='Set up streaming'/>
+              <WrapPanel Margin='0,0,0,6'>
+                <Button x:Name='SetupButton' Style='{StaticResource Primary}' Margin='0,0,20,8' Content='Set up streaming'/>
+                <Button x:Name='BluetoothAudioButton' Style='{StaticResource Quiet}' Margin='-12,0,8,8' Content='Use Bluetooth audio instead'/>
+              </WrapPanel>
             </StackPanel>
           </Border>
           <Border Style='{StaticResource Panel}'>
@@ -95,13 +98,16 @@ namespace Duet
           <Border Style='{StaticResource Panel}'>
             <StackPanel>
               <TextBlock Style='{StaticResource Heading}' Text='Add your phone'/>
-              <TextBlock Style='{StaticResource Note}' Text='Install Duet on your Android phone, open it on the same Wi-Fi as this PC, then pick the phone below.'/>
-              <Button x:Name='GetAppButton' Style='{StaticResource Secondary}' HorizontalAlignment='Left' Margin='0,0,0,14' Content='Get Duet for Android'/>
+              <TextBlock x:Name='PairIntro' Style='{StaticResource Note}'/>
+              <WrapPanel Margin='0,0,0,6'>
+                <Button x:Name='GetAppButton' Style='{StaticResource Secondary}' Margin='0,0,8,8' Content='Get Duet for Android'/>
+                <Button x:Name='BluetoothSettingsButton' Style='{StaticResource Quiet}' Margin='0,0,8,8' Content='Bluetooth settings'/>
+              </WrapPanel>
             </StackPanel>
           </Border>
           <Border x:Name='FoundPanel' Style='{StaticResource Panel}'>
             <StackPanel>
-              <TextBlock Style='{StaticResource Heading}' Text='Phones on this network'/>
+              <TextBlock Style='{StaticResource Heading}' Text='Phones nearby'/>
               <TextBlock x:Name='Searching' Style='{StaticResource Note}' Text='Looking for phones running Duet…'/>
               <StackPanel x:Name='FoundList' Margin='0,4,0,0'/>
             </StackPanel>
@@ -121,23 +127,33 @@ namespace Duet
             <StackPanel>
               <TextBlock Style='{StaticResource Heading}' Text='General' Margin='0,0,0,14'/>
               <DockPanel Style='{StaticResource Row}'>
-                <ToggleButton x:Name='StartupSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0'/>
+                <ToggleButton x:Name='StartupSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0' AutomationProperties.Name='Start Duet when I sign in'/>
                 <TextBlock Style='{StaticResource Label}' TextWrapping='Wrap' Text='Start Duet when I sign in'/>
               </DockPanel>
               <DockPanel Style='{StaticResource Row}'>
-                <ToggleButton x:Name='LockSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0'/>
+                <ToggleButton x:Name='LockSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0' AutomationProperties.Name='Stop streaming when this PC locks or sleeps'/>
                 <TextBlock Style='{StaticResource Label}' TextWrapping='Wrap' Text='Stop streaming when this PC locks or sleeps'/>
               </DockPanel>
               <DockPanel Style='{StaticResource Row}'>
-                <ToggleButton x:Name='NotificationsSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0'/>
+                <ToggleButton x:Name='NotificationsSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0' AutomationProperties.Name='Show phone notifications'/>
                 <TextBlock Style='{StaticResource Label}' TextWrapping='Wrap' Text='Show phone notifications'/>
               </DockPanel>
             </StackPanel>
           </Border>
           <Border Style='{StaticResource Panel}'>
             <StackPanel>
+              <TextBlock Style='{StaticResource Heading}' Text='Connection'/>
+              <TextBlock x:Name='ConnectNote' Style='{StaticResource Note}'/>
+              <DockPanel Style='{StaticResource Row}'>
+                <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='ConnectOptions' Orientation='Horizontal'/></Border>
+                <TextBlock Style='{StaticResource Label}' Text='Connect over'/>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+          <Border Style='{StaticResource Panel}'>
+            <StackPanel>
               <TextBlock Style='{StaticResource Heading}' Text='Screen mirroring'/>
-              <TextBlock Style='{StaticResource Note}' Text='Higher settings need a strong 5 GHz Wi-Fi signal. Changes apply straight away, restarting a running stream.'/>
+              <TextBlock Style='{StaticResource Note}' Text='Higher settings need a USB cable or a strong 5 GHz Wi-Fi signal. Changes apply straight away, restarting a running stream.'/>
               <DockPanel Style='{StaticResource Row}'>
                 <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='BitrateOptions' Orientation='Horizontal'/></Border>
                 <TextBlock Style='{StaticResource Label}' Text='Quality'/>
@@ -151,7 +167,7 @@ namespace Duet
                 <TextBlock Style='{StaticResource Label}' Text='Resolution'/>
               </DockPanel>
               <DockPanel Style='{StaticResource Row}'>
-                <ToggleButton x:Name='ScreenOffSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0'/>
+                <ToggleButton x:Name='ScreenOffSwitch' DockPanel.Dock='Right' Style='{StaticResource Switch}' Margin='12,0,0,0' AutomationProperties.Name='Turn the phone screen off while mirroring'/>
                 <TextBlock Style='{StaticResource Label}' TextWrapping='Wrap' Text='Turn the phone screen off while mirroring'/>
               </DockPanel>
             </StackPanel>
@@ -159,7 +175,11 @@ namespace Duet
           <Border Style='{StaticResource Panel}'>
             <StackPanel>
               <TextBlock Style='{StaticResource Heading}' Text='Audio'/>
-              <TextBlock Style='{StaticResource Note}' Text='Audio is sent uncompressed. Pick the lowest delay that plays without crackling on your Wi-Fi.'/>
+              <TextBlock x:Name='AudioNote' Style='{StaticResource Note}'/>
+              <DockPanel Style='{StaticResource Row}'>
+                <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='AudioOverOptions' Orientation='Horizontal'/></Border>
+                <TextBlock Style='{StaticResource Label}' Text='Play audio over'/>
+              </DockPanel>
               <DockPanel Style='{StaticResource Row}'>
                 <Border DockPanel.Dock='Right' Style='{StaticResource Segments}'><StackPanel x:Name='BufferOptions' Orientation='Horizontal'/></Border>
                 <TextBlock Style='{StaticResource Label}' Text='Audio delay'/>
@@ -194,11 +214,18 @@ namespace Duet
               <TextBlock Style='{StaticResource Heading}' Text='Set up streaming'/>
               <TextBlock Style='{StaticResource Note}' Text='Duet streams through Android&apos;s wireless debugging for the lowest delay and full quality. Do these once on your phone; each step ticks off by itself.'/>
               <StackPanel x:Name='SetupSteps' Margin='0,4,0,4'/>
+              <TextBlock Style='{StaticResource Label}' Text='Wi-Fi pairing code' Margin='0,0,0,6'/>
               <DockPanel Style='{StaticResource Row}'>
-                <Button x:Name='AdbPairButton' DockPanel.Dock='Right' Style='{StaticResource Primary}' Margin='10,0,0,0' Content='Pair'/>
-                <TextBox x:Name='AdbCode' Style='{StaticResource Input}' MaxLength='6'/>
+                <Button x:Name='AdbPairButton' DockPanel.Dock='Right' Style='{StaticResource Primary}' Margin='10,0,0,0'/>
+                <TextBox x:Name='AdbCode' Style='{StaticResource Input}' MaxLength='6' AutomationProperties.Name='Wi-Fi pairing code'/>
               </DockPanel>
-              <TextBlock x:Name='AdbPairError' Style='{StaticResource Note}' Foreground='#F2A09A'/>
+              <TextBlock x:Name='AdbPairError' Foreground='#F2A09A'>
+                <TextBlock.Style>
+                  <Style TargetType='TextBlock' BasedOn='{StaticResource Note}'>
+                    <Style.Triggers><Trigger Property='Text' Value=''><Setter Property='Visibility' Value='Collapsed'/></Trigger></Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
             </StackPanel>
           </Border>
         </StackPanel>
@@ -215,6 +242,7 @@ namespace Duet
         readonly PhoneController controller;
         readonly FrameworkElement root;
         View view = View.Home;
+        bool pairingAdb;
 
         public MainWindow(PhoneController controller)
         {
@@ -222,7 +250,7 @@ namespace Duet
             Title = "Duet";
             Width = 440;
             Height = 700;
-            MinWidth = 380;
+            MinWidth = 400;
             MinHeight = 420;
             Background = new SolidColorBrush(Color.FromRgb(0x0C, 0x0C, 0x0E));
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -244,9 +272,11 @@ namespace Duet
             };
             Wire();
             controller.Changed += Render;
+            controller.Paired += ShowHome;
             Closed += (s, e) =>
             {
                 controller.Changed -= Render;
+                controller.Paired -= ShowHome;
                 controller.AddingPhone = false;
             };
             Render();
@@ -280,6 +310,8 @@ namespace Duet
             });
             On("ClearButton", controller.ClearNotifications);
             On("GetAppButton", () => Process.Start(Program.ReleasesUrl));
+            On("BluetoothSettingsButton", () => Process.Start("ms-settings:bluetooth"));
+            On("BluetoothAudioButton", () => Find<StackPanel>("AudioOverOptions").Children.OfType<RadioButton>().Last().IsChecked = true);
             On("CancelPairButton", controller.CancelPairing);
             On("PairOtherButton", () => Show(View.Pair));
             On("ForgetButton", () =>
@@ -297,11 +329,13 @@ namespace Duet
             Switch("StartupSwitch", StartupShortcut.Exists, on => { if (on) StartupShortcut.Create(); else StartupShortcut.Remove(); });
             Switch("LockSwitch", settings.StopOnLock, on => { settings.StopOnLock = on; settings.Save(); });
             Switch("NotificationsSwitch", settings.MirrorNotifications, on => { settings.MirrorNotifications = on; settings.Save(); });
-            Switch("ScreenOffSwitch", settings.TurnScreenOff, on => { settings.TurnScreenOff = on; settings.Save(); controller.ApplyStreamSettings(); });
-            Options("BitrateOptions", new[] { Tuple.Create("8 Mbps", 8), Tuple.Create("16 Mbps", 16), Tuple.Create("24 Mbps", 24) }, settings.VideoBitrateMbps, v => { settings.VideoBitrateMbps = v; settings.Save(); controller.ApplyStreamSettings(); });
-            Options("FpsOptions", new[] { Tuple.Create("60", 60), Tuple.Create("120", 120), Tuple.Create("Phone max", 0) }, settings.FrameRateLimit, v => { settings.FrameRateLimit = v; settings.Save(); controller.ApplyStreamSettings(); });
-            Options("SizeOptions", new[] { Tuple.Create("Full", 0), Tuple.Create("1920", 1920), Tuple.Create("1280", 1280) }, settings.MaxSize, v => { settings.MaxSize = v; settings.Save(); controller.ApplyStreamSettings(); });
-            Options("BufferOptions", new[] { Tuple.Create("50 ms", 50), Tuple.Create("100 ms", 100), Tuple.Create("200 ms", 200) }, settings.AudioDelayMs, v => { settings.AudioDelayMs = v; settings.Save(); controller.ApplyStreamSettings(); });
+            Switch("ScreenOffSwitch", settings.TurnScreenOff, on => { settings.TurnScreenOff = on; settings.Save(); controller.ApplyStreamSettings(false, true); });
+            Options("BitrateOptions", new[] { Tuple.Create("8 Mbps", 8), Tuple.Create("16 Mbps", 16), Tuple.Create("24 Mbps", 24) }, settings.VideoBitrateMbps, v => { settings.VideoBitrateMbps = v; settings.Save(); controller.ApplyStreamSettings(false, true); });
+            Options("FpsOptions", new[] { Tuple.Create("60", 60), Tuple.Create("120", 120), Tuple.Create("Phone max", 0) }, settings.FrameRateLimit, v => { settings.FrameRateLimit = v; settings.Save(); controller.ApplyStreamSettings(false, true); });
+            Options("SizeOptions", new[] { Tuple.Create("Full", 0), Tuple.Create("1920", 1920), Tuple.Create("1280", 1280) }, settings.MaxSize, v => { settings.MaxSize = v; settings.Save(); controller.ApplyStreamSettings(false, true); });
+            Options("BufferOptions", new[] { Tuple.Create("50 ms", 50), Tuple.Create("100 ms", 100), Tuple.Create("200 ms", 200) }, settings.AudioDelayMs, v => { settings.AudioDelayMs = v; settings.Save(); controller.ApplyStreamSettings(!controller.AudioViaBluetooth, true); });
+            Options("ConnectOptions", new[] { Tuple.Create("Auto", (int)ConnectOver.Auto), Tuple.Create("Wi-Fi", (int)ConnectOver.WiFi), Tuple.Create("Bluetooth", (int)ConnectOver.Bluetooth) }, (int)settings.ConnectOver, v => { settings.ConnectOver = (ConnectOver)v; settings.Save(); controller.ApplyConnectOver(); });
+            Options("AudioOverOptions", new[] { Tuple.Create("Wi-Fi or USB", (int)AudioOver.WiFiOrUsb), Tuple.Create("Bluetooth", (int)AudioOver.Bluetooth) }, (int)settings.AudioOver, v => { settings.AudioOver = (AudioOver)v; settings.Save(); controller.ApplyStreamSettings(true, false); Render(); });
         }
 
         void Switch(string name, bool initial, Action<bool> changed)
@@ -339,9 +373,11 @@ namespace Duet
                 return;
             }
             error.Text = "";
-            Find<Button>("AdbPairButton").IsEnabled = false;
+            pairingAdb = true;
+            Render();
             var problem = await controller.PairWirelessDebuggingAsync(code);
-            Find<Button>("AdbPairButton").IsEnabled = true;
+            pairingAdb = false;
+            Render();
             if (problem != null)
             {
                 error.Text = problem;
@@ -355,12 +391,18 @@ namespace Duet
         {
             var button = Find<Button>("SetupButton");
             button.IsEnabled = false;
+            button.Content = "Setting up…";
             var problem = await controller.SetUpStreamingAsync();
             button.IsEnabled = true;
-            if (problem != null) Show(View.Setup);
+            button.Content = "Set up streaming";
+            if (problem == null) return;
+            Find<TextBlock>("AdbPairError").Text = problem;
+            Show(View.Setup);
         }
 
         public void ShowStreamingSetup() => Show(View.Setup);
+
+        void ShowHome() => Show(View.Home);
 
         void Show(View next)
         {
@@ -396,19 +438,22 @@ namespace Duet
             Find<Ellipse>("StatusDot").Fill = tone;
             Find<TextBlock>("StatusText").Foreground = tone;
             Find<Border>("StatusBadge").BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, tone.Color.R, tone.Color.G, tone.Color.B));
-            Find<TextBlock>("StatusText").Text = connected ? "Connected" : disconnected ? "Disconnected" : controller.State == LinkState.Connecting ? "Connecting…" : "Looking for your phone";
+            Find<TextBlock>("StatusText").Text = connected ? "Connected · " + (controller.OverBluetooth ? "Bluetooth" : "Wi-Fi") : disconnected ? "Disconnected" : controller.State == LinkState.Connecting ? "Connecting…" : "Looking for your phone";
             var link = Find<Button>("LinkButton");
             link.Style = (Style)root.FindResource(disconnected ? "Primary" : "Quiet");
             link.Content = disconnected ? "Connect" : "Disconnect";
             link.Margin = new Thickness(8, 0, disconnected ? 0 : -12, 0);
-            Find<Border>("SetupPanel").Visibility = connected && !controller.StreamingReady ? Visibility.Visible : Visibility.Collapsed;
+            Find<Border>("SetupPanel").Visibility = connected && !controller.OverBluetooth && !controller.StreamingReady && controller.Settings.AudioOver != AudioOver.Bluetooth ? Visibility.Visible : Visibility.Collapsed;
+            Find<Button>("BluetoothAudioButton").Visibility = controller.BluetoothAudioSupported && controller.BluetoothRadio != BluetoothRadio.Missing ? Visibility.Visible : Visibility.Collapsed;
 
             var mode = controller.Mode;
             Find<TextBlock>("StreamHint").Text = disconnected ? "Duet stays disconnected until you connect again, here or on the phone."
                 : !connected ? "Streaming is available once your phone is connected."
                 : mode == StreamMode.Connecting ? "Connecting to your phone…"
+                : mode == StreamMode.Audio && controller.AudioViaBluetooth ? "Playing your phone's audio here over Bluetooth. The phone itself goes quiet because its sound is on this PC."
                 : mode == StreamMode.Audio ? "Playing your phone's audio here. The phone itself stays silent."
                 : mode == StreamMode.Screen ? "Mirroring your phone with sound. Close the mirror window or press Stop to end."
+                : controller.OverBluetooth ? "Connected over Bluetooth, so audio plays over Bluetooth. Mirroring the screen needs a USB cable or Wi-Fi."
                 : "Play your phone's audio on this PC, or mirror its screen with sound.";
             StreamButton("AudioButton", mode == StreamMode.Audio, "Stop audio", "Play audio", connected && mode != StreamMode.Connecting);
             StreamButton("ScreenButton", mode == StreamMode.Screen, "Stop mirroring", "Mirror screen", connected && mode != StreamMode.Connecting);
@@ -418,6 +463,7 @@ namespace Duet
             var list = Find<StackPanel>("NotificationList");
             list.Children.Clear();
             foreach (var notification in controller.Notifications) list.Children.Add(NotificationRow(notification));
+            if (list.Children.Count > 0) ((Border)list.Children[list.Children.Count - 1]).BorderThickness = new Thickness(0);
             var empty = Find<TextBlock>("NoNotifications");
             empty.Visibility = controller.Notifications.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             empty.Text = controller.Settings.MirrorNotifications ? "Notifications from your phone show up here." : "Showing phone notifications is off in Settings.";
@@ -449,6 +495,11 @@ namespace Duet
         void RenderPair()
         {
             var pairing = controller.State == LinkState.Pairing;
+            var over = controller.Settings.ConnectOver;
+            Find<TextBlock>("PairIntro").Text = over == ConnectOver.WiFi ? "Install Duet on your Android phone and open it on the same Wi-Fi as this PC, then pick the phone below."
+                : over == ConnectOver.Bluetooth ? "Install Duet on your Android phone and open it, then pick the phone below. Pair the phone with this PC in Windows Bluetooth settings first so this PC can find it."
+                : "Install Duet on your Android phone and open it, then pick the phone below. This PC finds it on the same Wi-Fi, or over Bluetooth once the phone is paired with this PC in Windows.";
+            Find<Button>("BluetoothSettingsButton").Visibility = over == ConnectOver.WiFi ? Visibility.Collapsed : Visibility.Visible;
             Find<Border>("FoundPanel").Visibility = pairing ? Visibility.Collapsed : Visibility.Visible;
             Find<Border>("CodePanel").Visibility = pairing ? Visibility.Visible : Visibility.Collapsed;
             if (pairing)
@@ -461,19 +512,21 @@ namespace Duet
             }
             var list = Find<StackPanel>("FoundList");
             list.Children.Clear();
-            var candidates = controller.Found.Values.Where(a => controller.Phone == null || a.Id != controller.Phone.Id).OrderBy(a => a.Name).ToList();
-            Find<TextBlock>("Searching").Text = candidates.Count == 0 ? "Looking for phones running Duet…" : "Pick your phone to pair it.";
-            foreach (var announce in candidates)
+            var candidates = controller.NearbyPhones;
+            Find<TextBlock>("Searching").Text = candidates.Count > 0 ? "Pick your phone to pair it."
+                : controller.Settings.ConnectOver == ConnectOver.Bluetooth && controller.BluetoothRadio != BluetoothRadio.On ? "Turn on Bluetooth on this PC to look for phones over Bluetooth."
+                : "Looking for phones running Duet…";
+            foreach (var nearby in candidates)
             {
                 var row = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
                 var pair = new Button { Content = "Pair", Style = (Style)root.FindResource("Primary") };
-                var target = announce;
-                pair.Click += (s, e) => controller.StartPairing(target);
+                pair.Click += (s, e) => controller.StartPairing(nearby);
                 DockPanel.SetDock(pair, Dock.Right);
                 row.Children.Add(pair);
                 var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                text.Children.Add(new TextBlock { Text = announce.Name, FontSize = 14, FontWeight = FontWeights.SemiBold });
-                text.Children.Add(new TextBlock { Text = (announce.Model + " · " + announce.Address).TrimStart(' ', '·'), FontSize = 12, Foreground = Muted });
+                text.Children.Add(new TextBlock { Text = nearby.Preferred.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                var routes = new[] { nearby.Preferred.Model == nearby.Preferred.Name ? null : nearby.Preferred.Model, nearby.WiFi == null ? null : "Wi-Fi · " + nearby.WiFi.Route.Host, nearby.Bluetooth == null ? null : "Bluetooth" };
+                text.Children.Add(new TextBlock { Text = string.Join(" · ", routes.Where(p => !string.IsNullOrEmpty(p))), FontSize = 12, Foreground = Muted, TextWrapping = TextWrapping.Wrap });
                 row.Children.Add(text);
                 list.Children.Add(row);
             }
@@ -485,6 +538,20 @@ namespace Duet
             Find<Button>("ForgetButton").Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
             Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";
             Find<TextBlock>("AboutText").Text = "Duet " + Program.Version + " by Project Graphite. Streaming uses scrcpy " + Engine.ScrcpyVersion + ".";
+            var settings = controller.Settings;
+            var radio = controller.BluetoothRadio;
+            Find<StackPanel>("ConnectOptions").Children.OfType<RadioButton>().Last().IsEnabled = radio != BluetoothRadio.Missing;
+            Find<StackPanel>("AudioOverOptions").Children.OfType<RadioButton>().Last().IsEnabled = radio != BluetoothRadio.Missing && controller.BluetoothAudioSupported;
+            Find<TextBlock>("ConnectNote").Text = radio == BluetoothRadio.Missing ? "This PC has no Bluetooth, so Duet connects over Wi-Fi."
+                : radio == BluetoothRadio.Off && settings.ConnectOver != ConnectOver.WiFi ? "Bluetooth is off on this PC. Turn it on in Windows settings so Duet can connect without Wi-Fi."
+                : settings.ConnectOver == ConnectOver.WiFi ? "Duet connects only when your phone is on the same Wi-Fi as this PC."
+                : settings.ConnectOver == ConnectOver.Bluetooth ? "Duet connects only over Bluetooth. Mirroring the screen then needs a USB cable."
+                : "Duet uses Wi-Fi when your phone is on the same network, and Bluetooth when it isn't.";
+            Find<TextBlock>("AudioNote").Text = settings.AudioOver == AudioOver.Bluetooth
+                ? "No setup needed, but the sound is compressed and takes over the phone's Bluetooth audio from your earbuds. Audio delay applies only to Wi-Fi or USB."
+                : "Uncompressed with the lowest delay, after the one-time streaming setup. While connected over Bluetooth, audio plays over Bluetooth anyway."
+                    + (controller.BluetoothAudioSupported ? "" : " Bluetooth audio needs Windows 10 version 2004 or later.");
+            foreach (var segment in Find<StackPanel>("BufferOptions").Children.OfType<RadioButton>()) segment.IsEnabled = settings.AudioOver != AudioOver.Bluetooth;
         }
 
         void RenderSetup()
@@ -492,13 +559,14 @@ namespace Duet
             var adb = controller.Adb;
             var steps = Find<StackPanel>("SetupSteps");
             steps.Children.Clear();
-            SetupStep(steps, controller.State == LinkState.Connected, "Duet is open on your phone", "Keep the phone on the same Wi-Fi as this PC.");
+            SetupStep(steps, controller.State == LinkState.Connected && !controller.OverBluetooth, "Your phone is connected over Wi-Fi", "Open Duet on the phone and keep it on the same Wi-Fi as this PC.");
             SetupStep(steps, adb.DeveloperOptions, "Turn on Developer options", "Settings, About phone, Software information, then tap Build number seven times.");
             SetupStep(steps, adb.WirelessDebugging, "Turn on Wireless debugging", "Settings, Developer options, Wireless debugging. Allow it on this network when asked.");
             SetupStep(steps, adb.PairingPort != null, "Open Pair device with pairing code", "Tap it inside Wireless debugging and keep that screen open.");
             SetupStep(steps, false, "Type the six-digit code below", "Duet finishes the rest. You won't need to do this again.");
-            Find<TextBox>("AdbCode").IsEnabled = adb.PairingPort != null;
-            Find<Button>("AdbPairButton").IsEnabled = adb.PairingPort != null;
+            Find<TextBox>("AdbCode").IsEnabled = adb.PairingPort != null && !pairingAdb;
+            Find<Button>("AdbPairButton").IsEnabled = adb.PairingPort != null && !pairingAdb;
+            Find<Button>("AdbPairButton").Content = pairingAdb ? "Pairing…" : "Pair";
         }
 
         void SetupStep(StackPanel steps, bool done, string title, string detail)

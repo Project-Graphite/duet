@@ -14,21 +14,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -36,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -56,21 +56,21 @@ fun GraphiteButton(label: String, style: ButtonStyle, enabled: Boolean, modifier
     }
     Box(
         modifier
+            .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = if (compact) 36.dp else 44.dp)
             .clip(Graphite.FieldShape)
             .background(background)
             .then(if (style == ButtonStyle.Secondary) Modifier.border(1.dp, Graphite.Line, Graphite.FieldShape) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled || style == ButtonStyle.Primary) 1f else 0.4f)
             .padding(horizontal = if (compact) 12.dp else 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = if (compact) Graphite.Small else Graphite.Body, color = content, fontWeight = if (style == ButtonStyle.Primary) FontWeight.SemiBold else FontWeight.Normal)
+        Text(label, style = if (compact) Graphite.Small else Graphite.Body, color = if (enabled || style == ButtonStyle.Primary) content else content.copy(alpha = 0.4f), fontWeight = if (style == ButtonStyle.Primary) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
 @Composable
-fun GraphiteToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
+fun GraphiteToggle(checked: Boolean) {
     val track by animateColorAsState(if (checked) Graphite.Ink else Graphite.Line, label = "track")
     val thumb by animateColorAsState(if (checked) Graphite.Paper else Graphite.Muted, label = "thumb")
     val position by animateDpAsState(if (checked) 21.dp else 3.dp, label = "position")
@@ -78,8 +78,7 @@ fun GraphiteToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
         Modifier
             .size(width = 40.dp, height = 22.dp)
             .clip(CircleShape)
-            .background(track)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+            .background(track),
     ) {
         Box(Modifier.offset(x = position, y = 3.dp).size(16.dp).background(thumb, CircleShape))
     }
@@ -88,7 +87,7 @@ fun GraphiteToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 fun Badge(text: String, tone: Color) {
     Row(
-        Modifier.height(22.dp).border(1.dp, tone.copy(alpha = 0.4f), CircleShape).padding(horizontal = 8.dp),
+        Modifier.heightIn(min = 22.dp).border(1.dp, tone.copy(alpha = 0.4f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(6.dp).background(tone, CircleShape))
@@ -98,7 +97,8 @@ fun Badge(text: String, tone: Color) {
 }
 
 @Composable
-fun Eyebrow(text: String, modifier: Modifier = Modifier) = Text(text.lowercase(), style = Graphite.Mono, color = Graphite.Faint, modifier = modifier)
+fun Eyebrow(text: String, modifier: Modifier = Modifier) =
+    Text(text.lowercase(), style = Graphite.Mono, color = Graphite.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 
 @Composable
 fun SectionHeading(title: String, description: String? = null) {

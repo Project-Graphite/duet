@@ -1,14 +1,46 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using System.Web.Script.Serialization;
 
 namespace Duet
 {
     static class Json
     {
-        public static string Write(object value) => new JavaScriptSerializer().Serialize(value);
+        public static string Write(object value) => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(value);
 
         public static Dictionary<string, object> Read(string line) => new JavaScriptSerializer().DeserializeObject(line) as Dictionary<string, object>;
+
+        public static T Load<T>(string path) where T : class
+        {
+            if (!File.Exists(path)) return null;
+            string problem;
+            try
+            {
+                var value = new JavaScriptSerializer().Deserialize<T>(File.ReadAllText(path, Encoding.UTF8));
+                if (value != null) return value;
+                problem = "empty";
+            }
+            catch (Exception error) when (error is ArgumentException || error is InvalidOperationException || error.GetBaseException() is FormatException || error.GetBaseException() is OverflowException)
+            {
+                problem = error.Message;
+            }
+            var bad = path + ".bad";
+            File.Delete(bad);
+            File.Move(path, bad);
+            Log.Write(Path.GetFileName(path) + " could not be read (" + problem + "), moved it to " + bad);
+            return null;
+        }
+
+        public static void Save(string path, object value)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, Write(value), Encoding.UTF8);
+            if (File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+        }
 
         public static Dictionary<string, object> Message(string type, params object[] fields)
         {

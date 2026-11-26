@@ -36,15 +36,26 @@ $references = @(
     "mscorlib.dll", "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll",
     "System.Web.dll", "System.Web.Extensions.dll", "System.Xaml.dll", "System.Security.dll",
     "System.Runtime.dll", "System.Threading.Tasks.dll",
+    "System.Runtime.WindowsRuntime.dll", "System.Runtime.InteropServices.WindowsRuntime.dll",
     "WPF\PresentationCore.dll", "WPF\PresentationFramework.dll", "WPF\WindowsBase.dll"
 ) | ForEach-Object { "-reference:" + (Join-Path $framework $_) }
 
+$kitsRoot = @("HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots") |
+    ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).KitsRoot10 } | Where-Object { $_ } | Select-Object -First 1
+if (-not $kitsRoot) { $kitsRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10" }
+$winmd = Get-ChildItem (Join-Path $kitsRoot "UnionMetadata") -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' -and (Test-Path (Join-Path $_.FullName "Windows.winmd")) } |
+    Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 | ForEach-Object { Join-Path $_.FullName "Windows.winmd" }
+if (-not $winmd) { throw "No Windows.winmd found under $kitsRoot\UnionMetadata. Install a Windows 10 or 11 SDK (Visual Studio Installer, Individual components, Windows SDK)." }
+$references += "-reference:$winmd"
+
 $icon = Join-Path $PSScriptRoot "assets\app.ico"
 $out = Join-Path $PSScriptRoot "bin"
+Get-Process adb -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $out "engine\adb.exe") } | ForEach-Object { $_.Kill(); $_.WaitForExit(5000) | Out-Null }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null
 & $csc -nologo -noconfig -nostdlib -langversion:latest -optimize+ -platform:x64 -target:winexe -warnaserror `
-    "-win32icon:$icon" "-resource:$icon,app.ico" "-out:$(Join-Path $out 'Duet.exe')" `
+    "-win32icon:$icon" "-win32manifest:$(Join-Path $PSScriptRoot 'assets\app.manifest')" "-resource:$icon,app.ico" "-out:$(Join-Path $out 'Duet.exe')" `
     @references (Get-ChildItem (Join-Path $PSScriptRoot "src") -Filter *.cs | ForEach-Object FullName) $stamp
 if ($LASTEXITCODE) { throw "Build failed." }
 

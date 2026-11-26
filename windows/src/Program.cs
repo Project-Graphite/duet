@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 
@@ -34,6 +35,7 @@ namespace Duet
             {
                 if (!first)
                 {
+                    AllowSetForegroundWindow(-1);
                     if (EventWaitHandle.TryOpenExisting(ShowEventName, out var show)) using (show) show.Set();
                     return;
                 }
@@ -43,6 +45,7 @@ namespace Duet
                 MainWindow window = null;
                 Action open = () =>
                 {
+                    controller.ResetBluetoothBackoff();
                     if (window == null)
                     {
                         window = new MainWindow(controller);
@@ -68,6 +71,9 @@ namespace Duet
                 }
             }
         }
+
+        [DllImport("user32.dll")]
+        static extern bool AllowSetForegroundWindow(int processId);
 
         static void WatchSignal(EventWaitHandle signal, Action onSignal)
         {

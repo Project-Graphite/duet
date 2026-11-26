@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -8,16 +9,15 @@ namespace Duet
     sealed class PhoneSession : IDisposable
     {
         static readonly TimeSpan PingEvery = TimeSpan.FromSeconds(5);
-        public static readonly TimeSpan NormalSilenceLimit = TimeSpan.FromSeconds(15);
         public static readonly TimeSpan PairingSilenceLimit = TimeSpan.FromSeconds(75);
 
         readonly TlsChannel channel;
-        readonly object sendGate = new object();
+        readonly BlockingCollection<Dictionary<string, object>> outbox = new BlockingCollection<Dictionary<string, object>>();
         Timer pinger;
-        long lastHeardTicks = DateTime.UtcNow.Ticks;
         int closed;
+        string finishReason;
 
-        public TimeSpan SilenceLimit { get; set; } = NormalSilenceLimit;
+        public TimeSpan SilenceLimit { get; set; }
 
         public event Action<Dictionary<string, object>> Received;
         public event Action<string> Closed;
@@ -25,39 +25,61 @@ namespace Duet
         public PhoneSession(TlsChannel channel)
         {
             this.channel = channel;
+            SilenceLimit = NormalSilenceLimit;
         }
 
-        public System.Net.IPAddress Host => channel.Host;
-        public int Port => channel.Port;
+        public Route Route => channel.Route;
         public byte[] Certificate => channel.Certificate;
         public string Fingerprint => channel.Fingerprint;
+        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.IsBluetooth ? 30 : 15);
 
         public void Start()
         {
             new Thread(ReadLoop) { IsBackground = true, Name = "phone session" }.Start();
+            new Thread(WriteLoop) { IsBackground = true, Name = "phone session writer" }.Start();
             pinger = new Timer(_ => Ping(), null, PingEvery, PingEvery);
         }
 
         public void Send(Dictionary<string, object> message)
         {
-            try
+            lock (outbox)
             {
-                lock (sendGate) channel.WriteLine(message);
+                if (!outbox.IsAddingCompleted) outbox.Add(message);
             }
-            catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidOperationException)
+        }
+
+        public void Finish(Dictionary<string, object> message, string reason)
+        {
+            lock (outbox)
             {
-                Close("send failed: " + error.Message);
+                if (outbox.IsAddingCompleted) return;
+                finishReason = reason;
+                outbox.Add(message);
+                outbox.CompleteAdding();
             }
         }
 
         void Ping()
         {
-            if (DateTime.UtcNow - new DateTime(Interlocked.Read(ref lastHeardTicks)) > SilenceLimit)
+            if (DateTime.UtcNow - new DateTime(Interlocked.Read(ref channel.LastReadTicks)) > SilenceLimit)
             {
                 Close("no answer for " + SilenceLimit.TotalSeconds + " s");
                 return;
             }
             Send(Json.Message("ping"));
+        }
+
+        void WriteLoop()
+        {
+            try
+            {
+                foreach (var message in outbox.GetConsumingEnumerable()) channel.WriteLine(message);
+                Close(finishReason);
+            }
+            catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidOperationException)
+            {
+                Close("send failed: " + error.Message);
+            }
         }
 
         void ReadLoop()
@@ -67,7 +89,6 @@ namespace Duet
                 string line;
                 while ((line = channel.ReadLine()) != null)
                 {
-                    Interlocked.Exchange(ref lastHeardTicks, DateTime.UtcNow.Ticks);
                     var message = Json.Read(line);
                     if (message != null) Received?.Invoke(message);
                 }
@@ -83,6 +104,7 @@ namespace Duet
         {
             if (Interlocked.Exchange(ref closed, 1) == 1) return;
             pinger?.Dispose();
+            lock (outbox) outbox.CompleteAdding();
             channel.Dispose();
             Closed?.Invoke(reason);
         }

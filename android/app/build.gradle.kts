@@ -5,7 +5,7 @@ plugins {
 }
 
 val appVersionName = (findProperty("versionName") as String?) ?: "0.0.0"
-val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) -> (major * 10000 + minor * 100 + patch).coerceAtLeast(1) }
+val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) -> (major * 1_000_000 + minor * 1_000 + patch).coerceAtLeast(1) }
 val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
 android {

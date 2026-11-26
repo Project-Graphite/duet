@@ -28,13 +28,15 @@ class LinkService : Service() {
         super.onCreate()
         val link = link
         ServiceCompat.startForeground(
-            this, DuetNotifications.LINK_ID, DuetNotifications.link(this, null, StreamStatus(), link.preferences.disconnected.value),
+            this, DuetNotifications.LINK_ID, DuetNotifications.link(this, null, StreamStatus(), link.preferences.disconnected.value, false),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
         )
         link.start()
         scope.launch {
-            combine(link.connectedPc, link.stream, link.preferences.disconnected) { pc, stream, disconnected -> Triple(pc?.name, stream, disconnected) }.collect { (pcName, stream, disconnected) ->
-                getSystemService(NotificationManager::class.java).notify(DuetNotifications.LINK_ID, DuetNotifications.link(this@LinkService, pcName, stream, disconnected))
+            combine(link.connectedPc, link.stream, link.preferences.disconnected, link.connectedOverBluetooth) { pc, stream, disconnected, overBluetooth ->
+                DuetNotifications.link(this@LinkService, pc?.name, stream, disconnected, overBluetooth)
+            }.collect { notification ->
+                getSystemService(NotificationManager::class.java).notify(DuetNotifications.LINK_ID, notification)
                 TileService.requestListeningState(this@LinkService, ComponentName(this@LinkService, AudioTileService::class.java))
             }
         }
@@ -60,7 +62,6 @@ class LinkService : Service() {
     companion object {
         private const val ACTION_OFFER_FILES = "com.projectgraphite.duet.OFFER_FILES"
         const val NOT_CONNECTED = "Duet isn't connected to a PC"
-
         fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java))
 
         fun stop(context: Context) = context.stopService(Intent(context, LinkService::class.java))
