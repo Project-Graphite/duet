@@ -4,14 +4,15 @@ Duet for Windows (the PC) and Duet for Android (the phone) talk over Wi-Fi or ov
 phone listens; the PC finds it and connects. Every message is one UTF-8 JSON object on one line,
 ended by `\n`, at most 1 MiB. Every object has a `t` field naming its type. Unknown types are
 ignored and unknown fields are ignored, so either side can add messages later without breaking the
-other.
+other. The one exception to JSON lines is a stream, which switches to binary packets once it is
+ready (see Streams).
 
 ## Transports
 
 | Where | Transport | Side that listens |
 | :--- | :--- | :--- |
 | UDP port 47820 | Discovery on Wi-Fi | phone |
-| TCP port 47821 | TLS: sessions and file transfers (another port if 47821 is taken; the `announce` says which) | phone |
+| TCP port 47821 | TLS: sessions, file transfers and streams (another port if 47821 is taken; the `announce` says which) | phone |
 | Bluetooth RFCOMM service `6104c8e9-42e7-47b0-a275-6fc77d30f7b7` ("Duet") | TLS: sessions and discovery | phone |
 | Bluetooth RFCOMM service `e9d451b0-46f1-4b20-a9a5-316f9f554f27` ("Duet transfer") | TLS: file transfers | phone |
 
@@ -132,10 +133,10 @@ type that is missing a field) and closes, or:
 {"t":"welcome","v":1,"id":"b41e…","name":"Galaxy S24","model":"SM-S921B","manufacturer":"samsung","android":"16","sdk":36,"app":"1.1.0"}
 ```
 
-followed by a `battery`, an `adb`, a `bluetooth` and a `ringState` message. The phone holds one
-session at a time; a new authenticated session replaces the old one. That is how the PC moves from
-Bluetooth to Wi-Fi: it opens the Wi-Fi session first and lets go of the Bluetooth one when the
-phone answers `welcome`.
+followed by a `bluetooth`, a `battery`, an `adb` and a `ringState` message, in that order. The
+phone holds one session at a time; a new authenticated session replaces the old one. That is how
+the PC moves from Bluetooth to Wi-Fi: it opens the Wi-Fi session first and lets go of the
+Bluetooth one when the phone answers `welcome`.
 
 ## Heartbeat
 
@@ -172,7 +173,8 @@ after 30 seconds.
 ## Disconnecting
 
 Either side's user can disconnect. Both sides then keep a persisted disconnected flag: the PC stops
-reconnecting, the phone answers `hello` with `rejected` / `disconnected`, and any stream stops.
+reconnecting, the phone answers `hello` and the first line of a stream with `rejected` /
+`disconnected`, and any stream stops.
 
 - The side that disconnects sets its flag, sends `{"t":"disconnect"}` if a session is open, and
   closes it. The other side sets its flag when it receives that message.
@@ -210,6 +212,173 @@ The PC writes exactly `size` raw bytes; the phone saves them to `Downloads/Duet`
 token closes the connection without an answer.
 
 Both sides give up on a transfer after 30 seconds without progress.
+
+## Streams
+
+A stream is its own TLS connection that carries live media from the phone; the only kind so far is
+the camera (see Camera stream). The PC opens it to the session port, at the address of its current
+session, and only while that session runs over Wi-Fi: there are no streams over Bluetooth. Both
+sides set TCP no-delay on the connection, the phone holds a Wi-Fi lock while a stream runs, and
+neither side sends `ping` on it.
+
+The first line authenticates like a file transfer, and its type names the kind of stream:
+
+```json
+{"t":"camera","pcId":"7f3c…","token":"<base64>","facing":"back","width":1280,"height":720,"fps":30,"bitrate":4000000}
+```
+
+As on every connection, the phone closes it when the TLS handshake and this line have not both
+arrived within 15 seconds. The phone does not need a session with that PC to accept a stream. A
+wrong `pcId` or token closes the connection without an answer. A first line of a known kind that
+is missing a field, or has a field of the wrong type or value, gets `rejected` / `malformed`; the
+phone checks the fields before the token.
+
+The phone then writes JSON lines: any number of
+
+```json
+{"t":"streamPending","reason":"tap"}
+```
+
+while it waits for the person holding the phone (each kind has its own reasons, and the same reason
+can come more than once), then exactly one of `{"t":"streamReady",…}`, whose other fields belong to
+the kind, or `{"t":"rejected","reason":"…"}` followed by close:
+
+| Reason | Meaning |
+| :--- | :--- |
+| `needs-wifi` | The connection came through one of the phone's Bluetooth pipes |
+| `disconnected` | The phone's user has disconnected (see Disconnecting) |
+| `busy` | The phone already runs a stream of this kind, for this PC or another |
+| `timeout` | Nobody acted on the phone in time (camera: 60 seconds) |
+| `unavailable` | The phone cannot produce the stream that was asked for |
+| `declined` | The stream was stopped on the phone before it was ready (see Ending a stream) |
+| `malformed` | The first line is missing a field or has one of the wrong type or value |
+
+`streamReady` is the last line the phone writes. Every byte after its `\n` belongs to a packet, so
+a reader must not take bytes past that newline into its line buffer. Each packet is:
+
+| Field | Bytes | Contents |
+| :--- | :--- | :--- |
+| `flags` | 1 | Bit 0: codec configuration. Bit 1: key frame. Bit 2: end of stream. The phone sets no other bits |
+| `pts` | 8 | Signed, big-endian: presentation time in microseconds |
+| `length` | 4 | Unsigned, big-endian: the length of the payload in bytes |
+| payload | `length` | The data |
+
+The PC treats a `length` above 4 MiB (4 194 304 bytes) as a protocol error and closes the
+connection.
+
+The phone ends a stream that is ready with an end packet: `flags` 4, `pts` 0 and the reason in
+UTF-8 as the payload. It closes the connection right after. The reason is `stopped-on-phone` (see
+Ending a stream) or `camera-lost` (see Camera stream). A connection that closes after
+`streamReady` without an end packet was lost.
+
+PC to phone, the connection carries JSON lines for its whole life, before and after `streamReady`.
+The phone ignores unknown types and lines it cannot read.
+
+| Message | Meaning |
+| :--- | :--- |
+| `{"t":"keyframe"}` | Make a key frame as soon as possible |
+| `{"t":"bitrate","value":2000000}` | Change the encoder's bitrate, in bits per second. Duet for Windows does not send it |
+| `{"t":"facing","value":"front"}` | Camera only: switch cameras (see Camera stream) |
+
+The PC gives up when connecting or a step of the TLS handshake takes more than 4 seconds, when no
+line arrives for 75 seconds before `streamReady`, and when nothing arrives for 15 seconds after it.
+The phone has no read timeout on a stream once it has accepted the first line; how long it waits
+for the person depends on the kind.
+
+### Ending a stream
+
+Either side stops a stream by closing the connection; the PC sends nothing first. The phone ends a
+stream itself, with an end packet `stopped-on-phone` once it is ready or `rejected` / `declined`
+before:
+
+- when the person stops it on the phone (for the camera, Stop camera in the app or in the Duet
+  notification);
+- when the session with the PC that opened it ends, unless a newer session replaced it;
+- when the phone's user disconnects, for every stream;
+- when Duet's service on the phone stops, for every stream. The phone then waits at most 300 ms for
+  the end packets before it closes every connection.
+
+Duet for Windows closes its streams when its session ends and when its user forgets the phone.
+
+## Camera stream
+
+The first line asks for a camera:
+
+| Field | Meaning |
+| :--- | :--- |
+| `facing` | `back` or `front`: the camera to start with |
+| `width`, `height` | The picture size in pixels. The phone encodes exactly this size |
+| `fps` | The frame rate wanted |
+| `bitrate` | The encoder's bitrate in bits per second |
+
+Duet for Windows asks for the size an app on the PC opened its camera with, 1280x720 or 1920x1080,
+at 30 fps and 4 000 000 bits per second for 1280x720 or 8 000 000 for 1920x1080.
+
+Only one camera stream runs at a time; a second one gets `busy`. To start, the phone goes through
+these steps in order, and again each time it is woken:
+
+1. Without the camera permission it sends `streamPending` `permission` and shows a notification
+   that opens Duet, which asks for the permission. It tries again whenever Duet's screen comes to
+   the front.
+2. With the permission, on Android 11 and later, it asks Android to let its service use the camera,
+   which Android allows only when Duet may use the camera at that moment, for example while Duet is
+   on screen. On Android 8 to 10 it skips this question. When allowed, the camera opens with no
+   `streamPending`.
+3. If Android refuses and Duet may display over other apps (`SYSTEM_ALERT_WINDOW`, which the person
+   grants in Android settings), the phone starts an invisible activity of its own, once per
+   request, and tries again when it opens or after 5 seconds.
+4. Otherwise it sends `streamPending` `tap` and shows a notification, "Your PC wants to use the
+   camera". Tapping it opens the same invisible activity, and the phone tries again. Opening Duet's
+   screen does the same.
+
+Start-up has 60 seconds in all; then the phone answers `rejected` / `timeout`. It answers
+`rejected` / `unavailable` when it has no back or front camera, when the camera fails to open, and
+when its encoder cannot produce `width` x `height`. Otherwise it answers:
+
+```json
+{"t":"streamReady","codec":"h264","width":1280,"height":720,"fps":30,"facing":"back","facings":["back","front"]}
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `codec` | Always `h264` |
+| `width`, `height` | Always the size that was asked for |
+| `fps` | The frame rate the encoder is set to: the top of the camera's frame-rate range closest to the request |
+| `facing` | The camera in use: the one asked for, or the phone's other camera when it has none facing that way |
+| `facings` | The cameras the phone has, `back`, `front` or both |
+
+The packets are H.264 with start codes (Annex B), as Android's encoder writes them. The first packet
+is the codec configuration (SPS and PPS) with bit 0 set; key frames have bit 1 set. The phone makes
+a key frame at the start and on `keyframe`, and no others. It asks the encoder for constant bitrate
+and for its low-latency mode where the encoder supports them (low latency from Android 11), and for
+no B-frames from Android 10. `pts` comes from the camera's timestamps, so it does not start at 0;
+only the differences between packets mean anything.
+
+Every frame is exactly `width` x `height`. The phone turns the camera's image upright for the way
+the phone is held, in steps of 90 degrees, scales it to fit and centres it on black, so a phone
+held upright gives a portrait picture with black bars at the sides. The front camera's image is
+mirrored. The phone captures at the size the camera offers that is closest to the requested aspect
+ratio and area. The exact size matters: Duet for Windows' camera shows only frames of the size the
+app opened it with.
+
+`{"t":"facing","value":"front"}` switches cameras. The phone ignores it when that camera is already
+in use or the phone has none facing that way. Otherwise it closes the current camera, opens the
+other, sends the stream's codec configuration again as a packet with bit 0 set and `pts` 0, asks
+the encoder for a key frame, and carries on at the same size on the same connection. No second
+`streamReady` follows. Duet for Windows takes that codec configuration packet as the confirmation of
+the switch.
+
+The phone ends a camera stream with `camera-lost` when the camera disconnects or reports an error
+after it opened, when the encoder reports an error, when the capture session cannot be set up, when
+the encoder produces nothing for 5 seconds, and when a switch cannot open the other camera.
+
+Duet for Windows sends `keyframe` when its camera's decoder waits for a key frame, at most once a
+second, and `facing` when its user picks the other camera, only if `facings` lists it. It closes
+the stream about 5 seconds after the last app on the PC closed the camera, when an app opens the
+camera at another size (it then opens a stream at that size), and when its user turns the camera
+off. When a stream ends for another reason while its session still runs over Wi-Fi and an app
+still has the camera open, it opens a new one 2 seconds later, doubling the wait each time up to 30
+seconds. After `declined` it does not try again until an app opens the camera again.
 
 ## Streaming over adb, end to end
 

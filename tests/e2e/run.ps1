@@ -1,0 +1,59 @@
+param([switch]$Phone, [string[]]$Scenarios, [string]$Serial = "emulator-5554", [switch]$Keep)
+$ErrorActionPreference = "Stop"
+
+$repo = Split-Path (Split-Path $PSScriptRoot)
+$work = Join-Path $env:TEMP "duet-e2e"
+$data = Join-Path $work ("data-" + [Guid]::NewGuid().ToString("N"))
+$driver = Join-Path $work "DuetE2E.exe"
+if (-not $Scenarios) {
+    $Scenarios = if ($Phone) {
+        "startup", "discovery", "phone-pair-decline", "phone-pair-busy", "phone-pair-cancel", "phone-pair", "phone-ring", "phone-clipboard", "phone-files",
+        "phone-notification", "phone-camera", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
+    } else {
+        "startup", "discovery", "fake-bad-nonce", "fake-pair", "ui-bindings", "fake-stream", "fake-malformed", "shutdown"
+    }
+}
+
+. (Join-Path $repo "windows\compiler.ps1")
+$references += "System.Xml.dll", "System.Xml.Linq.dll" | ForEach-Object { "-reference:" + (Join-Path $framework $_) }
+
+New-Item -ItemType Directory -Force $data | Out-Null
+$sources = @(Get-ChildItem (Join-Path $repo "windows\src") -Filter *.cs -Recurse | Where-Object { $_.FullName -ne (Join-Path $repo "windows\src\App\Program.cs") }) + @(Get-ChildItem $PSScriptRoot -Filter *.cs) | ForEach-Object FullName
+& $csc -nologo -noconfig -nostdlib -langversion:latest -platform:x64 -target:exe -warnaserror "-win32manifest:$(Join-Path $repo 'windows\assets\app.manifest')" "-resource:$(Join-Path $repo 'windows\assets\app.ico'),app.ico" "-out:$driver" @references $sources
+if ($LASTEXITCODE) { throw "Driver build failed." }
+
+$adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
+$addedRedirects = @()
+$nativeTools = Join-Path $repo "windows\native\bin"
+if (Test-Path (Join-Path $nativeTools "DuetMedia.dll")) { Copy-Item (Join-Path $nativeTools "DuetMedia.dll") $work }
+$arguments = @("--data", $data, "--scenarios", ($Scenarios -join ","), "--native", $nativeTools)
+try {
+    if ($Phone) {
+        if ((& $adb -s $Serial get-state) -ne "device") { throw "$Serial is not attached. Boot the duet-test emulator first." }
+        $redirects = (& $adb -s $Serial emu redir list) -join "`n"
+        foreach ($redirect in "tcp:47821:47821", "udp:47822:47820") {
+            if ($redirects -notmatch [regex]::Escape($redirect.Substring(0, $redirect.LastIndexOf(":")))) {
+                & $adb -s $Serial emu redir add $redirect | Out-Null
+                $addedRedirects += $redirect
+            }
+        }
+        & $adb -s $Serial shell pm clear com.projectgraphite.duet | Out-Null
+        foreach ($permission in "POST_NOTIFICATIONS", "BLUETOOTH_CONNECT") { & $adb -s $Serial shell pm grant com.projectgraphite.duet "android.permission.$permission" }
+        & $adb -s $Serial shell input keyevent KEYCODE_WAKEUP
+        & $adb -s $Serial shell wm dismiss-keyguard
+        & $adb -s $Serial logcat -c
+        $arguments += "--adb", $adb, "--serial", $Serial, "--apk", (Join-Path $repo "android\app\build\outputs\apk\debug\app-debug.apk")
+    }
+    & $driver @arguments
+    $exitCode = $LASTEXITCODE
+    if ($Phone) { & $adb -s $Serial logcat -d -v time -s Duet | Set-Content -Encoding utf8 (Join-Path $work "phone-duet.log") }
+    if ($exitCode) {
+        $logFile = Join-Path $data "logs\duet.log"
+        if (Test-Path $logFile) { Write-Output "--- last lines of $logFile"; Get-Content $logFile -Tail 40 }
+    }
+}
+finally {
+    foreach ($redirect in $addedRedirects) { & $adb -s $Serial emu redir del $redirect.Substring(0, $redirect.LastIndexOf(":")) | Out-Null }
+    if ($Keep) { Write-Output "Kept $work" } else { Remove-Item $work -Recurse -Force }
+}
+exit $exitCode

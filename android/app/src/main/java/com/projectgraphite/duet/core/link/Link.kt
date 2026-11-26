@@ -1,0 +1,423 @@
+package com.projectgraphite.duet.core.link
+
+import android.content.Context
+import android.content.Intent
+import android.net.wifi.WifiManager
+import android.util.Log
+import com.projectgraphite.duet.core.AppPreferences
+import com.projectgraphite.duet.core.Connection
+import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.FeatureHost
+import com.projectgraphite.duet.core.LOG_TAG
+import com.projectgraphite.duet.core.Ongoing
+import com.projectgraphite.duet.core.PairedPc
+import com.projectgraphite.duet.core.TlsIdentity
+import com.projectgraphite.duet.core.TrustStore
+import com.projectgraphite.duet.core.protocol.Bluetooth
+import com.projectgraphite.duet.core.protocol.Credentials
+import com.projectgraphite.duet.core.protocol.DISCOVERY_PORT
+import com.projectgraphite.duet.core.protocol.Disconnect
+import com.projectgraphite.duet.core.protocol.Discover
+import com.projectgraphite.duet.core.protocol.DuetJson
+import com.projectgraphite.duet.core.protocol.Hello
+import com.projectgraphite.duet.core.protocol.MessageRegistry
+import com.projectgraphite.duet.core.protocol.PROTOCOL_VERSION
+import com.projectgraphite.duet.core.protocol.Pong
+import com.projectgraphite.duet.core.protocol.Rejected
+import com.projectgraphite.duet.core.protocol.SESSION_PORT
+import com.projectgraphite.duet.core.protocol.decode
+import com.projectgraphite.duet.core.protocol.parseMessage
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.BindException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+
+class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feature>) : FeatureHost {
+    override val preferences = AppPreferences(context)
+    val trust = TrustStore(context)
+    val bluetooth = BluetoothBridge(context)
+    val pairing = Pairing(context, trust)
+    private val localNetworks = LocalNetworks(context)
+    private val wifiLock = StreamWifiLock(context)
+
+    private val _connectedPc = MutableStateFlow<PairedPc?>(null)
+    override val connectedPc: StateFlow<PairedPc?> = _connectedPc.asStateFlow()
+
+    private val _connectedOverBluetooth = MutableStateFlow(false)
+    override val connectedOverBluetooth: StateFlow<Boolean> = _connectedOverBluetooth.asStateFlow()
+
+    private val session = AtomicReference<Session?>(null)
+    private val unidentified = Semaphore(MAX_UNIDENTIFIED)
+    private val unidentifiedPeers = ConcurrentHashMap<InetAddress, Int>()
+    private val connections = ConcurrentHashMap.newKeySet<SSLSocket>()
+    private val streams = ConcurrentHashMap<Stream, String>()
+
+    private var scope: CoroutineScope? = null
+    private var discoverySocket: DatagramSocket? = null
+    private var serverSocket: SSLServerSocket? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
+    @Volatile private var resumeRequested = false
+    @Volatile private var foreground: ((Int) -> Unit)? = null
+    private var foregroundTypes = 0
+
+    val features = featuresOf(this)
+    private val registry = MessageRegistry(features)
+    val ongoing: Flow<List<Ongoing>> = combine(features.map { it.ongoing }) { all -> all.filterNotNull() }
+
+    fun start(foreground: (types: Int) -> Unit) {
+        if (scope != null) return
+        val linkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> if (error !is IOException) throw error })
+        scope = linkScope
+        this.foreground = foreground
+        multicastLock = context.getSystemService(WifiManager::class.java).createMulticastLock("duet").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+        features.forEach { it.start(linkScope) }
+        val server = openServer()
+        serverSocket = server
+        val discovery = DatagramSocket(null).apply {
+            reuseAddress = true
+            broadcast = true
+        }
+        discoverySocket = discovery
+        linkScope.launch {
+            try {
+                discovery.bind(InetSocketAddress(DISCOVERY_PORT))
+            } catch (taken: BindException) {
+                return@launch discovery.close()
+            }
+            answerDiscovery(discovery, server.localPort)
+        }
+        linkScope.launch { acceptSessions(server) }
+        bluetooth.start(linkScope, server.localPort)
+        localNetworks.hold()
+        linkScope.launch { bluetooth.state.collect { session.get()?.post(Bluetooth(it)) } }
+    }
+
+    fun stop() {
+        val linkScope = scope ?: return
+        scope = null
+        foreground = null
+        session.get()?.record("service stop")
+        val teardown = CoroutineScope(Dispatchers.IO).launch {
+            val ending = streams.keys.map { stream -> linkScope.launch { stream.stop("service stop") } }
+            Log.i(LOG_TAG, "Link stopping with the service: ending ${ending.size} stream(s), then closing the session and every connection")
+            withTimeoutOrNull(END_PACKET_MILLIS) { ending.joinAll() }
+            closeLogging("the session server") { serverSocket?.close() }
+            discoverySocket?.close()
+            linkScope.cancel()
+            features.forEach { it.stop() }
+            closeLogging("the Bluetooth bridge", bluetooth::stop)
+            localNetworks.release()
+            multicastLock?.release()
+            pairing.cancel()
+            session.get()?.finish()
+            connections.forEach { socket -> closeLogging("a connection", socket::close) }
+            _connectedPc.value = null
+            _connectedOverBluetooth.value = false
+        }
+        runBlocking { withTimeoutOrNull(TEARDOWN_MILLIS) { teardown.join() } }
+    }
+
+    fun refresh() {
+        synchronized(this) { foreground?.invoke(foregroundTypes) }
+        features.forEach { it.refresh() }
+        bluetooth.refresh()
+    }
+
+    fun disconnect() {
+        preferences.disconnected.set(true)
+        resumeRequested = false
+        scope?.launch { streams.keys.forEach { it.stop("phone Disconnect") } }
+        session.get()?.let { active ->
+            active.record("phone Disconnect")
+            active.post(Disconnect())
+            active.finish()
+        }
+    }
+
+    fun connect() {
+        preferences.disconnected.set(false)
+        resumeRequested = true
+    }
+
+    fun forget(pcId: String) {
+        trust.remove(pcId)
+        scope?.launch { session.get()?.takeIf { it.pcId == pcId }?.close("phone forgot this PC") }
+    }
+
+    fun perform(intent: Intent) {
+        registry.intentActions[intent.action ?: return]?.perform(intent)
+    }
+
+    override fun send(line: String): Boolean = session.get()?.enqueue(line) != null
+
+    override fun holdWifi(holder: Any, held: Boolean) = wifiLock.hold(holder, held)
+
+    @Synchronized
+    override fun foreground(type: Int, active: Boolean) {
+        val types = if (active) foregroundTypes or type else foregroundTypes and type.inv()
+        foreground?.invoke(types)
+        foregroundTypes = types
+    }
+
+    private fun openServer(): SSLServerSocket {
+        val factory = TlsIdentity.sslContext.serverSocketFactory
+        val socket = try {
+            factory.createServerSocket(SESSION_PORT)
+        } catch (error: BindException) {
+            factory.createServerSocket(0)
+        } as SSLServerSocket
+        socket.enabledProtocols = socket.supportedProtocols.filter { it == "TLSv1.2" || it == "TLSv1.3" }.toTypedArray()
+        return socket
+    }
+
+    private suspend fun answerDiscovery(socket: DatagramSocket, port: Int) {
+        val buffer = ByteArray(4096)
+        while (!socket.isClosed) {
+            try {
+                val packet = DatagramPacket(buffer, buffer.size)
+                socket.receive(packet)
+                if (!packet.address.isNearby()) continue
+                val (type, body) = parseMessage(String(packet.data, 0, packet.length, Charsets.UTF_8)) ?: continue
+                if (type != "discover" || runCatching { body.decode<Discover>() }.getOrNull()?.v != PROTOCOL_VERSION) continue
+                val reply = DuetJson.encodeToString(announcement(port)).toByteArray(Charsets.UTF_8)
+                socket.send(DatagramPacket(reply, reply.size, packet.socketAddress))
+            } catch (failed: IOException) {
+                if (!socket.isClosed) delay(RETRY_MILLIS)
+            }
+        }
+    }
+
+    @OptIn(DelicateCoroutinesApi::class)
+    private suspend fun acceptSessions(server: SSLServerSocket) {
+        while (!server.isClosed) {
+            val socket = try {
+                server.accept() as SSLSocket
+            } catch (failed: IOException) {
+                if (!server.isClosed) delay(RETRY_MILLIS)
+                continue
+            }
+            scope?.launch(start = CoroutineStart.ATOMIC) {
+                connections += socket
+                try {
+                    socket.use { handle(it) }
+                } finally {
+                    connections -= socket
+                }
+            } ?: socket.close()
+        }
+    }
+
+    private fun announcement(port: Int) =
+        DeviceInfo.announce(context, preferences.deviceId, port, preferences.disconnected.state.value, resumeRequested)
+
+    private fun SSLSocket.isBridged() = inetAddress.isLoopbackAddress && port in bluetooth.localPorts
+
+    private suspend fun handle(socket: SSLSocket) {
+        val peer = socket.inetAddress
+        if (!socket.isBridged() && !peer.isNearby()) return
+        val input = BufferedInputStream(socket.inputStream)
+        val output = BufferedOutputStream(socket.outputStream)
+        if (!unidentified.tryAcquire()) return
+        try {
+            val (type, body, pending) = try {
+                if (unidentifiedPeers.merge(peer, 1, Int::plus)!! > MAX_UNIDENTIFIED_PER_PEER && !peer.isLoopbackAddress) return
+                coroutineScope {
+                    val deadline = launch {
+                        delay(HANDSHAKE_TIMEOUT_MILLIS.toLong())
+                        socket.close()
+                    }
+                    socket.soTimeout = HANDSHAKE_TIMEOUT_MILLIS
+                    socket.startHandshake()
+                    input.readLineUtf8()?.let(::parseMessage)
+                        ?.let { (type, body) -> Triple(type, body, if (type == "pair") pairing.reveal(input, output, body.decode()) else null) }
+                        .also { deadline.cancel() }
+                }
+            } finally {
+                unidentified.release()
+                unidentifiedPeers.computeIfPresent(peer) { _, count -> (count - 1).takeIf { it > 0 } }
+            } ?: return
+            when (type) {
+                "discover" -> if (body.decode<Discover>().v == PROTOCOL_VERSION) output.writeMessage(announcement(socket.localPort))
+                "pair" -> when {
+                    pending == null -> output.writeMessage(Rejected("malformed"))
+                    pairing.pair(socket, input, output, pending) -> {
+                        preferences.disconnected.set(false)
+                        runSession(socket, input, output, pending.pcId)
+                    }
+                }
+                "hello" -> hello(socket, input, output, body.decode())
+                else -> {
+                    registry.connections[type]?.let { owner ->
+                        val serve = owner.serve(type, body)
+                        val pc = authenticated(body) ?: return
+                        serve(Connection(socket, input, output, pc, socket.isBridged()))
+                    }
+                    registry.streams[type]?.let { owner ->
+                        val serve = owner.stream(type, body)
+                        val pc = authenticated(body) ?: return
+                        val stream = Stream(input, output, socket)
+                        val ended = try {
+                            when {
+                                socket.isBridged() -> stream.reject("needs-wifi")
+                                preferences.disconnected.state.value -> stream.reject("disconnected")
+                                else -> {
+                                    socket.tcpNoDelay = true
+                                    socket.soTimeout = 0
+                                    streams[stream] = pc.id
+                                    wifiLock.hold(stream, true)
+                                    serve(stream)
+                                }
+                            }
+                            "PC closed the connection"
+                        } catch (failed: IOException) {
+                            "connection error ${failed.summary()}"
+                        } finally {
+                            streams.remove(stream)
+                            wifiLock.hold(stream, false)
+                        }
+                        Log.i(LOG_TAG, "Stream $type from PC ${pc.id} ended: ${stream.endedBy ?: ended}")
+                    }
+                }
+            }
+        } catch (malformed: SerializationException) {
+            Log.i(LOG_TAG, "Connection rejected as malformed: its first line is missing a field or has a wrong type")
+            output.writeMessage(Rejected("malformed"))
+        }
+    }
+
+    private fun closeLogging(what: String, close: () -> Unit) {
+        try {
+            close()
+        } catch (failed: IOException) {
+            Log.i(LOG_TAG, "Closing $what during service stop failed: ${failed.summary()}")
+        }
+    }
+
+    private fun authenticated(body: JsonObject): PairedPc? {
+        val credentials = body.decode<Credentials>()
+        return trust.find(credentials.pcId)?.takeIf { trust.verify(credentials.pcId, credentials.token) }
+    }
+
+    private fun hello(socket: SSLSocket, input: InputStream, output: OutputStream, hello: Hello) {
+        val pc = trust.find(hello.pcId)
+        when {
+            pc == null -> output.writeMessage(Rejected("unknown-pc"))
+            !trust.verify(hello.pcId, hello.token) -> output.writeMessage(Rejected("bad-token"))
+            preferences.disconnected.state.value && !hello.resume -> output.writeMessage(Rejected("disconnected"))
+            else -> {
+                if (hello.resume) preferences.disconnected.set(false)
+                if (pc.name != hello.pcName) trust.rename(pc.id, hello.pcName)
+                runSession(socket, input, output, pc.id)
+            }
+        }
+    }
+
+    private fun runSession(socket: SSLSocket, input: InputStream, output: OutputStream, pcId: String) {
+        val linkScope = scope ?: return
+        val overBluetooth = socket.isBridged()
+        val active = Session(socket, output, pcId, linkScope)
+        resumeRequested = false
+        active.post(DeviceInfo.welcome(context, preferences.deviceId))
+        active.post(Bluetooth(bluetooth.state.value))
+        session.getAndSet(active)?.close("replaced by a new session")
+        features.forEach { it.connected(overBluetooth) }
+        _connectedOverBluetooth.value = overBluetooth
+        _connectedPc.value = trust.find(pcId)
+        socket.soTimeout = SESSION_TIMEOUT_MILLIS
+        var ended = "PC closed the connection"
+        try {
+            while (true) {
+                val line = input.readLineUtf8() ?: break
+                val (type, body) = parseMessage(line) ?: continue
+                val keepOpen = try {
+                    onSessionMessage(active, type, body)
+                } catch (malformed: SerializationException) {
+                    true
+                }
+                if (!keepOpen) break
+            }
+        } catch (silent: SocketTimeoutException) {
+            ended = "nothing from the PC for ${SESSION_TIMEOUT_MILLIS / 1000} s"
+        } catch (failed: IOException) {
+            ended = "read error ${failed.summary()}"
+        } finally {
+            active.close(ended)
+            val teardown = if (session.compareAndSet(active, null)) {
+                _connectedPc.value = null
+                _connectedOverBluetooth.value = false
+                val ending = streams.filterValues { it == pcId }.keys
+                ending.forEach { linkScope.launch { it.stop("session with the PC ended") } }
+                features.forEach { it.disconnected() }
+                "connection closed, connected PC cleared, ${ending.size} stream(s) of this PC told to stop, features told disconnected"
+            } else {
+                "connection closed; a newer session had replaced it, so the connected PC, streams and features were left to the newer session"
+            }
+            Log.i(LOG_TAG, "Session with PC $pcId ended: ${active.endedBy}; $teardown")
+        }
+    }
+
+    private fun onSessionMessage(active: Session, type: String, body: JsonObject): Boolean {
+        when (type) {
+            "ping" -> active.post(Pong())
+            "unpair" -> {
+                trust.remove(active.pcId)
+                active.record("PC unpaired")
+                return false
+            }
+            "disconnect" -> {
+                preferences.disconnected.set(true)
+                active.record("PC disconnected")
+                return false
+            }
+            else -> registry.sessionMessages[type]?.receive(type, body)
+        }
+        return true
+    }
+
+    private inline fun <reified T> Session.post(message: T): Unit = enqueue(DuetJson.encodeToString(message))
+
+    private companion object {
+        const val HANDSHAKE_TIMEOUT_MILLIS = 15_000
+        const val SESSION_TIMEOUT_MILLIS = 30_000
+        const val MAX_UNIDENTIFIED = 8
+        const val MAX_UNIDENTIFIED_PER_PEER = 2
+        const val RETRY_MILLIS = 1_000L
+        const val END_PACKET_MILLIS = 300L
+        const val TEARDOWN_MILLIS = 1_000L
+    }
+}

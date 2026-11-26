@@ -1,4 +1,6 @@
 .claude/
 windows/bin/
 windows/obj/
+windows/native/bin/
+windows/native/obj/
 dist/

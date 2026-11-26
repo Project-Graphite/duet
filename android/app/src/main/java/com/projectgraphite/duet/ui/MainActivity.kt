@@ -8,7 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.toArgb
 import com.projectgraphite.duet.link
-import com.projectgraphite.duet.link.LinkService
+import com.projectgraphite.duet.core.LinkService
 
 class MainActivity : ComponentActivity() {
     private val resumeCount = mutableIntStateOf(0)
@@ -26,13 +26,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        link.wirelessDebugging.refresh()
-        link.bluetooth.refresh()
+        link.refresh()
         resumeCount.intValue++
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations && !link.preferences.stayAvailable.value) LinkService.stop(this)
+        if (!isChangingConfigurations && !link.preferences.stayAvailable.state.value) LinkService.stop(this)
     }
 }

@@ -1,0 +1,692 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace Duet
+{
+    enum LinkState { NotPaired, Searching, Connecting, Pairing, Connected, Disconnected }
+
+    sealed class PhoneLink
+    {
+        readonly Dispatcher dispatcher;
+        readonly Trust trust = Trust.Load();
+        public readonly Settings Settings = Settings.Load();
+        readonly Discovery discovery;
+        readonly BluetoothDevices bluetooth;
+        readonly SemaphoreSlim bluetoothGate = new SemaphoreSlim(1);
+        readonly DispatcherTimer reconnect = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        readonly Dictionary<string, FoundPhone> found = new Dictionary<string, FoundPhone>();
+        readonly Dictionary<string, Action<Dictionary<string, object>>> handlers = new Dictionary<string, Action<Dictionary<string, object>>>();
+        readonly List<Feature> features = new List<Feature>();
+        readonly List<StreamChannel> streams = new List<StreamChannel>();
+        PhoneSession session;
+        PhoneSession nextSession;
+        DateTime lastDirectAttempt = DateTime.MinValue;
+        bool connecting;
+        bool resumeRequested;
+        DateTime searchingSince = DateTime.UtcNow;
+        DateTime noMoveBefore = DateTime.MinValue;
+        TimeSpan bluetoothBackoff = TimeSpan.Zero;
+        DateTime nextBluetoothAttempt = DateTime.MinValue;
+        DateTime nextNearbyProbe = DateTime.MinValue;
+        DateTime bluetoothLookedAt = DateTime.MinValue;
+        int linkEpoch;
+        bool identityWarned;
+        byte[] pairingNonce;
+        byte[] phoneNonce;
+
+        public LinkState State { get; private set; }
+        public string AndroidVersion { get; private set; }
+        public string PairingCode { get; private set; }
+        public Announce PairingWith { get; private set; }
+        public string PhoneBluetooth { get; private set; }
+        public PairedPhone Phone => trust.Phone;
+        public string PcId => trust.PcId;
+        public BluetoothRadio BluetoothRadio => bluetooth.State;
+        public Route Route => session?.Route;
+        public bool OverBluetooth => session != null && session.Route.IsBluetooth;
+        public bool IsConnected => session != null && State == LinkState.Connected;
+        public bool AddingPhone { get; set; }
+        bool AllowsWiFi => Settings.ConnectOver != ConnectOver.Bluetooth;
+        bool AllowsBluetooth => Settings.ConnectOver != ConnectOver.WiFi;
+        bool RouteHeld => features.Any(f => f.HoldsRoute);
+
+        public event Action Changed;
+        public event Action<string, string, string> Toast;
+        public event Action Paired;
+        public event Action Connected;
+        public event Action SessionEnding;
+        public event Action SessionClosed;
+        public event Action Forgotten;
+
+        public PhoneLink(Dispatcher dispatcher)
+        {
+            this.dispatcher = dispatcher;
+            discovery = new Discovery(trust.PcId, Environment.MachineName);
+            discovery.Announced += announce => dispatcher.BeginInvoke(new Action(() => OnAnnounce(announce)));
+            bluetooth = new BluetoothDevices(OnUi);
+            bluetooth.Changed += () =>
+            {
+                ResetBluetoothBackoff();
+                Notify();
+            };
+            reconnect.Tick += (s, e) =>
+            {
+                PruneFound();
+                UpdateProbing();
+                TryDirectReconnect();
+                TryBluetooth();
+            };
+            SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == PowerModes.Resume) OnUi(ResetBluetoothBackoff); };
+            On("welcome", OnWelcome);
+            On("pairNonce", OnPairNonce);
+            On("paired", OnPaired);
+            On("rejected", OnRejected);
+            On("bluetooth", message =>
+            {
+                PhoneBluetooth = message.Str("state");
+                Notify();
+            });
+            On("disconnect", message => OnPhoneDisconnected());
+            State = IdleState;
+        }
+
+        LinkState IdleState => Phone == null ? LinkState.NotPaired : Phone.Disconnected ? LinkState.Disconnected : LinkState.Searching;
+
+        public void Add(Feature feature) => features.Add(feature);
+
+        public void On(string type, Action<Dictionary<string, object>> handler) => handlers.Add(type, handler);
+
+        public void Send(Dictionary<string, object> message) => session?.Send(message);
+
+        public void OnUi(Action action) => dispatcher.BeginInvoke(action);
+
+        public StreamChannel OpenStream(string kind, Dictionary<string, object> parameters, IStreamReceiver receiver)
+        {
+            var firstLine = Json.Message(kind, "pcId", trust.PcId, "token", Phone?.Token);
+            foreach (var parameter in parameters) firstLine[parameter.Key] = parameter.Value;
+            streams.RemoveAll(stream => stream.HasEnded);
+            var opened = new StreamChannel(kind, firstLine, IsConnected ? session.Route : null, Phone?.Fingerprint, receiver);
+            streams.Add(opened);
+            return opened;
+        }
+
+        void CloseStreams(string reason)
+        {
+            foreach (var stream in streams) stream.Close(reason);
+            streams.Clear();
+        }
+
+        public void Start()
+        {
+            if (Phone != null && !Phone.TokenReadable)
+            {
+                Toast?.Invoke("Pair again", "This PC can no longer read its saved pairing with " + Phone.Name + ". Pair the phone again from Duet.", null);
+                ForgetPhone(Phone.Id);
+                State = IdleState;
+            }
+            UpdateProbing();
+            discovery.Start();
+            bluetooth.Start();
+            reconnect.Start();
+        }
+
+        void Notify() => Changed?.Invoke();
+
+        void ForgetPhone(string phoneId)
+        {
+            trust.Forget(phoneId);
+            CloseStreams("forgotten");
+            Forgotten?.Invoke();
+        }
+
+        public List<FoundPhone> NearbyPhones => found.Values
+            .Select(f => new FoundPhone { WiFi = AllowsWiFi ? f.WiFi : null, Bluetooth = AllowsBluetooth ? f.Bluetooth : null })
+            .Where(f => f.Preferred != null && (Phone == null || f.Preferred.Id != Phone.Id))
+            .OrderBy(f => f.Preferred.Name)
+            .ToList();
+
+        void OnAnnounce(Announce announce)
+        {
+            if (announce.Route.IsBluetooth ? !AllowsBluetooth : !AllowsWiFi) return;
+            if (!found.TryGetValue(announce.Id, out var entry)) found[announce.Id] = entry = new FoundPhone();
+            var previous = announce.Route.IsBluetooth ? entry.Bluetooth : entry.WiFi;
+            var known = previous != null && previous.Route.Equals(announce.Route) && previous.Name == announce.Name;
+            if (announce.Route.IsBluetooth) entry.Bluetooth = announce;
+            else entry.WiFi = announce;
+            if (Phone == null || announce.Id != Phone.Id)
+            {
+                if (!known) Notify();
+                return;
+            }
+            if (connecting) return;
+            if (session != null)
+            {
+                if (OverBluetooth && nextSession == null && !announce.Route.IsBluetooth && Settings.ConnectOver == ConnectOver.Auto && State == LinkState.Connected && !RouteHeld && DateTime.UtcNow >= noMoveBefore) Connect(announce.Route, true, false);
+            }
+            else if (Phone.Disconnected)
+            {
+                if (announce.Resume) Connect(announce.Route, false, true);
+            }
+            else if (State == LinkState.Searching) Connect(announce.Route, identityWarned, false);
+        }
+
+        void PruneFound()
+        {
+            var now = DateTime.UtcNow;
+            var pruned = false;
+            foreach (var entry in found.Values)
+            {
+                if (entry.WiFi != null && now - entry.WiFi.Seen > TimeSpan.FromSeconds(10))
+                {
+                    entry.WiFi = null;
+                    pruned = true;
+                }
+                if (entry.Bluetooth != null && bluetoothLookedAt - entry.Bluetooth.Seen > TimeSpan.FromSeconds(10))
+                {
+                    entry.Bluetooth = null;
+                    pruned = true;
+                }
+            }
+            foreach (var id in found.Where(f => f.Value.Preferred == null).Select(f => f.Key).ToList()) found.Remove(id);
+            if (pruned) Notify();
+        }
+
+        void UpdateProbing() => discovery.Probing = AllowsWiFi && (session == null || AddingPhone || (OverBluetooth && Settings.ConnectOver == ConnectOver.Auto));
+
+        void TryDirectReconnect()
+        {
+            if (!AllowsWiFi || Phone == null || session != null || connecting || State != LinkState.Searching || Phone.Host == null) return;
+            if (DateTime.UtcNow - lastDirectAttempt < TimeSpan.FromSeconds(10)) return;
+            lastDirectAttempt = DateTime.UtcNow;
+            if (IPAddress.TryParse(Phone.Host, out var host)) Connect(Route.WiFi(host, Phone.Port), true, false);
+        }
+
+        void TryBluetooth()
+        {
+            var now = DateTime.UtcNow;
+            if (session != null || (State != LinkState.Searching && State != LinkState.Connecting)) searchingSince = now;
+            if (!AllowsBluetooth || bluetooth.State != BluetoothRadio.On) return;
+            if (AddingPhone && now >= nextNearbyProbe) ProbeNearbyOverBluetooth();
+            else if (Phone != null && session == null && now >= nextBluetoothAttempt)
+            {
+                if (State == LinkState.Searching && (Settings.ConnectOver == ConnectOver.Bluetooth || now - searchingSince >= TimeSpan.FromSeconds(6))) ConnectOverBluetooth();
+                else if (State == LinkState.Disconnected) PollOverBluetooth();
+            }
+        }
+
+        public void ResetBluetoothBackoff()
+        {
+            bluetoothBackoff = TimeSpan.Zero;
+            nextBluetoothAttempt = DateTime.MinValue;
+        }
+
+        void BackOffBluetooth()
+        {
+            bluetoothBackoff = TimeSpan.FromSeconds(bluetoothBackoff == TimeSpan.Zero ? 15 : Math.Min(120, bluetoothBackoff.TotalSeconds * 2));
+            nextBluetoothAttempt = DateTime.UtcNow + bluetoothBackoff;
+        }
+
+        List<ulong> BluetoothCandidates()
+        {
+            var paired = bluetooth.Phones.Select(p => p.Address).ToList();
+            return paired.Contains(Phone.BluetoothAddress) ? new List<ulong> { Phone.BluetoothAddress } : paired;
+        }
+
+        static T TryRoute<T>(ulong address, Func<Route, T> attempt) where T : class
+        {
+            var route = Route.Bluetooth(address);
+            try
+            {
+                return attempt(route);
+            }
+            catch (Exception error) when (error is IOException || error is AuthenticationException || error is SocketException || error is InvalidDataException || Announce.Unreadable(error))
+            {
+                Log.Write(route + ": " + error.Message);
+                return null;
+            }
+        }
+
+        static T FirstAnswering<T>(IEnumerable<ulong> addresses, Func<Route, T> attempt) where T : class =>
+            addresses.Select(address => TryRoute(address, attempt)).FirstOrDefault(result => result != null)
+                ?? throw new IOException("No phone paired with this PC answered over Bluetooth");
+
+        bool Run<T>(bool overBluetooth, Func<T> work, Action<Task<T>> done)
+        {
+            if (overBluetooth && !bluetoothGate.Wait(0)) return false;
+            Task.Run(work).ContinueWith(task =>
+            {
+                if (overBluetooth) bluetoothGate.Release();
+                OnUi(() => done(task));
+            });
+            return true;
+        }
+
+        async Task<T> WhenBluetoothFree<T>(Func<T> work)
+        {
+            await bluetoothGate.WaitAsync();
+            try
+            {
+                return await Task.Run(work);
+            }
+            finally
+            {
+                bluetoothGate.Release();
+            }
+        }
+
+        void ConnectOverBluetooth()
+        {
+            var fingerprint = Phone.Fingerprint;
+            var candidates = BluetoothCandidates();
+            Open(null, () => FirstAnswering(candidates, route => TlsChannel.Open(route, Route.SessionService, fingerprint, 4000)), true, false);
+        }
+
+        void PollOverBluetooth()
+        {
+            var fingerprint = Phone.Fingerprint;
+            var candidates = BluetoothCandidates();
+            Run(true, () => FirstAnswering(candidates, route => discovery.Ask(route, fingerprint)), asked =>
+            {
+                if (asked.IsFaulted)
+                {
+                    Log.Write("bluetooth poll: " + asked.Exception.GetBaseException().Message);
+                    BackOffBluetooth();
+                    return;
+                }
+                bluetoothBackoff = TimeSpan.Zero;
+                nextBluetoothAttempt = DateTime.UtcNow.AddSeconds(15);
+                RememberBluetooth(fingerprint, asked.Result.Route);
+                OnAnnounce(asked.Result);
+            });
+        }
+
+        void ProbeNearbyOverBluetooth()
+        {
+            var addresses = bluetooth.Phones.Select(p => p.Address).Where(a => a != (OverBluetooth ? session.Route.BluetoothAddress : 0)).ToList();
+            var started = DateTime.UtcNow;
+            Run(true, () => addresses.Select(address => TryRoute(address, route => discovery.Ask(route, null))).Where(a => a != null).ToList(), probed =>
+            {
+                nextNearbyProbe = DateTime.UtcNow.AddSeconds(10);
+                if (probed.IsFaulted)
+                {
+                    Log.Write("bluetooth probe: " + probed.Exception.GetBaseException().Message);
+                    return;
+                }
+                bluetoothLookedAt = started;
+                foreach (var announce in probed.Result) OnAnnounce(announce);
+                PruneFound();
+            });
+        }
+
+        void RememberBluetooth(string fingerprint, Route route)
+        {
+            if (Phone == null || Phone.Fingerprint != fingerprint || Phone.BluetoothAddress == route.BluetoothAddress) return;
+            Phone.BluetoothAddress = route.BluetoothAddress;
+            trust.Remember(Phone);
+        }
+
+        public async Task<BluetoothPhone> PairedBluetoothDeviceAsync()
+        {
+            var address = OverBluetooth ? session.Route.BluetoothAddress : Phone.BluetoothAddress;
+            var device = bluetooth.Phones.FirstOrDefault(p => p.Address == address);
+            if (device != null) return device;
+            var fingerprint = Phone.Fingerprint;
+            var candidates = bluetooth.Phones.Select(p => p.Address).ToList();
+            var answered = await WhenBluetoothFree(() => FirstAnswering(candidates, route =>
+            {
+                TlsChannel.Open(route, Route.SessionService, fingerprint, 4000).Dispose();
+                return route;
+            }));
+            RememberBluetooth(fingerprint, answered);
+            return bluetooth.Phones.FirstOrDefault(p => p.Address == answered.BluetoothAddress);
+        }
+
+        void Connect(Route route, bool quiet, bool phoneResumed)
+        {
+            var fingerprint = Phone.Fingerprint;
+            Open(route, () => TlsChannel.Open(route, Route.SessionService, fingerprint, 4000), quiet, phoneResumed);
+        }
+
+        void Open(Route route, Func<TlsChannel> open, bool quiet, bool phoneResumed)
+        {
+            var overBluetooth = route == null || route.IsBluetooth;
+            var phone = Phone;
+            var epoch = linkEpoch;
+            if (!Run(overBluetooth, open, opened => OnOpened(opened, route, phone, epoch, overBluetooth, phoneResumed))) return;
+            if (!overBluetooth) connecting = true;
+            if (quiet) return;
+            State = LinkState.Connecting;
+            Notify();
+        }
+
+        void OnOpened(Task<TlsChannel> opened, Route route, PairedPhone phone, int epoch, bool overBluetooth, bool phoneResumed)
+        {
+            if (!overBluetooth) connecting = false;
+            if (opened.IsFaulted)
+            {
+                var error = opened.Exception.GetBaseException();
+                Log.Write("connect " + (route?.ToString() ?? "over Bluetooth") + ": " + error.Message);
+                if (overBluetooth) BackOffBluetooth();
+                else if (OverBluetooth) noMoveBefore = DateTime.UtcNow.AddSeconds(60);
+                if (error is AuthenticationException && !identityWarned && epoch == linkEpoch && !overBluetooth && route.Host.ToString() == phone.Host && route.Port == phone.Port)
+                {
+                    identityWarned = true;
+                    Toast?.Invoke("Pair " + phone.Name + " again", phone.Name + " has a new identity, so Duet can't confirm it's your phone. Pair it again from Duet.", null);
+                }
+                if (session == null && State == LinkState.Connecting) State = IdleState;
+                Notify();
+                return;
+            }
+            var channel = opened.Result;
+            if (epoch != linkEpoch || (session != null && !(OverBluetooth && nextSession == null && !channel.Route.IsBluetooth && State == LinkState.Connected && !RouteHeld)) || Phone == null || Phone.Id != phone.Id || State == LinkState.Pairing
+                || (Phone.Disconnected && !phoneResumed) || (channel.Route.IsBluetooth ? !AllowsBluetooth : !AllowsWiFi))
+            {
+                channel.Dispose();
+                if (session == null && State == LinkState.Connecting) State = IdleState;
+                Notify();
+                return;
+            }
+            var opening = new PhoneSession(channel);
+            Attach(opening);
+            opening.Send(Json.Message("hello", "v", 1, "pcId", trust.PcId, "pcName", Environment.MachineName, "token", phone.Token, "app", AppInfo.Version, "resume", !phoneResumed && resumeRequested));
+        }
+
+        void Attach(PhoneSession newSession)
+        {
+            if (session == null) session = newSession;
+            else nextSession = newSession;
+            UpdateProbing();
+            newSession.Received += message => OnUi(() =>
+            {
+                if (newSession == nextSession && message.Str("t") == "welcome")
+                {
+                    var bluetoothSession = session;
+                    session = newSession;
+                    nextSession = null;
+                    bluetoothSession?.Close("moved to Wi-Fi");
+                }
+                if (session == newSession) Handle(newSession, message);
+            });
+            newSession.Closed += reason => OnUi(() =>
+            {
+                if (newSession == nextSession)
+                {
+                    nextSession = null;
+                    noMoveBefore = DateTime.UtcNow.AddSeconds(60);
+                    Log.Write("move to Wi-Fi failed: " + reason);
+                }
+                OnClosed(newSession, reason);
+            });
+            newSession.Start();
+        }
+
+        void Detach(string reason, Dictionary<string, object> lastMessage = null)
+        {
+            var moving = nextSession;
+            nextSession = null;
+            if (lastMessage == null) moving?.Close(reason);
+            else moving?.Finish(lastMessage, reason);
+            var attached = session;
+            if (attached == null) return;
+            OnClosed(attached, reason);
+            if (lastMessage == null) attached.Close(reason);
+            else attached.Finish(lastMessage, reason);
+        }
+
+        void OnClosed(PhoneSession closedSession, string reason)
+        {
+            if (session != closedSession) return;
+            Log.Write("session closed: " + reason);
+            CloseStreams("session-ended");
+            session = nextSession;
+            nextSession = null;
+            var wasPairing = State == LinkState.Pairing;
+            State = IdleState;
+            PairingCode = null;
+            PairingWith = null;
+            UpdateProbing();
+            SessionClosed?.Invoke();
+            if (wasPairing) Toast?.Invoke("Pairing stopped", "The phone did not finish pairing.", null);
+            Notify();
+        }
+
+        void Handle(PhoneSession from, Dictionary<string, object> message)
+        {
+            var type = message.Str("t");
+            if (State == LinkState.Pairing && type != "pairNonce" && type != "paired" && type != "rejected") return;
+            if (type == null || !handlers.TryGetValue(type, out var handler)) return;
+            try
+            {
+                handler(message);
+            }
+            catch (Exception error) when (error is FormatException || error is InvalidCastException || error is OverflowException || error is ArgumentOutOfRangeException || error is ArgumentNullException)
+            {
+                from.Close("unreadable " + type + " message: " + error.Message);
+            }
+        }
+
+        void OnWelcome(Dictionary<string, object> message)
+        {
+            var phone = Phone;
+            phone.Name = message.Str("name") ?? phone.Name;
+            phone.Model = message.Str("model") ?? phone.Model;
+            phone.Manufacturer = message.Str("manufacturer") ?? phone.Manufacturer;
+            if (session.Route.IsBluetooth) phone.BluetoothAddress = session.Route.BluetoothAddress;
+            else
+            {
+                phone.Host = session.Route.Host.ToString();
+                phone.Port = session.Route.Port;
+            }
+            phone.Disconnected = false;
+            trust.Remember(phone);
+            AndroidVersion = message.Str("android");
+            resumeRequested = false;
+            identityWarned = false;
+            ResetBluetoothBackoff();
+            State = LinkState.Connected;
+            Connected?.Invoke();
+            Notify();
+        }
+
+        void SetDisconnected(bool disconnected)
+        {
+            Phone.Disconnected = disconnected;
+            trust.Remember(Phone);
+            if (session == null && (disconnected || !connecting || State == LinkState.Disconnected)) State = IdleState;
+            Notify();
+        }
+
+        public void Disconnect()
+        {
+            if (Phone == null) return;
+            SessionEnding?.Invoke();
+            resumeRequested = false;
+            linkEpoch++;
+            SetDisconnected(true);
+            Detach("disconnected from the PC", Json.Message("disconnect"));
+        }
+
+        public void Reconnect()
+        {
+            if (Phone == null) return;
+            resumeRequested = true;
+            lastDirectAttempt = DateTime.MinValue;
+            ResetBluetoothBackoff();
+            SetDisconnected(false);
+            if (AllowsWiFi) discovery.ProbeNow();
+            TryDirectReconnect();
+        }
+
+        void OnPhoneDisconnected()
+        {
+            SessionEnding?.Invoke();
+            SetDisconnected(true);
+            Toast?.Invoke("Disconnected from " + Phone.Name, "The phone disconnected. Connect again from Duet or from the phone.", null);
+            session.Close("disconnected from the phone");
+        }
+
+        void OnRejected(Dictionary<string, object> message)
+        {
+            var reason = message.Str("reason");
+            if (State == LinkState.Pairing)
+            {
+                var name = PairingWith.Name;
+                switch (reason)
+                {
+                    case "timeout": Toast?.Invoke("Pairing didn't finish", name + " waited a minute for you to tap Pair. Try again.", null); break;
+                    case "busy": Toast?.Invoke("Pairing didn't start", name + " is handling another pairing request. Try again in a moment.", null); break;
+                    case "malformed": Toast?.Invoke("Update Duet on your phone", name + " has an older Duet than this PC. Update Duet on the phone, then pair again.", null); break;
+                    default: Toast?.Invoke("Pairing declined", name + " did not pair with this PC.", null); break;
+                }
+                Log.Write("pairing rejected: " + reason);
+                CancelPairing();
+                return;
+            }
+            if (reason == "unknown-pc" || reason == "bad-token")
+            {
+                var name = Phone?.Name;
+                ForgetPhone(Phone.Id);
+                Toast?.Invoke("Pair again", name + " no longer knows this PC. Pair it again from Duet.", null);
+            }
+            if (reason == "disconnected") SetDisconnected(true);
+            session.Close("rejected: " + reason);
+        }
+
+        public void StartPairing(FoundPhone nearby)
+        {
+            var announce = nearby.Preferred;
+            SessionEnding?.Invoke();
+            linkEpoch++;
+            Detach("pairing another phone");
+            PairingWith = announce;
+            State = LinkState.Pairing;
+            pairingNonce = new byte[16];
+            using (var random = RandomNumberGenerator.Create()) random.GetBytes(pairingNonce);
+            phoneNonce = null;
+            PairingCode = null;
+            Notify();
+            Func<TlsChannel> open = () => TlsChannel.Open(announce.Route, Route.SessionService, null, 4000);
+            (announce.Route.IsBluetooth ? WhenBluetoothFree(open) : Task.Run(open)).ContinueWith(opened => OnUi(() =>
+            {
+                if (PairingWith != announce)
+                {
+                    if (!opened.IsFaulted) opened.Result.Dispose();
+                    return;
+                }
+                if (opened.IsFaulted)
+                {
+                    Log.Write("pair connect: " + opened.Exception.GetBaseException().Message);
+                    CancelPairing();
+                    Toast?.Invoke("Could not reach " + announce.Name, announce.Route.IsBluetooth ? "Check that Duet is open on the phone and Bluetooth is on." : "Check that Duet is open on the phone and both are on the same Wi-Fi.", null);
+                    return;
+                }
+                Attach(new PhoneSession(opened.Result) { SilenceLimit = PhoneSession.PairingSilenceLimit });
+                session.Send(Json.Message("pair", "v", 1, "pcId", trust.PcId, "pcName", Environment.MachineName, "commit", Convert.ToBase64String(TlsChannel.SHA256Hash(pairingNonce))));
+                Notify();
+            }));
+        }
+
+        void OnPairNonce(Dictionary<string, object> message)
+        {
+            if (State != LinkState.Pairing) return;
+            var nonce = message.Str("nonce");
+            if (phoneNonce != null || nonce == null || !Regex.IsMatch(nonce, "^[A-Za-z0-9+/]{22}==$"))
+            {
+                Toast?.Invoke("Pairing stopped", PairingWith.Name + " sent a pairing reply Duet can't use. Try again.", null);
+                CancelPairing();
+                return;
+            }
+            phoneNonce = Convert.FromBase64String(nonce);
+            session.Send(Json.Message("pairReveal", "nonce", Convert.ToBase64String(pairingNonce)));
+            PairingCode = TlsChannel.PairingCode(session.Certificate, pairingNonce, phoneNonce);
+            Notify();
+        }
+
+        public void CancelPairing()
+        {
+            var pairing = State == LinkState.Pairing;
+            PairingWith = null;
+            PairingCode = null;
+            State = IdleState;
+            if (pairing) Detach("pairing cancelled");
+            Notify();
+        }
+
+        void OnPaired(Dictionary<string, object> message)
+        {
+            var announce = PairingWith;
+            if (State != LinkState.Pairing || announce == null || PairingCode == null) return;
+            var paired = new PairedPhone
+            {
+                Id = announce.Id,
+                Name = announce.Name,
+                Model = announce.Model,
+                Manufacturer = announce.Manufacturer,
+                Fingerprint = session.Fingerprint,
+                Token = message.Str("token")
+            };
+            var previous = Phone;
+            if (previous != null && previous.Id != announce.Id)
+            {
+                ForgetPhone(previous.Id);
+            }
+            trust.Remember(paired);
+            PairingWith = null;
+            PairingCode = null;
+            identityWarned = false;
+            PhoneBluetooth = null;
+            session.SilenceLimit = session.NormalSilenceLimit;
+            State = LinkState.Connecting;
+            Notify();
+            Paired?.Invoke();
+        }
+
+        public void Forget()
+        {
+            if (Phone == null) return;
+            SessionEnding?.Invoke();
+            linkEpoch++;
+            ForgetPhone(Phone.Id);
+            Detach("forgotten", Json.Message("unpair"));
+            PhoneBluetooth = null;
+            State = LinkState.NotPaired;
+            Notify();
+        }
+
+        public void ApplyConnectOver()
+        {
+            ResetBluetoothBackoff();
+            UpdateProbing();
+            if (!AllowsWiFi)
+            {
+                nextSession?.Close("connect over changed to " + Settings.ConnectOver);
+                nextSession = null;
+            }
+            if (session != null && (OverBluetooth ? !AllowsBluetooth : !AllowsWiFi))
+            {
+                SessionEnding?.Invoke();
+                Detach("connect over changed to " + Settings.ConnectOver);
+            }
+            Notify();
+        }
+
+        public void Shutdown()
+        {
+            foreach (var feature in features) feature.Shutdown();
+            nextSession?.Close("Duet quit");
+            session?.Close("Duet quit");
+            discovery.Dispose();
+        }
+    }
+}

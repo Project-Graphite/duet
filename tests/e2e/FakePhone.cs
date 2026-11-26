@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Duet.E2E
+{
+    sealed class FakePhone : IDisposable
+    {
+        public const string Id = "fake-phone";
+
+        readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+        readonly X509Certificate2 certificate;
+
+        public FakePhone()
+        {
+            using (var rsa = RSA.Create(2048))
+            using (var created = new CertificateRequest("CN=duet-e2e", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1)))
+                certificate = new X509Certificate2(created.Export(X509ContentType.Pfx));
+            listener.Start();
+        }
+
+        public string Token { get; } = Convert.ToBase64String(Guid.NewGuid().ToByteArray().Concat(Guid.NewGuid().ToByteArray()).ToArray());
+        public byte[] Certificate => certificate.RawData;
+
+        public FoundPhone Nearby => new FoundPhone
+        {
+            WiFi = new Announce { Id = Id, Name = "Fake phone", Model = "Fake", Manufacturer = "Duet E2E", Route = Route.WiFi(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port) }
+        };
+
+        public static Dictionary<string, object> Welcome => Json.Message("welcome", "v", 1, "id", Id, "name", "Fake phone", "model", "Fake", "manufacturer", "Duet E2E", "android", "16", "sdk", 36, "app", "e2e");
+
+        public async Task<FakeSession> AcceptAsync(int seconds)
+        {
+            var accept = listener.AcceptTcpClientAsync();
+            if (await Task.WhenAny(accept, Task.Delay(seconds * 1000)) != accept) throw new TimeoutException("waited " + seconds + " s for the PC to connect to the fake phone");
+            var client = accept.Result;
+            var stream = new SslStream(client.GetStream());
+            await stream.AuthenticateAsServerAsync(certificate, false, SslProtocols.Tls12, false);
+            return new FakeSession(client, stream);
+        }
+
+        public void Dispose()
+        {
+            listener.Stop();
+            certificate.Dispose();
+        }
+    }
+
+    sealed class FakeSession : IDisposable
+    {
+        readonly TcpClient client;
+        readonly SslStream stream;
+        readonly BlockingCollection<Dictionary<string, object>> inbox = new BlockingCollection<Dictionary<string, object>>();
+
+        public FakeSession(TcpClient client, SslStream stream)
+        {
+            this.client = client;
+            this.stream = stream;
+            new Thread(ReadLoop) { IsBackground = true, Name = "fake phone" }.Start();
+        }
+
+        public string EndReason { get; private set; }
+
+        void ReadLoop()
+        {
+            try
+            {
+                var reader = new StreamReader(stream, Encoding.UTF8);
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    var message = Json.Read(line);
+                    if (message?.Str("t") == "ping") Write(Json.Message("pong"));
+                    else inbox.Add(message);
+                }
+                EndReason = "the PC closed the connection";
+            }
+            catch (Exception error) when (error is IOException || error is ObjectDisposedException)
+            {
+                EndReason = error.Message;
+            }
+            finally
+            {
+                inbox.CompleteAdding();
+            }
+        }
+
+        public Task<Dictionary<string, object>> ReadAsync(int seconds) => Task.Run(() =>
+            inbox.TryTake(out var message, seconds * 1000) ? message
+                : throw new TimeoutException(EndReason == null ? "the fake phone waited " + seconds + " s for a line" : "the fake phone's connection ended: " + EndReason));
+
+        public void Write(Dictionary<string, object> message) => WriteRaw(Json.Write(message) + "\n");
+
+        public void WriteRaw(string text) => WriteBytes(Encoding.UTF8.GetBytes(text));
+
+        public void WriteBytes(byte[] bytes)
+        {
+            lock (stream)
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush();
+            }
+        }
+
+        public void Dispose()
+        {
+            stream.Dispose();
+            client.Close();
+        }
+    }
+}

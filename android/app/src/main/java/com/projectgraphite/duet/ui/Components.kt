@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
@@ -34,6 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -124,6 +127,40 @@ fun PanelRows(rows: List<@Composable () -> Unit>) {
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) { row() }
             }
         }
+    }
+}
+
+@Composable
+fun ChecklistRow(title: String, detail: String, done: Boolean, action: String?, onAction: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = if (done) "Done" else "Not done" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StateMark(done)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Graphite.Body)
+            Text(detail, style = Graphite.Small, color = Graphite.Muted)
+        }
+        if (!done && action != null) {
+            Spacer(Modifier.width(12.dp))
+            GraphiteButton(action, ButtonStyle.Secondary, true, compact = true, onClick = onAction)
+        }
+    }
+}
+
+@Composable
+fun SettingRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Graphite.Body)
+            Text(detail, style = Graphite.Small, color = Graphite.Muted)
+        }
+        Spacer(Modifier.width(12.dp))
+        GraphiteToggle(checked)
     }
 }
 

@@ -27,27 +27,7 @@ if (-not (Test-Path $scrcpyZip) -or (Get-FileHash $scrcpyZip -Algorithm SHA256).
     if ($actual -ne $scrcpySha256) { Remove-Item $scrcpyZip; throw "scrcpy download has SHA-256 $actual, expected $scrcpySha256" }
 }
 
-$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-$csc = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\Roslyn\csc.exe" | Select-Object -First 1
-if (-not $csc) { throw "No C# compiler found. Install Visual Studio Build Tools with the MSBuild component." }
-
-$framework = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319"
-$references = @(
-    "mscorlib.dll", "System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll",
-    "System.Web.dll", "System.Web.Extensions.dll", "System.Xaml.dll", "System.Security.dll",
-    "System.Runtime.dll", "System.Threading.Tasks.dll",
-    "System.Runtime.WindowsRuntime.dll", "System.Runtime.InteropServices.WindowsRuntime.dll",
-    "WPF\PresentationCore.dll", "WPF\PresentationFramework.dll", "WPF\WindowsBase.dll"
-) | ForEach-Object { "-reference:" + (Join-Path $framework $_) }
-
-$kitsRoot = @("HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots") |
-    ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).KitsRoot10 } | Where-Object { $_ } | Select-Object -First 1
-if (-not $kitsRoot) { $kitsRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10" }
-$winmd = Get-ChildItem (Join-Path $kitsRoot "UnionMetadata") -Directory -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' -and (Test-Path (Join-Path $_.FullName "Windows.winmd")) } |
-    Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 | ForEach-Object { Join-Path $_.FullName "Windows.winmd" }
-if (-not $winmd) { throw "No Windows.winmd found under $kitsRoot\UnionMetadata. Install a Windows 10 or 11 SDK (Visual Studio Installer, Individual components, Windows SDK)." }
-$references += "-reference:$winmd"
+. (Join-Path $PSScriptRoot "compiler.ps1")
 
 $icon = Join-Path $PSScriptRoot "assets\app.ico"
 $out = Join-Path $PSScriptRoot "bin"
@@ -56,7 +36,7 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null
 & $csc -nologo -noconfig -nostdlib -langversion:latest -optimize+ -platform:x64 -target:winexe -warnaserror `
     "-win32icon:$icon" "-win32manifest:$(Join-Path $PSScriptRoot 'assets\app.manifest')" "-resource:$icon,app.ico" "-out:$(Join-Path $out 'Duet.exe')" `
-    @references (Get-ChildItem (Join-Path $PSScriptRoot "src") -Filter *.cs | ForEach-Object FullName) $stamp
+    @references (Get-ChildItem (Join-Path $PSScriptRoot "src") -Filter *.cs -Recurse | ForEach-Object FullName) $stamp
 if ($LASTEXITCODE) { throw "Build failed." }
 
 $unpacked = Join-Path $obj "scrcpy"
@@ -65,7 +45,12 @@ Expand-Archive $scrcpyZip $unpacked
 $engine = Join-Path $out "engine"
 New-Item -ItemType Directory -Force $engine | Out-Null
 Get-ChildItem (Join-Path $unpacked "scrcpy-win64-v$scrcpyVersion") -File | Where-Object { $_.Extension -notin ".bat", ".vbs" } | Copy-Item -Destination $engine
-Write-Output "Built $out (Duet.exe $Version and scrcpy $scrcpyVersion in engine)"
+& (Join-Path $PSScriptRoot "native\build.ps1")
+$native = Join-Path $PSScriptRoot "native\bin"
+Copy-Item (Join-Path $native "DuetMedia.dll") $out
+New-Item -ItemType Directory -Force (Join-Path $out "camera") | Out-Null
+Copy-Item (Join-Path $native "DuetCamera.dll") (Join-Path $out "camera")
+Write-Output "Built $out (Duet.exe $Version, DuetMedia.dll, camera\DuetCamera.dll and scrcpy $scrcpyVersion in engine)"
 
 if ($Setup) {
     $iscc = @(

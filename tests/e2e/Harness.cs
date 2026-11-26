@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+
+namespace Duet.E2E
+{
+    sealed class ScenarioSkipped : Exception
+    {
+        public ScenarioSkipped(string message) : base(message)
+        {
+        }
+    }
+
+    sealed class ScenarioFailure : Exception
+    {
+        public ScenarioFailure(string message) : base(message)
+        {
+        }
+    }
+
+    sealed partial class Harness
+    {
+        readonly Dispatcher dispatcher;
+        readonly Phone phone;
+        readonly string nativeTools;
+        readonly List<Tuple<string, string, string>> toasts = new List<Tuple<string, string, string>>();
+        public readonly List<Exception> Unhandled = new List<Exception>();
+        PhoneLink link;
+        Features features;
+        DiscoveryRelay relay;
+        DateTime cameraCreatedAt;
+
+        public Harness(Dispatcher dispatcher, Phone phone, string nativeTools)
+        {
+            this.dispatcher = dispatcher;
+            this.phone = phone;
+            this.nativeTools = nativeTools;
+        }
+
+        Dictionary<string, Func<Task>> Scenarios() => new Dictionary<string, Func<Task>>
+        {
+            ["startup"] = Startup,
+            ["discovery"] = DiscoveryStarted,
+            ["fake-bad-nonce"] = FakeBadNonce,
+            ["fake-pair"] = FakePair,
+            ["ui-bindings"] = UiBindings,
+            ["fake-malformed"] = FakeMalformed,
+            ["fake-stream"] = FakeStream,
+            ["fake-camera"] = FakeCamera,
+            ["phone-pair-decline"] = PhonePairDecline,
+            ["phone-pair-busy"] = PhonePairBusy,
+            ["phone-pair-cancel"] = PhonePairCancel,
+            ["phone-pair"] = PhonePair,
+            ["phone-ring"] = PhoneRing,
+            ["phone-clipboard"] = PhoneClipboard,
+            ["phone-files"] = PhoneFiles,
+            ["phone-notification"] = PhoneNotification,
+            ["phone-camera"] = PhoneCamera,
+            ["phone-windows-camera"] = PhoneWindowsCamera,
+            ["phone-disconnect-pc"] = PhoneDisconnectFromPc,
+            ["phone-disconnect-phone"] = PhoneDisconnectFromPhone,
+            ["phone-reconnect"] = PhoneReconnect,
+            ["phone-malformed"] = PhoneMalformed,
+            ["phone-forget"] = PhoneForget,
+            ["shutdown"] = Shutdown
+        };
+
+        public async Task<int> RunAsync(string[] names)
+        {
+            var scenarios = Scenarios();
+            var unknown = names.Where(n => !scenarios.ContainsKey(n)).ToList();
+            if (unknown.Count > 0) throw new ArgumentException("Unknown scenarios: " + string.Join(", ", unknown) + ". Known: " + string.Join(", ", scenarios.Keys));
+            if (phone == null && names.Any(n => n.StartsWith("phone-"))) throw new ArgumentException("Phone scenarios need --adb and --serial.");
+            link = new PhoneLink(dispatcher);
+            link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
+            features = new Features(link);
+            cameraCreatedAt = DateTime.UtcNow;
+            link.Settings.ConnectOver = ConnectOver.WiFi;
+            link.Settings.Save();
+            link.Toast += Record;
+            foreach (var feature in features.All) feature.Toast += Record;
+            var failed = new List<string>();
+            var skipped = 0;
+            using (relay = new DiscoveryRelay(link.PcId, phone != null))
+            {
+                link.Start();
+                foreach (var name in names)
+                {
+                    var started = DateTime.UtcNow;
+                    var unhandled = Unhandled.Count;
+                    Console.WriteLine("RUN  " + name);
+                    try
+                    {
+                        await scenarios[name]();
+                        Expect(Unhandled.Count == unhandled, "no exception reached the UI thread");
+                        Console.WriteLine("PASS " + name + " (" + (DateTime.UtcNow - started).TotalSeconds.ToString("0.0") + " s)");
+                    }
+                    catch (ScenarioSkipped skip)
+                    {
+                        Console.WriteLine("SKIP " + name + ": " + skip.Message);
+                        skipped++;
+                    }
+                    catch (Exception error)
+                    {
+                        Console.WriteLine("FAIL " + name + ": " + (error is ScenarioFailure || error is TimeoutException ? error.Message : error.ToString()));
+                        failed.Add(name);
+                    }
+                }
+            }
+            Console.WriteLine((names.Length - failed.Count - skipped) + " passed, " + skipped + " skipped, " + failed.Count + " failed" + (failed.Count > 0 ? ": " + string.Join(", ", failed) : ""));
+            return failed.Count > 0 ? 1 : 0;
+        }
+
+        void Record(string title, string text, string path)
+        {
+            toasts.Add(Tuple.Create(title, text, path));
+            Console.WriteLine("  toast: " + title + " | " + text);
+        }
+
+        static void Expect(bool condition, string what)
+        {
+            if (!condition) throw new ScenarioFailure("expected " + what);
+        }
+
+        static async Task Until(string what, Func<bool> condition, int seconds)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(seconds);
+            while (!condition())
+            {
+                if (DateTime.UtcNow > deadline) throw new TimeoutException("waited " + seconds + " s for " + what);
+                await Task.Delay(200);
+            }
+        }
+
+        async Task<Tuple<string, string, string>> Toasted(string titleStart, int after, int seconds)
+        {
+            await Until("a toast starting \"" + titleStart + "\"", () => toasts.Skip(after).Any(t => t.Item1.StartsWith(titleStart)), seconds);
+            return toasts.Skip(after).First(t => t.Item1.StartsWith(titleStart));
+        }
+    }
+}

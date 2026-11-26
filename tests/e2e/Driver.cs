@@ -1,0 +1,38 @@
+using System;
+using System.Linq;
+using System.Windows.Threading;
+
+namespace Duet.E2E
+{
+    static class Driver
+    {
+        [STAThread]
+        static int Main(string[] args)
+        {
+            var options = Enumerable.Range(0, args.Length / 2).ToDictionary(i => args[2 * i].TrimStart('-'), i => args[2 * i + 1]);
+            Log.DataDir = options["data"];
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            var harness = new Harness(dispatcher, options.TryGetValue("adb", out var adb) ? new Phone(adb, options["serial"], options["apk"]) : null, options["native"]);
+            dispatcher.UnhandledException += (s, e) =>
+            {
+                harness.Unhandled.Add(e.Exception);
+                Console.WriteLine("  unhandled on the UI thread: " + e.Exception.GetBaseException().GetType().Name + ": " + e.Exception.GetBaseException().Message);
+                e.Handled = true;
+            };
+            var exitCode = 1;
+            dispatcher.BeginInvoke(new Action(async () =>
+            {
+                try
+                {
+                    exitCode = await harness.RunAsync(options["scenarios"].Split(','));
+                }
+                finally
+                {
+                    dispatcher.InvokeShutdown();
+                }
+            }));
+            Dispatcher.Run();
+            return exitCode;
+        }
+    }
+}
