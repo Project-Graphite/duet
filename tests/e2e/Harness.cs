@@ -25,6 +25,7 @@ namespace Duet.E2E
         readonly Dispatcher dispatcher;
         readonly Phone phone;
         readonly string nativeTools;
+        readonly string renders;
         readonly List<Tuple<string, string, string>> toasts = new List<Tuple<string, string, string>>();
         public readonly List<Exception> Unhandled = new List<Exception>();
         PhoneLink link;
@@ -32,23 +33,29 @@ namespace Duet.E2E
         DiscoveryRelay relay;
         DateTime cameraCreatedAt;
 
-        public Harness(Dispatcher dispatcher, Phone phone, string nativeTools)
+        public Harness(Dispatcher dispatcher, Phone phone, string nativeTools, string renders)
         {
             this.dispatcher = dispatcher;
             this.phone = phone;
             this.nativeTools = nativeTools;
+            this.renders = renders;
         }
 
         Dictionary<string, Func<Task>> Scenarios() => new Dictionary<string, Func<Task>>
         {
             ["startup"] = Startup,
             ["discovery"] = DiscoveryStarted,
+            ["ui-unpaired"] = UiUnpaired,
             ["fake-bad-nonce"] = FakeBadNonce,
             ["fake-pair"] = FakePair,
             ["ui-bindings"] = UiBindings,
             ["fake-malformed"] = FakeMalformed,
             ["fake-stream"] = FakeStream,
             ["fake-camera"] = FakeCamera,
+            ["fake-screen"] = FakeScreen,
+            ["fake-audio"] = FakeAudio,
+            ["fake-grants"] = FakeGrants,
+            ["settings-compat"] = SettingsCompat,
             ["phone-pair-decline"] = PhonePairDecline,
             ["phone-pair-busy"] = PhonePairBusy,
             ["phone-pair-cancel"] = PhonePairCancel,
@@ -59,6 +66,15 @@ namespace Duet.E2E
             ["phone-notification"] = PhoneNotification,
             ["phone-camera"] = PhoneCamera,
             ["phone-windows-camera"] = PhoneWindowsCamera,
+            ["phone-grants"] = PhoneGrantsScenario,
+            ["phone-screen-tier0"] = PhoneScreenTier0,
+            ["phone-audio"] = PhoneAudio,
+
+            ["phone-requests"] = PhoneRequests,
+            ["phone-setup"] = PhoneSetup,
+            ["phone-screen-tier1"] = PhoneScreenTier1,
+
+            ["phone-stop"] = PhoneStop,
             ["phone-disconnect-pc"] = PhoneDisconnectFromPc,
             ["phone-disconnect-phone"] = PhoneDisconnectFromPhone,
             ["phone-reconnect"] = PhoneReconnect,
@@ -73,6 +89,7 @@ namespace Duet.E2E
             var unknown = names.Where(n => !scenarios.ContainsKey(n)).ToList();
             if (unknown.Count > 0) throw new ArgumentException("Unknown scenarios: " + string.Join(", ", unknown) + ". Known: " + string.Join(", ", scenarios.Keys));
             if (phone == null && names.Any(n => n.StartsWith("phone-"))) throw new ArgumentException("Phone scenarios need --adb and --serial.");
+            WatchBindings();
             link = new PhoneLink(dispatcher);
             link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
             features = new Features(link);
@@ -93,6 +110,7 @@ namespace Duet.E2E
                     Console.WriteLine("RUN  " + name);
                     try
                     {
+                        if (phone != null && link.Phone != null && name.StartsWith("phone-")) await PhoneBaseline();
                         await scenarios[name]();
                         Expect(Unhandled.Count == unhandled, "no exception reached the UI thread");
                         Console.WriteLine("PASS " + name + " (" + (DateTime.UtcNow - started).TotalSeconds.ToString("0.0") + " s)");
@@ -112,6 +130,8 @@ namespace Duet.E2E
             Console.WriteLine((names.Length - failed.Count - skipped) + " passed, " + skipped + " skipped, " + failed.Count + " failed" + (failed.Count > 0 ? ": " + string.Join(", ", failed) : ""));
             return failed.Count > 0 ? 1 : 0;
         }
+
+        T Of<T>() where T : Feature => features.All.OfType<T>().Single();
 
         void Record(string title, string text, string path)
         {

@@ -1,0 +1,290 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+
+namespace Duet
+{
+    enum AudioOver { WiFi, Bluetooth }
+
+    partial class Settings
+    {
+        public AudioOver AudioOver;
+    }
+
+    sealed class AudioFeature : Feature
+    {
+        BluetoothAudio bluetoothAudio;
+        AudioStream stream;
+        int attempt;
+        string toasted;
+
+        public AudioFeature(PhoneLink link) : base(link)
+        {
+            link.On("audioRequest", message =>
+            {
+                if (message.Bool("on")) Start();
+                else Stop();
+            });
+            link.Connected += () =>
+            {
+                Error = null;
+                SendState();
+                Notify();
+            };
+            link.SessionEnding += Stop;
+            link.SessionClosed += () =>
+            {
+                if (link.Route == null && State != StreamState.Idle) Stop("Your phone is out of reach, so Duet stopped its audio.");
+            };
+            link.PcAway += Stop;
+        }
+
+        public StreamState State { get; private set; }
+        public string Via { get; private set; }
+        public string Error { get; private set; }
+        public string Waiting { get; private set; }
+        public override bool HoldsRoute => State != StreamState.Idle;
+
+        public NativeMedia.Latency? Latency => stream?.Latency;
+
+        public bool OverBluetooth => Link.Settings.AudioOver == AudioOver.Bluetooth || Link.OverBluetooth;
+
+        public override string Title => "Audio";
+        public override bool Active => State == StreamState.On;
+
+        public override string Status => !Link.IsConnected ? null
+            : State == StreamState.On ? (Via == "bluetooth" ? "Playing here over Bluetooth." : "Playing here. The phone keeps playing too, unless “Silence this phone while your PC plays” is on in Duet on the phone.")
+            : State == StreamState.Connecting ? (OverBluetooth ? "Connecting over Bluetooth…" : StreamText.Waiting(Waiting))
+            : StreamText.Problem(Error) ?? (OverBluetooth ? "Ready to play your phone's audio here over Bluetooth." : "Ready to play your phone's audio here.");
+
+        public override IEnumerable<FeatureAction> TrayItems()
+        {
+            if (!Link.IsConnected) yield break;
+            yield return State == StreamState.Idle ? new FeatureAction("Play audio", Start) : new FeatureAction(State == StreamState.On ? "Stop audio" : "Cancel audio", Stop);
+        }
+
+        public override System.Windows.FrameworkElement CreateView() => new AudioView(Link, this);
+
+        void SendState()
+        {
+            var message = Json.Message("audioState", "state", State.ToString().ToLowerInvariant());
+            if (State == StreamState.On) message["via"] = Via;
+            if (Error != null) message["error"] = Error;
+            Link.Send(message);
+        }
+
+        void Set(StreamState state, string via, string error)
+        {
+            State = state;
+            Via = via;
+            Error = error;
+            Waiting = null;
+            SendState();
+            Notify();
+        }
+
+        public async void Start()
+        {
+            if (!Link.IsConnected || State != StreamState.Idle) return;
+            var current = ++attempt;
+            toasted = null;
+            Set(StreamState.Connecting, null, null);
+            if (OverBluetooth)
+            {
+                try
+                {
+                    await StartBluetoothAsync(current);
+                }
+                catch (StreamFailure failure)
+                {
+                    if (current != attempt) return;
+                    Set(StreamState.Idle, null, failure.Code);
+                    ShowToast("Could not play your phone's audio", failure.Message);
+                }
+                return;
+            }
+            if (!NativeMedia.Usable)
+            {
+                Set(StreamState.Idle, null, "unavailable");
+                ShowToast("Could not play your phone's audio", NativeMedia.UnusableMessage);
+                return;
+            }
+            var opening = new AudioStream(this);
+            stream = opening;
+            opening.Channel = Link.OpenStream("audio", new Dictionary<string, object>(), opening);
+        }
+
+        public void Stop() => Stop(null);
+
+        void Stop(string reason)
+        {
+            attempt++;
+            StopBluetooth();
+            var closing = stream;
+            stream = null;
+            closing?.Channel?.Close("stopped-on-pc");
+            if (State == StreamState.Idle) return;
+            Set(StreamState.Idle, null, null);
+            if (reason != null) ShowToast("Phone audio stopped", reason);
+        }
+
+        void OnPending(AudioStream from, string reason)
+        {
+            if (from != stream) return;
+            Waiting = reason;
+            Notify();
+            if (reason == toasted) return;
+            toasted = reason;
+            if (reason == "tap") ShowToast("Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to share its audio with this PC.");
+            else if (reason == "consent") ShowToast("Allow audio sharing on " + Link.Phone.Name, "Start sharing in the dialog on the phone.");
+            else if (reason == "permission") ShowToast("Allow audio recording on " + Link.Phone.Name, "Open Duet on the phone and allow it to record audio, so it can share what plays.");
+        }
+
+        void OnReady(AudioStream from, string problem)
+        {
+            if (from != stream) return;
+            if (problem == null)
+            {
+                Set(StreamState.On, "wifi", null);
+                return;
+            }
+            stream = null;
+            from.Channel.Close("player-failed");
+            Set(StreamState.Idle, null, "unavailable");
+            ShowToast("Could not play your phone's audio", problem);
+        }
+
+        void OnEnded(AudioStream from, string reason)
+        {
+            if (from != stream) return;
+            stream = null;
+            Set(StreamState.Idle, null, from.Failure != null ? "unavailable" : StreamErrors.For(reason));
+            var explanation = from.Failure ?? (reason == "declined" ? "Sharing was declined on the phone."
+                : reason == "timeout" ? "Nobody allowed sharing on the phone in time."
+                : reason == "capture-lost" ? "The phone stopped sharing its audio."
+                : reason == "needs-wifi" ? "Audio from the phone needs Wi-Fi."
+                : reason == "connection-lost" || reason == "protocol-error" ? "The connection to the phone dropped."
+                : reason == "busy" || reason == "unavailable" ? "The phone can't share its audio right now."
+                : null);
+            if (explanation != null) ShowToast("Phone audio stopped", explanation);
+        }
+
+        async Task StartBluetoothAsync(int current)
+        {
+            if (!BluetoothAudio.Supported) throw new StreamFailure("bluetooth-unavailable", "Bluetooth audio needs Windows 10 version 2004 or later.");
+            if (Link.BluetoothRadio == BluetoothRadio.Missing) throw new StreamFailure("bluetooth-unavailable", "This PC has no Bluetooth, so it can't play your phone's audio over Bluetooth.");
+            if (Link.BluetoothRadio == BluetoothRadio.Off) throw new StreamFailure("bluetooth-unavailable", "Bluetooth is off on this PC. Turn it on in Windows settings, then try again.");
+            var name = Link.Phone.Name;
+            var notReachable = Link.PhoneBluetooth == "denied" ? "Allow Nearby devices for Duet on " + name + ", then try again."
+                : Link.PhoneBluetooth == "off" ? "Turn on Bluetooth on " + name + ", then try again."
+                : "Pair " + name + " with this PC in Windows Bluetooth settings, then try again.";
+            BluetoothPhone device;
+            try
+            {
+                device = await Link.PairedBluetoothDeviceAsync();
+            }
+            catch (IOException error)
+            {
+                Log.Write("bluetooth audio: " + error.Message);
+                throw new StreamFailure("bluetooth-unavailable", notReachable);
+            }
+            if (current != attempt) return;
+            if (device == null) throw new StreamFailure("bluetooth-unavailable", notReachable);
+            var audio = await BluetoothAudio.OpenAsync(device);
+            if (current != attempt)
+            {
+                audio.Dispose();
+                return;
+            }
+            bluetoothAudio = audio;
+            Action ended = () =>
+            {
+                if (bluetoothAudio != audio || !audio.IsClosed) return;
+                StopBluetooth();
+                Set(StreamState.Idle, null, null);
+            };
+            audio.StateChanged += () => Link.OnUi(ended);
+            Set(StreamState.On, "bluetooth", null);
+            ended();
+        }
+
+        void StopBluetooth()
+        {
+            var audio = bluetoothAudio;
+            bluetoothAudio = null;
+            audio?.Dispose();
+        }
+
+        public override void Shutdown()
+        {
+            StopBluetooth();
+            stream?.Channel?.Close("stopped-on-pc");
+        }
+
+        sealed class AudioStream : IStreamReceiver
+        {
+            readonly AudioFeature feature;
+            readonly object gate = new object();
+            IntPtr player;
+            public StreamChannel Channel;
+            public volatile string Failure;
+
+            public AudioStream(AudioFeature feature)
+            {
+                this.feature = feature;
+            }
+
+            public NativeMedia.Latency? Latency
+            {
+                get
+                {
+                    lock (gate) return player != IntPtr.Zero && NativeMedia.DuetAudioGetLatency(player, out var latency) >= 0 ? latency : (NativeMedia.Latency?)null;
+                }
+            }
+
+            public void Pending(string reason) => feature.Link.OnUi(() => feature.OnPending(this, reason));
+
+            public void Ready(Dictionary<string, object> parameters)
+            {
+                var result = NativeMedia.DuetAudioOpen(NativeMedia.Headless ? NativeMedia.AudioMuted : 0, out var opened);
+                if (result >= 0) lock (gate) player = opened;
+                feature.Link.OnUi(() => feature.OnReady(this, result < 0 ? "Windows couldn't open audio playback (0x" + result.ToString("X8") + ")." : null));
+            }
+
+            public void Packet(PacketFlags flags, long pts, byte[] payload)
+            {
+                int result;
+                lock (gate)
+                {
+                    if (player == IntPtr.Zero) return;
+                    result = NativeMedia.DuetAudioPush(player, payload, (uint)payload.Length);
+                }
+                if (result >= 0 || Failure != null) return;
+                Log.Write("audio: the player refused a packet of " + payload.Length + " bytes (0x" + result.ToString("X8") + ")");
+                Failure = "The phone sent audio Duet can't play (0x" + result.ToString("X8") + "). Updating Duet on the phone and on this PC usually fixes this.";
+                Channel.Close("player-failed");
+            }
+
+            public void Ended(string reason)
+            {
+                lock (gate)
+                {
+                    if (player != IntPtr.Zero) NativeMedia.DuetAudioClose(player);
+                    player = IntPtr.Zero;
+                }
+                feature.Link.OnUi(() => feature.OnEnded(this, reason));
+            }
+        }
+    }
+
+    sealed class StreamFailure : Exception
+    {
+        public readonly string Code;
+
+        public StreamFailure(string code, string message) : base(message)
+        {
+            Code = code;
+        }
+    }
+}

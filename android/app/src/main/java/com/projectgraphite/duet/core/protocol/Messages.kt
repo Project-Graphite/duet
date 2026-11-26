@@ -6,6 +6,7 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,6 +21,8 @@ const val SESSION_PORT = 47821
 val BLUETOOTH_SESSION_UUID: UUID = UUID.fromString("6104c8e9-42e7-47b0-a275-6fc77d30f7b7")
 val BLUETOOTH_TRANSFER_UUID: UUID = UUID.fromString("e9d451b0-46f1-4b20-a9a5-316f9f554f27")
 const val MAX_LINE_BYTES = 1 shl 20
+val VIDEO_FPS = 1..120
+val VIDEO_BITRATES = 100_000..50_000_000
 
 val DuetJson = Json {
     ignoreUnknownKeys = true
@@ -67,6 +70,13 @@ data class Credentials(val pcId: String, val token: String)
 
 @Serializable
 data class StreamPending(val reason: String, val t: String = "streamPending")
+
+@Serializable
+data class BitrateControl(val value: Int) {
+    init {
+        if (value !in VIDEO_BITRATES) throw SerializationException("bitrate out of range")
+    }
+}
 
 @Serializable
 data class Disconnect(val t: String = "disconnect")

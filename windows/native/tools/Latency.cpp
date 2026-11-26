@@ -67,12 +67,17 @@ HRESULT Prepare(UINT32 width, UINT32 height, UINT32 fps, UINT32 frames, std::vec
     return S_OK;
 }
 
-HRESULT VideoLatency(UINT32 width, UINT32 height, UINT32 fps, UINT32 seconds)
+HRESULT VideoLatency(UINT32 width, UINT32 height, UINT32 fps, UINT32 seconds, bool offScreen)
 {
     std::vector<std::vector<EncodedPacket>> encoded;
     RETURN_IF_FAILED(Prepare(width, height, fps, fps * seconds, encoded));
     DuetVideo* video = nullptr;
-    RETURN_IF_FAILED(DuetVideoCreate(L"Duet latency", 320, 180, DUET_VIDEO_SHOW_INACTIVE, [](void*, const DuetVideoEvent*) {}, nullptr, &video));
+    RETURN_IF_FAILED(DuetVideoCreate(L"Duet latency", 320, 180, DUET_VIDEO_HIDDEN, [](void*, const DuetVideoEvent*) {}, nullptr, &video));
+    if (offScreen) {
+        const auto window = static_cast<HWND>(DuetVideoGetWindow(video));
+        SetWindowPos(window, nullptr, -32000, -32000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ShowWindow(window, SW_SHOWNOACTIVATE);
+    }
     HRESULT result = S_OK;
     const LONGLONG start = Now();
     for (size_t index = 0; index < encoded.size() && SUCCEEDED(result); ++index) {
@@ -87,7 +92,8 @@ HRESULT VideoLatency(UINT32 width, UINT32 height, UINT32 fps, UINT32 seconds)
     DuetLatency latency{};
     DuetVideoGetLatency(video, &latency);
     DuetVideoDestroy(video);
-    std::wprintf(L"video %ux%u at %u fps, push to display (DXGI frame statistics): average %.2f ms, maximum %.2f ms over %llu frames, %llu dropped\n", width, height, fps,
+    std::wprintf(L"video %ux%u at %u fps, %ls: average %.2f ms, maximum %.2f ms over %llu frames, %llu dropped\n", width, height, fps,
+        offScreen ? L"push to display (off-screen window, DXGI frame statistics)" : L"push to present (hidden window)",
         latency.averageMilliseconds, latency.maximumMilliseconds, latency.count, latency.dropped);
     return result;
 }
@@ -151,15 +157,6 @@ HRESULT CameraLatency(const wchar_t* library, const wchar_t* name, UINT32 width,
     return FAILED(result) ? result : pushResult.load();
 }
 
-HRESULT MuteOwnSession(IMMDevice* device)
-{
-    ComPtr<IAudioSessionManager> sessions;
-    RETURN_IF_FAILED(device->Activate(__uuidof(IAudioSessionManager), CLSCTX_ALL, nullptr, &sessions));
-    ComPtr<ISimpleAudioVolume> volume;
-    RETURN_IF_FAILED(sessions->GetSimpleAudioVolume(nullptr, FALSE, &volume));
-    return volume->SetMute(TRUE, nullptr);
-}
-
 HRESULT CheckOwnSessionMuted(IMMDevice* device)
 {
     ComPtr<IAudioSessionManager2> sessions;
@@ -190,7 +187,7 @@ HRESULT CheckOwnSessionMuted(IMMDevice* device)
     return result;
 }
 
-HRESULT AudioLatency(UINT32 seconds, UINT32 jitter, bool audible)
+HRESULT AudioLatency(UINT32 seconds, UINT32 jitter, UINT32 burst, double drift, bool audible)
 {
     ComPtr<IMMDeviceEnumerator> enumerator;
     RETURN_IF_FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator)));
@@ -216,11 +213,9 @@ HRESULT AudioLatency(UINT32 seconds, UINT32 jitter, bool audible)
         RETURN_IF_FAILED(loopback->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 2'000'000, 0, mix.get(), nullptr));
         RETURN_IF_FAILED(loopback->GetService(IID_PPV_ARGS(&capture)));
         RETURN_IF_FAILED(loopback->Start());
-    } else {
-        RETURN_IF_FAILED(MuteOwnSession(device.Get()));
     }
     DuetAudio* audio = nullptr;
-    RETURN_IF_FAILED(DuetAudioOpen(&audio));
+    RETURN_IF_FAILED(DuetAudioOpen(audible ? 0u : static_cast<uint32_t>(DUET_AUDIO_MUTED), &audio));
     HRESULT result = audible ? S_OK : CheckOwnSessionMuted(device.Get());
     if (FAILED(result)) {
         DuetAudioClose(audio);
@@ -283,7 +278,14 @@ HRESULT AudioLatency(UINT32 seconds, UINT32 jitter, bool audible)
         largestGap = (std::max)(largestGap, Now() - previousPush);
         previousPush = Now();
         result = DuetAudioPush(audio, reinterpret_cast<const uint8_t*>(packet.data()), static_cast<uint32_t>(packet.size() * sizeof(int16_t)));
-        WaitUntil(start + Frequency() * (index + 1) / 100 + (jitter > 0 ? Frequency() * (std::rand() % jitter) / 1000 : 0));
+        if ((index + 1) % 500 == 0) {
+            DuetLatency progress{};
+            DuetAudioGetLatency(audio, &progress);
+            std::wprintf(L"  %3u s: queued %.1f ms, %llu frames dropped, %llu padded so far\n", (index + 1) / 100, progress.lastMilliseconds, progress.dropped,
+                progress.padded);
+        }
+        const double due = static_cast<double>((index / burst + 1) * burst) / 100.0 / (1.0 + drift / 1'000'000.0);
+        WaitUntil(start + static_cast<LONGLONG>(due * static_cast<double>(Frequency())) + (jitter > 0 ? Frequency() * (std::rand() % jitter) / 1000 : 0));
     }
     Sleep(200);
     done = true;
@@ -308,7 +310,7 @@ HRESULT AudioLatency(UINT32 seconds, UINT32 jitter, bool audible)
 int wmain(int argc, wchar_t** argv)
 {
     if (argc < 2) {
-        std::wprintf(L"usage: DuetLatency video [--width W] [--height H] [--fps F] [--seconds S] | camera [--dll path | --name device] [--width W] [--height H] [--frames N] | audio [--seconds S] [--jitter milliseconds] [--audible]\n");
+        std::wprintf(L"usage: DuetLatency video [--width W] [--height H] [--fps F] [--seconds S] [--off-screen] | camera [--dll path | --name device] [--width W] [--height H] [--frames N] | audio [--seconds S] [--jitter milliseconds] [--burst packets] [--drift ppm] [--audible]\n");
         return 2;
     }
     ComScope com;
@@ -320,11 +322,12 @@ int wmain(int argc, wchar_t** argv)
     const UINT32 width = Number(argc, argv, L"--width", 1920);
     const UINT32 height = Number(argc, argv, L"--height", 1080);
     if (SUCCEEDED(result) && wcscmp(argv[1], L"video") == 0) {
-        result = VideoLatency(width, height, Number(argc, argv, L"--fps", 60), Number(argc, argv, L"--seconds", 10));
+        result = VideoLatency(width, height, Number(argc, argv, L"--fps", 60), Number(argc, argv, L"--seconds", 10), Flag(argc, argv, L"--off-screen"));
     } else if (SUCCEEDED(result) && wcscmp(argv[1], L"camera") == 0) {
         result = CameraLatency(Option(argc, argv, L"--dll", nullptr), Option(argc, argv, L"--name", CameraDeviceName), width, height, Number(argc, argv, L"--frames", 300));
     } else if (SUCCEEDED(result)) {
-        result = AudioLatency(Number(argc, argv, L"--seconds", 10), Number(argc, argv, L"--jitter", 0), Flag(argc, argv, L"--audible"));
+        result = AudioLatency(Number(argc, argv, L"--seconds", 10), Number(argc, argv, L"--jitter", 0), (std::max)(Number(argc, argv, L"--burst", 1), 1u),
+            _wtof(Option(argc, argv, L"--drift", L"0")), Flag(argc, argv, L"--audible"));
     }
     return Report(result);
 }

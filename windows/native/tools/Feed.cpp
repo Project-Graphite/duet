@@ -3,10 +3,12 @@
 #include "..\media\Support.h"
 
 #include <mfvirtualcamera.h>
+#include <psapi.h>
 
 #include <atomic>
 #include <functional>
 #include <random>
+#include <string>
 #include <thread>
 
 using namespace duet;
@@ -52,14 +54,14 @@ LONGLONG Ticks(UINT32 milliseconds)
     return frequency.QuadPart * milliseconds / 1000;
 }
 
-HRESULT RunWindow(UINT32 width, UINT32 height, UINT32 fps, UINT32 seconds, bool focus)
+HRESULT RunWindow(UINT32 width, UINT32 height, UINT32 fps, UINT32 seconds, bool focus, bool rotate)
 {
     struct Flags {
         std::atomic<bool> closed{false};
         std::atomic<bool> keyFrameNeeded{false};
     } flags;
     DuetVideo* video = nullptr;
-    RETURN_IF_FAILED(DuetVideoCreate(L"Duet feed", focus ? static_cast<int32_t>(width) : 320, focus ? static_cast<int32_t>(height) : 180, focus ? 0u : DUET_VIDEO_SHOW_INACTIVE,
+    RETURN_IF_FAILED(DuetVideoCreate(L"Duet feed", static_cast<int32_t>(width), static_cast<int32_t>(height), focus ? 0u : DUET_VIDEO_HIDDEN,
         [](void* context, const DuetVideoEvent* event) {
             auto* state = static_cast<Flags*>(context);
             std::wprintf(L"event kind=%d code=%d x=%.3f y=%.3f modifiers=%u\n", event->kind, event->code, event->x, event->y, event->modifiers);
@@ -70,28 +72,140 @@ HRESULT RunWindow(UINT32 width, UINT32 height, UINT32 fps, UINT32 seconds, bool 
             }
         },
         &flags, &video));
-    Encoder encoder;
-    HRESULT result = encoder.Initialize(width, height, fps, width * height * 4);
+    const auto window = static_cast<HWND>(DuetVideoGetWindow(video));
+    const auto describe = [window](const wchar_t* moment) {
+        RECT client{};
+        RECT frame{};
+        GetClientRect(window, &client);
+        GetWindowRect(window, &frame);
+        wchar_t title[128] = {};
+        GetWindowTextW(window, title, ARRAYSIZE(title));
+        std::wprintf(L"%ls: client %ldx%ld, window at %ld,%ld size %ldx%ld, centre %ld,%ld, visible %d, title \"%ls\"\n", moment, client.right, client.bottom,
+            frame.left, frame.top, frame.right - frame.left, frame.bottom - frame.top, (frame.left + frame.right) / 2, (frame.top + frame.bottom) / 2,
+            IsWindowVisible(window) ? 1 : 0, title);
+    };
+    RETURN_IF_FAILED(DuetVideoSetTitle(video, L"Duet feed: waiting for the first picture"));
+    Sleep(50);
+    describe(L"created");
+    const SIZE phases[] = {{static_cast<LONG>(width), static_cast<LONG>(height)}, {static_cast<LONG>(height), static_cast<LONG>(width)},
+        {static_cast<LONG>(width), static_cast<LONG>(height)}};
+    const UINT32 phaseCount = rotate ? ARRAYSIZE(phases) : 1;
+    HRESULT result = S_OK;
+    UINT32 index = 0;
     const LONGLONG start = Now();
-    for (UINT32 index = 0; SUCCEEDED(result) && !flags.closed && index < seconds * fps; ++index) {
-        if (flags.keyFrameNeeded.exchange(false)) {
-            result = encoder.ForceKeyFrame();
-        }
-        std::vector<EncodedPacket> packets;
-        if (SUCCEEDED(result)) {
-            result = encoder.Encode(index, packets);
-        }
-        for (const auto& packet : packets) {
-            if (SUCCEEDED(result)) {
-                result = DuetVideoPush(video, packet.flags, packet.pts, packet.data.data(), static_cast<uint32_t>(packet.data.size()));
+    for (UINT32 phase = 0; SUCCEEDED(result) && !flags.closed && phase < phaseCount; ++phase) {
+        Encoder encoder;
+        const auto [phaseWidth, phaseHeight] = phases[phase];
+        result = encoder.Initialize(phaseWidth, phaseHeight, fps, phaseWidth * phaseHeight * 4);
+        for (UINT32 frame = 0; SUCCEEDED(result) && !flags.closed && frame < seconds * fps / phaseCount; ++frame, ++index) {
+            if (flags.keyFrameNeeded.exchange(false)) {
+                result = encoder.ForceKeyFrame();
             }
+            std::vector<EncodedPacket> packets;
+            if (SUCCEEDED(result)) {
+                result = encoder.Encode(index, packets);
+            }
+            for (const auto& packet : packets) {
+                if (SUCCEEDED(result)) {
+                    result = DuetVideoPush(video, packet.flags, packet.pts, packet.data.data(), static_cast<uint32_t>(packet.data.size()));
+                }
+            }
+            WaitUntil(start + Ticks(1000) * (index + 1) / fps);
         }
-        WaitUntil(start + Ticks(1000) * (index + 1) / fps);
+        Sleep(100);
+        const std::wstring moment = L"after " + std::to_wstring(phaseWidth) + L"x" + std::to_wstring(phaseHeight);
+        describe(moment.c_str());
     }
     DuetLatency latency{};
     DuetVideoGetLatency(video, &latency);
-    std::wprintf(L"push to display (DXGI frame statistics): last %.2f ms, average %.2f ms, maximum %.2f ms over %llu frames, %llu dropped\n", latency.lastMilliseconds,
-        latency.averageMilliseconds, latency.maximumMilliseconds, latency.count, latency.dropped);
+    std::wprintf(L"%ls: last %.2f ms, average %.2f ms, maximum %.2f ms over %llu frames, %llu dropped\n",
+        focus ? L"push to display (DXGI frame statistics)" : L"push to present (hidden window)", latency.lastMilliseconds, latency.averageMilliseconds,
+        latency.maximumMilliseconds, latency.count, latency.dropped);
+    DuetVideoDestroy(video);
+    return result;
+}
+HRESULT RunAbuse(UINT32 width, UINT32 height, UINT32 fps, bool overflow)
+{
+    struct State {
+        std::atomic<uint32_t> keyFrameRequests{0};
+    } state;
+    DuetVideo* video = nullptr;
+    RETURN_IF_FAILED(DuetVideoCreate(L"Duet feed", static_cast<int32_t>(width), static_cast<int32_t>(height), DUET_VIDEO_HIDDEN,
+        [](void* context, const DuetVideoEvent* event) {
+            if (event->kind == DUET_VIDEO_KEY_FRAME_NEEDED) {
+                ++static_cast<State*>(context)->keyFrameRequests;
+            } else if (event->kind == DUET_VIDEO_KEY_DOWN && event->code == VK_F24) {
+                Sleep(2000);
+            }
+        },
+        &state, &video));
+    UINT32 index = 0;
+    LONGLONG start = Now();
+    const auto stream = [&](Encoder& encoder, UINT32 frames) {
+        for (UINT32 frame = 0; frame < frames; ++frame, ++index) {
+            std::vector<EncodedPacket> packets;
+            RETURN_IF_FAILED(encoder.Encode(index, packets));
+            for (const auto& packet : packets) {
+                RETURN_IF_FAILED(DuetVideoPush(video, packet.flags, packet.pts, packet.data.data(), static_cast<uint32_t>(packet.data.size())));
+            }
+            WaitUntil(start + Ticks(1000) * (index + 1) / fps);
+        }
+        return S_OK;
+    };
+    const auto report = [&](const wchar_t* moment) {
+        DuetLatency latency{};
+        DuetVideoGetLatency(video, &latency);
+        PROCESS_MEMORY_COUNTERS_EX memory{sizeof memory};
+        K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof memory);
+        std::wprintf(L"%ls: %llu frames presented, %llu packets dropped, %u key frame requests, private memory %zu MiB (peak %zu MiB)\n", moment, latency.count,
+            latency.dropped, state.keyFrameRequests.load(), memory.PrivateUsage >> 20, memory.PeakPagefileUsage >> 20);
+    };
+    std::mt19937 random(7);
+    Encoder first;
+    HRESULT result = first.Initialize(width, height, fps, width * height * 4);
+    if (SUCCEEDED(result)) {
+        result = stream(first, fps);
+    }
+    report(L"after 1 s of normal stream");
+    if (SUCCEEDED(result) && overflow) {
+        PostMessageW(static_cast<HWND>(DuetVideoGetWindow(video)), WM_KEYDOWN, VK_F24, 0);
+        Sleep(100);
+        std::vector<uint8_t> noise(MaxPacketPayload);
+        for (auto& value : noise) {
+            value = static_cast<uint8_t>(random());
+        }
+        UINT32 refused = 0;
+        for (UINT32 packet = 0; SUCCEEDED(result) && packet < 40; ++packet) {
+            result = DuetVideoPush(video, PacketCodecConfig, 0, noise.data(), static_cast<uint32_t>(noise.size()));
+            refused += result == S_FALSE ? 1 : 0;
+        }
+        if (SUCCEEDED(result)) {
+            result = stream(first, fps);
+        }
+        std::wprintf(L"pushed 40 configuration packets of 4 MiB and 1 s of frames while the window thread was blocked for 2 s (%u refused)\n", refused);
+        Sleep(2500);
+        report(L"after the stall");
+    } else if (SUCCEEDED(result)) {
+        std::vector<uint8_t> noise(300);
+        for (auto& value : noise) {
+            value = static_cast<uint8_t>(random());
+        }
+        result = DuetVideoPush(video, PacketCodecConfig, 0, noise.data(), static_cast<uint32_t>(noise.size()));
+        if (SUCCEEDED(result)) {
+            result = stream(first, fps * 2);
+        }
+        report(L"after a garbage configuration packet and 2 s of the same stream");
+    }
+    Encoder fresh;
+    start = Now() - Ticks(1000) * index / fps;
+    if (SUCCEEDED(result)) {
+        result = fresh.Initialize(width, height, fps, width * height * 4);
+    }
+    if (SUCCEEDED(result)) {
+        result = stream(fresh, fps * 2);
+    }
+    Sleep(200);
+    report(L"after 2 s of a fresh stream (new configuration and key frame)");
     DuetVideoDestroy(video);
     return result;
 }
@@ -252,7 +366,7 @@ HRESULT RunCamera(bool virtualCamera, bool malformed, UINT32 fps, UINT32 seconds
 int wmain(int argc, wchar_t** argv)
 {
     if (argc < 2) {
-        std::wprintf(L"usage: DuetFeed window|link|camera|device|encode [--width W] [--height H] [--fps F] [--seconds S] [--malformed] [--focus] [--out file]\n");
+        std::wprintf(L"usage: DuetFeed window|link|camera|device|encode [--width W] [--height H] [--fps F] [--seconds S] [--malformed] [--focus] [--rotate] [--overflow] [--garbage-config] [--out file]\n");
         return 2;
     }
     std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -268,8 +382,11 @@ int wmain(int argc, wchar_t** argv)
             Option(argc, argv, L"--out", nullptr));
     } else if (SUCCEEDED(result) && wcscmp(argv[1], L"device") == 0) {
         result = HoldDevice(seconds);
+    } else if (SUCCEEDED(result) && wcscmp(argv[1], L"window") == 0 && (Flag(argc, argv, L"--overflow") || Flag(argc, argv, L"--garbage-config"))) {
+        result = RunAbuse(Number(argc, argv, L"--width", 1280), Number(argc, argv, L"--height", 720), Number(argc, argv, L"--fps", 30), Flag(argc, argv, L"--overflow"));
     } else if (SUCCEEDED(result) && wcscmp(argv[1], L"window") == 0) {
-        result = RunWindow(Number(argc, argv, L"--width", 1280), Number(argc, argv, L"--height", 720), Number(argc, argv, L"--fps", 60), seconds, Flag(argc, argv, L"--focus"));
+        result = RunWindow(Number(argc, argv, L"--width", 1280), Number(argc, argv, L"--height", 720), Number(argc, argv, L"--fps", 60), seconds, Flag(argc, argv, L"--focus"),
+            Flag(argc, argv, L"--rotate"));
     } else if (SUCCEEDED(result)) {
         result = RunCamera(wcscmp(argv[1], L"camera") == 0, Flag(argc, argv, L"--malformed"), Number(argc, argv, L"--fps", 30), seconds);
     }

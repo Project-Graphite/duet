@@ -50,6 +50,7 @@ namespace Duet
         public string PairingCode { get; private set; }
         public Announce PairingWith { get; private set; }
         public string PhoneBluetooth { get; private set; }
+        public PhoneGrants Grants { get; private set; }
         public PairedPhone Phone => trust.Phone;
         public string PcId => trust.PcId;
         public BluetoothRadio BluetoothRadio => bluetooth.State;
@@ -68,6 +69,8 @@ namespace Duet
         public event Action SessionEnding;
         public event Action SessionClosed;
         public event Action Forgotten;
+        public event Action GrantsChanged;
+        public event Action PcAway;
 
         public PhoneLink(Dispatcher dispatcher)
         {
@@ -87,7 +90,18 @@ namespace Duet
                 TryDirectReconnect();
                 TryBluetooth();
             };
-            SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == PowerModes.Resume) OnUi(ResetBluetoothBackoff); };
+            SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == SessionSwitchReason.SessionLock) LeaveForSystem("PC locked"); };
+            SystemEvents.PowerModeChanged += (s, e) =>
+            {
+                if (e.Mode == PowerModes.Suspend) LeaveForSystem("PC going to sleep");
+                if (e.Mode == PowerModes.Resume) OnUi(ResetBluetoothBackoff);
+            };
+            On("grants", message =>
+            {
+                Grants = new PhoneGrants(message);
+                GrantsChanged?.Invoke();
+                Notify();
+            });
             On("welcome", OnWelcome);
             On("pairNonce", OnPairNonce);
             On("paired", OnPaired);
@@ -142,6 +156,13 @@ namespace Duet
         }
 
         void Notify() => Changed?.Invoke();
+
+        void LeaveForSystem(string reason)
+        {
+            if (!Settings.StopOnLock) return;
+            Log.Write("stopped streaming: " + reason);
+            OnUi(() => PcAway?.Invoke());
+        }
 
         void ForgetPhone(string phoneId)
         {
@@ -456,6 +477,7 @@ namespace Duet
             PairingCode = null;
             PairingWith = null;
             UpdateProbing();
+            Grants = null;
             SessionClosed?.Invoke();
             if (wasPairing) Toast?.Invoke("Pairing stopped", "The phone did not finish pairing.", null);
             Notify();
@@ -479,9 +501,9 @@ namespace Duet
         void OnWelcome(Dictionary<string, object> message)
         {
             var phone = Phone;
-            phone.Name = message.Str("name") ?? phone.Name;
-            phone.Model = message.Str("model") ?? phone.Model;
-            phone.Manufacturer = message.Str("manufacturer") ?? phone.Manufacturer;
+            phone.Name = Announce.Clean(message.Str("name")) ?? phone.Name;
+            phone.Model = Announce.Clean(message.Str("model")) ?? phone.Model;
+            phone.Manufacturer = Announce.Clean(message.Str("manufacturer")) ?? phone.Manufacturer;
             if (session.Route.IsBluetooth) phone.BluetoothAddress = session.Route.BluetoothAddress;
             else
             {
@@ -687,6 +709,7 @@ namespace Duet
             nextSession?.Close("Duet quit");
             session?.Close("Duet quit");
             discovery.Dispose();
+            Adb.StopServer();
         }
     }
 }

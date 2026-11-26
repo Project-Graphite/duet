@@ -24,12 +24,20 @@ namespace Duet
             message == null || message.Str("t") != "announce" || message.Str("id") == null ? null : new Announce
             {
                 Id = message.Str("id"),
-                Name = message.Str("name") ?? "Android phone",
-                Model = message.Str("model") ?? "",
-                Manufacturer = message.Str("manufacturer") ?? "",
+                Name = Clean(message.Str("name")) ?? "Android phone",
+                Model = Clean(message.Str("model")) ?? "",
+                Manufacturer = Clean(message.Str("manufacturer")) ?? "",
                 Route = route,
                 Resume = message.Bool("resume")
             };
+
+        public static string Clean(string text)
+        {
+            var kept = new string((text ?? "").Where(character => !char.IsControl(character)).Take(64).ToArray());
+            if (kept.Length > 0 && char.IsHighSurrogate(kept[kept.Length - 1])) kept = kept.Substring(0, kept.Length - 1);
+            kept = kept.Trim();
+            return kept.Length == 0 ? null : kept;
+        }
 
         public static bool Unreadable(Exception error) => error is ArgumentException || error is FormatException || error is InvalidCastException || error is OverflowException;
     }

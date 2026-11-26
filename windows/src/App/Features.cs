@@ -1,28 +1,37 @@
+using System.Linq;
+
 namespace Duet
 {
     sealed class Features
     {
-        public readonly BatteryFeature Battery;
-        public readonly NotificationsFeature Notifications;
-        public readonly StreamingFeature Streaming;
-        public readonly RingFeature Ring;
-        public readonly ClipboardFeature Clipboard;
-        public readonly FilesFeature Files;
-        public readonly CameraFeature Camera;
+        public readonly Feature[][] Groups;
 
         public Features(PhoneLink link)
         {
-            Battery = new BatteryFeature(link);
-            Notifications = new NotificationsFeature(link);
-            Streaming = new StreamingFeature(link);
-            Ring = new RingFeature(link);
-            Clipboard = new ClipboardFeature(link);
-            Files = new FilesFeature(link);
-            Camera = new CameraFeature(link);
+            Groups = new[]
+            {
+                new Feature[]
+                {
+                    new ScreenFeature(link),
+                    new AudioFeature(link),
+                    new CameraFeature(link),
+                    new ScrcpyFeature(link)
+                },
+                new Feature[]
+                {
+                    new FilesFeature(link),
+                    new ClipboardFeature(link),
+                    new RingFeature(link)
+                },
+                new Feature[]
+                {
+                    new NotificationsFeature(link),
+                    new SetupFeature(link),
+                    new BatteryFeature(link)
+                }
+            };
         }
 
-        public Feature[] All => new Feature[] { Battery, Notifications, Streaming, Ring, Clipboard, Files, Camera };
-
-        public Feature[][] TrayGroups => new[] { new Feature[] { Streaming }, new Feature[] { Ring, Clipboard, Files } };
+        public Feature[] All => Groups.SelectMany(group => group).ToArray();
     }
 }

@@ -15,18 +15,37 @@ object DuetNotifications {
     const val LINK_ID = 1
     private const val PAIRING_ID = 2
     private const val OUTDATED_PC_ID = 5
+    private const val CAPTURE_ID = 6
 
     private const val LINK_CHANNEL = "link"
     private const val PAIRING_CHANNEL = "pairing"
+    private const val CAPTURE_CHANNEL = "capture"
 
     fun createChannels(context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannels(
             listOf(
                 NotificationChannel(LINK_CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(PAIRING_CHANNEL, "Pairing requests", NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CAPTURE_CHANNEL, "Screen and audio requests", NotificationManager.IMPORTANCE_HIGH),
             )
         )
     }
+
+    fun showCaptureRequest(context: Context, title: String, open: PendingIntent) = notify(
+        context, CAPTURE_ID,
+        NotificationCompat.Builder(context, CAPTURE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_duet)
+            .setContentTitle(title)
+            .setContentText("Tap to allow")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setTimeoutAfter(60_000)
+            .build()
+    )
+
+    fun cancelCaptureRequest(context: Context) = withdraw(context, null, CAPTURE_ID)
 
     fun link(context: Context, pcName: String?, ongoing: List<Ongoing>, disconnected: Boolean, overBluetooth: Boolean): Notification {
         val text = when {

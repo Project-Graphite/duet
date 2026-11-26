@@ -59,6 +59,8 @@ namespace Duet.E2E
 
             await FakeStreamEnds("rejected busy", "busy", phoneSide => phoneSide.Write(Json.Message("rejected", "reason", "busy")));
             await FakeStreamEnds("closed before ready, as for a bad token", "connection-lost", phoneSide => phoneSide.Dispose());
+            await FakeStreamEnds("an unknown, very long rejection", "unavailable", phoneSide => phoneSide.Write(Json.Message("rejected", "reason", new string('x', 100000))));
+            await FakeStreamEnds("an unknown end reason", "stopped-on-phone", phoneSide => phoneSide.WriteBytes(ReadyLine.Concat(StreamRecorder.Encode(PacketFlags.End, 0, Encoding.UTF8.GetBytes(new string('y', 100000)))).ToArray()));
             await FakeStreamEnds("a broken line before ready", "protocol-error", phoneSide => phoneSide.WriteRaw("{\"t\":\n"));
             await FakeStreamEnds("a packet over 4 MiB after one of exactly 4 MiB", "protocol-error", phoneSide =>
                 phoneSide.WriteBytes(ReadyLine.Concat(StreamRecorder.Encode(PacketFlags.None, 1, new byte[StreamChannel.MaxPacket])).Concat(StreamRecorder.Encode(PacketFlags.None, 2, new byte[0]).Take(9)).Concat(new byte[] { 0, 0x40, 0, 1 }).ToArray()), 1);

@@ -1,0 +1,107 @@
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace Duet
+{
+    partial class Settings
+    {
+        public int VideoBitrateMbps = 16;
+        public int FrameRateLimit;
+        public int MaxSize;
+        public bool TurnScreenOff = true;
+        public int AudioDelayMs = 100;
+    }
+
+    sealed class ScrcpyFeature : Feature
+    {
+        const string EngineMissing = "Duet's USB mirroring engine is missing. Reinstall Duet.";
+
+        readonly ScrcpyProcess engine;
+        int attempt;
+
+        public ScrcpyFeature(PhoneLink link) : base(link)
+        {
+            engine = new ScrcpyProcess(link.OnUi);
+            link.PcAway += Stop;
+        }
+
+        public bool Starting { get; private set; }
+        public bool Running => engine.Running;
+
+        public override string Title => "USB mirroring";
+        public override bool Active => Running;
+        public override string Status => Running ? "Mirroring with sound over the USB cable." : Starting ? "Looking for your phone on the USB cable…" : null;
+
+        public override IEnumerable<FeatureAction> TrayItems()
+        {
+            yield return Running || Starting ? new FeatureAction("Stop USB mirroring", Stop) : new FeatureAction("Mirror over USB", Start);
+        }
+
+        public override System.Windows.FrameworkElement CreateView() => new ScrcpyView(Link, this);
+
+        public async void Start()
+        {
+            if (Starting || Running || Link.Phone == null) return;
+            var current = ++attempt;
+            var phone = Link.Phone;
+            Starting = true;
+            Notify();
+            string title = null;
+            string problem = null;
+            try
+            {
+                await engine.Stopped;
+                var serials = await Task.Run(() => Adb.PhoneSerials(Adb.UsbDevices(), phone.Model));
+                if (current != attempt) return;
+                if (serials.Length == 0)
+                {
+                    title = "Connect " + phone.Name + " with a USB cable";
+                    problem = "Turn on USB debugging in Developer options on the phone, connect the cable and allow this PC when the phone asks.";
+                }
+                else if (serials.Length > 1)
+                {
+                    title = "More than one " + phone.Model + " is connected";
+                    problem = "Unplug the other phones so Duet mirrors " + phone.Name + ", then try again.";
+                }
+                else engine.Launch(serials[0], Link.Settings, phone.Name, (failedEarly, reason) =>
+                {
+                    Notify();
+                    if (failedEarly) ShowToast("USB mirroring stopped", reason);
+                });
+            }
+            catch (Win32Exception error)
+            {
+                Log.Write("usb mirroring: " + error);
+                title = "Could not mirror over USB";
+                problem = new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? EngineMissing : "Windows couldn't start USB mirroring: " + error.Message;
+            }
+            finally
+            {
+                if (current == attempt)
+                {
+                    Starting = false;
+                    Notify();
+                }
+            }
+            if (problem != null && current == attempt) ShowToast(title, problem);
+        }
+        public void Stop()
+        {
+            attempt++;
+            Starting = false;
+            engine.Kill();
+            Notify();
+        }
+
+        public void ApplySettings()
+        {
+            if (!Running) return;
+            engine.Kill();
+            Start();
+        }
+
+        public override void Shutdown() => engine.Kill();
+    }
+}

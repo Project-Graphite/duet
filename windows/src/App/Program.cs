@@ -82,7 +82,6 @@ namespace Duet
                 };
                 using (var tray = new Tray(link, features, open, quit))
                 {
-                    features.Streaming.NeedsStreamingSetup += () => { open(); window.ShowStreamingSetup(); };
                     WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName), () => app.Dispatcher.BeginInvoke(open));
                     WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName, out _,
                         ReachableByAdministrators(new EventWaitHandleSecurity(), (int)(EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize))), () => app.Dispatcher.BeginInvoke(quit));

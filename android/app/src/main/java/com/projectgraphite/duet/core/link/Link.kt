@@ -6,6 +6,7 @@ import android.net.wifi.WifiManager
 import android.util.Log
 import com.projectgraphite.duet.core.AppPreferences
 import com.projectgraphite.duet.core.Connection
+import com.projectgraphite.duet.core.Control
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.LOG_TAG
@@ -13,6 +14,7 @@ import com.projectgraphite.duet.core.Ongoing
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.core.TlsIdentity
 import com.projectgraphite.duet.core.TrustStore
+import com.projectgraphite.duet.core.capture.ScreenCapture
 import com.projectgraphite.duet.core.protocol.Bluetooth
 import com.projectgraphite.duet.core.protocol.Credentials
 import com.projectgraphite.duet.core.protocol.DISCOVERY_PORT
@@ -64,6 +66,13 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
+fun streamRefusal(bridged: Boolean, disconnected: Boolean, sessionPc: String?, pcId: String): String? = when {
+    bridged -> "needs-wifi"
+    disconnected -> "disconnected"
+    sessionPc != pcId -> "no-session"
+    else -> null
+}
+
 class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feature>) : FeatureHost {
     override val preferences = AppPreferences(context)
     val trust = TrustStore(context)
@@ -77,6 +86,9 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
 
     private val _connectedOverBluetooth = MutableStateFlow(false)
     override val connectedOverBluetooth: StateFlow<Boolean> = _connectedOverBluetooth.asStateFlow()
+
+    override val capture = ScreenCapture(context) { type, active -> foreground(type, active) }
+    override val control: Control? by lazy { features.firstNotNullOfOrNull { it.control } }
 
     private val session = AtomicReference<Session?>(null)
     private val unidentified = Semaphore(MAX_UNIDENTIFIED)
@@ -176,7 +188,13 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
 
     fun forget(pcId: String) {
         trust.remove(pcId)
+        stopStreams(pcId, "phone forgot this PC")
         scope?.launch { session.get()?.takeIf { it.pcId == pcId }?.close("phone forgot this PC") }
+    }
+
+    private fun stopStreams(pcId: String, cause: String) {
+        val ending = streams.filterValues { it == pcId }.keys
+        scope?.launch { ending.forEach { it.stop(cause) } }
     }
 
     fun perform(intent: Intent) {
@@ -184,8 +202,6 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     }
 
     override fun send(line: String): Boolean = session.get()?.enqueue(line) != null
-
-    override fun holdWifi(holder: Any, held: Boolean) = wifiLock.hold(holder, held)
 
     @Synchronized
     override fun foreground(type: Int, active: Boolean) {
@@ -292,16 +308,15 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
                         val pc = authenticated(body) ?: return
                         val stream = Stream(input, output, socket)
                         val ended = try {
-                            when {
-                                socket.isBridged() -> stream.reject("needs-wifi")
-                                preferences.disconnected.state.value -> stream.reject("disconnected")
-                                else -> {
-                                    socket.tcpNoDelay = true
-                                    socket.soTimeout = 0
-                                    streams[stream] = pc.id
-                                    wifiLock.hold(stream, true)
-                                    serve(stream)
-                                }
+                            streams[stream] = pc.id
+                            val refusal = streamRefusal(socket.isBridged(), preferences.disconnected.state.value, session.get()?.pcId, pc.id)
+                            if (refusal != null) {
+                                stream.reject(refusal)
+                            } else {
+                                socket.tcpNoDelay = true
+                                socket.soTimeout = 0
+                                wifiLock.hold(stream, true)
+                                serve(stream)
                             }
                             "PC closed the connection"
                         } catch (failed: IOException) {
@@ -397,11 +412,13 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
             "unpair" -> {
                 trust.remove(active.pcId)
                 active.record("PC unpaired")
+                stopStreams(active.pcId, "PC unpaired")
                 return false
             }
             "disconnect" -> {
                 preferences.disconnected.set(true)
                 active.record("PC disconnected")
+                stopStreams(active.pcId, "PC disconnected")
                 return false
             }
             else -> registry.sessionMessages[type]?.receive(type, body)

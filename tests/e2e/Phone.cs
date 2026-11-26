@@ -111,6 +111,29 @@ namespace Duet.E2E
             }
         }
 
+        public async Task SetToggleAsync(string text, bool on)
+        {
+            for (var swipe = 0; swipe < 6; swipe++) await ShellAsync("input swipe 540 700 540 1800 200");
+            for (var swipes = 0; swipes < 10; swipes++)
+            {
+                var dump = await RunAsync("exec-out uiautomator dump /dev/tty");
+                var start = dump.IndexOf("<?xml", StringComparison.Ordinal);
+                var end = dump.LastIndexOf("</hierarchy>", StringComparison.Ordinal);
+                var nodes = start < 0 || end < 0 ? new XElement[0] : XDocument.Parse(dump.Substring(start, end + "</hierarchy>".Length - start)).Descendants("node").ToArray();
+                Func<XElement, int[]> bounds = node => Regex.Matches((string)node.Attribute("bounds") ?? "", @"\d+").Cast<Match>().Select(m => int.Parse(m.Value)).ToArray();
+                var label = nodes.FirstOrDefault(node => (string)node.Attribute("text") == text);
+                var row = label?.Ancestors("node").FirstOrDefault(node => (string)node.Attribute("checkable") == "true");
+                if (row != null && bounds(row)[3] < 2100)
+                {
+                    var box = bounds(row);
+                    if (((string)row.Attribute("checked") == "true") != on) await ShellAsync("input tap " + (box[0] + box[2]) / 2 + " " + (box[1] + box[3]) / 2);
+                    return;
+                }
+                await ShellAsync("input swipe 540 1800 540 900 300");
+            }
+            throw new TimeoutException("the phone never brought the \"" + text + "\" switch on screen");
+        }
+
         public async Task TapAsync(string text)
         {
             var node = await WaitForAsync("\"" + text + "\"", n => n.Text == text, 15);

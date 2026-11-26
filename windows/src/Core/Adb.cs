@@ -1,0 +1,88 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+
+namespace Duet
+{
+    static class Adb
+    {
+        public const string AppPackage = "com.projectgraphite.duet";
+        public const string ServerPortVariable = "ANDROID_ADB_SERVER_PORT";
+        public const string ServerPort = "5038";
+
+        public static readonly string EngineDir = Path.Combine(Path.GetDirectoryName(typeof(Adb).Assembly.Location), "engine");
+        static readonly string AdbPath = Path.Combine(EngineDir, "adb.exe");
+        static readonly Regex SafeSerial = new Regex(@"^[A-Za-z0-9._:\-\[\]]{1,128}$");
+
+        static ProcessStartInfo Start(string arguments, bool redirect) => new ProcessStartInfo(AdbPath, arguments)
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = redirect,
+            RedirectStandardError = redirect,
+            StandardOutputEncoding = redirect ? Encoding.UTF8 : null,
+            WorkingDirectory = EngineDir,
+            EnvironmentVariables = { [ServerPortVariable] = ServerPort }
+        };
+
+        public static string Run(string arguments, int timeoutMs)
+        {
+            using (var process = Process.Start(Start(arguments, true)))
+            {
+                var output = process.StandardOutput.ReadToEndAsync();
+                var errors = process.StandardError.ReadToEndAsync();
+                if (!process.WaitForExit(timeoutMs))
+                {
+                    try
+                    {
+                        process.Kill();
+                    }
+                    catch (Exception error) when ((error is InvalidOperationException || error is Win32Exception) && process.HasExited)
+                    {
+                        Log.Write("adb " + arguments + ": exited while being stopped");
+                    }
+                    Log.Write("adb " + arguments + ": timed out");
+                    return "timed out";
+                }
+                if (!Task.WaitAll(new Task[] { output, errors }, 3000))
+                {
+                    Log.Write("adb " + arguments + ": exited but its output stayed open");
+                    return "output stayed open";
+                }
+                var text = (output.Result + errors.Result).Trim();
+                Log.Write("adb " + arguments + ": " + text.Replace("\r", "").Replace("\n", " | "));
+                return text;
+            }
+        }
+
+        public static void StopServer()
+        {
+            if (Process.GetProcessesByName("adb").Any(process => string.Equals(ProcessPath(process), AdbPath, StringComparison.OrdinalIgnoreCase))) Process.Start(Start("kill-server", false)).Dispose();
+        }
+
+        static string ProcessPath(Process process)
+        {
+            try
+            {
+                return process.MainModule.FileName;
+            }
+            catch (Exception error) when (error is Win32Exception || error is InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        public static string[][] UsbDevices() => Run("devices -l", 5000).Split('\n')
+            .Select(line => Regex.Split(line.Trim(), @"\s+"))
+            .Where(parts => parts.Length > 2 && SafeSerial.IsMatch(parts[0]) && (parts.Any(p => p.StartsWith("usb:")) || !(parts[0].Contains(":") || parts[0].TrimEnd('.').EndsWith("._tcp"))))
+            .ToArray();
+
+        public static string[] PhoneSerials(string[][] devices, string model) =>
+            devices.Where(device => device[1] == "device" && device.Contains("model:" + Regex.Replace(model ?? "", "[^A-Za-z0-9]", "_"))).Select(device => device[0]).ToArray();
+    }
+}

@@ -1,4 +1,4 @@
-param([string]$Version, [switch]$Setup)
+param([string]$Version, [switch]$Setup, [switch]$SkipNative)
 $ErrorActionPreference = "Stop"
 
 $scrcpyVersion = "5.0.1"
@@ -45,7 +45,7 @@ Expand-Archive $scrcpyZip $unpacked
 $engine = Join-Path $out "engine"
 New-Item -ItemType Directory -Force $engine | Out-Null
 Get-ChildItem (Join-Path $unpacked "scrcpy-win64-v$scrcpyVersion") -File | Where-Object { $_.Extension -notin ".bat", ".vbs" } | Copy-Item -Destination $engine
-& (Join-Path $PSScriptRoot "native\build.ps1")
+if (-not $SkipNative) { & (Join-Path $PSScriptRoot "native\build.ps1") }
 $native = Join-Path $PSScriptRoot "native\bin"
 Copy-Item (Join-Path $native "DuetMedia.dll") $out
 New-Item -ItemType Directory -Force (Join-Path $out "camera") | Out-Null

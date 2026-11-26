@@ -1,9 +1,22 @@
 package com.projectgraphite.duet.feature.camera
 
+import com.projectgraphite.duet.core.media.VideoSize
+import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class CameraNegotiationTest {
+    @Test
+    fun requestsOutOfRangeAreMalformed() {
+        assertEquals(30, CameraRequest(Facing.Back, 1280, 720, 30, 4_000_000).fps)
+        listOf(
+            { CameraRequest(Facing.Back, 0, 720, 30, 4_000_000) },
+            { CameraRequest(Facing.Back, 1280, 720, 1000, 4_000_000) },
+            { CameraRequest(Facing.Back, 1280, 720, 30, 0) },
+        ).forEach { assertThrows(SerializationException::class.java) { it() } }
+    }
+
     @Test
     fun exactSizeWins() {
         assertEquals(VideoSize(1280, 720), nearestSize(VideoSize(1280, 720), SIZES))

@@ -23,7 +23,8 @@ enum {
 };
 
 enum {
-    DUET_VIDEO_SHOW_INACTIVE = 1
+    DUET_VIDEO_SHOW_INACTIVE = 1,
+    DUET_VIDEO_HIDDEN = 2
 };
 
 enum {
@@ -35,13 +36,25 @@ enum {
     DUET_VIDEO_KEY_UP = 6,
     DUET_VIDEO_CHARACTER = 7,
     DUET_VIDEO_CLOSE = 8,
-    DUET_VIDEO_KEY_FRAME_NEEDED = 9
+    DUET_VIDEO_KEY_FRAME_NEEDED = 9,
+    DUET_VIDEO_HORIZONTAL_WHEEL = 10,
+    DUET_VIDEO_POINTER_CANCEL = 11
+};
+
+enum {
+    DUET_POINTER_LEFT = 0,
+    DUET_POINTER_RIGHT = 1,
+    DUET_POINTER_MIDDLE = 2
 };
 
 enum {
     DUET_MODIFIER_SHIFT = 1,
     DUET_MODIFIER_CONTROL = 2,
     DUET_MODIFIER_ALT = 4
+};
+
+enum {
+    DUET_AUDIO_MUTED = 1
 };
 
 enum {
@@ -73,10 +86,12 @@ typedef void (*DuetCameraCallback)(void* context, int32_t kind, uint32_t client,
 DUET_MEDIA_API int32_t DuetVideoCreate(const wchar_t* title, int32_t width, int32_t height, uint32_t flags, DuetVideoCallback callback, void* context,
     DuetVideo** video);
 DUET_MEDIA_API int32_t DuetVideoPush(DuetVideo* video, uint8_t flags, int64_t ptsMicroseconds, const uint8_t* data, uint32_t size);
+DUET_MEDIA_API int32_t DuetVideoSetTitle(DuetVideo* video, const wchar_t* title);
+DUET_MEDIA_API void* DuetVideoGetWindow(DuetVideo* video);
 DUET_MEDIA_API int32_t DuetVideoGetLatency(DuetVideo* video, DuetLatency* latency);
 DUET_MEDIA_API void DuetVideoDestroy(DuetVideo* video);
 
-DUET_MEDIA_API int32_t DuetAudioOpen(DuetAudio** audio);
+DUET_MEDIA_API int32_t DuetAudioOpen(uint32_t flags, DuetAudio** audio);
 DUET_MEDIA_API int32_t DuetAudioPush(DuetAudio* audio, const uint8_t* data, uint32_t size);
 DUET_MEDIA_API int32_t DuetAudioGetLatency(DuetAudio* audio, DuetLatency* latency);
 DUET_MEDIA_API void DuetAudioClose(DuetAudio* audio);

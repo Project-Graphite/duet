@@ -1,4 +1,4 @@
-param([switch]$Phone, [string[]]$Scenarios, [string]$Serial = "emulator-5554", [switch]$Keep)
+param([switch]$Phone, [string[]]$Scenarios, [string]$Serial = "emulator-5554", [switch]$Keep, [string]$Renders)
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path (Split-Path $PSScriptRoot)
@@ -7,10 +7,11 @@ $data = Join-Path $work ("data-" + [Guid]::NewGuid().ToString("N"))
 $driver = Join-Path $work "DuetE2E.exe"
 if (-not $Scenarios) {
     $Scenarios = if ($Phone) {
-        "startup", "discovery", "phone-pair-decline", "phone-pair-busy", "phone-pair-cancel", "phone-pair", "phone-ring", "phone-clipboard", "phone-files",
-        "phone-notification", "phone-camera", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
+        "startup", "discovery", "phone-pair-decline", "phone-pair-busy", "phone-pair-cancel", "phone-pair", "phone-grants", "phone-ring", "phone-clipboard", "phone-files",
+        "phone-notification", "phone-screen-tier0", "phone-requests", "phone-setup", "phone-screen-tier1", "phone-audio", "phone-stop", "phone-camera",
+        "phone-windows-camera", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
     } else {
-        "startup", "discovery", "fake-bad-nonce", "fake-pair", "ui-bindings", "fake-stream", "fake-malformed", "shutdown"
+        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "fake-stream", "fake-screen", "fake-audio", "fake-grants", "fake-malformed", "shutdown"
     }
 }
 
@@ -27,6 +28,7 @@ $addedRedirects = @()
 $nativeTools = Join-Path $repo "windows\native\bin"
 if (Test-Path (Join-Path $nativeTools "DuetMedia.dll")) { Copy-Item (Join-Path $nativeTools "DuetMedia.dll") $work }
 $arguments = @("--data", $data, "--scenarios", ($Scenarios -join ","), "--native", $nativeTools)
+if ($Renders) { $arguments += "--renders", $Renders }
 try {
     if ($Phone) {
         if ((& $adb -s $Serial get-state) -ne "device") { throw "$Serial is not attached. Boot the duet-test emulator first." }
@@ -42,6 +44,7 @@ try {
         & $adb -s $Serial shell input keyevent KEYCODE_WAKEUP
         & $adb -s $Serial shell wm dismiss-keyguard
         & $adb -s $Serial logcat -c
+        Copy-Item (Join-Path $repo "windows\bin\engine") (Join-Path $work "engine") -Recurse -Force
         $arguments += "--adb", $adb, "--serial", $Serial, "--apk", (Join-Path $repo "android\app\build\outputs\apk\debug\app-debug.apk")
     }
     & $driver @arguments

@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.OrientationEventListener
 import android.view.Surface
+import com.projectgraphite.duet.core.media.VideoSize
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer

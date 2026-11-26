@@ -10,17 +10,19 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.core.app.NotificationCompat
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.FeatureCard
+import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
-import com.projectgraphite.duet.core.HomeSlot
+import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
+import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Ongoing
+import com.projectgraphite.duet.core.Waiting
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -46,6 +49,7 @@ class CameraFeature(private val host: FeatureHost) : Feature {
     private val busy = AtomicBoolean()
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var current: Stream? = null
+    private val startCamera = Intent(context, CameraStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private val _state = MutableStateFlow(CameraState.Idle)
     val state: StateFlow<CameraState> = _state.asStateFlow()
@@ -74,27 +78,37 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         wake.trySend(Unit)
     }
 
-    override fun perform(intent: Intent) = stopCamera()
+    override fun perform(intent: Intent) {
+        val stream = current ?: return
+        scope?.launch { stream.stop("Stop camera on the phone") }
+    }
 
     override fun stream(type: String, body: JsonObject): suspend (Stream) -> Unit {
         val request = body.decode<CameraRequest>()
         return { serve(it, request) }
     }
 
-    @Composable
-    override fun cardStatus(connected: Boolean): String? =
-        if (state.collectAsState().value == CameraState.Streaming) "Your PC is using this phone's camera" else null
-
-    override fun homeRows(slot: HomeSlot, connected: Boolean, resumeCount: Int): List<@Composable () -> Unit> = when (slot) {
-        HomeSlot.Card -> listOf { StopCameraButton(this) }
-        HomeSlot.Setup -> listOf { CameraPermissionRow(this, resumeCount) }
-        else -> emptyList()
+    override val home: Flow<FeatureHome> = combine(state, host.connectedOverBluetooth) { camera, overBluetooth ->
+        FeatureHome(
+            card = FeatureCard(
+                title = "Camera",
+                status = when {
+                    camera == CameraState.Streaming -> "Your PC is using the camera."
+                    camera == CameraState.Permission -> "Your PC wants the camera. Allow the camera on this phone to start it."
+                    camera == CameraState.Tap -> "Your PC wants the camera. Tap Start camera to turn it on."
+                    overBluetooth -> "Use this phone as a webcam. Needs Wi-Fi; you're connected over Bluetooth."
+                    else -> "Use this phone as a webcam. Start it from Duet on your PC."
+                },
+            ),
+            waiting = if (camera == CameraState.Tap) {
+                Waiting("Your PC wants to use the camera", "Android needs a tap on this phone before the camera can start.", HomeAction("Start camera") { context.startActivity(startCamera) })
+            } else {
+                null
+            },
+            needs = listOf(Need("Camera", "Lets your PC use this phone as a webcam.", listOf(Manifest.permission.CAMERA), onFirstUse = true, wanted = camera == CameraState.Permission)),
+        )
     }
 
-    fun stopCamera() {
-        val stream = current ?: return
-        scope?.launch { stream.stop("Stop camera on the phone") }
-    }
 
     private suspend fun serve(stream: Stream, request: CameraRequest) {
         if (!busy.compareAndSet(false, true)) return stream.reject("busy")
@@ -146,12 +160,12 @@ class CameraFeature(private val host: FeatureHost) : Feature {
             if (Settings.canDrawOverlays(context) && !trampolined) {
                 trampolined = true
                 wake.tryReceive()
-                context.startActivity(Intent(context, CameraStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(startCamera)
                 withTimeoutOrNull(TRAMPOLINE_MILLIS) { wake.receive() }
             } else {
                 waitForPerson(
                     stream, CameraState.Tap, "tap", "Your PC wants to use the camera", "Tap to start the camera",
-                    PendingIntent.getActivity(context, 0, Intent(context, CameraStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE),
+                    PendingIntent.getActivity(context, 0, startCamera, PendingIntent.FLAG_IMMUTABLE),
                 )
             }
         }

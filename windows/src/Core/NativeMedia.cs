@@ -11,12 +11,78 @@ namespace Duet
         public const int CameraClosed = 2;
         public const int CameraKeyFrameNeeded = 3;
 
+        public const uint VideoShowInactive = 1;
+        public const uint VideoHidden = 2;
+        public const uint AudioMuted = 1;
+
+        public const int VideoPointerDown = 1;
+        public const int VideoPointerUp = 2;
+        public const int VideoPointerMove = 3;
+        public const int VideoWheel = 4;
+        public const int VideoKeyDown = 5;
+        public const int VideoCharacter = 7;
+        public const int VideoClose = 8;
+        public const int VideoKeyFrameNeeded = 9;
+        public const int VideoHorizontalWheel = 10;
+        public const int VideoPointerCancel = 11;
+
+        public const int PointerLeft = 0;
+        public const int PointerRight = 1;
+        public const int PointerMiddle = 2;
+
+        public const uint ModifierControl = 2;
+        public const uint ModifierAlt = 4;
+
+        public const string UnusableMessage = "Duet's media component is missing or out of date. Reinstall Duet.";
+
         public const int NotSupported = unchecked((int)0x80070032);
         public const int ClassNotRegistered = unchecked((int)0x80040154);
         public const int AccessDenied = unchecked((int)0x80070005);
 
+        public static bool Headless { get; set; }
+
+        static readonly Lazy<bool> usable = new Lazy<bool>(() =>
+        {
+            try
+            {
+                Marshal.PrelinkAll(typeof(NativeMedia));
+                return true;
+            }
+            catch (Exception error) when (error is DllNotFoundException || error is EntryPointNotFoundException || error is BadImageFormatException)
+            {
+                Log.Write("media component unusable: " + error.Message);
+                return false;
+            }
+        });
+
+        public static bool Usable => usable.Value;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct VideoEvent
+        {
+            public int Kind;
+            public int Code;
+            public float X;
+            public float Y;
+            public uint Modifiers;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Latency
+        {
+            public double LastMilliseconds;
+            public double AverageMilliseconds;
+            public double MaximumMilliseconds;
+            public ulong Count;
+            public ulong Dropped;
+            public ulong Padded;
+        }
+
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void CameraCallback(IntPtr context, int kind, uint client, uint width, uint height);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void VideoCallback(IntPtr context, ref VideoEvent videoEvent);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
         public static extern int DuetCameraStart(string friendlyName, CameraCallback callback, IntPtr context, out IntPtr camera);
@@ -26,5 +92,32 @@ namespace Duet
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int DuetCameraStop(IntPtr camera);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int DuetVideoCreate(string title, int width, int height, uint flags, VideoCallback callback, IntPtr context, out IntPtr video);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetVideoPush(IntPtr video, byte flags, long ptsMicroseconds, byte[] data, uint size);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int DuetVideoSetTitle(IntPtr video, string title);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetVideoGetLatency(IntPtr video, out Latency latency);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void DuetVideoDestroy(IntPtr video);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAudioOpen(uint flags, out IntPtr audio);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAudioPush(IntPtr audio, byte[] data, uint size);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAudioGetLatency(IntPtr audio, out Latency latency);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void DuetAudioClose(IntPtr audio);
     }
 }

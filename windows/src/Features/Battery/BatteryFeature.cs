@@ -19,6 +19,8 @@ namespace Duet
         public int? Level { get; private set; }
         public bool Charging { get; private set; }
 
+        public override string Status => Level == null ? null : Level + "% battery" + (Charging ? ", charging" : "");
+
         void OnBattery(Dictionary<string, object> message)
         {
             Level = message.Int("level");

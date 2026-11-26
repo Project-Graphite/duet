@@ -2,7 +2,7 @@ package com.projectgraphite.duet.core
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.Composable
+import com.projectgraphite.duet.core.capture.ScreenCapture
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.protocol.DuetJson
 import kotlinx.coroutines.CoroutineScope
@@ -21,12 +21,12 @@ interface FeatureHost {
     val preferences: AppPreferences
     val connectedPc: StateFlow<PairedPc?>
     val connectedOverBluetooth: StateFlow<Boolean>
+    val capture: ScreenCapture
+    val control: Control?
 
     fun send(line: String): Boolean
 
     fun foreground(type: Int, active: Boolean)
-
-    fun holdWifi(holder: Any, held: Boolean)
 }
 
 inline fun <reified T> FeatureHost.post(message: T): Boolean = send(DuetJson.encodeToString(message))
@@ -35,7 +35,21 @@ class Connection(val socket: SSLSocket, val input: InputStream, val output: Outp
 
 class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, val stopAction: String)
 
-enum class HomeSlot { Card, Setup, Connections, Settings }
+interface Control {
+    val active: StateFlow<Boolean>
+
+    suspend fun begin(): Boolean
+
+    fun end()
+
+    fun pointer(action: String, x: Float, y: Float)
+
+    fun scroll(x: Float, y: Float, dx: Float, dy: Float)
+
+    fun key(key: String)
+
+    fun text(value: String)
+}
 
 interface Feature {
     val messageTypes: Set<String> get() = emptySet()
@@ -43,6 +57,8 @@ interface Feature {
     val streamTypes: Set<String> get() = emptySet()
     val actions: Set<String> get() = emptySet()
     val ongoing: Flow<Ongoing?> get() = flowOf(null)
+    val control: Control? get() = null
+    val home: Flow<FeatureHome> get() = flowOf(FeatureHome())
 
     fun start(scope: CoroutineScope) = Unit
 
@@ -63,9 +79,4 @@ interface Feature {
     fun perform(intent: Intent) = Unit
 
     fun share(context: Context, intent: Intent): Boolean = false
-
-    @Composable
-    fun cardStatus(connected: Boolean): String? = null
-
-    fun homeRows(slot: HomeSlot, connected: Boolean, resumeCount: Int): List<@Composable () -> Unit> = emptyList()
 }

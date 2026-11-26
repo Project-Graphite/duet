@@ -1,9 +1,8 @@
 package com.projectgraphite.duet.feature.camera
 
+import com.projectgraphite.duet.core.media.VideoSize
 import kotlin.math.abs
 import kotlin.math.ln
-
-data class VideoSize(val width: Int, val height: Int)
 
 fun nearestSize(requested: VideoSize, sizes: List<VideoSize>): VideoSize {
     val aspect = requested.width.toDouble() / requested.height

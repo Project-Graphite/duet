@@ -138,6 +138,7 @@ namespace Duet.E2E
             await phone.ShellAsync("cmd statusbar expand-notifications");
             try
             {
+                await Task.Delay(1500);
                 var node = await phone.WaitForAsync(what, match, 15);
                 await phone.ShellAsync("input tap " + node.X + " " + node.Y);
             }
@@ -182,7 +183,8 @@ namespace Duet.E2E
             return Regex.Replace(dump.Substring(start, dump.IndexOf("mMulticastEnabled", start, StringComparison.Ordinal) - start), @"\s+", " ").Trim();
         }
 
-        async Task CameraOnScreen()        {
+        async Task CameraOnScreen()
+        {
             var recorder = new StreamRecorder(dispatcher, File.Create(Path.Combine(Path.GetDirectoryName(Log.DataDir), "camera-1280x720.h264")));
             var channel = await StartCamera(recorder, 20, null);
             var fps = recorder.ReadyParameters.Int("fps");
@@ -243,7 +245,8 @@ namespace Duet.E2E
                 Console.WriteLine("  camera switch to " + facing + ": config after " + (switched[newConfig].ReceivedMs - asked).ToString("0") + " ms, key frame after " + (switched.Skip(newConfig + 1).First(IsIdr).ReceivedMs - asked).ToString("0") + " ms, " + newConfig + " packets of the old camera after the request, SPS " + SpsSize(switched[newConfig].Payload));
                 await Task.Delay(1500);
                 File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(Log.DataDir), "camera-" + (round + 1) + "-" + facing + ".h264"), recorder.Packets.Skip(count).SkipWhile(p => !IsSwitchConfig(p)).SelectMany(p => p.Payload).ToArray());
-            }            var all = Frames(recorder.Packets);
+            }
+            var all = Frames(recorder.Packets);
             Console.WriteLine("  camera pts " + (all.Zip(all.Skip(1), (a, b) => b.Pts > a.Pts).All(increasing => increasing) ? "stayed" : "did not stay") + " strictly increasing across both switches");
 
             channel.Close("stopped-on-pc");
@@ -268,24 +271,31 @@ namespace Duet.E2E
         async Task CameraWithStayAvailableOff()
         {
             await phone.LaunchAsync();
-            await phone.TapScrolledAsync("Stay available");
-            var recorder = new StreamRecorder(dispatcher);
-            await StartCamera(recorder, 20, null);
-            var home = recorder.NowMs;
-            await phone.ShellAsync("input keyevent KEYCODE_HOME");
-            await Until("the stream to end after the app went to the background", () => recorder.EndReason != null, 10);
-            var ended = recorder.NowMs - home;
-            await Task.Delay(2000);
-            var crash = (await phone.ShellAsync("logcat -d -b crash")).Split('\n').FirstOrDefault(l => l.Contains("Exception"));
-            Expect(crash == null, "the app not to crash when its service stops, got " + crash?.Trim());
-            Console.WriteLine("  camera with Stay available off, app sent to the background: stream ended " + recorder.EndReason + " after " + ended.ToString("0") + " ms, PC link then " + link.State);
-            Expect(recorder.EndReason == "stopped-on-phone", "the stream to end with the stopped-on-phone end packet when the service stops");
-            await phone.LaunchAsync();
-            await Until("the PC to reconnect after the app reopened", () => link.State == LinkState.Connected, 40);
-            await phone.TapScrolledAsync("Stay available");
+            await phone.SetToggleAsync("Stay available", false);
+            try
+            {
+                var recorder = new StreamRecorder(dispatcher);
+                await StartCamera(recorder, 20, null);
+                var home = recorder.NowMs;
+                await phone.ShellAsync("input keyevent KEYCODE_HOME");
+                await Until("the stream to end after the app went to the background", () => recorder.EndReason != null, 10);
+                var ended = recorder.NowMs - home;
+                await Task.Delay(2000);
+                var crash = (await phone.ShellAsync("logcat -d -b crash")).Split('\n').FirstOrDefault(l => l.Contains("Exception"));
+                Expect(crash == null, "the app not to crash when its service stops, got " + crash?.Trim());
+                Console.WriteLine("  camera with Stay available off, app sent to the background: stream ended " + recorder.EndReason + " after " + ended.ToString("0") + " ms, PC link then " + link.State);
+                Expect(recorder.EndReason == "stopped-on-phone", "the stream to end with the stopped-on-phone end packet when the service stops");
+            }
+            finally
+            {
+                await phone.LaunchAsync();
+                await phone.SetToggleAsync("Stay available", true);
+                await Until("the PC to reconnect after the app reopened", () => link.State == LinkState.Connected, 40);
+            }
         }
 
-        async Task CameraFullHd()        {
+        async Task CameraFullHd()
+        {
             var recorder = new StreamRecorder(dispatcher, File.Create(Path.Combine(Path.GetDirectoryName(Log.DataDir), "camera-1920x1080.h264")));
             var channel = await StartCamera(recorder, 20, null, 1920, 1080);
             await Task.Delay(4000);

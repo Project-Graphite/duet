@@ -49,7 +49,7 @@ namespace Duet
 
         void Refresh()
         {
-            icon.Icon = features.Streaming.Mode == StreamMode.Audio || features.Streaming.Mode == StreamMode.Screen ? activeIcon : idleIcon;
+            icon.Icon = features.All.Any(feature => feature.Active) ? activeIcon : idleIcon;
             var text = "Duet: " + Status();
             icon.Text = text.Length > 63 ? text.Substring(0, 63) : text;
         }
@@ -62,15 +62,9 @@ namespace Duet
             if (link.State == LinkState.Disconnected) return "disconnected from " + phone.Name;
             if (link.State == LinkState.Connecting) return "connecting to " + phone.Name;
             if (link.State != LinkState.Connected) return "looking for " + phone.Name;
-            var battery = features.Battery.Level != null ? " · " + features.Battery.Level + "%" : "";
-            var transport = link.OverBluetooth ? " · Bluetooth" : " · Wi-Fi";
-            switch (features.Streaming.Mode)
-            {
-                case StreamMode.Audio: return phone.Name + battery + transport + " · audio";
-                case StreamMode.Screen: return phone.Name + battery + transport + " · screen";
-                case StreamMode.Connecting: return phone.Name + battery + transport + " · connecting";
-                default: return phone.Name + battery + transport;
-            }
+            return string.Join(" · ", new[] { phone.Name, link.OverBluetooth ? "Bluetooth" : "Wi-Fi" }
+                .Concat(features.All.Where(feature => feature.Title == null && feature.Status != null).Select(feature => feature.Status))
+                .Concat(features.All.Where(feature => feature.Active).Select(feature => feature.Title)));
         }
 
         void BuildMenu()
@@ -81,9 +75,9 @@ namespace Duet
             menu.Items.Add(new ToolStripSeparator());
             if (link.State == LinkState.Connected)
             {
-                foreach (var group in features.TrayGroups)
+                foreach (var items in features.Groups.Select(group => group.SelectMany(feature => feature.TrayItems()).ToList()).Where(items => items.Count > 0))
                 {
-                    foreach (var item in group.SelectMany(feature => feature.TrayItems())) menu.Items.Add(item.Label, null, (s, e) => item.Action());
+                    foreach (var item in items) menu.Items.Add(item.Label, null, (s, e) => item.Run());
                     menu.Items.Add(new ToolStripSeparator());
                 }
             }

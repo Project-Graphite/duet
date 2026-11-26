@@ -4,15 +4,15 @@ using System.Linq;
 
 namespace Duet
 {
-    sealed class TrayItem
+    sealed class FeatureAction
     {
         public readonly string Label;
-        public readonly Action Action;
+        public readonly Action Run;
 
-        public TrayItem(string label, Action action)
+        public FeatureAction(string label, Action run)
         {
             Label = label;
-            Action = action;
+            Run = run;
         }
     }
 
@@ -31,7 +31,19 @@ namespace Duet
 
         public virtual bool HoldsRoute => false;
 
-        public virtual IEnumerable<TrayItem> TrayItems() => Enumerable.Empty<TrayItem>();
+        public virtual string Title => null;
+
+        public virtual string Status => null;
+
+        public virtual bool Active => false;
+
+        public virtual IEnumerable<FeatureAction> TrayItems() => Enumerable.Empty<FeatureAction>();
+
+        public virtual FeatureAction MainAction => TrayItems().FirstOrDefault();
+
+        public virtual System.Windows.FrameworkElement CreateView() => null;
+
+        public virtual bool TakeFiles(string[] paths) => false;
 
         public virtual void Shutdown()
         {

@@ -13,21 +13,24 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.widget.Toast
-import androidx.compose.runtime.Composable
 import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.Connection
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.FeatureCard
+import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
-import com.projectgraphite.duet.core.HomeSlot
 import com.projectgraphite.duet.core.LinkService
+import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.link.writeMessage
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.Rejected
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import java.io.IOException
@@ -95,8 +98,16 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         return true
     }
 
-    override fun homeRows(slot: HomeSlot, connected: Boolean, resumeCount: Int): List<@Composable () -> Unit> =
-        if (slot == HomeSlot.Setup && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) listOf { StorageRow(resumeCount) } else emptyList()
+    override val home: Flow<FeatureHome> = flowOf(
+        FeatureHome(
+            card = FeatureCard("Files", "Files from your PC are saved to Downloads/Duet. To send a file to your PC, share it to Duet from any app."),
+            needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                listOf(Need("Storage", "Saves files from your PC to Downloads/Duet.", listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))
+            } else {
+                emptyList()
+            },
+        ),
+    )
 
     private fun offerFiles(uris: List<Uri>): Boolean {
         if (host.connectedPc.value == null) return false

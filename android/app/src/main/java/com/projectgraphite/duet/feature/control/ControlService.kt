@@ -1,0 +1,150 @@
+package com.projectgraphite.duet.feature.control
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.Point
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.Display
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.projectgraphite.duet.feature
+
+class ControlService : AccessibilityService(), GestureSink {
+    private val gestures = PointerGestures(this, SystemClock::uptimeMillis)
+    private var stroke: GestureDescription.StrokeDescription? = null
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        feature<ControlFeature>().attached(this)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        feature<ControlFeature>().detached(this)
+        return super.onUnbind(intent)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = Unit
+
+    fun pointer(action: String, at: Spot) {
+        val point = onScreen(at)
+        when (action) {
+            "down" -> gestures.down(point)
+            "move" -> gestures.move(point)
+            "up", "cancel" -> gestures.up(point)
+        }
+    }
+
+    fun scroll(at: Spot, dx: Float, dy: Float) {
+        val from = onScreen(at)
+        val size = displaySize()
+        val to = Spot(
+            (from.x - dx * size.x * SCROLL_STEP).coerceIn(1f, size.x - 1f),
+            (from.y + dy * size.y * SCROLL_STEP).coerceIn(1f, size.y - 1f),
+        )
+        gestures.swipe(from, to, SCROLL_MILLIS)
+    }
+
+    fun release() = gestures.release()
+
+    override fun press(at: Spot, gesture: Int) = send(GestureDescription.StrokeDescription(Path().apply { moveTo(at.x, at.y) }, 0, 1, true), gesture)
+
+    override fun drag(from: Spot, to: Spot, millis: Long, holding: Boolean, gesture: Int) = send(stroke!!.continueStroke(line(from, to), 0, millis, holding), gesture)
+
+    override fun swipe(from: Spot, to: Spot, millis: Long, gesture: Int) = send(GestureDescription.StrokeDescription(line(from, to), 0, millis), gesture)
+
+    fun key(key: String): Boolean {
+        val global = when (key) {
+            "back" -> GLOBAL_ACTION_BACK
+            "home" -> GLOBAL_ACTION_HOME
+            "recents" -> GLOBAL_ACTION_RECENTS
+            "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
+            "lock" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) GLOBAL_ACTION_LOCK_SCREEN else null
+            else -> null
+        }
+        if (global != null) return performGlobalAction(global)
+        val code = when (key) {
+            "enter" -> KeyEvent.KEYCODE_ENTER
+            "backspace" -> KeyEvent.KEYCODE_DEL
+            "delete" -> KeyEvent.KEYCODE_FORWARD_DEL
+            "tab" -> KeyEvent.KEYCODE_TAB
+            "escape" -> KeyEvent.KEYCODE_ESCAPE
+            "left" -> KeyEvent.KEYCODE_DPAD_LEFT
+            "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
+            "up" -> KeyEvent.KEYCODE_DPAD_UP
+            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
+            else -> return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val connection = inputMethod?.currentInputConnection ?: return false
+            connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            connection.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            return true
+        }
+        val field = focusedField() ?: return false
+        return when (code) {
+            KeyEvent.KEYCODE_ENTER -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                field.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            KeyEvent.KEYCODE_DEL -> setText(field, field.text?.toString().orEmpty().dropLast(1))
+            else -> false
+        }
+    }
+
+    fun text(value: String): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val connection = inputMethod?.currentInputConnection ?: return false
+            connection.commitText(value, 1, null)
+            return true
+        }
+        val field = focusedField() ?: return false
+        return setText(field, field.text?.toString().orEmpty() + value)
+    }
+
+    private fun line(from: Spot, to: Spot) = Path().apply {
+        moveTo(from.x, from.y)
+        lineTo(to.x, to.y)
+    }
+
+    private fun send(next: GestureDescription.StrokeDescription, gesture: Int) {
+        stroke = next
+        if (!dispatchGesture(
+                GestureDescription.Builder().addStroke(next).build(),
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) = gestures.completed(gesture)
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) = gestures.cancelled(gesture)
+                },
+                null,
+            )
+        ) {
+            gestures.cancelled(gesture)
+        }
+    }
+
+    private fun onScreen(at: Spot): Spot {
+        val size = displaySize()
+        return Spot((at.x * size.x).coerceIn(0f, size.x - 1f), (at.y * size.y).coerceIn(0f, size.y - 1f))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun displaySize() = Point().also(getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)::getRealSize)
+
+    private fun focusedField() = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+
+    private fun setText(field: AccessibilityNodeInfo, text: String) = field.performAction(
+        AccessibilityNodeInfo.ACTION_SET_TEXT,
+        Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) },
+    )
+
+    private companion object {
+        const val SCROLL_STEP = 0.1f
+        const val SCROLL_MILLIS = 200L
+    }
+}

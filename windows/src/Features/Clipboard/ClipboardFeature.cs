@@ -10,9 +10,13 @@ namespace Duet
             link.On("clipboard", message => OnClipboard(message.Str("text")));
         }
 
-        public override IEnumerable<TrayItem> TrayItems()
+        public override string Title => "Clipboard";
+        public override string Status => Link.IsConnected ? "Send the text you copied on this PC to your phone. Text copied on the phone arrives here by itself." : null;
+
+        public override IEnumerable<FeatureAction> TrayItems()
         {
-            yield return new TrayItem("Send clipboard to phone", SendClipboard);
+            if (!Link.IsConnected) yield break;
+            yield return new FeatureAction("Send clipboard", SendClipboard);
         }
 
         void OnClipboard(string text)

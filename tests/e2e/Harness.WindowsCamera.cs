@@ -14,7 +14,7 @@ namespace Duet.E2E
         }
         async Task PhoneWindowsCamera()
         {
-            var camera = features.Camera;
+            var camera = Of<CameraFeature>();
             if (camera.State == CameraState.Unavailable) throw new ScenarioSkipped("the Duet camera is unavailable on this PC: " + camera.Detail);
             await phone.ShellAsync("pm grant " + Phone.Package + " android.permission.CAMERA");
             await phone.ShellAsync("appops set " + Phone.Package + " SYSTEM_ALERT_WINDOW default");

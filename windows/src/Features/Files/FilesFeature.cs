@@ -12,13 +12,27 @@ namespace Duet
             link.On("fileOffer", OnFileOffer);
         }
 
-        public override IEnumerable<TrayItem> TrayItems()
+        public override string Title => "Files";
+        public override string Status => Link.IsConnected ? "Drop files on this window to send them to " + Link.Phone.Name + "." : null;
+
+        public override IEnumerable<FeatureAction> TrayItems()
         {
-            yield return new TrayItem("Send files to phone…", () =>
-            {
-                var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Send files to " + Link.Phone?.Name };
-                if (dialog.ShowDialog() == true) SendFiles(dialog.FileNames);
-            });
+            if (!Link.IsConnected) yield break;
+            yield return new FeatureAction("Send files…", ChooseFiles);
+        }
+
+        public override System.Windows.FrameworkElement CreateView() => new FilesView(Link, this);
+
+        public override bool TakeFiles(string[] paths)
+        {
+            SendFiles(paths);
+            return true;
+        }
+
+        public void ChooseFiles()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Send files to " + Link.Phone?.Name };
+            if (dialog.ShowDialog() == true) SendFiles(dialog.FileNames);
         }
 
         void OnFileOffer(Dictionary<string, object> message)

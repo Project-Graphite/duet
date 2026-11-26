@@ -7,9 +7,10 @@ import com.projectgraphite.duet.feature.files.FileSaved
 import com.projectgraphite.duet.feature.notifications.NotificationPosted
 import com.projectgraphite.duet.feature.notifications.NotificationRemoved
 import com.projectgraphite.duet.feature.ring.RingState
-import com.projectgraphite.duet.feature.streaming.StreamRequest
-import com.projectgraphite.duet.feature.streaming.StreamState
-import com.projectgraphite.duet.feature.wirelessdebugging.AdbState
+import com.projectgraphite.duet.feature.audio.AudioRequest
+import com.projectgraphite.duet.feature.audio.AudioState
+import com.projectgraphite.duet.feature.grants.AdbPort
+import com.projectgraphite.duet.feature.screen.ScreenRequest
 import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,9 +57,9 @@ class ProtocolTest {
     }
 
     @Test
-    fun adbStateKeepsNullPorts() {
-        val json = DuetJson.encodeToString(AdbState(wirelessDebugging = true, canEnable = false, tlsPort = 37411, pairingPort = null))
-        assertEquals("""{"wirelessDebugging":true,"canEnable":false,"tlsPort":37411,"pairingPort":null,"t":"adb"}""", json)
+    fun adbPortKeepsANullPort() {
+        assertEquals("""{"tlsPort":37411,"t":"adb"}""", DuetJson.encodeToString(AdbPort(37411)))
+        assertEquals("""{"tlsPort":null,"t":"adb"}""", DuetJson.encodeToString(AdbPort(null)))
     }
 
     @Test
@@ -82,7 +83,8 @@ class ProtocolTest {
         assertEquals("""{"t":"pong"}""", DuetJson.encodeToString(Pong()))
         assertEquals("""{"t":"disconnect"}""", DuetJson.encodeToString(Disconnect()))
         assertEquals("""{"text":"hi","t":"clipboard"}""", DuetJson.encodeToString(Clipboard("hi")))
-        assertEquals("""{"mode":"audio","t":"streamRequest"}""", DuetJson.encodeToString(StreamRequest("audio")))
+        assertEquals("""{"on":true,"t":"audioRequest"}""", DuetJson.encodeToString(AudioRequest(true)))
+        assertEquals("""{"on":false,"t":"screenRequest"}""", DuetJson.encodeToString(ScreenRequest(false)))
         assertEquals("""{"key":"k","t":"notificationRemoved"}""", DuetJson.encodeToString(NotificationRemoved("k")))
         assertEquals("""{"id":"c2","name":"a.jpg","size":3,"mime":"image/jpeg","t":"fileOffer"}""", DuetJson.encodeToString(FileOffer("c2", "a.jpg", 3, "image/jpeg")))
         assertEquals("""{"name":"a.pdf","t":"fileSaved"}""", DuetJson.encodeToString(FileSaved("a.pdf")))
@@ -127,20 +129,20 @@ class ProtocolTest {
     }
 
     @Test
-    fun streamStateErrorIsOptional() {
-        val (_, body) = parseMessage("""{"t":"streamState","mode":"audio"}""")!!
-        val state = body.decode<StreamState>()
-        assertEquals("audio", state.mode)
+    fun audioStateErrorIsOptional() {
+        val (_, body) = parseMessage("""{"t":"audioState","state":"on"}""")!!
+        val state = body.decode<AudioState>()
+        assertEquals("on", state.state)
         assertNull(state.error)
         assertNull(state.via)
     }
 
     @Test
-    fun streamStateCarriesVia() {
-        val (_, body) = parseMessage("""{"t":"streamState","mode":"audio","via":"bluetooth"}""")!!
-        assertEquals(StreamState("audio", null, "bluetooth"), body.decode<StreamState>())
-        val (_, failed) = parseMessage("""{"t":"streamState","mode":"idle","error":"needs-wifi"}""")!!
-        assertEquals(StreamState("idle", "needs-wifi"), failed.decode<StreamState>())
+    fun audioStateCarriesVia() {
+        val (_, body) = parseMessage("""{"t":"audioState","state":"on","via":"bluetooth"}""")!!
+        assertEquals(AudioState("on", "bluetooth"), body.decode<AudioState>())
+        val (_, failed) = parseMessage("""{"t":"audioState","state":"idle","error":"needs-wifi"}""")!!
+        assertEquals(AudioState("idle", error = "needs-wifi"), failed.decode<AudioState>())
     }
 
     @Test

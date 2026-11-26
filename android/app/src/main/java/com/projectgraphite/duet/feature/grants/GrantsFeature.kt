@@ -1,0 +1,103 @@
+package com.projectgraphite.duet.feature.grants
+
+import android.app.AppOpsManager
+import android.content.Intent
+import android.provider.Settings
+import androidx.core.net.toUri
+import com.projectgraphite.duet.core.Extra
+import com.projectgraphite.duet.core.ExtraState
+import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.FeatureHome
+import com.projectgraphite.duet.core.FeatureHost
+import com.projectgraphite.duet.core.HomeAction
+import com.projectgraphite.duet.core.OneTimeGrants
+import com.projectgraphite.duet.core.post
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+
+class GrantsFeature(private val host: FeatureHost) : Feature {
+    private val context = host.context
+    private val ops = context.getSystemService(AppOpsManager::class.java)
+    private val legacy = LegacyWireless(context, host.preferences.flag("wirelessDebuggingByDuet", false))
+    private val watcher = AppOpsManager.OnOpChangedListener { _, _ -> scope?.launch { refresh() } }
+    @Volatile private var scope: CoroutineScope? = null
+
+    private val _grants by lazy { MutableStateFlow(read()) }
+    val grants: StateFlow<Grants> by lazy { _grants.asStateFlow() }
+
+    override val messageTypes = setOf("checkGrants", "enableWirelessDebugging", "disableWirelessDebugging")
+
+    override fun start(scope: CoroutineScope) {
+        this.scope = scope
+        legacy.disable()
+        listOf(OneTimeGrants.PROJECT_MEDIA, AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW).forEach { ops.startWatchingMode(it, context.packageName, watcher) }
+        scope.launch { host.control?.active?.collect { refresh() } }
+        scope.launch { grants.drop(1).collect { host.post(it) } }
+    }
+
+    override fun stop() {
+        ops.stopWatchingMode(watcher)
+        legacy.disable()
+        scope = null
+    }
+
+    override fun refresh() {
+        _grants.value = read()
+    }
+
+    override fun connected(overBluetooth: Boolean) {
+        refresh()
+        host.post(grants.value)
+    }
+
+    override fun disconnected() = legacy.disable()
+
+    override fun receive(type: String, body: JsonObject) {
+        when (type) {
+            "checkGrants" -> connected(false)
+            "enableWirelessDebugging" -> scope?.let { linkScope ->
+                refresh()
+                linkScope.launch { host.post(AdbPort(if (grants.value.legacyWireless && !host.connectedOverBluetooth.value) legacy.enable(linkScope) else null)) }
+            }
+            "disableWirelessDebugging" -> legacy.disable()
+        }
+    }
+
+    override val home: Flow<FeatureHome> by lazy {
+        grants.map { granted ->
+            FeatureHome(
+                extras = listOf(
+                    Extra("No prompt on the phone", "Your PC can show this screen and play its sound without Android asking on the phone each time.", extraState(granted.projectMedia, granted.secureSettings)),
+                    Extra(
+                        "Start from your PC anytime",
+                        "Your PC can start the screen, audio or camera while the phone is locked or in your pocket.",
+                        extraState(granted.overlay, granted.secureSettings),
+                        action = if (granted.overlay) null else HomeAction("Allow in settings") {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        },
+                    ),
+                ),
+            )
+        }
+    }
+
+    private fun extraState(granted: Boolean, setUp: Boolean) = when {
+        granted -> ExtraState.On
+        setUp -> ExtraState.Reset
+        else -> ExtraState.Off
+    }
+
+    private fun read(): Grants {
+        val projectMedia = OneTimeGrants.projectMedia(context)
+        val overlay = OneTimeGrants.overlay(context)
+        val secureSettings = OneTimeGrants.secureSettings(context)
+        return Grants(projectMedia, overlay, secureSettings, host.control?.active?.value == true, secureSettings && !(projectMedia && overlay))
+    }
+}

@@ -40,7 +40,7 @@ try {
     Build-Binary "DuetCamera.dll" (@(Get-ChildItem (Join-Path $PSScriptRoot "camera") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
         ($mediaFoundation + @("advapi32.lib", "runtimeobject.lib")) @("/LD") @("/DEF:$(Join-Path $PSScriptRoot 'camera\DuetCamera.def')")
     Build-Binary "DuetMedia.dll" (@(Get-ChildItem (Join-Path $PSScriptRoot "media") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
-        ($mediaFoundation + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib", "d3d11.lib", "dxgi.lib", "user32.lib", "advapi32.lib", "avrt.lib")) `
+        ($mediaFoundation + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib", "d3d11.lib", "dxgi.lib", "user32.lib", "advapi32.lib", "avrt.lib", "dwmapi.lib", "shell32.lib")) `
         @("/LD", "/DDUET_MEDIA_EXPORTS") @("/DELAYLOAD:mfsensorgroup.dll")
     Build-Binary "DuetFeed.exe" @((Join-Path $PSScriptRoot "tools\Feed.cpp"), $encoder, $cameraLink) ($toolLibraries + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib")) @() @("/DELAYLOAD:mfsensorgroup.dll")
     Build-Binary "DuetCameraClient.exe" @(Join-Path $PSScriptRoot "tools\CameraClient.cpp") ($mediaFoundation + "mf.lib")

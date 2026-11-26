@@ -35,6 +35,11 @@ class BooleanPreference(private val prefs: SharedPreferences, private val key: S
         prefs.edit { putBoolean(key, value) }
         _state.value = value
     }
+
+    fun commit(value: Boolean) {
+        prefs.edit(commit = true) { putBoolean(key, value) }
+        _state.value = value
+    }
 }
 
 class TrustStore(context: Context) {

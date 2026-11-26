@@ -44,13 +44,13 @@ namespace Duet.E2E
 
         Task CameraSettled() => Task.Delay(Math.Max(0, 6000 - (int)(DateTime.UtcNow - cameraCreatedAt).TotalMilliseconds));
 
-        static Task ServeFile(FakeSession phoneSide, byte[] file, int width, int height) => Task.Run(async () =>
+        static Task ServeFile(FakeSession phoneSide, byte[] file, byte[] ready) => Task.Run(async () =>
         {
             var clock = Stopwatch.StartNew();
             var frames = 0;
             try
             {
-                phoneSide.WriteBytes(ReadyLineFor(width, height));
+                if (ready != null) phoneSide.WriteBytes(ready);
                 for (var offset = 0; offset < file.Length && phoneSide.EndReason == null;)
                 {
                     var packet = new byte[13 + (int)(((uint)file[offset + 9] << 24) | ((uint)file[offset + 10] << 16) | ((uint)file[offset + 11] << 8) | file[offset + 12])];
@@ -68,14 +68,20 @@ namespace Duet.E2E
             }
         });
 
+        async Task<byte[]> EncodedPattern(int width, int height, int seconds)
+        {
+            var file = Path.Combine(Log.DataDir, "pattern-" + width + "x" + height + "-" + seconds + "s.bin");
+            var encoded = await RunTool("DuetFeed.exe", "encode --width " + width + " --height " + height + " --fps 30 --seconds " + seconds + " --out \"" + file + "\"", 180);
+            Expect(encoded.Item1 == 0 && File.Exists(file), "DuetFeed to encode the " + width + "x" + height + " pattern, got " + encoded.Item2);
+            return File.ReadAllBytes(file);
+        }
+
         async Task DecodedPatternFrames(int width, int height)
         {
-            var file = Path.Combine(Log.DataDir, "pattern-" + width + "x" + height + ".bin");
-            var encoded = await RunTool("DuetFeed.exe", "encode --width " + width + " --height " + height + " --fps 30 --seconds 20 --out \"" + file + "\"", 180);
-            Expect(encoded.Item1 == 0 && File.Exists(file), "DuetFeed to encode the " + width + "x" + height + " pattern, got " + encoded.Item2);
+            var pattern = await EncodedPattern(width, height, 20);
             var reading = ReadCamera(300, width, height, "--expect-stream 150");
             var phoneSide = await AcceptFakeStream(width, height);
-            var serving = ServeFile(phoneSide, File.ReadAllBytes(file), width, height);
+            var serving = ServeFile(phoneSide, pattern, ReadyLineFor(width, height));
             var read = await reading;
             Expect(CameraResult(read, width + "x" + height + " test pattern")["pass"] == "1" && read.Item1 == 0, "at least 150 decoded pattern frames at " + width + "x" + height + " with no unrecognised frames and increasing timestamps");
             await Until("the linger to close the phone stream", () => phoneSide.EndReason != null, 10);
@@ -86,13 +92,13 @@ namespace Duet.E2E
         {
             var phoneSide = await AcceptFakeStream();
             phoneSide.WriteBytes(ReadyLine);
-            await Until("the camera feature to stream", () => features.Camera.State == CameraState.Streaming, 5);
+            await Until("the camera feature to stream", () => Of<CameraFeature>().State == CameraState.Streaming, 5);
             return phoneSide;
         }
 
         async Task FakeCamera()
         {
-            var camera = features.Camera;
+            var camera = Of<CameraFeature>();
             if (camera.State == CameraState.Unavailable) throw new ScenarioSkipped("the Duet camera is unavailable on this PC: " + camera.Detail);
             Expect(camera.State == CameraState.Idle, "an idle virtual camera, got " + camera.State + " " + camera.Detail);
             await CameraSettled();

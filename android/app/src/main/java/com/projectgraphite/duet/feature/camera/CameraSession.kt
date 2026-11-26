@@ -9,11 +9,6 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
-import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
-import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -21,6 +16,9 @@ import android.util.Range
 import android.view.Surface
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.link.summary
+import com.projectgraphite.duet.core.media.VideoEncoder
+import com.projectgraphite.duet.core.media.VideoSize
+import com.projectgraphite.duet.core.protocol.BitrateControl
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.android.asCoroutineDispatcher
@@ -28,7 +26,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.JsonObject
-import java.io.IOException
 import kotlin.coroutines.resume
 
 enum class Opening { Opened, Refused, Unavailable }
@@ -37,8 +34,6 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
     private val manager = context.getSystemService(CameraManager::class.java)
     private val cameraThread = HandlerThread("duet-camera").apply { start() }
     private val cameraHandler = Handler(cameraThread.looper)
-    private val encoderThread = HandlerThread("duet-encoder").apply { start() }
-    private val encoderHandler = Handler(encoderThread.looper)
     val dispatcher = cameraHandler.asCoroutineDispatcher()
 
     private val cameras = buildMap {
@@ -51,30 +46,8 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
     }
 
     private var device: CameraDevice? = null
-    private var codec: MediaCodec? = null
+    @Volatile private var encoder: VideoEncoder? = null
     private var renderer: UprightRenderer? = null
-    @Volatile private var config: ByteArray? = null
-    @Volatile private var lastOutput = 0L
-
-    private val output = object : MediaCodec.Callback() {
-        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
-
-        override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-            val payload = ByteArray(info.size).also { codec.getOutputBuffer(index)!!.get(it) }
-            codec.releaseOutputBuffer(index, false)
-            lastOutput = SystemClock.elapsedRealtime()
-            val codecConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
-            if (codecConfig) config = payload
-            send(
-                (if (codecConfig) Stream.CODEC_CONFIG else 0) or (if (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) Stream.KEY_FRAME else 0),
-                info.presentationTimeUs, payload,
-            )
-        }
-
-        override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) = lost("encoder error ${error.diagnosticInfo}")
-
-        override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
-    }
 
     @SuppressLint("MissingPermission")
     suspend fun open(): Opening {
@@ -107,60 +80,29 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
 
     suspend fun encode(): Boolean {
         val camera = device ?: return false
-        val characteristics = manager.getCameraCharacteristics(camera.id)
-        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        val capabilities = encoder.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
         val size = VideoSize(request.width, request.height)
-        if (!capabilities.videoCapabilities!!.isSizeSupported(size.width, size.height)) {
-            encoder.release()
-            return false
-        }
-        val fps = fpsRange(characteristics)
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, request.bitrate)
-            setInteger(MediaFormat.KEY_FRAME_RATE, fps.last)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 3600)
-            setInteger(MediaFormat.KEY_PRIORITY, 0)
-            if (capabilities.encoderCapabilities!!.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)) {
-                setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && capabilities.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
-                setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-            }
-        }
-        encoder.setCallback(output, encoderHandler)
-        try {
-            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        } catch (rejected: MediaCodec.CodecException) {
-            encoder.release()
-            return false
-        }
-        codec = encoder
+        val fps = fpsRange(manager.getCameraCharacteristics(camera.id))
+        val next = VideoEncoder(stream, ::lost)
+        encoder = next
+        val surface = next.configure(size, fps.last, request.bitrate) ?: return false
         val upright = UprightRenderer(context, size)
         renderer = upright
-        upright.start(encoder.createInputSurface())
+        upright.start(surface)
         stream.ready(CameraReady("h264", size.width, size.height, fps.last, request.facing, cameras.keys.toList()))
-        encoder.start()
+        next.start()
         capture(camera, upright)
         return true
     }
 
     fun watch() = scope.launch {
-        while (SystemClock.elapsedRealtime() - lastOutput < STALL_MILLIS) delay(STALL_MILLIS / 5)
+        while (SystemClock.elapsedRealtime() - encoder!!.lastOutput < STALL_MILLIS) delay(STALL_MILLIS / 5)
         stream.end("camera-lost", "watchdog: no encoder output for ${STALL_MILLIS / 1000} s")
     }
 
     fun control(type: String, body: JsonObject) {
         when (type) {
-            "keyframe" -> scope.launch(dispatcher) { keyframe() }
-            "bitrate" -> body.decode<BitrateControl>().value.let { bitrate ->
-                scope.launch(dispatcher) {
-                    request = request.copy(bitrate = bitrate)
-                    codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrate) })
-                }
-            }
+            "keyframe" -> encoder?.keyframe()
+            "bitrate" -> body.decode<BitrateControl>().value.let { bitrate -> encoder?.bitrate(bitrate) }
             "facing" -> body.decode<FacingControl>().value.let { facing -> scope.launch(dispatcher) { switch(facing) } }
         }
     }
@@ -170,9 +112,7 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
             device?.close()
             device = null
             renderer?.release()
-            codec?.let { encoder -> encoderHandler.post(encoder::release) }
-            codec = null
-            encoderThread.quitSafely()
+            encoder?.release()
             cameraThread.quitSafely()
         }
     }
@@ -184,8 +124,8 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
         device?.close()
         device = null
         if (open() != Opening.Opened) return lost("facing switch could not open the $facing camera")
-        config?.let { send(Stream.CODEC_CONFIG, 0, it) }
-        keyframe()
+        encoder?.resendConfig()
+        encoder?.keyframe()
         capture(device!!, upright)
     }
 
@@ -198,7 +138,6 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
             characteristics[CameraCharacteristics.LENS_FACING] == CameraCharacteristics.LENS_FACING_FRONT,
         )
         val session = captureSession(camera, upright.input) ?: return lost("capture session could not be configured")
-        lastOutput = SystemClock.elapsedRealtime()
         try {
             session.setRepeatingRequest(
                 camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
@@ -230,18 +169,6 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
 
     private fun fpsRange(characteristics: CameraCharacteristics) =
         nearestFpsRange(request.fps, characteristics[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]!!.map { it.lower..it.upper })
-
-    private fun keyframe() {
-        codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
-    }
-
-    private fun send(flags: Int, pts: Long, payload: ByteArray) {
-        try {
-            stream.packet(flags, pts, payload)
-        } catch (gone: IOException) {
-            stream.close("write error ${gone.summary()}")
-        }
-    }
 
     private fun lost(cause: String) {
         scope.launch { stream.end("camera-lost", cause) }

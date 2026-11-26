@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text;
@@ -10,6 +11,29 @@ namespace Duet
 {
     [Flags]
     enum PacketFlags : byte { None = 0, Config = 1, KeyFrame = 2, End = 4 }
+
+    enum StreamState { Idle, Connecting, On }
+
+    static class StreamErrors
+    {
+        static readonly string[] Reported = { "needs-wifi", "declined", "timeout", "unavailable", "bluetooth-unavailable" };
+
+        static readonly string[] Pending = { "permission", "tap", "consent" };
+        static readonly string[] Rejections = { "needs-wifi", "disconnected", "busy", "timeout", "unavailable", "declined", "malformed" };
+        static readonly string[] Endings = { "stopped-on-phone", "camera-lost", "capture-lost" };
+
+        public static string For(string reason) => Reported.Contains(reason) ? reason : reason == "busy" ? "unavailable" : null;
+
+        static string Known(string reason, string[] known, string otherwise) => known.Contains(reason) ? reason : otherwise;
+
+        public static string PendingReason(string reason) => Known(reason, Pending, "other");
+
+        public static string Rejection(string reason) => Known(reason, Rejections, "unavailable");
+
+        public static string Ending(string reason) => Known(reason, Endings, "stopped-on-phone");
+
+        public static string Bounded(string text) => text == null || text.Length <= 120 ? text : text.Substring(0, 120) + "…";
+    }
 
     interface IStreamReceiver
     {
@@ -28,7 +52,10 @@ namespace Duet
         readonly string kind;
         readonly IStreamReceiver receiver;
         readonly object gate = new object();
+        readonly LinkedList<Dictionary<string, object>> outgoing = new LinkedList<Dictionary<string, object>>();
         TlsChannel channel;
+        volatile TlsChannel writable;
+        bool writing;
         string closeReason;
         int ended;
 
@@ -85,14 +112,15 @@ namespace Duet
         string Receive(Dictionary<string, object> firstLine)
         {
             channel.Stream.ReadTimeout = HandshakeTimeoutMs;
-            lock (gate) channel.WriteLine(firstLine);
+            channel.WriteLine(firstLine);
+            writable = channel;
             while (true)
             {
                 var line = channel.ReadLine() ?? throw new IOException("the phone closed the stream before it was ready");
                 var message = Json.Read(line);
                 var type = message?.Str("t");
-                if (type == "streamPending") receiver.Pending(message.Str("reason"));
-                else if (type == "rejected") return message.Str("reason") ?? "rejected";
+                if (type == "streamPending") receiver.Pending(StreamErrors.PendingReason(message.Str("reason")));
+                else if (type == "rejected") return Reason(message.Str("reason"), StreamErrors.Rejection);
                 else if (type == "streamReady")
                 {
                     receiver.Ready(message);
@@ -112,9 +140,16 @@ namespace Duet
                 if (length > MaxPacket) throw new InvalidDataException("packet of " + length + " bytes is larger than 4 MiB");
                 var payload = new byte[length];
                 if (ReadFully(payload) < length) throw new IOException("the phone closed the stream in the middle of a packet");
-                if (flags.HasFlag(PacketFlags.End)) return Encoding.UTF8.GetString(payload);
+                if (flags.HasFlag(PacketFlags.End)) return Reason(Encoding.UTF8.GetString(payload, 0, Math.Min(payload.Length, 256)), StreamErrors.Ending);
                 receiver.Packet(flags, pts, payload);
             }
+        }
+
+        string Reason(string sent, Func<string, string> known)
+        {
+            var reason = known(sent);
+            if (reason != sent) Log.Write("stream " + kind + ": the phone gave the unknown reason \"" + StreamErrors.Bounded(sent) + "\", read as " + reason);
+            return reason;
         }
 
         int ReadFully(byte[] buffer)
@@ -134,22 +169,57 @@ namespace Duet
         void End(string reason, string detail)
         {
             if (Interlocked.Exchange(ref ended, 1) == 1) return;
-            Log.Write("stream " + kind + " ended: " + reason + (detail == null ? "" : " (" + detail + ")"));
+            Log.Write("stream " + kind + " ended: " + reason + (detail == null ? "" : " (" + StreamErrors.Bounded(detail) + ")"));
             receiver.Ended(reason);
         }
 
+        static bool Droppable(Dictionary<string, object> message) =>
+            message.Str("t") == "keyframe" || message.Str("t") == "scroll" || (message.Str("t") == "pointer" && message.Str("action") == "move");
+
         public void Send(Dictionary<string, object> message)
         {
-            lock (gate)
+            lock (outgoing)
             {
-                if (channel == null || HasEnded) return;
+                if (writable == null || HasEnded) return;
+                var last = outgoing.Last?.Value;
+                if (last != null && Droppable(message) && Droppable(last) && last.Str("t") == message.Str("t") && message.Str("t") != "scroll") outgoing.RemoveLast();
+                else if (Droppable(message) && outgoing.Count >= 32) return;
+                outgoing.AddLast(message);
+                if (writing) return;
+                writing = true;
+            }
+            ThreadPool.QueueUserWorkItem(_ => Write());
+        }
+
+        void Write()
+        {
+            while (true)
+            {
+                Dictionary<string, object> next;
+                lock (outgoing)
+                {
+                    if (outgoing.Count == 0 || HasEnded)
+                    {
+                        outgoing.Clear();
+                        writing = false;
+                        return;
+                    }
+                    next = outgoing.First.Value;
+                    outgoing.RemoveFirst();
+                }
                 try
                 {
-                    channel.WriteLine(message);
+                    writable.WriteLine(next);
                 }
                 catch (Exception error) when (error is IOException || error is ObjectDisposedException)
                 {
-                    channel.Dispose();
+                    writable.Dispose();
+                    lock (outgoing)
+                    {
+                        outgoing.Clear();
+                        writing = false;
+                    }
+                    return;
                 }
             }
         }

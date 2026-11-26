@@ -1,0 +1,461 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+
+namespace Duet.E2E
+{
+    sealed partial class Harness
+    {
+        enum WindowMessage : uint
+        {
+            Close = 0x10,
+            KeyDown = 0x100,
+            KeyUp = 0x101,
+            Char = 0x102,
+            MouseMove = 0x200,
+            LeftDown = 0x201,
+            LeftUp = 0x202,
+            RightDown = 0x204,
+            RightUp = 0x205,
+            MiddleDown = 0x207,
+            MiddleUp = 0x208,
+            Wheel = 0x20A,
+            HorizontalWheel = 0x20E
+        }
+
+        struct NativeRect
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        struct NativePoint
+        {
+            public int X, Y;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+        [DllImport("user32.dll")]
+        static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
+
+        [DllImport("user32.dll")]
+        static extern bool GetClientRect(IntPtr window, out NativeRect rect);
+
+        [DllImport("user32.dll")]
+        static extern bool ClientToScreen(IntPtr window, ref NativePoint point);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+        static IntPtr[] MirrorWindows()
+        {
+            var windows = new List<IntPtr>();
+            for (var window = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "ProjectGraphite.Duet.Video", null); window != IntPtr.Zero; window = FindWindowEx(IntPtr.Zero, window, "ProjectGraphite.Duet.Video", null))
+            {
+                GetWindowThreadProcessId(window, out var owner);
+                if (owner == (uint)Process.GetCurrentProcess().Id) windows.Add(window);
+            }
+            return windows.ToArray();
+        }
+
+        static string WindowTitle(IntPtr window)
+        {
+            var title = new StringBuilder(1024);
+            GetWindowText(window, title, title.Capacity);
+            return title.ToString();
+        }
+
+        static NativeRect Client(IntPtr window)
+        {
+            GetClientRect(window, out var client);
+            return client;
+        }
+
+        static IntPtr At(int x, int y) => (IntPtr)((y << 16) | (x & 0xFFFF));
+
+        static void Post(IntPtr window, WindowMessage message, long wParam, IntPtr lParam) =>
+            Expect(PostMessage(window, (uint)message, (IntPtr)wParam, lParam), "to post " + message + " to the mirror window");
+
+        static double Number(Dictionary<string, object> message, string key) => Convert.ToDouble(message[key]);
+
+        static bool Near(Dictionary<string, object> message, string key, double expected) => Math.Abs(Number(message, key) - expected) < 0.02;
+
+        static byte[] ScreenReady(int width, int height, bool control) => Line(Json.Message("streamReady", "codec", "h264", "width", width, "height", height, "control", control));
+
+        static readonly byte[] AudioReady = Line(Json.Message("streamReady", "codec", "pcm", "sampleRate", 48000, "channels", 2));
+
+        static Dictionary<string, object> Grants(bool projectMedia, bool overlay, bool secureSettings, bool accessibility, bool legacyWireless) =>
+            Json.Message("grants", "projectMedia", projectMedia, "overlay", overlay, "secureSettings", secureSettings, "accessibility", accessibility, "legacyWireless", legacyWireless);
+
+        async Task<(FakeSession, Dictionary<string, object>)> AcceptFirstLine(string kind)
+        {
+            var phoneSide = await fake.AcceptAsync(10);
+            var first = await phoneSide.ReadAsync(10);
+            Expect(first.Str("t") == kind && first.Str("pcId") == link.PcId && first.Str("token") == fake.Token, "a " + kind + " first line with pcId and token, got " + Json.Write(first));
+            return (phoneSide, first);
+        }
+
+        async Task<Dictionary<string, object>> PcSent(string what, Func<Dictionary<string, object>, bool> matches)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < deadline)
+            {
+                var message = await fakeSession.ReadAsync(10);
+                if (matches(message)) return message;
+            }
+            throw new TimeoutException("waited 10 s for the PC to send " + what);
+        }
+
+        Task<Dictionary<string, object>> PcState(string type, string state, string error = null) =>
+            PcSent(type + " " + state + (error == null ? "" : " with error " + error), m => m.Str("t") == type && m.Str("state") == state && m.Str("error") == error);
+
+        async Task PcSendsNo(string type, int milliseconds)
+        {
+            var until = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            while (DateTime.UtcNow < until)
+            {
+                Dictionary<string, object> message;
+                try
+                {
+                    message = await fakeSession.ReadAsync(1);
+                }
+                catch (TimeoutException)
+                {
+                    continue;
+                }
+                Expect(message.Str("t") != type, "no " + type + " from the PC, got " + Json.Write(message));
+            }
+        }
+
+        static async Task<Dictionary<string, object>> NextControl(FakeSession phoneSide)
+        {
+            while (true)
+            {
+                var line = await phoneSide.ReadAsync(5);
+                if (line.Str("t") != "keyframe") return line;
+            }
+        }
+
+        static async Task ExpectControl(FakeSession phoneSide, string what, Func<Dictionary<string, object>, bool> matches)
+        {
+            var line = await NextControl(phoneSide);
+            Expect(matches(line), what + ", got " + Json.Write(line));
+        }
+
+        void PcLocks() => typeof(PhoneLink).GetMethod("LeaveForSystem", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(link, new object[] { "PC locked (harness)" });
+
+        static async Task SendSilence(FakeSession phoneSide, int packets)
+        {
+            for (var packet = 0; packet < packets; packet++)
+            {
+                phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.None, packet * 10000L, new byte[1920]));
+                await Task.Delay(10);
+            }
+        }
+
+        async Task FakeScreen()
+        {
+            var screen = Of<ScreenFeature>();
+            var shell = new MainWindow(link, features);
+            Navigate(shell, "Screen");
+            var landscape = await EncodedPattern(1280, 720, 4);
+            var portrait = await EncodedPattern(720, 1280, 2);
+            var mark = toasts.Count;
+            screen.Start();
+            var (phoneSide, first) = await AcceptFirstLine("screen");
+            Expect(first.Int("maxSize") == 1920 && first.Int("fps") == 60 && first.Int("bitrate") == 8000000 && first.Bool("control"), "the screen parameters, got " + Json.Write(first));
+            await PcState("screenState", "connecting");
+            phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
+            phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
+            await Until("the screen to wait on a tap", () => screen.Waiting == "tap", 5);
+            await Task.Delay(500);
+            Expect(toasts.Skip(mark).Count(t => t.Item1.StartsWith("Tap Duet on")) == 1, "one tap toast for repeated pending lines");
+            Snapshot(shell, "40-screen-waiting");
+            var serving = ServeFile(phoneSide, landscape, ScreenReady(1280, 720, true));
+            await PcState("screenState", "on");
+            Expect(screen.State == StreamState.On && screen.Control, "the screen on with control");
+            await Until("decoded frames in the mirror window", () => screen.Latency?.Count >= 30, 10);
+            var window = MirrorWindows().Single();
+            Expect(!IsWindowVisible(window), "the mirror window to stay hidden under the harness");
+            Expect(WindowTitle(window).Contains(ScreenFeature.Shortcuts), "the window title to list the shortcuts, got " + WindowTitle(window));
+            Snapshot(shell, "41-screen-on");
+            Navigate(shell, "Overview");
+            Snapshot(shell, "42-overview-screen-on");
+            Navigate(shell, "Screen");
+            var client = Client(window);
+            Expect(client.Right > client.Bottom, "a landscape window for the landscape stream, got " + client.Right + "x" + client.Bottom);
+            var centre = At(client.Right / 2, client.Bottom / 2);
+            var onScreen = new NativePoint { X = client.Right / 2, Y = client.Bottom / 2 };
+            ClientToScreen(window, ref onScreen);
+
+            Post(window, WindowMessage.LeftDown, 1, centre);
+            Post(window, WindowMessage.MouseMove, 1, At(client.Right * 3 / 4, client.Bottom / 2));
+            Post(window, WindowMessage.LeftUp, 0, At(client.Right * 3 / 4, client.Bottom / 2));
+            Post(window, WindowMessage.Wheel, 120L << 16, At(onScreen.X, onScreen.Y));
+            Post(window, WindowMessage.HorizontalWheel, (long)unchecked((ushort)-120) << 16, At(onScreen.X, onScreen.Y));
+            Post(window, WindowMessage.RightDown, 2, centre);
+            Post(window, WindowMessage.RightUp, 0, centre);
+            Post(window, WindowMessage.MiddleDown, 0x10, centre);
+            Post(window, WindowMessage.MiddleUp, 0, centre);
+            Post(window, WindowMessage.KeyDown, 0x0D, (IntPtr)1);
+            Post(window, WindowMessage.KeyUp, 0x0D, (IntPtr)1);
+            Post(window, WindowMessage.Char, 0x01, (IntPtr)1);
+            Post(window, WindowMessage.Char, 'é', (IntPtr)1);
+            Post(window, WindowMessage.Char, 0xD83D, (IntPtr)1);
+            Post(window, WindowMessage.Char, 0xDE00, (IntPtr)1);
+            await ExpectControl(phoneSide, "a pointer down at the centre", m => m.Str("t") == "pointer" && m.Str("action") == "down" && Near(m, "x", 0.5) && Near(m, "y", 0.5));
+            await ExpectControl(phoneSide, "a pointer move to three quarters across", m => m.Str("t") == "pointer" && m.Str("action") == "move" && Near(m, "x", 0.75) && Near(m, "y", 0.5));
+            await ExpectControl(phoneSide, "a pointer up where the move ended", m => m.Str("t") == "pointer" && m.Str("action") == "up" && Near(m, "x", 0.75) && Near(m, "y", 0.5));
+            await ExpectControl(phoneSide, "one notch of upward scroll at the centre", m => m.Str("t") == "scroll" && Near(m, "x", 0.5) && Near(m, "y", 0.5) && Number(m, "dx") == 0 && Number(m, "dy") == 1);
+            await ExpectControl(phoneSide, "one notch of leftward scroll", m => m.Str("t") == "scroll" && Number(m, "dx") == -1 && Number(m, "dy") == 0);
+            await ExpectControl(phoneSide, "Back from the right button", m => m.Str("t") == "key" && m.Str("key") == "back");
+            await ExpectControl(phoneSide, "Home from the middle button", m => m.Str("t") == "key" && m.Str("key") == "home");
+            await ExpectControl(phoneSide, "enter from the Enter key", m => m.Str("t") == "key" && m.Str("key") == "enter");
+            await ExpectControl(phoneSide, "the typed é, with the control character dropped", m => m.Str("t") == "text" && m.Str("value") == "é");
+            await ExpectControl(phoneSide, "the emoji joined from its surrogate pair", m => m.Str("t") == "text" && m.Str("value") == "\U0001F600");
+
+            fakeSession.Write(Grants(false, false, false, false, false));
+            await Until("the window title to say control is off", () => WindowTitle(window).Contains("Control is off"), 5);
+            Expect(!screen.Control, "control off after the phone lost its accessibility grant");
+            Snapshot(shell, "43-screen-control-off");
+            Post(window, WindowMessage.LeftDown, 1, centre);
+            Post(window, WindowMessage.LeftUp, 0, centre);
+            Post(window, WindowMessage.Char, 'x', (IntPtr)1);
+            await Task.Delay(500);
+            fakeSession.Write(Grants(false, false, false, true, false));
+            await Until("the window title to list the shortcuts again", () => WindowTitle(window).Contains(ScreenFeature.Shortcuts), 5);
+            Post(window, WindowMessage.Char, 'y', (IntPtr)1);
+            await ExpectControl(phoneSide, "no input while control was off, then the text typed after it came back", m => m.Str("t") == "text" && m.Str("value") == "y");
+
+            await serving;
+            var decoded = screen.Latency.Value.Count;
+            await ServeFile(phoneSide, portrait, null);
+            await Until("the window to follow the rotation to portrait", () => Client(window).Bottom > Client(window).Right, 5);
+            await Until("portrait frames decoded after the rotation", () => screen.Latency?.Count >= decoded + 30, 5);
+            Console.WriteLine("  mirror window: " + screen.Latency.Value.Count + " frames decoded, " + screen.Latency.Value.Dropped + " dropped, portrait client " + Client(window).Right + "x" + Client(window).Bottom);
+
+            Post(window, WindowMessage.Close, 0, IntPtr.Zero);
+            await Until("closing the window to stop the stream", () => screen.State == StreamState.Idle && phoneSide.EndReason != null, 5);
+            await PcState("screenState", "idle");
+            await Until("the mirror window to be destroyed", () => MirrorWindows().Length == 0, 5);
+            phoneSide.Dispose();
+
+            mark = toasts.Count;
+            fakeSession.Write(Json.Message("screenRequest", "on", true));
+            (phoneSide, _) = await AcceptFirstLine("screen");
+            phoneSide.Write(Json.Message("rejected", "reason", "declined"));
+            await PcState("screenState", "idle", "declined");
+            await Toasted("Showing the screen stopped", mark, 5);
+            Snapshot(shell, "44-screen-declined");
+            phoneSide.Dispose();
+            await AcceptFakeReconnect();
+            await PcState("screenState", "idle");
+            Expect(screen.Error == null, "the declined error to clear with a new session, got " + screen.Error);
+
+            fakeSession.Write(Json.Message("screenRequest", "on", true));
+            (phoneSide, _) = await AcceptFirstLine("screen");
+            phoneSide.WriteBytes(ScreenReady(1280, 720, false));
+            await PcState("screenState", "on");
+            window = MirrorWindows().Single();
+            Expect(!screen.Control && WindowTitle(window).Contains("Control is off"), "control off when the phone's ready line says so, got title " + WindowTitle(window));
+            fakeSession.Write(Json.Message("screenRequest", "on", false));
+            await Until("the phone's request to stop the stream", () => screen.State == StreamState.Idle && phoneSide.EndReason != null, 5);
+            await PcState("screenState", "idle");
+            phoneSide.Dispose();
+
+            mark = toasts.Count;
+            screen.Start();
+            (phoneSide, _) = await AcceptFirstLine("screen");
+            phoneSide.WriteBytes(ScreenReady(1280, 720, true));
+            await PcState("screenState", "on");
+            phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.End, 0, Encoding.UTF8.GetBytes("capture-lost")));
+            Expect((await Toasted("Showing the screen stopped", mark, 5)).Item2 == "The phone stopped sharing its screen.", "the capture-lost explanation");
+            await PcState("screenState", "idle");
+            phoneSide.Dispose();
+
+            screen.Start();
+            (phoneSide, _) = await AcceptFirstLine("screen");
+            phoneSide.WriteBytes(ScreenReady(1280, 720, true));
+            await PcState("screenState", "on");
+            link.Settings.StopOnLock = false;
+            PcLocks();
+            await Task.Delay(700);
+            Expect(screen.State == StreamState.On && phoneSide.EndReason == null, "the screen to keep going on lock when stopping on lock is off");
+            link.Settings.StopOnLock = true;
+            PcLocks();
+            await Until("the lock to stop the screen", () => screen.State == StreamState.Idle && phoneSide.EndReason != null, 5);
+            await PcState("screenState", "idle");
+            await Until("no mirror window left", () => MirrorWindows().Length == 0, 5);
+            phoneSide.Dispose();
+            shell.Close();
+        }
+
+        async Task FakeAudio()
+        {
+            var audio = Of<AudioFeature>();
+            var shell = new MainWindow(link, features);
+            Navigate(shell, "Audio");
+            var mark = toasts.Count;
+            audio.Start();
+            var (phoneSide, _) = await AcceptFirstLine("audio");
+            await PcState("audioState", "connecting");
+            phoneSide.Write(Json.Message("streamPending", "reason", "consent"));
+            phoneSide.Write(Json.Message("streamPending", "reason", "consent"));
+            await Until("the audio to wait on consent", () => audio.Waiting == "consent", 5);
+            await Task.Delay(500);
+            Expect(toasts.Skip(mark).Count(t => t.Item1.StartsWith("Allow audio sharing on")) == 1, "one consent toast for repeated pending lines");
+            Snapshot(shell, "45-audio-waiting");
+            phoneSide.WriteBytes(AudioReady);
+            Expect((await PcState("audioState", "on")).Str("via") == "wifi", "audio on via wifi");
+            Snapshot(shell, "46-audio-on");
+            await SendSilence(phoneSide, 100);
+            await Until("100 packets to reach the muted audio player", () => audio.Latency?.Count >= 100, 5);
+            Console.WriteLine("  audio player: " + audio.Latency.Value.Count + " packets, " + audio.Latency.Value.AverageMilliseconds.ToString("0.0") + " ms queued on average");
+            fakeSession.Write(Json.Message("audioRequest", "on", false));
+            await Until("the phone's request to stop the audio", () => audio.State == StreamState.Idle && phoneSide.EndReason != null, 5);
+            await PcState("audioState", "idle");
+            phoneSide.Dispose();
+
+            mark = toasts.Count;
+            fakeSession.Write(Json.Message("audioRequest", "on", true));
+            (phoneSide, _) = await AcceptFirstLine("audio");
+            phoneSide.WriteBytes(AudioReady);
+            await PcState("audioState", "on");
+            await SendSilence(phoneSide, 20);
+            phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.End, 0, Encoding.UTF8.GetBytes("capture-lost")));
+            Expect((await Toasted("Phone audio stopped", mark, 5)).Item2 == "The phone stopped sharing its audio.", "the capture-lost explanation");
+            await PcState("audioState", "idle");
+            phoneSide.Dispose();
+
+            foreach (var rejection in new[] { Tuple.Create("needs-wifi", "needs-wifi"), Tuple.Create("busy", "unavailable"), Tuple.Create("timeout", "timeout") })
+            {
+                audio.Start();
+                (phoneSide, _) = await AcceptFirstLine("audio");
+                phoneSide.Write(Json.Message("rejected", "reason", rejection.Item1));
+                await PcState("audioState", "idle", rejection.Item2);
+                phoneSide.Dispose();
+            }
+            await AcceptFakeReconnect();
+            await PcState("audioState", "idle");
+            Expect(audio.Error == null, "the timeout error to clear with a new session, got " + audio.Error);
+
+            mark = toasts.Count;
+            audio.Start();
+            (phoneSide, _) = await AcceptFirstLine("audio");
+            phoneSide.WriteBytes(AudioReady);
+            await PcState("audioState", "on");
+            phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.None, 0, new byte[3]));
+            await PcState("audioState", "idle", "unavailable");
+            Expect((await Toasted("Phone audio stopped", mark, 5)).Item2.StartsWith("The phone sent audio Duet can't play"), "a packet the player refuses to end the stream with an explanation");
+            await Until("the refused packet to close the phone stream", () => phoneSide.EndReason != null, 5);
+            phoneSide.Dispose();
+
+            audio.Start();
+            (phoneSide, _) = await AcceptFirstLine("audio");
+            phoneSide.WriteBytes(AudioReady);
+            await PcState("audioState", "on");
+            link.Settings.StopOnLock = false;
+            PcLocks();
+            await Task.Delay(700);
+            Expect(audio.State == StreamState.On && phoneSide.EndReason == null, "the audio to keep going on lock when stopping on lock is off");
+            link.Settings.StopOnLock = true;
+            PcLocks();
+            await Until("the lock to stop the audio", () => audio.State == StreamState.Idle && phoneSide.EndReason != null, 5);
+            await PcState("audioState", "idle");
+            phoneSide.Dispose();
+            shell.Close();
+        }
+
+        async Task FakeGrants()
+        {
+            var settings = link.Settings;
+            var mark = toasts.Count;
+            fakeSession.Write(Grants(true, true, true, false, false));
+            await Toasted("Hands-free extras are on", mark, 5);
+            Expect(link.Grants.Complete && settings.HandsFreePhones.Contains(FakePhone.Id) && Settings.Load().HandsFreePhones.Contains(FakePhone.Id), "the phone remembered as set up, in memory and in settings.json");
+            fakeSession.Write(Grants(true, true, true, true, false));
+            fakeSession.Write(Grants(true, false, true, true, false));
+            Expect((await Toasted("An update reset", mark, 5)).Item1 == "An update reset starting from the background on Fake phone", "the reset notice to name the missing grant");
+            fakeSession.Write(Grants(true, false, true, true, false));
+            await Task.Delay(700);
+            Expect(toasts.Skip(mark).Count(t => t.Item1 == "Hands-free extras are on") == 1 && toasts.Skip(mark).Count(t => t.Item1.StartsWith("An update reset")) == 1, "one notice each for set up and reset, however often the phone repeats its grants");
+            Expect(!settings.HandsFreePhones.Contains(FakePhone.Id) && !Settings.Load().HandsFreePhones.Contains(FakePhone.Id), "the phone forgotten as set up after the reset");
+
+            var window = new MainWindow(link, features);
+            try
+            {
+                Navigate(window, "Hands-free extras");
+                Func<string, string> badge = name => (string)OnPage<ContentControl>(window, name).Content;
+                Expect(badge("ProjectMediaBadge") == "On" && badge("OverlayBadge") == "Off" && badge("SecureSettingsBadge") == "On", "the page to show the reset grant as off and the others as on, got " + badge("ProjectMediaBadge") + " / " + badge("OverlayBadge") + " / " + badge("SecureSettingsBadge"));
+                await Until("the USB check to report the missing setup tool", () => Of<SetupFeature>().Usb == UsbState.ToolMissing, 5);
+                Snapshot(window, "30-hands-free-partial");
+                Expect(OnPage<TextBlock>(window, "Step1Text").Text == "Duet's setup tool is missing. Reinstall Duet." && !OnPage<Button>(window, "RunButton").IsEnabled, "the missing adb to be reported in the first step, with Set up waiting for the steps, got " + OnPage<TextBlock>(window, "Step1Text").Text);
+                Of<SetupFeature>().Run();
+                await Until("the setup run to finish", () => !Of<SetupFeature>().Running, 15);
+                var problem = OnPage<TextBlock>(window, "ProblemText");
+                Expect(problem.Text == "Duet's setup tool is missing. Reinstall Duet." && problem.Visibility == Visibility.Visible, "the missing adb to be reported on the page, got " + problem.Text);
+                fakeSession.Write(Grants(true, true, true, true, false));
+                await Until("all three grants on the page", () => badge("OverlayBadge") == "On", 5);
+                Snapshot(window, "32-hands-free-complete");
+            }
+            finally
+            {
+                window.Close();
+            }
+
+            fakeSession.Write(Grants(false, false, false, false, true));
+            await PcSent("enableWirelessDebugging", m => m.Str("t") == "enableWirelessDebugging");
+            fakeSession.Write(Json.Message("adb", "tlsPort", null));
+            await PcSent("disableWirelessDebugging", m => m.Str("t") == "disableWirelessDebugging");
+            await PcSent("checkGrants", m => m.Str("t") == "checkGrants");
+            fakeSession.Write(Grants(false, false, false, false, true));
+            await PcSendsNo("enableWirelessDebugging", 1500);
+
+            await AcceptFakeReconnect();
+            fakeSession.Write(Grants(false, false, false, false, true));
+            await PcSent("enableWirelessDebugging after a reconnect", m => m.Str("t") == "enableWirelessDebugging");
+            fakeSession.Write(Json.Message("adb", "tlsPort", 37099));
+            await PcSent("disableWirelessDebugging", m => m.Str("t") == "disableWirelessDebugging");
+            await PcSent("checkGrants", m => m.Str("t") == "checkGrants");
+            var migrations = File.ReadAllLines(Path.Combine(Log.LogsDir, "duet.log")).Where(line => line.Contains("legacy migration: ")).ToArray();
+            Expect(migrations.Length == 2 && migrations[0].Contains("the phone found no wireless debugging port") && new[] { 2, 267 }.Any(code => migrations[1].EndsWith(new System.ComponentModel.Win32Exception(code).Message)), "one logged migration without a port, then one that found no adb in the harness, got " + string.Join(" | ", migrations));
+        }
+
+        Task SettingsCompat()
+        {
+            var file = Path.Combine(Log.DataDir, "settings.json");
+            var current = File.ReadAllText(file);
+            try
+            {
+                File.WriteAllText(file, "{\"ConnectOver\":1,\"StopOnLock\":false,\"MirrorNotifications\":false,\"CameraEnabled\":false,\"CameraFacing\":1,\"VideoBitrateMbps\":24,\"FrameRateLimit\":120,\"MaxSize\":1280,\"TurnScreenOff\":false,\"AudioDelayMs\":200,\"AudioOver\":1}");
+                var old = Settings.Load();
+                Expect(old.ConnectOver == ConnectOver.WiFi && !old.StopOnLock && !old.MirrorNotifications && !old.CameraEnabled && old.CameraFacing == CameraFacing.Front
+                    && old.VideoBitrateMbps == 24 && old.FrameRateLimit == 120 && old.MaxSize == 1280 && !old.TurnScreenOff && old.AudioDelayMs == 200 && old.AudioOver == AudioOver.Bluetooth
+                    && old.HandsFreePhones != null && old.HandsFreePhones.Count == 0, "every setting of a settings.json from before the split to load unchanged, with no phone set up");
+                File.WriteAllText(file, "{\"AudioOver\":0}");
+                Expect(Settings.Load().AudioOver == AudioOver.WiFi, "the old Wi-Fi or USB audio value to mean the Wi-Fi stream");
+            }
+            finally
+            {
+                File.WriteAllText(file, current);
+            }
+            return Task.CompletedTask;
+        }
+    }
+}

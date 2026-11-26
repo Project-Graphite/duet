@@ -20,9 +20,14 @@ namespace Duet
 
         public bool Ringing { get; private set; }
 
-        public override IEnumerable<TrayItem> TrayItems()
+        public override string Title => "Find my phone";
+        public override bool Active => Ringing;
+        public override string Status => !Link.IsConnected ? null : Ringing ? "Your phone is ringing at full volume." : "Ring your phone at full volume, even when it's on silent.";
+
+        public override IEnumerable<FeatureAction> TrayItems()
         {
-            yield return new TrayItem(Ringing ? "Stop ringing" : "Ring phone", Ring);
+            if (!Link.IsConnected) yield break;
+            yield return new FeatureAction(Ringing ? "Stop ringing" : "Ring phone", Ring);
         }
 
         public void Ring()

@@ -32,6 +32,15 @@ namespace Duet
             link.Forgotten += Clear;
         }
 
+        public override string Title => "Notifications";
+
+        public override string Status => !Link.IsConnected ? null
+            : !Link.Settings.MirrorNotifications ? "Off. Turn them on to see your phone's notifications here."
+            : Items.Count == 0 ? "Nothing new. Notifications from your phone appear here and as Windows alerts."
+            : Items.Count + (Items.Count == 1 ? " notification" : " notifications") + ", latest from " + Items[0].App + ".";
+
+        public override System.Windows.FrameworkElement CreateView() => new NotificationsView(Link, this);
+
         void OnNotification(Dictionary<string, object> message)
         {
             if (!Link.Settings.MirrorNotifications) return;

@@ -54,7 +54,9 @@ The phone answers by unicast to the sender's address and port:
 flags appear only when true: `"disconnected": true` while the phone's user has disconnected, and
 `"resume": true` from when the phone's user chose Connect until its next session starts or the user
 disconnects again (see Disconnecting). The PC also connects straight to the last address it saw for
-a paired phone, so a sleeping phone that misses a broadcast is still found.
+a paired phone, so a sleeping phone that misses a broadcast is still found. From `announce` and
+`welcome` the PC keeps `name`, `model` and `manufacturer` without control characters and cut to 64
+characters.
 
 Over Bluetooth there is no broadcast. The PC opens a connection to the Duet service of a phone that
 Windows has paired, sends the same `discover` line as its first line inside TLS, and the phone
@@ -133,10 +135,11 @@ type that is missing a field) and closes, or:
 {"t":"welcome","v":1,"id":"b41e…","name":"Galaxy S24","model":"SM-S921B","manufacturer":"samsung","android":"16","sdk":36,"app":"1.1.0"}
 ```
 
-followed by a `bluetooth`, a `battery`, an `adb` and a `ringState` message, in that order. The
-phone holds one session at a time; a new authenticated session replaces the old one. That is how
-the PC moves from Bluetooth to Wi-Fi: it opens the Wi-Fi session first and lets go of the
-Bluetooth one when the phone answers `welcome`.
+followed by a `bluetooth`, a `battery`, a `ringState` and a `grants` message, in that order. The
+PC answers `welcome` with its `screenState` and `audioState`. The phone holds one session at a
+time; a new authenticated session replaces the old one. That is how the PC moves from Bluetooth to
+Wi-Fi: it opens the Wi-Fi session first and lets go of the Bluetooth one when the phone answers
+`welcome`.
 
 ## Heartbeat
 
@@ -149,26 +152,30 @@ after 30 seconds.
 | Message | Meaning |
 | :--- | :--- |
 | `{"t":"battery","level":82,"charging":true}` | Sent at session start and whenever the level or charging state changes |
-| `{"t":"adb","wirelessDebugging":true,"canEnable":true,"tlsPort":37411,"pairingPort":null,"developerOptions":true}` | Wireless debugging state. `developerOptions`: Developer options are on, sent only when true. `canEnable`: the app holds `WRITE_SECURE_SETTINGS`. `tlsPort`: the phone's own `_adb-tls-connect._tcp` port, `null` when not found. `pairingPort`: the `_adb-tls-pairing._tcp` port while the system pairing dialog is open, else `null`. Both ports are always `null` on a Bluetooth session. Sent at session start and on every change |
 | `{"t":"bluetooth","state":"ready"}` | Whether the PC can reach the phone over Bluetooth. `state`: `ready` (both services are listening), `off` (Bluetooth is off), `denied` (Duet does not hold Nearby devices) or `unsupported`. Sent at session start and on every change |
+| `{"t":"grants","projectMedia":false,"overlay":true,"secureSettings":false,"accessibility":false,"legacyWireless":false}` | The one-time grants and the control service (see One-time grants). Sent at session start, in answer to `checkGrants`, and whenever a value changes |
 | `{"t":"notification","key":"0\|com.whatsapp\|…","package":"com.whatsapp","app":"WhatsApp","title":"Sam","text":"On my way","time":1795000000000}` | A new or updated notification, when mirroring is on. Ongoing notifications, group summaries, notifications with no title and no text, and Duet's own are not sent |
 | `{"t":"notificationRemoved","key":"…"}` | The notification was dismissed on the phone |
 | `{"t":"clipboard","text":"…"}` | Put this text on the PC clipboard. Either side refuses to send text whose line would reach 1 MiB |
-| `{"t":"streamRequest","mode":"audio"}` | The user asked from the phone. `mode`: `audio`, `screen` or `stop` |
+| `{"t":"audioRequest","on":true}` | The person asked on the phone (the app, the quick-settings tile, or Stop in the Duet notification) to start (`true`) or stop (`false`) playing the phone's audio on the PC. With `false` the phone also ends its audio stream itself |
+| `{"t":"screenRequest","on":true}` | The same for showing the phone's screen on the PC |
 | `{"t":"fileOffer","id":"c2…","name":"IMG_2041.jpg","size":2481152,"mime":"image/jpeg"}` | The user shared a file to the PC; the PC fetches it |
 | `{"t":"ringState","ringing":false}` | Whether the phone is ringing. Sent at session start and whenever ringing starts or stops, including when the user stopped it on the phone or it ran out after 60 seconds |
 | `{"t":"disconnect"}` | The phone's user disconnected; the phone closes the session (see Disconnecting) |
+| `{"t":"adb","tlsPort":37411}` | Only for the wireless debugging migration: the answer to `enableWirelessDebugging` (see Wireless debugging migration) |
 
 ## PC to phone
 
 | Message | Meaning |
 | :--- | :--- |
-| `{"t":"streamState","mode":"audio"}` | `mode`: `idle`, `connecting`, `audio`, `screen`. Optional `via`: `bluetooth` while the audio plays through Bluetooth audio. Optional `error`: `needs-adb-pairing`, `adb-unavailable`, `engine-failed`, `bluetooth-unavailable`, `needs-wifi`. Drives the tile and the streaming notification |
-| `{"t":"enableWirelessDebugging"}` | Switch wireless debugging on when `canEnable`; the phone answers with `adb` |
+| `{"t":"audioState","state":"on","via":"wifi"}` | The PC's audio. `state`: `idle`, `connecting` or `on`. `via`, only with `on`: `wifi` (an audio stream) or `bluetooth` (see Audio over Bluetooth). `error`, only with `idle` and only after a failure: `bluetooth-unavailable`, `needs-wifi`, `declined`, `timeout` or `unavailable`. Sent after `welcome` and on every change; drives the phone's audio button, tile and notification |
+| `{"t":"screenState","state":"idle","error":"needs-wifi"}` | The same for the screen, without `via`. `error`: `needs-wifi`, `declined`, `timeout` or `unavailable` |
+| `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
 | `{"t":"clipboard","text":"…"}` | Put this text on the phone clipboard |
 | `{"t":"unpair"}` | Forget this PC; the phone closes the session |
 | `{"t":"disconnect"}` | The PC's user disconnected; the phone closes the session (see Disconnecting) |
+| `{"t":"enableWirelessDebugging"}` / `{"t":"disableWirelessDebugging"}` | Only for the wireless debugging migration (see Wireless debugging migration) |
 
 ## Disconnecting
 
@@ -215,11 +222,12 @@ Both sides give up on a transfer after 30 seconds without progress.
 
 ## Streams
 
-A stream is its own TLS connection that carries live media from the phone; the only kind so far is
-the camera (see Camera stream). The PC opens it to the session port, at the address of its current
-session, and only while that session runs over Wi-Fi: there are no streams over Bluetooth. Both
-sides set TCP no-delay on the connection, the phone holds a Wi-Fi lock while a stream runs, and
-neither side sends `ping` on it.
+A stream is its own TLS connection that carries live media from the phone. There are three kinds:
+`camera`, `screen` and `audio` (see Camera stream, Screen stream and Audio stream), and the phone
+runs at most one stream of each kind at a time. The PC opens a stream to the session port, at the
+address of its current session, and only while that session runs over Wi-Fi: there are no streams
+over Bluetooth. Both sides set TCP no-delay on the connection, the phone holds a Wi-Fi lock while a
+stream runs, and neither side sends `ping` on it.
 
 The first line authenticates like a file transfer, and its type names the kind of stream:
 
@@ -228,10 +236,18 @@ The first line authenticates like a file transfer, and its type names the kind o
 ```
 
 As on every connection, the phone closes it when the TLS handshake and this line have not both
-arrived within 15 seconds. The phone does not need a session with that PC to accept a stream. A
-wrong `pcId` or token closes the connection without an answer. A first line of a known kind that
-is missing a field, or has a field of the wrong type or value, gets `rejected` / `malformed`; the
-phone checks the fields before the token.
+arrived within 15 seconds. A wrong `pcId` or token closes the connection without an answer. A first
+line of a known kind that is missing a field, or has a field of the wrong type or a value out of
+range, gets `rejected` / `malformed`; the phone checks the fields before the token. The phone
+accepts a stream only while it has a session with the same PC; otherwise it answers `rejected` /
+`no-session`. Ranges are checked when a line is decoded:
+
+| Value | Range |
+| :--- | :--- |
+| `fps` (camera, screen) | 1 to 120 |
+| `bitrate` (first line or `bitrate` line) | 100,000 to 50,000,000 |
+| `maxSize` (screen) | 144 to 8192 |
+| `width`, `height` (camera) | 16 to 8192 |
 
 The phone then writes JSON lines: any number of
 
@@ -239,18 +255,26 @@ The phone then writes JSON lines: any number of
 {"t":"streamPending","reason":"tap"}
 ```
 
-while it waits for the person holding the phone (each kind has its own reasons, and the same reason
-can come more than once), then exactly one of `{"t":"streamReady",…}`, whose other fields belong to
-the kind, or `{"t":"rejected","reason":"…"}` followed by close:
+while it waits for the person holding the phone (the same reason can come more than once):
+
+| Pending reason | Kinds | The phone is waiting for |
+| :--- | :--- | :--- |
+| `permission` | `camera`, `audio` | The camera or the record-audio permission |
+| `tap` | all | A tap on its notification |
+| `consent` | `screen`, `audio` | An answer in Android's screen-sharing dialog |
+
+Then it writes exactly one of `{"t":"streamReady",…}`, whose other fields belong to the kind, or
+`{"t":"rejected","reason":"…"}` followed by close:
 
 | Reason | Meaning |
 | :--- | :--- |
 | `needs-wifi` | The connection came through one of the phone's Bluetooth pipes |
 | `disconnected` | The phone's user has disconnected (see Disconnecting) |
+| `no-session` | The phone has no session with this PC right now |
 | `busy` | The phone already runs a stream of this kind, for this PC or another |
-| `timeout` | Nobody acted on the phone in time (camera: 60 seconds) |
-| `unavailable` | The phone cannot produce the stream that was asked for |
-| `declined` | The stream was stopped on the phone before it was ready (see Ending a stream) |
+| `timeout` | Nobody acted on the phone within 60 seconds |
+| `unavailable` | The phone cannot produce the stream that was asked for (see each kind) |
+| `declined` | The person refused Android's screen-sharing dialog, or the stream was stopped on the phone before it was ready (see Ending a stream) |
 | `malformed` | The first line is missing a field or has one of the wrong type or value |
 
 `streamReady` is the last line the phone writes. Every byte after its `\n` belongs to a packet, so
@@ -268,17 +292,19 @@ connection.
 
 The phone ends a stream that is ready with an end packet: `flags` 4, `pts` 0 and the reason in
 UTF-8 as the payload. It closes the connection right after. The reason is `stopped-on-phone` (see
-Ending a stream) or `camera-lost` (see Camera stream). A connection that closes after
-`streamReady` without an end packet was lost.
+Ending a stream), `camera-lost` (see Camera stream) or `capture-lost` (see Sharing the screen and
+audio). A connection that closes after `streamReady` without an end packet was lost.
 
 PC to phone, the connection carries JSON lines for its whole life, before and after `streamReady`.
-The phone ignores unknown types and lines it cannot read.
+The phone ignores unknown types, lines it cannot read and lines with a value out of range (a
+`bitrate` line outside the range above changes nothing), and an audio stream ignores every line.
 
 | Message | Meaning |
 | :--- | :--- |
-| `{"t":"keyframe"}` | Make a key frame as soon as possible |
-| `{"t":"bitrate","value":2000000}` | Change the encoder's bitrate, in bits per second. Duet for Windows does not send it |
-| `{"t":"facing","value":"front"}` | Camera only: switch cameras (see Camera stream) |
+| `{"t":"keyframe"}` | Camera and screen: make a key frame as soon as possible |
+| `{"t":"bitrate","value":2000000}` | Camera and screen: change the encoder's bitrate, in bits per second. Duet for Windows does not send it |
+| `{"t":"facing","value":"front"}` | Camera: switch cameras (see Camera stream) |
+| `pointer`, `scroll`, `key`, `text` | Screen: control (see Screen stream) |
 
 The PC gives up when connecting or a step of the TLS handshake takes more than 4 seconds, when no
 line arrives for 75 seconds before `streamReady`, and when nothing arrives for 15 seconds after it.
@@ -291,14 +317,32 @@ Either side stops a stream by closing the connection; the PC sends nothing first
 stream itself, with an end packet `stopped-on-phone` once it is ready or `rejected` / `declined`
 before:
 
-- when the person stops it on the phone (for the camera, Stop camera in the app or in the Duet
-  notification);
-- when the session with the PC that opened it ends, unless a newer session replaced it;
+- when the person stops it on the phone, in the app or with Stop in the Duet notification (for
+  audio and the screen the phone also sends `audioRequest` or `screenRequest` with `false`);
+- when the session with the PC that opened it ends, unless a newer session replaced it, and at once
+  when that PC sends `unpair` or `disconnect` or the phone's user forgets that PC;
 - when the phone's user disconnects, for every stream;
 - when Duet's service on the phone stops, for every stream. The phone then waits at most 300 ms for
   the end packets before it closes every connection.
 
-Duet for Windows closes its streams when its session ends and when its user forgets the phone.
+Duet for Windows closes its streams when its session ends and when its user forgets the phone. It
+closes a screen or audio stream when its user stops it, when the phone sends `screenRequest` or
+`audioRequest` with `false`, when its user disconnects or pairs another phone, when the PC locks or
+sleeps (if Stop streaming when this PC locks or sleeps is on), and the screen stream when its user
+closes the mirror window. It does not try a screen or audio stream again by itself.
+
+### What Duet for Windows reports
+
+The PC reads a pending reason it does not know as `other`, a rejection reason it does not know (such
+as `no-session`) as `unavailable`, and an end reason it does not know as `stopped-on-phone`.
+
+When a screen or audio stream ends, the PC sends `screenState` or `audioState` `idle`. It adds
+`error` with the reason when the reason is `needs-wifi`, `declined`, `timeout` or `unavailable`, and
+`unavailable` for `busy`. Every other end (`stopped-on-phone`, `capture-lost`, a refused or lost
+connection, a protocol error) gives `idle` with no `error`. When the PC cannot open its mirror
+window or its audio player after `streamReady`, or cannot hand it a packet, it closes the stream and
+reports `unavailable`. On a Bluetooth session it does not open a screen stream and reports
+`needs-wifi` at once.
 
 ## Camera stream
 
@@ -324,9 +368,9 @@ these steps in order, and again each time it is woken:
    which Android allows only when Duet may use the camera at that moment, for example while Duet is
    on screen. On Android 8 to 10 it skips this question. When allowed, the camera opens with no
    `streamPending`.
-3. If Android refuses and Duet may display over other apps (`SYSTEM_ALERT_WINDOW`, which the person
-   grants in Android settings), the phone starts an invisible activity of its own, once per
-   request, and tries again when it opens or after 5 seconds.
+3. If Android refuses and Duet may display over other apps (`SYSTEM_ALERT_WINDOW`, from the
+   one-time grants or from Android settings), the phone starts an invisible activity of its own,
+   once per request, and tries again when it opens or after 5 seconds.
 4. Otherwise it sends `streamPending` `tap` and shows a notification, "Your PC wants to use the
    camera". Tapping it opens the same invisible activity, and the phone tries again. Opening Duet's
    screen does the same.
@@ -380,46 +424,202 @@ off. When a stream ends for another reason while its session still runs over Wi-
 still has the camera open, it opens a new one 2 seconds later, doubling the wait each time up to 30
 seconds. After `declined` it does not try again until an app opens the camera again.
 
-## Streaming over adb, end to end
+## Sharing the screen and audio
 
-This is the path for screen mirroring, and for audio on a Wi-Fi session unless audio is set to
-Bluetooth. Mirroring on a Bluetooth session needs a USB cable, which the PC looks for only when
-asked to mirror.
+Screen and audio streams both need Android's screen capture (a media projection), and Android
+allows one at a time. The phone therefore holds one projection for both: the first stream obtains
+it, a stream of the other kind that starts meanwhile uses it without asking again, and the phone
+stops it when the last stream using it ends. While it holds one, Duet's service runs with the
+media projection foreground-service type. From Android 14 the phone asks Android for the whole
+default display only.
 
-1. The PC sends `streamState` `connecting`.
-2. If the phone is attached by USB with debugging allowed, the PC uses that device and skips to
-   step 5.
-3. If `wirelessDebugging` is false and `canEnable` is true, the PC sends `enableWirelessDebugging`
-   and waits up to 5 seconds for an `adb` message with a `tlsPort`.
-4. The PC runs `adb connect` against `host:tlsPort`, then `host:5555`, then the matching entry of
-   `adb mdns services`.
-5. Once connected, if `canEnable` is false, the PC grants it:
-   `adb -s <serial> shell pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS`,
-   then sends `enableWirelessDebugging` so the phone reports `canEnable: true`.
-6. The PC starts scrcpy against that serial and sends `streamState` `audio` or `screen`; it sends
-   `idle` when scrcpy exits, and `idle` with `error` when a step fails.
+To obtain the projection:
 
-When adb cannot connect and `canEnable` is false, the PC opens its one-time streaming setup instead
-of reporting an error. Setup follows the phone's `adb` messages step by step, runs
-`adb pair host:pairingPort <code>` with the code the user types, then steps 4 and 5 above, and
-starts the stream the user asked for.
+1. If Duet may start an activity at that moment, because it may display over other apps
+   (`SYSTEM_ALERT_WINDOW`) or its own screen is in the foreground, the phone opens its capture
+   activity straight away, with no notification and no `tap` line.
+2. Otherwise it sends `streamPending` `tap` and shows a notification, "Your PC wants to show your
+   screen" or "Your PC wants to play your audio". Tapping it opens the capture activity.
 
-The PC runs its own adb server on port 5038, so it does not disturb an adb server a developer is
-running on the default port.
+The capture activity asks Android for screen capture. Unless the phone holds the `PROJECT_MEDIA`
+grant (see One-time grants), it sends `streamPending` `consent` as it does so. When the person
+refuses, the stream is `rejected` / `declined`. Start-up has 60 seconds in all, then `rejected` /
+`timeout`.
 
-On a Bluetooth session without a USB device, a screen request ends with `streamState` `idle` and
-`error` `needs-wifi`.
+When Android stops the projection, every stream that uses it ends with an end packet
+`capture-lost`.
+
+## Screen stream
+
+The first line asks for the phone's screen:
+
+```json
+{"t":"screen","pcId":"7f3c…","token":"<base64>","maxSize":1920,"fps":60,"bitrate":8000000,"control":true}
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `maxSize` | Required. The longest side of the picture in pixels |
+| `fps` | Required. The highest frame rate wanted |
+| `bitrate` | Required. The encoder's bitrate in bits per second |
+| `control` | Optional, `false` when left out. Ask the phone to act on control lines |
+
+Duet for Windows sends exactly the line above.
+
+The phone takes its display's full size and scales it down, keeping the aspect ratio, until the
+longest side is at most `maxSize`; it never scales up. Each side is then rounded down to a multiple
+of the encoder's size alignment, and at least 2, so both are even. The frame rate is the lower of
+`fps` and the display's refresh rate. When the encoder does not support the size, the phone answers
+`rejected` / `unavailable`.
+
+When `control` is true and Duet's control service is not on yet, the phone switches it on if it
+holds the `WRITE_SECURE_SETTINGS` grant and waits up to 3 seconds for it to start; without the
+grant it leaves the service off. A service the phone switched on is switched off again when the
+stream ends, or at once when it did not start in time. Then the phone answers:
+
+```json
+{"t":"streamReady","codec":"h264","width":886,"height":1920,"fps":60,"control":true}
+```
+
+`control` is true when the first line asked for control and the control service is on at that
+moment. The phone acts on control lines only on a stream whose `streamReady` said `control: true`,
+and only while the service stays on; a stream that started without control does not gain it
+later. Changes to the service show up as `accessibility` in `grants` on the session. When the
+stream ends, the phone lifts a finger that is still down.
+
+The packets are H.264 as for the camera: the codec configuration first with bit 0 set, key frames
+with bit 1, a key frame at the start and on `keyframe` and no others, constant bitrate and
+low-latency mode where the encoder supports them, no B-frames from Android 10, and `pts` from the
+capture's timestamps. The encoder repeats the last frame when the screen has not changed for 100 ms,
+so a still screen keeps sending packets and the PC's 15-second timeout holds.
+
+When the display changes size, for example when the phone turns, the phone works out the new size
+and, if it differs, starts a new encoder on the same connection. The next packets are a codec
+configuration with the new size, then the new encoder's frames; no second `streamReady` follows.
+When the encoder does not support the new size, the stream ends with `capture-lost`.
+
+Control lines, PC to phone. `x` and `y` are finite fractions of the picture from 0 to 1, from the
+top-left corner; the phone maps them to its display and keeps them on it. A line with a value out
+of range is ignored, and the phone drops control lines while more than 128 are waiting.
+
+| Line | Meaning |
+| :--- | :--- |
+| `{"t":"pointer","action":"down","x":0.5,"y":0.5}` | One finger. `action`: `down`, `move`, `up` or `cancel` (which lifts the finger like `up`). With no finger down, and after a `scroll`, `move`, `up` and `cancel` are ignored |
+| `{"t":"scroll","x":0.5,"y":0.5,"dx":0,"dy":1}` | Wheel notches at `x`, `y`; `dx` and `dy` are optional (0), finite, between -100 and 100, and may be fractions. The phone makes one 200 ms swipe from `x`, `y`, a tenth of the display's height per notch of `dy` and a tenth of its width per notch of `dx`, kept on the display. Positive `dy` moves the finger down, showing what is above, as a wheel turned away from you does; positive `dx` moves it left, showing what is to the right |
+| `{"t":"key","key":"back"}` | A key, at most 32 characters; see below |
+| `{"t":"text","value":"abc"}` | Text for the focused field, at most 1000 characters (longer lines are dropped). From Android 13 the phone commits it through its input connection; before, it appends it to the focused editable field's text |
+
+| `key` | Effect |
+| :--- | :--- |
+| `back`, `home`, `recents`, `notifications` | Android's global actions |
+| `lock` | Locks the screen, from Android 9 |
+| `wake` | Turns the screen on for a moment |
+| `enter`, `backspace`, `delete`, `tab`, `escape`, `left`, `right`, `up`, `down` | From Android 13, a key press sent to the focused field. Before Android 13 only two work: `enter` runs the field's action from Android 11, and `backspace` removes the last character of the focused field |
+
+Duet for Windows sends `keyframe` when its mirror window's decoder waits for a key frame.
+
+## Audio stream
+
+The first line carries only the credentials; the phone ignores any other field:
+
+```json
+{"t":"audio","pcId":"7f3c…","token":"<base64>"}
+```
+
+Audio streams need Android 10; on older phones the answer is `rejected` / `unavailable`. To start,
+the phone first needs the record-audio permission: without it, it sends `streamPending`
+`permission` and shows a notification, "Allow audio for your PC", that opens Duet, which asks for
+it, and it checks again whenever Duet's screen comes to the front. Then it obtains the screen
+capture (see Sharing the screen and audio), within the same 60 seconds. Then it answers:
+
+```json
+{"t":"streamReady","codec":"pcm","sampleRate":48000,"channels":2}
+```
+
+Every packet has `flags` 0 and 1,920 bytes of payload: 10 ms of signed 16-bit little-endian PCM at
+48 kHz, two interleaved channels. `pts` starts at the phone's monotonic clock in microseconds and
+grows by 10,000 per packet. The phone captures what other apps play as media, games or unknown
+usage; Android leaves out apps that do not allow their audio to be captured. The stream ends with
+`capture-lost` when the capture stops delivering sound or Android stops the projection.
+
+The phone has a setting to silence itself while the PC plays, off by default. When it is on, the
+phone sets its media volume to 0 once it has the screen capture and, when the stream ends, puts the
+old volume back if the volume is still 0. Nothing about it travels over the protocol.
 
 ## Audio over Bluetooth
 
-When audio is set to Bluetooth, or the session is a Bluetooth session, no adb is involved. The PC
-opens a Bluetooth audio connection to the phone as an A2DP
-sink (Windows `AudioPlaybackConnection`), and the phone routes its media sound to the PC the way it
-would to a speaker. Nothing in the Duet protocol carries the audio.
+When audio is set to Bluetooth, or the session is a Bluetooth session, the PC uses no stream. It
+opens a Bluetooth audio connection to the phone as an A2DP sink (Windows
+`AudioPlaybackConnection`), and the phone routes its media sound to the PC the way it would to a
+speaker. Nothing in the Duet protocol carries the audio.
 
-1. The PC sends `streamState` `connecting`.
+1. The PC sends `audioState` `connecting`.
 2. The PC opens the audio connection to the phone Windows has paired. If that fails (no radio,
    Bluetooth off, the phone not paired with this PC, or the phone refusing media audio) it sends
    `idle` with `error` `bluetooth-unavailable`.
-3. The PC sends `{"t":"streamState","mode":"audio","via":"bluetooth"}`, and `idle` when it closes
-   the connection or the phone drops it.
+3. The PC sends `{"t":"audioState","state":"on","via":"bluetooth"}`, and `idle` when it closes the
+   connection or the phone drops it.
+
+## One-time grants
+
+Three things Android keeps from normal apps can be granted to Duet once, over a USB cable with USB
+debugging on. Duet for Windows runs, with its own adb (`engine\adb.exe`, on server port 5038 so it
+does not disturb an adb server a developer runs on the default port):
+
+```text
+adb -s <serial> shell appops set com.projectgraphite.duet PROJECT_MEDIA allow
+adb -s <serial> shell appops set com.projectgraphite.duet SYSTEM_ALERT_WINDOW allow
+adb -s <serial> shell pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS
+```
+
+It finds the phone among `adb devices -l` by its model, runs the commands in that order with 10
+seconds each, stops at the first one that prints anything, and sends `checkGrants` when all three
+succeeded.
+
+| Field in `grants` | Grant | How the phone checks | What it unlocks |
+| :--- | :--- | :--- | :--- |
+| `projectMedia` | `PROJECT_MEDIA` | The app-op `android:project_media` is allowed for Duet | No `consent` step when the screen or audio starts |
+| `overlay` | `SYSTEM_ALERT_WINDOW` | `Settings.canDrawOverlays` | Duet may start its activities from the background, so the screen, audio and camera start without a tap. The person can also allow this in Android settings (Display over other apps) |
+| `secureSettings` | `WRITE_SECURE_SETTINGS` | `checkSelfPermission` | The phone switches its control service on for a screen stream with `control` and off when it ends |
+
+Two more fields are not grants. `accessibility` says whether Duet's control service is running.
+`legacyWireless` is true when the phone holds `WRITE_SECURE_SETTINGS` but lacks `PROJECT_MEDIA` or
+the overlay permission (see Wireless debugging migration).
+
+The phone sends `grants` at session start, in answer to `checkGrants`, and whenever a value
+changes. It notices a change when either app-op changes (it watches both), when its control service
+starts or stops, and when Duet's screen comes to the front.
+
+Duet for Windows remembers each phone that reported all three grants. When such a phone later
+reports one missing, for example after an update reset it, the PC tells its user once which one and
+offers the setup again.
+
+## Wireless debugging migration
+
+Duet 1.0 and 1.1 streamed through wireless debugging and gave the phone app
+`WRITE_SECURE_SETTINGS`. Such a phone can receive the two app-ops without a cable, once:
+
+1. The phone reports `"legacyWireless": true` in `grants`.
+2. On that, at most once per session and never on a Bluetooth session, the PC sends
+   `{"t":"enableWirelessDebugging"}` and waits up to 15 seconds for an `adb` message.
+3. Unless `legacyWireless` is true when the message arrives and the session is not over Bluetooth,
+   the phone answers `{"t":"adb","tlsPort":null}` at once. Otherwise it switches wireless debugging
+   on if it is off, looks for its own
+   `_adb-tls-connect._tcp` service on one of its own IPv4 addresses for up to 10 seconds, and
+   answers `{"t":"adb","tlsPort":37411}` with the port, or `null` when it found none.
+4. With a port, the PC runs `adb connect <address>:<port>` against the session's address. When adb
+   reports it is connected, the PC runs the two `appops` commands above over that connection, then
+   `adb disconnect`. This only connects when the PC's adb was paired with the phone's wireless
+   debugging before.
+5. Whatever happened, the PC then sends `{"t":"disableWirelessDebugging"}` and `checkGrants`.
+
+The phone switches wireless debugging off again, but only if it switched it on, on
+`disableWirelessDebugging`, 60 seconds after the first `enableWirelessDebugging` (a repeated one
+does not extend that), when the session ends, and when its service stops. A failure is silent and
+leaves the setup over a USB cable.
+
+## USB mirroring
+
+Duet for Windows can also mirror the phone with sound over a USB cable with USB debugging on, using
+a bundled scrcpy 5.0.1 and its own adb. That runs entirely through adb, sends nothing to Duet on the
+phone and is not part of this protocol.

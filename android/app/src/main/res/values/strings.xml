@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_service_label">Duet control</string>
+    <string name="control_service_description">Lets Duet on your PC tap, scroll and type on this phone while the PC shows this phone\'s screen. It acts only on what your PC sends during a screen session and keeps nothing. If you ran Duet\'s one-time setup, Duet switches this on when a screen session with control starts and off when it ends.</string>
+</resources>

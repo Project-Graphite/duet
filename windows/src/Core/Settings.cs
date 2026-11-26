@@ -9,6 +9,7 @@ namespace Duet
         static string FilePath => Path.Combine(Log.DataDir, "settings.json");
 
         public ConnectOver ConnectOver;
+        public bool StopOnLock = true;
 
         public static Settings Load() => Json.Load<Settings>(FilePath) ?? new Settings();
 

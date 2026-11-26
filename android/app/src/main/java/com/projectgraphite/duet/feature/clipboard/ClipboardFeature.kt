@@ -7,14 +7,18 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
-import androidx.compose.runtime.Composable
+import com.projectgraphite.duet.core.CONNECT_FIRST
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.FeatureCard
+import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
-import com.projectgraphite.duet.core.HomeSlot
+import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LinkService
 import com.projectgraphite.duet.core.link.fitsOnOneLine
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 
 enum class ClipboardSend(val message: String) {
@@ -46,6 +50,17 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         return true
     }
 
-    override fun homeRows(slot: HomeSlot, connected: Boolean, resumeCount: Int): List<@Composable () -> Unit> =
-        if (slot == HomeSlot.Card) listOf { SendClipboardButton(this, connected) } else emptyList()
+    override val home: Flow<FeatureHome> = host.connectedPc.map { pc ->
+        FeatureHome(
+            card = FeatureCard(
+                title = "Clipboard",
+                status = "Text you copy on your PC lands on this phone. Send this phone's copied text the other way.",
+                action = HomeAction("Send clipboard to PC", if (pc == null) CONNECT_FIRST else null) {
+                    val context = host.context
+                    val text = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                    Toast.makeText(context, if (text.isNullOrEmpty()) "Your clipboard is empty" else send(text).message, Toast.LENGTH_SHORT).show()
+                },
+            ),
+        )
+    }
 }

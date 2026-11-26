@@ -62,6 +62,50 @@ namespace Duet
         public string[] Facings { get; private set; }
         string Facing => Link.Settings.CameraFacing == CameraFacing.Front ? "front" : "back";
 
+        public override string Title => "Camera";
+        public override bool Active => State == CameraState.Streaming;
+
+        public override string Status
+        {
+            get
+            {
+                switch (State)
+                {
+                    case CameraState.Off: return "Off. Apps on this PC can't pick your phone as a camera.";
+                    case CameraState.Unavailable:
+                        return Detail == "needs-windows-11" ? "Using your phone as a camera needs Windows 11."
+                            : Detail == "not-registered" ? "The Duet camera isn't installed on this PC. Reinstall Duet to add it."
+                            : Detail == "native-missing" ? NativeMedia.UnusableMessage
+                            : Detail == "in-use" ? "Someone else signed in to this PC is using the Duet camera."
+                            : "Windows couldn't start the Duet camera. The logs folder in Settings has the details.";
+                    case CameraState.NoPhone:
+                        return Detail == "needs-wifi" ? "An app wants the camera, but it needs Wi-Fi and your phone is connected over Bluetooth."
+                            : "An app wants the camera. Connect your phone to show its camera.";
+                    case CameraState.Starting: return "Starting your phone's camera…";
+                    case CameraState.WaitingOnPhone:
+                        return Detail == "tap" ? "Tap the Duet notification on your phone to start the camera."
+                            : Detail == "permission" ? "Allow camera access for Duet on your phone."
+                            : "Waiting for your phone…";
+                    case CameraState.Streaming: return "Apps on this PC see your phone's " + FacingInUse + " camera.";
+                    case CameraState.Interrupted:
+                        return Detail == "declined" ? "Your phone declined the camera. Close the camera in the app and open it again to retry."
+                            : "Your phone's camera stopped. Duet tries again shortly.";
+                    default: return "Ready. Pick “Duet” as the camera in any app.";
+                }
+            }
+        }
+
+        public override FeatureAction MainAction => State == CameraState.Off ? new FeatureAction("Turn on", () => SetEnabled(true)) : null;
+
+        public void SetEnabled(bool enabled)
+        {
+            Link.Settings.CameraEnabled = enabled;
+            Link.Settings.Save();
+            ApplyEnabled();
+        }
+
+        public override System.Windows.FrameworkElement CreateView() => new CameraView(Link, this);
+
         public void ApplyEnabled()
         {
             if (!Link.Settings.CameraEnabled) StopCamera(CameraState.Off, null);
@@ -77,17 +121,12 @@ namespace Duet
 
         void StartCamera()
         {
-            int result;
-            try
+            if (!NativeMedia.Usable)
             {
-                result = NativeMedia.DuetCameraStart("Duet", callback, IntPtr.Zero, out camera);
-            }
-            catch (DllNotFoundException error)
-            {
-                Log.Write("camera: " + error.Message);
                 Set(CameraState.Unavailable, "native-missing");
                 return;
             }
+            var result = NativeMedia.DuetCameraStart("Duet", callback, IntPtr.Zero, out camera);
             if (result < 0)
             {
                 Log.Write("camera: DuetCameraStart failed with 0x" + result.ToString("X8"));
@@ -223,9 +262,17 @@ namespace Duet
 
         void Push(CameraStream from, PacketFlags flags, long pts, byte[] payload)
         {
+            int result;
             lock (pushGate)
             {
-                if (from == stream && camera != IntPtr.Zero) NativeMedia.DuetCameraPush(camera, (byte)(flags & (PacketFlags.Config | PacketFlags.KeyFrame)), pts, payload, (uint)payload.Length);
+                if (from != stream || camera == IntPtr.Zero) return;
+                result = NativeMedia.DuetCameraPush(camera, (byte)(flags & (PacketFlags.Config | PacketFlags.KeyFrame)), pts, payload, (uint)payload.Length);
+            }
+            if (result < 0)
+            {
+                Log.Write("camera: the virtual camera refused a packet of " + payload.Length + " bytes (0x" + result.ToString("X8") + ")");
+                from.Channel.Close("protocol-error");
+                return;
             }
             if (flags.HasFlag(PacketFlags.Config) && pts == 0) Link.OnUi(() => OnFacingConfirmed(from));
         }

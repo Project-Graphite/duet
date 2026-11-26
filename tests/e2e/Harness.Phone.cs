@@ -62,27 +62,27 @@ namespace Duet.E2E
             await Until("the PC to connect to the emulator phone", () => link.State == LinkState.Connected, 20);
             Expect(link.Phone.Id == id, "the paired phone to be the emulator");
             Expect(File.ReadAllText(Path.Combine(Log.DataDir, "trust.json")).Contains(id), "trust.json to hold the emulator phone");
-            await Until("the phone's battery", () => features.Battery.Level != null, 10);
+            await Until("the phone's battery", () => Of<BatteryFeature>().Level != null, 10);
         }
 
         async Task PhoneRing()
         {
             var changes = 0;
             Action changed = () => changes++;
-            features.Ring.Changed += changed;
+            Of<RingFeature>().Changed += changed;
             try
             {
-                features.Ring.Ring();
-                await Until("the phone to report ringing", () => changes >= 2 && features.Ring.Ringing, 10);
+                Of<RingFeature>().Ring();
+                await Until("the phone to report ringing", () => changes >= 2 && Of<RingFeature>().Ringing, 10);
                 await Task.Delay(2000);
-                Expect(features.Ring.Ringing, "the phone to keep ringing");
+                Expect(Of<RingFeature>().Ringing, "the phone to keep ringing");
                 changes = 0;
-                features.Ring.Ring();
-                await Until("the phone to report it stopped ringing", () => changes >= 2 && !features.Ring.Ringing, 10);
+                Of<RingFeature>().Ring();
+                await Until("the phone to report it stopped ringing", () => changes >= 2 && !Of<RingFeature>().Ringing, 10);
             }
             finally
             {
-                features.Ring.Changed -= changed;
+                Of<RingFeature>().Changed -= changed;
             }
         }
 
@@ -99,7 +99,7 @@ namespace Duet.E2E
                 var fromPc = "duet-e2e-from-pc-" + Guid.NewGuid().ToString("N");
                 Expect(ClipboardText.TrySet(fromPc), "the PC clipboard to accept the test text");
                 mark = toasts.Count;
-                features.Clipboard.SendClipboard();
+                Of<ClipboardFeature>().SendClipboard();
                 await Toasted("Sent to", mark, 5);
                 Expect(ClipboardText.TrySet("duet-e2e-placeholder"), "the PC clipboard to accept a placeholder");
                 await phone.LaunchAsync();
@@ -123,7 +123,7 @@ namespace Duet.E2E
             string hash;
             using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
             var mark = toasts.Count;
-            features.Files.SendFiles(new[] { path });
+            Of<FilesFeature>().SendFiles(new[] { path });
             await Toasted("Sent to", mark, 60);
             Expect((await phone.ShellAsync("sha256sum /sdcard/Download/Duet/" + name)).StartsWith(hash), "the file on the phone to have the same SHA-256");
             var query = await phone.ShellAsync("content query --uri content://media/external/downloads --projection _id --where \\\"_display_name='" + name + "'\\\"");
@@ -159,7 +159,7 @@ namespace Duet.E2E
             await Task.Delay(3000);
             var text = "duet-e2e-" + Guid.NewGuid().ToString("N");
             await phone.ShellAsync("cmd notification post -t DuetE2E duet-e2e " + text);
-            await Until("the notification to reach the PC", () => features.Notifications.Items.Any(n => n.Text == text && n.Title == "DuetE2E"), 20);
+            await Until("the notification to reach the PC", () => Of<NotificationsFeature>().Items.Any(n => n.Text == text && n.Title == "DuetE2E"), 20);
         }
 
         async Task PhoneDisconnectFromPc()
@@ -234,8 +234,22 @@ namespace Duet.E2E
         {
             var paired = link.Phone;
             var token = paired.Token;
+            await phone.ShellAsync("pm grant " + Phone.Package + " android.permission.CAMERA");
+            await phone.LaunchAsync();
+            var recorder = new StreamRecorder(dispatcher);
+            link.OpenStream("camera", CameraParameters(), recorder);
+            await Until("a camera stream before Forget", () => recorder.ReadyParameters != null || recorder.EndReason != null, 20);
+            Expect(recorder.EndReason == null, "a running camera stream, it ended: " + recorder.EndReason);
+            Func<Task<bool>> cameraHeld = async () => System.Text.RegularExpressions.Regex.Match(await phone.ShellAsync("dumpsys media.camera"), @"Active Camera Clients:\s*\n\s*(\S.*)").Groups[1].Value.Trim() != "[]";
+            Expect(await cameraHeld(), "the phone to hold its camera during the stream");
             link.Forget();
             Expect(link.State == LinkState.NotPaired, "state NotPaired, not " + link.State);
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (await cameraHeld())
+            {
+                Expect(DateTime.UtcNow < deadline, "the phone to stop the camera stream after Forget");
+                await Task.Delay(500);
+            }
             await Task.Delay(2000);
             var hello = await RawFirstLine(Json.Write(Json.Message("hello", "v", 1, "pcId", link.PcId, "pcName", Environment.MachineName, "token", token, "app", "e2e", "resume", false)), paired);
             Expect(hello.Contains("\"unknown-pc\""), "the phone to have forgotten this PC, got " + hello);

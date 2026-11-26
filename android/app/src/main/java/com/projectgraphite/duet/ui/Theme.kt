@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.sp
 object Graphite {
     val Paper = Color(0xFF0C0C0E)
     val Surface = Color(0xFF131316)
-    val Raised = Color(0xFF18181C)
     val Line = Color(0xFF26262C)
     val LineSoft = Color(0xFF1C1C21)
     val Ink = Color(0xFFE8E8EA)
@@ -28,17 +27,23 @@ object Graphite {
     val Wip = Color(0xFFD7A54A)
     val Danger = Color(0xFFF2A09A)
 
+    val Space1 = 4.dp
+    val Space2 = 8.dp
+    val Space3 = 12.dp
+    val Space4 = 16.dp
+    val Space6 = 24.dp
+    val Space8 = 32.dp
+
     val FieldShape = RoundedCornerShape(8.dp)
-    val PanelShape = RoundedCornerShape(12.dp)
     val CardShape = RoundedCornerShape(16.dp)
 
-    val PageTitle = TextStyle(fontSize = 32.sp, lineHeight = 35.sp, fontWeight = FontWeight(640), letterSpacing = (-0.036).em)
-    val Title = TextStyle(fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em)
-    val H3 = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
-    val Body = TextStyle(fontSize = 15.sp, lineHeight = 23.sp)
-    val Small = TextStyle(fontSize = 13.sp, lineHeight = 19.5.sp)
-    val Micro = TextStyle(fontSize = 12.sp, lineHeight = 17.sp)
-    val Mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp)
+    val Title = TextStyle(fontSize = 24.sp, lineHeight = 1.2.em, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).em)
+    val H2 = TextStyle(fontSize = 18.sp, lineHeight = 1.3.em, fontWeight = FontWeight.SemiBold)
+    val H3 = TextStyle(fontSize = 15.sp, lineHeight = 1.4.em, fontWeight = FontWeight.SemiBold)
+    val Body = TextStyle(fontSize = 15.sp, lineHeight = 1.55.em)
+    val Small = TextStyle(fontSize = 13.sp, lineHeight = 1.5.em)
+    val Micro = TextStyle(fontSize = 12.sp, lineHeight = 1.4.em)
+    val Mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 1.4.em)
 }
 
 @Composable
