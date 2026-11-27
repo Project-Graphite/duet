@@ -56,6 +56,7 @@ namespace Duet.E2E
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,
             ["settings-compat"] = SettingsCompat,
+            ["fake-reinstalled"] = FakeReinstalled,
             ["phone-pair-decline"] = PhonePairDecline,
             ["phone-pair-busy"] = PhonePairBusy,
             ["phone-pair-cancel"] = PhonePairCancel,

@@ -38,6 +38,9 @@ namespace Duet.E2E
             WiFi = new Announce { Id = Id, Name = "Fake phone", Model = "Fake", Manufacturer = "Duet E2E", Route = Route.WiFi(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port) }
         };
 
+        public Dictionary<string, object> AnnounceAs(string id, string name, string model) =>
+            Json.Message("announce", "v", 1, "id", id, "name", name, "model", model, "manufacturer", "Duet E2E", "port", ((IPEndPoint)listener.LocalEndpoint).Port);
+
         public static Dictionary<string, object> Welcome => Json.Message("welcome", "v", 1, "id", Id, "name", "Fake phone", "model", "Fake", "manufacturer", "Duet E2E", "android", "16", "sdk", 36, "app", "e2e");
 
         public async Task<FakeSession> AcceptAsync(int seconds)

@@ -42,24 +42,30 @@ namespace Duet.E2E
             }
         }
 
+        async Task<FakeSession> PairFake(FakePhone phone)
+        {
+            var session = await phone.AcceptAsync(10);
+            var commit = (await session.ReadAsync(10)).Str("commit");
+            var phoneNonce = Guid.NewGuid().ToByteArray();
+            session.Write(Json.Message("pairNonce", "nonce", Convert.ToBase64String(phoneNonce)));
+            var reveal = await session.ReadAsync(10);
+            Expect(reveal.Str("t") == "pairReveal", "pairReveal, got " + Json.Write(reveal));
+            var pcNonce = Convert.FromBase64String(reveal.Str("nonce"));
+            Expect(Convert.ToBase64String(TlsChannel.SHA256Hash(pcNonce)) == commit, "the revealed nonce to match the commit");
+            var code = TlsChannel.PairingCode(phone.Certificate, pcNonce, phoneNonce);
+            await Until("the PC to show a pairing code", () => link.PairingCode != null, 5);
+            Expect(link.PairingCode == code, "the PC code " + link.PairingCode + " to equal the phone code " + code);
+            session.Write(Json.Message("paired", "token", phone.Token));
+            session.Write(FakePhone.Welcome);
+            await Until("the PC to connect", () => link.State == LinkState.Connected, 10);
+            return session;
+        }
+
         async Task FakePair()
         {
             fake = new FakePhone();
             link.StartPairing(fake.Nearby);
-            fakeSession = await fake.AcceptAsync(10);
-            var commit = (await fakeSession.ReadAsync(10)).Str("commit");
-            var phoneNonce = Guid.NewGuid().ToByteArray();
-            fakeSession.Write(Json.Message("pairNonce", "nonce", Convert.ToBase64String(phoneNonce)));
-            var reveal = await fakeSession.ReadAsync(10);
-            Expect(reveal.Str("t") == "pairReveal", "pairReveal, got " + Json.Write(reveal));
-            var pcNonce = Convert.FromBase64String(reveal.Str("nonce"));
-            Expect(Convert.ToBase64String(TlsChannel.SHA256Hash(pcNonce)) == commit, "the revealed nonce to match the commit");
-            var code = TlsChannel.PairingCode(fake.Certificate, pcNonce, phoneNonce);
-            await Until("the PC to show a pairing code", () => link.PairingCode != null, 5);
-            Expect(link.PairingCode == code, "the PC code " + link.PairingCode + " to equal the phone code " + code);
-            fakeSession.Write(Json.Message("paired", "token", fake.Token));
-            fakeSession.Write(FakePhone.Welcome);
-            await Until("the PC to connect", () => link.State == LinkState.Connected, 10);
+            fakeSession = await PairFake(fake);
             Expect(link.Phone.Id == FakePhone.Id && link.Phone.Token == fake.Token, "the pairing to be stored with the phone's token");
             fakeSession.Write(Json.Message("battery", "level", 80, "charging", false));
             await Until("the battery level", () => Of<BatteryFeature>().Level == 80, 5);

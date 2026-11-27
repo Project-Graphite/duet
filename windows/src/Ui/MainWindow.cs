@@ -148,9 +148,10 @@ namespace Duet
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
             var badge = Find<ContentControl>("StatusBadge");
             var state = link.State;
-            badge.Content = phone == null ? "No phone paired" : state == LinkState.Connected ? "Connected · " + (link.OverBluetooth ? "Bluetooth" : "Wi-Fi")
+            var reinstalled = link.PhoneReinstalled && state != LinkState.Connected;
+            badge.Content = phone == null ? "No phone paired" : reinstalled ? "Reinstalled on the phone · pair again" : state == LinkState.Connected ? "Connected · " + (link.OverBluetooth ? "Bluetooth" : "Wi-Fi")
                 : state == LinkState.Disconnected ? "Disconnected" : state == LinkState.Pairing ? "Pairing…" : state == LinkState.Connecting ? "Connecting…" : "Looking for your phone";
-            badge.Foreground = (Brush)root.FindResource(state == LinkState.Connected ? "Live" : state == LinkState.Disconnected || phone == null ? "Muted" : "Wip");
+            badge.Foreground = (Brush)root.FindResource(reinstalled && phone != null ? "Danger" : state == LinkState.Connected ? "Live" : state == LinkState.Disconnected || phone == null ? "Muted" : "Wip");
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }
                 .Concat(features.All.Where(feature => feature.Title == null).Select(feature => feature.Status))
                 .Where(part => !string.IsNullOrEmpty(part)));

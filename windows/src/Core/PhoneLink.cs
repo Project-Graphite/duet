@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
@@ -42,6 +43,8 @@ namespace Duet
         DateTime bluetoothLookedAt = DateTime.MinValue;
         int linkEpoch;
         bool identityWarned;
+        bool reinstallToasted;
+        string reinstalledId;
         byte[] pairingNonce;
         byte[] phoneNonce;
 
@@ -51,6 +54,8 @@ namespace Duet
         public Announce PairingWith { get; private set; }
         public string PhoneBluetooth { get; private set; }
         public PhoneGrants Grants { get; private set; }
+        public bool PhoneReinstalled { get; private set; }
+        public FoundPhone ReinstalledAs => reinstalledId == null ? null : NearbyPhones.FirstOrDefault(nearby => nearby.Preferred.Id == reinstalledId);
         public PairedPhone Phone => trust.Phone;
         public string PcId => trust.PcId;
         public BluetoothRadio BluetoothRadio => bluetooth.State;
@@ -164,8 +169,38 @@ namespace Duet
             OnUi(() => PcAway?.Invoke());
         }
 
+        void SuspectReinstall(Announce candidate)
+        {
+            if (Phone == null || IsConnected || State == LinkState.Pairing) return;
+            var changed = !PhoneReinstalled || (candidate != null && candidate.Id != reinstalledId);
+            PhoneReinstalled = true;
+            if (candidate != null) reinstalledId = candidate.Id;
+            if (!changed) return;
+            Log.Write("the paired phone looks reinstalled" + (candidate == null ? ": its certificate changed" : ": " + candidate.Name + " answers with a new id"));
+            if (!reinstallToasted)
+            {
+                reinstallToasted = true;
+                Toast?.Invoke("Pair " + Phone.Name + " again", "Duet on " + Phone.Name + " was reinstalled or reset, so it no longer knows this PC. Open Duet on this PC and choose Pair again.", null);
+            }
+            Notify();
+        }
+
+        void ClearReinstall()
+        {
+            PhoneReinstalled = false;
+            reinstalledId = null;
+        }
+
+        public void PairAgain()
+        {
+            var candidate = ReinstalledAs;
+            Forget();
+            if (candidate != null) StartPairing(candidate);
+        }
+
         void ForgetPhone(string phoneId)
         {
+            ClearReinstall();
             trust.Forget(phoneId);
             CloseStreams("forgotten");
             Forgotten?.Invoke();
@@ -187,6 +222,7 @@ namespace Duet
             else entry.WiFi = announce;
             if (Phone == null || announce.Id != Phone.Id)
             {
+                if (Phone != null && ((announce.Name == Phone.Name && announce.Model == Phone.Model) || (announce.Route.IsBluetooth && announce.Route.BluetoothAddress == Phone.BluetoothAddress))) SuspectReinstall(announce);
                 if (!known) Notify();
                 return;
             }
@@ -230,7 +266,29 @@ namespace Duet
             if (!AllowsWiFi || Phone == null || session != null || connecting || State != LinkState.Searching || Phone.Host == null) return;
             if (DateTime.UtcNow - lastDirectAttempt < TimeSpan.FromSeconds(10)) return;
             lastDirectAttempt = DateTime.UtcNow;
-            if (IPAddress.TryParse(Phone.Host, out var host)) Connect(Route.WiFi(host, Phone.Port), true, false);
+            if (IPAddress.TryParse(Phone.Host, out var host) && !IsOwnAddress(host)) Connect(Route.WiFi(host, Phone.Port), true, false);
+        }
+
+        static bool IsOwnAddress(IPAddress address) => NetworkInterface.GetAllNetworkInterfaces()
+            .Where(adapter => adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses)
+            .Any(unicast => unicast.Address.Equals(address));
+
+        Func<Route, T> NoticingNewIdentity<T>(Func<Route, T> attempt)
+        {
+            var address = Phone.BluetoothAddress;
+            return route =>
+            {
+                try
+                {
+                    return attempt(route);
+                }
+                catch (AuthenticationException) when (address != 0 && route.BluetoothAddress == address)
+                {
+                    OnUi(() => SuspectReinstall(null));
+                    throw;
+                }
+            };
         }
 
         void TryBluetooth()
@@ -310,14 +368,14 @@ namespace Duet
         {
             var fingerprint = Phone.Fingerprint;
             var candidates = BluetoothCandidates();
-            Open(null, () => FirstAnswering(candidates, route => TlsChannel.Open(route, Route.SessionService, fingerprint, 4000)), true, false);
+            Open(null, () => FirstAnswering(candidates, NoticingNewIdentity(route => TlsChannel.Open(route, Route.SessionService, fingerprint, 4000))), true, false);
         }
 
         void PollOverBluetooth()
         {
             var fingerprint = Phone.Fingerprint;
             var candidates = BluetoothCandidates();
-            Run(true, () => FirstAnswering(candidates, route => discovery.Ask(route, fingerprint)), asked =>
+            Run(true, () => FirstAnswering(candidates, NoticingNewIdentity(route => discovery.Ask(route, fingerprint))), asked =>
             {
                 if (asked.IsFaulted)
                 {
@@ -403,7 +461,7 @@ namespace Duet
                 if (error is AuthenticationException && !identityWarned && epoch == linkEpoch && !overBluetooth && route.Host.ToString() == phone.Host && route.Port == phone.Port)
                 {
                     identityWarned = true;
-                    Toast?.Invoke("Pair " + phone.Name + " again", phone.Name + " has a new identity, so Duet can't confirm it's your phone. Pair it again from Duet.", null);
+                    SuspectReinstall(null);
                 }
                 if (session == null && State == LinkState.Connecting) State = IdleState;
                 Notify();
@@ -515,6 +573,7 @@ namespace Duet
             AndroidVersion = message.Str("android");
             resumeRequested = false;
             identityWarned = false;
+            ClearReinstall();
             ResetBluetoothBackoff();
             State = LinkState.Connected;
             Connected?.Invoke();
@@ -664,6 +723,7 @@ namespace Duet
                 ForgetPhone(previous.Id);
             }
             trust.Remember(paired);
+            ClearReinstall();
             PairingWith = null;
             PairingCode = null;
             identityWarned = false;

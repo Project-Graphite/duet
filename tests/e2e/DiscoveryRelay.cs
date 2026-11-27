@@ -85,6 +85,14 @@ namespace Duet.E2E
             }
         }
 
+        public void Announce(Dictionary<string, object> message)
+        {
+            var target = pc;
+            if (target == null) return;
+            var data = Encoding.UTF8.GetBytes(Json.Write(message));
+            emulator.Send(data, data.Length, new IPEndPoint(IPAddress.Loopback, target.Port));
+        }
+
         public void Dispose()
         {
             host.Dispose();

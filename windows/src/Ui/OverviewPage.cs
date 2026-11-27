@@ -19,6 +19,7 @@ namespace Duet
       <TextBlock x:Name='LinkTitle' Style='{StaticResource CardTitle}'/>
       <TextBlock x:Name='LinkText' Style='{StaticResource Small}' Margin='0,4,0,0'/>
       <Button x:Name='ConnectButton' Style='{StaticResource Primary}' Margin='0,16,0,0' Content='Connect'/>
+      <Button x:Name='PairAgainButton' Style='{StaticResource Primary}' Margin='0,16,0,0' Content='Pair again'/>
     </StackPanel>
   </Border>
   <UniformGrid x:Name='Cards' Columns='2' Margin='-8,0'/>
@@ -39,6 +40,7 @@ namespace Duet
         public OverviewPage(PhoneLink link, Feature[] features, Func<Feature, bool> hasPage, Action<Feature> open) : base(link, features, Layout)
         {
             On("ConnectButton", link.Reconnect);
+            On("PairAgainButton", link.PairAgain);
             var cards = Find<UniformGrid>("Cards");
             cards.SizeChanged += (s, e) => cards.Columns = e.NewSize.Width >= 560 ? 2 : 1;
             foreach (var feature in features.Where(feature => feature.Title != null))
@@ -85,11 +87,14 @@ namespace Duet
             var name = Link.Phone?.Name;
             var active = tiles.Where(tile => tile.Feature.Active).Select(tile => tile.Feature.Title).ToList();
             Text("NowText", !connected ? "Your phone isn't connected right now." : active.Count > 0 ? "In use now: " + string.Join(", ", active) + "." : "Everything is ready. Pick what you'd like to do.");
+            var reinstalled = Link.PhoneReinstalled && !connected;
             Show("LinkCard", !connected || Link.OverBluetooth);
-            Show("ConnectButton", Link.State == LinkState.Disconnected);
+            Show("ConnectButton", Link.State == LinkState.Disconnected && !reinstalled);
+            Show("PairAgainButton", reinstalled);
             var over = Link.Settings.ConnectOver;
-            Text("LinkTitle", connected ? "Connected over Bluetooth" : Link.State == LinkState.Disconnected ? "Disconnected" : Link.State == LinkState.Connecting ? "Connecting to " + name + "…" : "Looking for " + name + "…");
-            Text("LinkText", connected ? "Some things need Wi-Fi, and each card below says what works now. Put your phone and this PC on the same network to use everything."
+            Text("LinkTitle", reinstalled ? "Duet on " + name + " was reinstalled or reset" : connected ? "Connected over Bluetooth" : Link.State == LinkState.Disconnected ? "Disconnected" : Link.State == LinkState.Connecting ? "Connecting to " + name + "…" : "Looking for " + name + "…");
+            Text("LinkText", reinstalled ? "It no longer knows this PC, so Duet can't connect to it. Pair again to use it, or keep waiting if this isn't your phone."
+                : connected ? "Some things need Wi-Fi, and each card below says what works now. Put your phone and this PC on the same network to use everything."
                 : Link.State == LinkState.Disconnected ? "Duet stays disconnected until you connect again, here or on the phone."
                 : Link.State == LinkState.Connecting ? "This usually takes a few seconds."
                 : over == ConnectOver.WiFi ? "Open Duet on your phone and keep it on the same Wi-Fi as this PC."
