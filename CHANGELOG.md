@@ -3,6 +3,13 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 1.4.2 - 2026-11-27
+
+### Fixed
+
+- The phone's update no longer fails with "No answer from your PC" when Duet for Windows has just
+  restarted after its own update. The PC now checks at once when the phone asks or connects.
+
 ## 1.4.1 - 2026-11-27
 
 ### Changed

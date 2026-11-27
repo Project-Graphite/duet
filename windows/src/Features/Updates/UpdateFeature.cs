@@ -64,6 +64,7 @@ namespace Duet
         readonly DispatcherTimer schedule = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         Version latest;
         UpdateFile apk;
+        string requested;
 
         public UpdateFeature(PhoneLink link) : base(link)
         {
@@ -75,20 +76,29 @@ namespace Duet
             schedule.Start();
             link.Connected += () =>
             {
-                if (apk == null && latest != null && Older(Link.PhoneAppVersion, latest)) Check();
+                if (apk == null && (latest == null ? Link.Settings.CheckForUpdates : Older(Link.PhoneAppVersion, latest))) Check();
                 else Offer();
             };
             link.On("appUpdateFetch", message =>
             {
-                if (apk == null || message.Str("version") != apk.Version || !Older(Link.PhoneAppVersion, latest)) return;
-                var file = apk;
-                var phone = Link.Phone;
-                var pcId = Link.PcId;
-                var route = Link.Route;
-                Task.Run(() => Serve(file, phone, pcId, route)).ContinueWith(served =>
-                {
-                    if (served.IsFaulted) Log.Write("phone update: " + Log.Describe(served.Exception));
-                });
+                requested = message.Str("version");
+                if (apk == null) Check();
+                else ServeRequested();
+            });
+        }
+
+        void ServeRequested()
+        {
+            var version = requested;
+            requested = null;
+            if (apk == null || version != apk.Version || !Older(Link.PhoneAppVersion, latest)) return;
+            var file = apk;
+            var phone = Link.Phone;
+            var pcId = Link.PcId;
+            var route = Link.Route;
+            Task.Run(() => Serve(file, phone, pcId, route)).ContinueWith(served =>
+            {
+                if (served.IsFaulted) Log.Write("phone update: " + Log.Describe(served.Exception));
             });
         }
 
@@ -170,9 +180,11 @@ namespace Duet
                     ShowToast("Duet " + Release + " is ready", "Install it from About in Duet.");
                 }
                 Offer();
+                if (requested != null) ServeRequested();
             }
             catch (Exception error) when (Recoverable(error))
             {
+                requested = null;
                 Setup = null;
                 apk = null;
                 Log.Write("update check: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
