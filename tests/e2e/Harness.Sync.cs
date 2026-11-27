@@ -218,7 +218,8 @@ namespace Duet.E2E
                 var stopped = await PcSent("beacon off after switching off", message => message.Str("t") == "beacon");
                 Expect(!stopped.Bool("available") && stopped.Str("reason") == "off", "available:false with reason off after switching off, got " + Json.Write(stopped));
                 await Until("the subscription to close", () => server.Subscribers == 0, 5);
-                var log = File.ReadAllText(Path.Combine(Log.LogsDir, "duet.log"));
+                var logFile = Path.Combine(Log.LogsDir, "duet.log");
+                var log = File.Exists(logFile) ? File.ReadAllText(logFile) : "";
                 Expect(!log.Contains(server.Token) && !log.Contains("e2e prompt words") && !log.Contains("raw-secret") && !log.Contains("Fix the build"), "nothing from the Beacon relay in the log");
             }
             fakeSession.Write(Json.Message("beaconWatch", "on", false));

@@ -119,10 +119,12 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
 
         if (paired) {
             Column(verticalArrangement = Arrangement.spacedBy(Graphite.Space3)) {
-                homes.mapNotNull(FeatureHome::card).forEach { FeatureCardView(it, status.unavailable) }
-                homes.flatMap(FeatureHome::pages).filter { it.id != PC_PAGE }.forEach { page ->
-                    Card { NavRow(page.title, page.entry) { open(page.id) } }
+                val pages = homes.flatMap(FeatureHome::pages).filter { it.id != PC_PAGE }
+                pages.filter { it.badge > 0 }.forEach { page ->
+                    Card(accent = Graphite.Wip) { NavRow(page.title, null, badge = { StatusBadge(page.entry, Graphite.Wip) }) { open(page.id) } }
                 }
+                homes.mapNotNull(FeatureHome::card).forEach { FeatureCardView(it, status.unavailable) }
+                pages.filter { it.badge == 0 }.forEach { page -> Card { NavRow(page.title, page.entry) { open(page.id) } } }
             }
         }
 

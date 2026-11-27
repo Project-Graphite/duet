@@ -102,13 +102,17 @@ fun toneColor(tone: Tone) = when (tone) {
 }
 
 @Composable
-fun NavRow(title: String, value: String?, mark: String = "›", state: String? = null, onClick: () -> Unit) {
+fun NavRow(title: String, value: String?, mark: String = "›", state: String? = null, badge: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Graphite.FieldShape).clickable(role = Role.Button, onClick = onClick).semantics { state?.let { stateDescription = it } },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = Graphite.Body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         value?.let { Text(it, style = Graphite.Small, color = Graphite.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Graphite.Space2)) }
+        badge?.let {
+            it()
+            Spacer(Modifier.width(Graphite.Space2))
+        }
         Text(mark, style = Graphite.H2, color = Graphite.Muted)
     }
 }

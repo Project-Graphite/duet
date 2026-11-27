@@ -213,6 +213,8 @@ namespace Duet
                 ["id"] = session.Str("session_id"),
                 ["title"] = Fit(session.Str("display_title"), TextBytes),
                 ["project"] = Fit(session.Str("project"), TextBytes),
+                ["branch"] = Fit(session.Str("branch"), 256),
+                ["lastEventMs"] = session.Long("last_event_ms"),
                 ["state"] = session.Str("state"),
                 ["activity"] = Fit(session.Str("activity"), TextBytes),
                 ["lastMessage"] = Fit(session.Str("last_message_preview"), MessageBytes),
@@ -236,6 +238,7 @@ namespace Duet
                     ["options"] = Items(question, "options").Select(option => option.Str("label")).Where(label => label != null).Take(12).Select(label => Fit(label, 256)).ToArray(),
                     ["multi"] = question.Bool("multiSelect")
                 }).ToArray(),
+                ["createdMs"] = pending.Long("created_ms"),
                 ["expiresMs"] = pending.Long("expires_ms")
             });
             if (pending.Str("plan") is string plan) item["plan"] = Fit(plan, RequestBytes - Size(item) - 16);

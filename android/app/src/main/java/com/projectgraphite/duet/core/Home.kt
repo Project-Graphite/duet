@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import androidx.compose.runtime.Composable
 import androidx.core.net.toUri
 
 class HomeAction(val label: String, val unavailable: String? = null, val done: String? = null, val run: () -> Unit)
@@ -40,21 +41,26 @@ class LocalToggle(val label: String, val preference: BooleanPreference)
 
 sealed interface Block
 
-class Heading(val text: String) : Block
-
 class Item(
     val title: String,
     val value: String? = null,
     val detail: String? = null,
     val tone: Tone = Tone.Calm,
-    val actions: List<HomeAction> = emptyList(),
 ) : Block
-
-class TextEntry(val label: String, val maxLength: Int, val send: (String) -> Unit) : Block
 
 class Note(val text: String) : Block
 
-class Page(val id: String, val title: String, val entry: String, val blocks: List<Block>, val watching: (Boolean) -> Unit = { })
+class PageNavigation(val argument: String?, val open: (String) -> Unit, val back: () -> Unit)
+
+class Page(
+    val id: String,
+    val title: String,
+    val entry: String,
+    val blocks: List<Block> = emptyList(),
+    val badge: Int = 0,
+    val screen: (@Composable (PageNavigation) -> Unit)? = null,
+    val watching: (Boolean) -> Unit = { },
+)
 
 class Extension(val title: String, val warning: String, val toggles: List<LocalToggle>)
 

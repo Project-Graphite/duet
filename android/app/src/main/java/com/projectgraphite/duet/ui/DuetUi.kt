@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -63,6 +64,8 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
     val back: () -> Unit = { if (routes.size > 1) routes.removeAt(routes.lastIndex) }
     LaunchedEffect(requested) {
         requested?.let {
+            val parent = it.substringBefore('/')
+            if (parent != it && routes.last() != parent && routes.last() != it) routes.add(parent)
             if (routes.last() != it) routes.add(it)
             handled()
         }
@@ -83,7 +86,7 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                 route == ABOUT -> AboutScreen(open, back)
                 route == DISCLOSURE -> DisclosureScreen(link, back)
                 route.startsWith(TEXT) -> TextScreen(route.removePrefix(TEXT), back)
-                else -> FeaturePageScreen(link, route, back)
+                else -> FeaturePageScreen(link, route, open, back)
             }
             message?.let {
                 Surface(
@@ -130,17 +133,22 @@ fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowSc
                 .padding(horizontal = Graphite.Space4, vertical = Graphite.Space4),
             verticalArrangement = Arrangement.spacedBy(Graphite.Space6),
         ) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                back?.let {
-                    Box(Modifier.size(48.dp).clip(Graphite.FieldShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = it).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-                        Text("←", style = Graphite.Title, color = Graphite.Ink)
-                    }
-                }
-                title?.let { Text(it, style = Graphite.Title, modifier = Modifier.weight(1f).semantics { heading() }) }
-                header?.invoke(this)
-            }
+            ScreenHeader(title, back, header)
             content()
         }
+    }
+}
+
+@Composable
+fun ScreenHeader(title: String?, back: (() -> Unit)?, trailing: (@Composable RowScope.() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        back?.let {
+            Box(Modifier.size(48.dp).clip(Graphite.FieldShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = it).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+                Text("←", style = Graphite.Title, color = Graphite.Ink)
+            }
+        }
+        title?.let { Text(it, style = Graphite.Title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }) }
+        trailing?.invoke(this)
     }
 }
 
