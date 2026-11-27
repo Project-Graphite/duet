@@ -52,6 +52,7 @@ namespace Duet
 
         public LinkState State { get; private set; }
         public string AndroidVersion { get; private set; }
+        public string PhoneAppVersion { get; private set; }
         public string PairingCode { get; private set; }
         public Announce PairingWith { get; private set; }
         public string PhoneBluetooth { get; private set; }
@@ -623,6 +624,7 @@ namespace Duet
             phone.Disconnected = false;
             trust.Remember(phone);
             AndroidVersion = message.Str("android");
+            PhoneAppVersion = message.Str("app");
             resumeRequested = false;
             identityWarned = false;
             ClearReinstall();

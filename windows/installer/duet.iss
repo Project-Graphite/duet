@@ -87,6 +87,7 @@ Name: "{autodesktop}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android p
 Filename: "{app}\Duet.exe"; Parameters: "--remove-per-user-install"; Flags: runasoriginaluser
 Filename: "{app}\Duet.exe"; Parameters: "--start-at-sign-in"; Tasks: startup; Flags: runasoriginaluser
 Filename: "{app}\Duet.exe"; Description: "Open Duet"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Duet.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [UninstallDelete]
 Type: files; Name: "{userstartup}\Duet.lnk"
@@ -99,6 +100,17 @@ const
 var
   Acknowledgement: TNewCheckBox;
   PhoneCode: TBitmapImage;
+
+function RelaunchRequested(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if WizardSilent then
+    for I := 1 to ParamCount do
+      if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+        Result := True;
+end;
 
 function IsUpgrade(): Boolean;
 begin

@@ -9,6 +9,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.core.link.Link
+import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.updates.UpdateCard
+import com.projectgraphite.duet.feature.updates.UpdatesFeature
 
 @Composable
 fun AboutScreen(open: (String) -> Unit, back: () -> Unit) {
@@ -19,6 +22,7 @@ fun AboutScreen(open: (String) -> Unit, back: () -> Unit) {
             Text("Duet ${BuildConfig.VERSION_NAME}", style = Graphite.H3)
             Text("Project Graphite", style = Graphite.Small, color = Graphite.Muted)
         }
+        UpdateCard(remember { context.feature<UpdatesFeature>() })
         Card {
             LEGAL_TEXTS.filter { (file, _) -> file in bundled }.forEach { (file, title) -> NavRow(title, null) { open(TEXT + file) } }
         }

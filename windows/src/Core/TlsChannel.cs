@@ -62,6 +62,14 @@ namespace Duet
             }
         }
 
+        public static TlsChannel OpenTransfer(PairedPhone phone, Route route)
+        {
+            var channel = Open(route, Route.TransferService, phone.Fingerprint, 10000);
+            channel.Stream.ReadTimeout = 30000;
+            channel.Stream.WriteTimeout = 30000;
+            return channel;
+        }
+
         public void WriteLine(object message)
         {
             var bytes = Encoding.UTF8.GetBytes(Json.Write(message) + "\n");
@@ -94,7 +102,7 @@ namespace Duet
             using (var sha = SHA256.Create()) return sha.ComputeHash(data);
         }
 
-        static string Hex(byte[] data) => BitConverter.ToString(data).Replace("-", "").ToLowerInvariant();
+        public static string Hex(byte[] data) => BitConverter.ToString(data).Replace("-", "").ToLowerInvariant();
 
         public static string PairingCode(byte[] certificate, byte[] pcNonce, byte[] phoneNonce)
         {

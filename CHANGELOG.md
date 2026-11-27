@@ -3,6 +3,16 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## Unreleased
+
+### Added
+
+- **Built-in updates.** Duet for Windows checks GitHub, downloads the next release, verifies it and
+  installs it with **Install and restart** (one Windows prompt). It hands the phone app to the
+  phone over the link, so neither needs a trip to the releases page. "Check for updates
+  automatically" in Settings turns the checks off. Hands-free extras can also let the phone install
+  updates without a settings trip.
+
 ## 1.3.1 - 2026-11-27
 
 ### Changed

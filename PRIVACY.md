@@ -93,6 +93,7 @@ On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
   Duet runs with their output, with device serial numbers masked to their last four characters.
   USB mirroring output can include the phone's model. The log does not contain notification text,
   clipboard text, file names, Beacon content or tokens, or the screen, audio or camera content.
+- updates: the latest downloaded update, deleted once it is no longer newer.
 - Downloads\Duet: files you receive from the phone.
 
 Windows shows phone notifications as Windows notifications, and Windows may keep them in its own
@@ -157,6 +158,8 @@ these adb commands:
 - pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS: lets an app change
   secure system settings. Duet uses it only to turn its own accessibility service on and off, and,
   once, to turn wireless debugging on and off for phones set up with Duet 1.0 or 1.1.
+- appops set com.projectgraphite.duet REQUEST_INSTALL_PACKAGES allow (optional): Duet may install
+  its own updates from the PC without a trip to "Install unknown apps".
 
 ## What the PC app accesses
 
@@ -184,7 +187,17 @@ Duet itself connects to nothing but the paired device:
   address as a QR code to scan with the phone. Those
   connections are your browser's, under GitHub's privacy policy, not Duet's.
 
-Neither app checks for updates or sends anything over the internet.
+Apart from updates (below), neither app sends anything over the internet.
+
+## Updates
+
+While "Check for updates automatically" is on (it is on by default), Duet for Windows asks GitHub
+for the latest Duet release a minute after it starts and every 12 hours; "Check now" asks at once.
+It downloads a newer release from GitHub and checks each file against the checksum GitHub
+publishes. Each request is an ordinary HTTPS request whose User-Agent carries Duet's version;
+nothing else is sent, and GitHub sees your IP address as with any download. Turning the setting off
+stops the automatic checks. The phone never contacts the internet for updates: it gets them only
+from the paired PC, over the encrypted link.
 
 ## Removing everything
 

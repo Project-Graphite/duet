@@ -22,6 +22,8 @@ Download both from the [latest release](https://github.com/Project-Graphite/duet
 Then open Duet on both, choose your phone on the PC, check that both show the same code, and tap
 **Pair**.
 
+After this, Duet updates itself, and the phone app updates from the PC.
+
 ## Is it safe to install?
 
 - **The downloads are not code-signed yet.** Your browser, Windows SmartScreen and Android warn

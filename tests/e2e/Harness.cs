@@ -57,6 +57,7 @@ namespace Duet.E2E
             ["fake-grants"] = FakeGrants,
             ["fake-sync"] = FakeSync,
             ["fake-beacon"] = FakeBeacon,
+            ["fake-update"] = FakeUpdate,
             ["settings-compat"] = SettingsCompat,
             ["fake-reinstalled"] = FakeReinstalled,
             ["phone-pair-decline"] = PhonePairDecline,
@@ -101,6 +102,7 @@ namespace Duet.E2E
             cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;
             link.Settings.ClipboardSync = false;
+            link.Settings.CheckForUpdates = false;
             link.Settings.Save();
             link.Toast += Record;
             foreach (var feature in features.All) feature.Toast += Record;

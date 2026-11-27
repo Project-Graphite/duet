@@ -37,7 +37,7 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
     override fun start(scope: CoroutineScope) {
         this.scope = scope
         legacy.disable()
-        listOf(OneTimeGrants.PROJECT_MEDIA, AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW).forEach { ops.startWatchingMode(it, context.packageName, watcher) }
+        listOf(OneTimeGrants.PROJECT_MEDIA, AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, "android:request_install_packages").forEach { ops.startWatchingMode(it, context.packageName, watcher) }
         scope.launch { host.control?.active?.collect { refresh() } }
         scope.launch { grants.drop(1).collect { host.post(it) } }
     }
@@ -97,6 +97,9 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
         val projectMedia = OneTimeGrants.projectMedia(context)
         val overlay = OneTimeGrants.overlay(context)
         val secureSettings = OneTimeGrants.secureSettings(context)
-        return Grants(projectMedia, overlay, secureSettings, host.control?.active?.value == true, secureSettings && !(projectMedia && overlay))
+        return Grants(
+            projectMedia, overlay, secureSettings, host.control?.active?.value == true, secureSettings && !(projectMedia && overlay),
+            context.packageManager.canRequestPackageInstalls(),
+        )
     }
 }

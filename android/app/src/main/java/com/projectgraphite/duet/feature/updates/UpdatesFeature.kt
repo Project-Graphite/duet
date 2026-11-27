@@ -1,0 +1,233 @@
+package com.projectgraphite.duet.feature.updates
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.IntentCompat
+import androidx.core.content.edit
+import com.projectgraphite.duet.BuildConfig
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.ActionReceiver
+import com.projectgraphite.duet.core.Connection
+import com.projectgraphite.duet.core.DuetNotifications
+import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.FeatureHost
+import com.projectgraphite.duet.core.FeatureNotifications
+import com.projectgraphite.duet.core.LinkService
+import com.projectgraphite.duet.core.post
+import com.projectgraphite.duet.core.protocol.decode
+import com.projectgraphite.duet.ui.ABOUT
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+
+class UpdatesFeature(private val host: FeatureHost) : Feature {
+    private val context = host.context
+    private val notifications = FeatureNotifications(context, this)
+    private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+    private val folder = File(context.cacheDir, "updates")
+    private val file = File(folder, "duet.apk")
+    private val receiving = AtomicBoolean(false)
+    @Volatile private var scope: CoroutineScope? = null
+    @Volatile private var offered: UpdateOffer? = null
+    @Volatile private var confirmation: Intent? = null
+    @Volatile private var waiting: Job? = null
+
+    private val _state = MutableStateFlow(installed())
+    val state: StateFlow<UpdateState?> = _state.asStateFlow()
+
+    val status = host.status
+
+    override val messageTypes = setOf("appUpdate")
+    override val connectionTypes = setOf("appUpdateGet")
+    override val actions = setOf(INSTALL_STATUS)
+
+    init {
+        context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_LOW))
+        folder.deleteRecursively()
+    }
+
+    override fun start(scope: CoroutineScope) {
+        this.scope = scope
+    }
+
+    override fun stop() {
+        scope = null
+    }
+
+    override fun refresh() {
+        if (_state.value?.phase == UpdatePhase.Ready) scope?.launch { install() }
+    }
+
+    override fun disconnected() = stalled(LinkService.NOT_CONNECTED)
+
+    override fun receive(type: String, body: JsonObject) {
+        val next = offer(body.decode<AppUpdate>(), BuildConfig.VERSION_NAME) ?: return
+        if (_state.value?.phase in BUSY) return
+        offered = next
+        _state.value = UpdateState(next.version, next.notes, UpdatePhase.Offered)
+        if (prefs.getString(NOTIFIED, null) == next.version) return
+        prefs.edit { putString(NOTIFIED, next.version) }
+        notifications.show(
+            NOTIFICATION_ID,
+            NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_duet)
+                .setContentTitle("Update to ${next.version}")
+                .setContentText("Your PC has a new Duet.")
+                .setContentIntent(DuetNotifications.openPage(context, ABOUT))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    override fun serve(type: String, body: JsonObject): suspend (Connection) -> Unit {
+        val version = body.decode<AppUpdateGet>().version
+        return { download(it, version) }
+    }
+
+    override fun perform(intent: Intent) {
+        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                confirmation = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                _state.update { it?.copy(phase = UpdatePhase.Ready, confirm = true) }
+                confirm()
+            }
+            PackageInstaller.STATUS_SUCCESS -> _state.update { it?.copy(phase = UpdatePhase.Updated) }
+            else -> {
+                prefs.edit { remove(INSTALLING) }
+                fail(installFailure(status))
+            }
+        }
+    }
+
+    fun update() {
+        val next = offered ?: return
+        val linkScope = scope ?: return
+        waiting?.cancel()
+        confirmation = null
+        _state.value = UpdateState(next.version, next.notes, UpdatePhase.Downloading)
+        if (!host.post(AppUpdateFetch(next.version))) return fail(LinkService.NOT_CONNECTED)
+        waiting = linkScope.launch {
+            delay(ANSWER_MILLIS)
+            stalled("No answer from your PC.")
+        }
+    }
+
+    fun confirm() {
+        confirmation?.let(context::startActivity)
+    }
+
+    fun seen() = _state.update { it?.takeIf { state -> state.phase != UpdatePhase.Updated } }
+
+    private fun installed(): UpdateState? {
+        val installing = prefs.getString(INSTALLING, null) ?: return null
+        prefs.edit { remove(INSTALLING) }
+        return if (installing == BuildConfig.VERSION_NAME) UpdateState(installing, "", UpdatePhase.Updated) else null
+    }
+
+    private fun download(connection: Connection, version: String) {
+        val next = offered?.takeIf { it.version == version && _state.value?.phase == UpdatePhase.Downloading } ?: return
+        if (!receiving.compareAndSet(false, true)) return
+        waiting?.cancel()
+        val reason = try {
+            connection.socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
+            folder.mkdirs()
+            val matches = file.outputStream().use { output ->
+                copyChecked(connection.input, output, next.size, next.sha256) { received ->
+                    val percent = (received * 100 / next.size).toInt()
+                    if (percent != _state.value?.percent) _state.update { it?.copy(percent = percent) }
+                }
+            }
+            if (matches) null else "The file didn't match. Nothing was installed."
+        } catch (failed: IOException) {
+            "The download stopped."
+        } finally {
+            receiving.set(false)
+        }
+        if (reason != null) {
+            file.delete()
+            return fail(reason)
+        }
+        _state.update { it?.copy(phase = UpdatePhase.Ready) }
+        install()
+    }
+
+    private fun install() {
+        val ready = _state.value?.takeIf { it.phase == UpdatePhase.Ready && !it.confirm } ?: return
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            _state.value = ready.copy(allowed = false)
+            return
+        }
+        if (!_state.compareAndSet(ready, ready.copy(phase = UpdatePhase.Installing, allowed = true))) return
+        notifications.cancel(NOTIFICATION_ID)
+        prefs.edit { putString(INSTALLING, ready.version) }
+        try {
+            val installer = context.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(context.packageName)
+                setSize(file.length())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+            val id = installer.createSession(params)
+            installer.openSession(id).use { session ->
+                session.openWrite("duet.apk", 0, file.length()).use { output ->
+                    file.inputStream().use { it.copyTo(output) }
+                    session.fsync(output)
+                }
+                session.commit(
+                    PendingIntent.getBroadcast(
+                        context, id, Intent(context, ActionReceiver::class.java).setAction(INSTALL_STATUS),
+                        PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0,
+                    ).intentSender,
+                )
+            }
+        } catch (failed: IOException) {
+            prefs.edit { remove(INSTALLING) }
+            fail("Android couldn't take the file.")
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun stalled(reason: String) {
+        if (!receiving.get() && _state.value?.phase == UpdatePhase.Downloading) fail(reason)
+    }
+
+    private fun fail(reason: String) = _state.update { it?.copy(phase = UpdatePhase.Failed, percent = 0, reason = reason, confirm = false) }
+
+    private fun installFailure(status: Int) = when (status) {
+        PackageInstaller.STATUS_FAILURE_ABORTED -> "Cancelled."
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked it."
+        PackageInstaller.STATUS_FAILURE_CONFLICT -> "It doesn't match the installed Duet."
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "It isn't for this phone."
+        PackageInstaller.STATUS_FAILURE_INVALID -> "The file is damaged."
+        PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough space."
+        else -> "Android refused it."
+    }
+
+    private companion object {
+        const val CHANNEL = "updates"
+        const val NOTIFICATION_ID = 1
+        const val NOTIFIED = "notified"
+        const val INSTALLING = "installing"
+        const val INSTALL_STATUS = "com.projectgraphite.duet.INSTALL_STATUS"
+        const val ANSWER_MILLIS = 30_000L
+        const val TRANSFER_TIMEOUT_MILLIS = 30_000
+        val BUSY = setOf(UpdatePhase.Downloading, UpdatePhase.Ready, UpdatePhase.Installing)
+    }
+}

@@ -45,6 +45,12 @@ namespace Duet
 
         public virtual System.Windows.FrameworkElement CreateExtension() => null;
 
+        public virtual System.Windows.FrameworkElement CreateSettingsSection() => null;
+
+        public virtual System.Windows.FrameworkElement CreateAboutSection() => null;
+
+        public virtual string Notice => null;
+
         public virtual bool TakeFiles(string[] paths) => false;
 
         public virtual void Shutdown()

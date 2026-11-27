@@ -309,6 +309,22 @@ token closes the connection without an answer.
 
 Both sides give up on a transfer after 30 seconds without progress.
 
+## App updates
+
+Duet for Windows downloads each release from GitHub, checks every file against the SHA-256 in the
+asset's `digest`, and offers the phone app to the phone when it holds a verified APK newer than the
+`app` in `welcome`. Development builds (`0.0.0`) are never offered an update.
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| PC to phone | `{"t":"appUpdate","version":"1.3.2","size":1589395,"sha256":"<hex>","notes":"…"}` | A verified update is ready. Sent after `welcome` and when it changes; `notes` is plain text, at most 8 KiB |
+| phone to PC | `{"t":"appUpdateFetch","version":"1.3.2"}` | Send it. The PC ignores a fetch for any version other than the one it offered |
+
+On a fetch the PC opens a transfer, like `fileGet`, with the first line
+`{"t":"appUpdateGet","pcId":"7f3c…","token":"<base64>","version":"1.3.2"}`, writes exactly `size`
+bytes of the APK and closes. The phone writes nothing back, and checks the size and SHA-256 before
+installing.
+
 ## Streams
 
 A stream is its own TLS connection that carries live media from the phone. There are three kinds:
@@ -680,17 +696,19 @@ does not disturb an adb server a developer runs on the default port):
 adb -s <serial> shell appops set com.projectgraphite.duet PROJECT_MEDIA allow
 adb -s <serial> shell appops set com.projectgraphite.duet SYSTEM_ALERT_WINDOW allow
 adb -s <serial> shell pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS
+adb -s <serial> shell appops set com.projectgraphite.duet REQUEST_INSTALL_PACKAGES allow
 ```
 
 It finds the phone among `adb devices -l` by its model, runs the commands in that order with 10
 seconds each, stops at the first one that prints anything, and sends `checkGrants` when all three
-succeeded.
+succeeded. The fourth is optional: it runs after the three, and its outcome does not fail the setup.
 
 | Field in `grants` | Grant | How the phone checks | What it unlocks |
 | :--- | :--- | :--- | :--- |
 | `projectMedia` | `PROJECT_MEDIA` | The app-op `android:project_media` is allowed for Duet | No `consent` step when the screen or audio starts |
 | `overlay` | `SYSTEM_ALERT_WINDOW` | `Settings.canDrawOverlays` | Duet may start its activities from the background, so the screen, audio and camera start without a tap. The person can also allow this in Android settings (Display over other apps) |
 | `secureSettings` | `WRITE_SECURE_SETTINGS` | `checkSelfPermission` | The phone switches its control service on for a screen stream with `control` and off when it ends |
+| `installUpdates` (optional) | `REQUEST_INSTALL_PACKAGES` app-op | `canRequestPackageInstalls` | The phone installs app updates from the PC without a trip to "Install unknown apps" |
 
 Two more fields are not grants. `accessibility` says whether Duet's control service is running.
 `legacyWireless` is true when the phone holds `WRITE_SECURE_SETTINGS` but lacks `PROJECT_MEDIA` or

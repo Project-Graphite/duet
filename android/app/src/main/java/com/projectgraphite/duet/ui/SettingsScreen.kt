@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import com.projectgraphite.duet.core.ExtraState
@@ -29,6 +30,9 @@ import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.core.SharedSetting
 import com.projectgraphite.duet.core.link.Link
+import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.updates.UpdateRow
+import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
@@ -39,6 +43,8 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
     val pcs by link.trust.pcs.collectAsState()
     val stayAvailable by link.preferences.stayAvailable.state.collectAsState()
     val homes by link.homes.collectAsState(emptyList())
+    val context = LocalContext.current
+    val update by remember { context.feature<UpdatesFeature>() }.state.collectAsState()
     val needs = rememberNeeds(link, resumeCount, homes)
     val connected = status.state == LinkState.Connected
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
@@ -111,7 +117,10 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                 }
             }
         }
-        Section("About") { NavRow("Licences, privacy and terms", null) { open(ABOUT) } }
+        Section("About") {
+            update?.let { UpdateRow(it) { open(ABOUT) } }
+            NavRow("Licences, privacy and terms", null) { open(ABOUT) }
+        }
     }
 
     forgetting?.let { paired ->

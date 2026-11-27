@@ -32,6 +32,7 @@ namespace Duet.E2E
 
         public string Token { get; } = Convert.ToBase64String(Guid.NewGuid().ToByteArray().Concat(Guid.NewGuid().ToByteArray()).ToArray());
         public byte[] Certificate => certificate.RawData;
+        public bool Knocking => listener.Pending();
 
         public FoundPhone Nearby => new FoundPhone
         {
@@ -45,12 +46,18 @@ namespace Duet.E2E
 
         public async Task<FakeSession> AcceptAsync(int seconds)
         {
+            var (client, stream) = await AcceptRawAsync(seconds);
+            return new FakeSession(client, stream);
+        }
+
+        public async Task<(TcpClient, SslStream)> AcceptRawAsync(int seconds)
+        {
             var accept = listener.AcceptTcpClientAsync();
             if (await Task.WhenAny(accept, Task.Delay(seconds * 1000)) != accept) throw new TimeoutException("waited " + seconds + " s for the PC to connect to the fake phone");
             var client = accept.Result;
             var stream = new SslStream(client.GetStream());
             await stream.AuthenticateAsServerAsync(certificate, false, SslProtocols.Tls12, false);
-            return new FakeSession(client, stream);
+            return (client, stream);
         }
 
         public void Dispose()

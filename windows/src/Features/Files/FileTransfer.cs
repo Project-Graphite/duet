@@ -39,7 +39,7 @@ namespace Duet
                 try
                 {
                     using (file)
-                    using (var channel = Open(phone, route))
+                    using (var channel = TlsChannel.OpenTransfer(phone, route))
                     {
                         channel.WriteLine(Json.Message("fileGet", "pcId", pcId, "token", phone.Token, "id", id));
                         var buffer = new byte[81920];
@@ -63,20 +63,12 @@ namespace Duet
             }
         }
 
-        static TlsChannel Open(PairedPhone phone, Route route)
-        {
-            var channel = TlsChannel.Open(route, Route.TransferService, phone.Fingerprint, 10000);
-            channel.Stream.ReadTimeout = 30000;
-            channel.Stream.WriteTimeout = 30000;
-            return channel;
-        }
-
         public static string Send(PairedPhone phone, string pcId, Route route, string path)
         {
             lock (OneAtATime)
             {
                 var info = new FileInfo(path);
-                using (var channel = Open(phone, route))
+                using (var channel = TlsChannel.OpenTransfer(phone, route))
                 {
                     channel.WriteLine(Json.Message("filePut", "pcId", pcId, "token", phone.Token, "name", info.Name, "size", info.Length, "mime", System.Web.MimeMapping.GetMimeMapping(info.Name)));
                     using (var file = info.OpenRead()) file.CopyTo(channel.Stream, 81920);

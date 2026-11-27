@@ -49,6 +49,9 @@ import com.projectgraphite.duet.core.Waiting
 import com.projectgraphite.duet.core.link.DeviceInfo
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.protocol.BluetoothState
+import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.updates.UpdateRow
+import com.projectgraphite.duet.feature.updates.UpdatesFeature
 
 @Composable
 fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
@@ -60,6 +63,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     val disclosureWaiting by link.disclosure.waiting.collectAsState()
     val ongoing by link.ongoing.collectAsState(emptyList())
     val homes by link.homes.collectAsState(emptyList())
+    val update by remember { context.feature<UpdatesFeature>() }.state.collectAsState()
     val needs = rememberNeeds(link, resumeCount, homes)
     val paired = pcs.isNotEmpty()
     val connected = status.state == LinkState.Connected
@@ -95,6 +99,8 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             }
             homes.flatMap(FeatureHome::pages).firstOrNull { it.id == PC_PAGE }?.let { page -> NavRow(page.title, page.entry) { open(page.id) } }
         }
+
+        update?.let { Card { UpdateRow(it) { open(ABOUT) } } }
 
         captureRequest?.let { WaitingCard(Waiting(it, HomeAction("Allow") { link.capture.allow() })) }
         if (disclosureWaiting > 0) WaitingCard(Waiting("Your PC is asking to share", HomeAction("Read and agree") { open(DISCLOSURE) }))

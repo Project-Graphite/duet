@@ -17,6 +17,7 @@ import com.projectgraphite.duet.feature.info.InfoFeature
 import com.projectgraphite.duet.feature.notifications.NotificationsFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
+import com.projectgraphite.duet.feature.updates.UpdatesFeature
 
 class DuetApp : Application() {
     val link: Link by lazy {
@@ -34,6 +35,7 @@ class DuetApp : Application() {
                 ControlFeature(host),
                 InfoFeature(host),
                 BeaconFeature(host),
+                UpdatesFeature(host),
             )
         }
     }

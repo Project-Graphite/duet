@@ -30,7 +30,8 @@ namespace Duet
                     new SetupFeature(link),
                     new BatteryFeature(link),
                     new LockFeature(link),
-                    new BeaconFeature(link)
+                    new BeaconFeature(link),
+                    new UpdateFeature(link)
                 }
             };
         }

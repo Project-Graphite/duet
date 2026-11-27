@@ -22,13 +22,18 @@ namespace Duet
       </WrapPanel>
     </StackPanel>
   </Border>
+  <StackPanel x:Name='SectionsHost'/>
   <StackPanel x:Name='Documents'/>
 </StackPanel>";
 
         static readonly string Folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "legal");
 
-        public AboutPage(PhoneLink link) : base(link, new Feature[0], Layout)
+        readonly Page[] sections;
+
+        public AboutPage(PhoneLink link, Page[] sections) : base(link, new Feature[0], Layout)
         {
+            this.sections = sections;
+            foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section);
             Text("VersionText", "Duet " + AppInfo.Version);
             Text("LicenceText", "Project Graphite · " + (File.Exists(Path.Combine(Folder, "LICENSE")) ? File.ReadLines(Path.Combine(Folder, "LICENSE")).FirstOrDefault()?.Trim() : "MIT License"));
             On("LogsButton", () =>
@@ -61,6 +66,16 @@ namespace Duet
 
         public override void Render()
         {
+        }
+
+        protected override void Shown()
+        {
+            foreach (var section in sections) section.Attach();
+        }
+
+        protected override void Hidden()
+        {
+            foreach (var section in sections) section.Detach();
         }
     }
 }

@@ -23,6 +23,10 @@ namespace Duet
         <ContentControl x:Name='SecureSettingsBadge' DockPanel.Dock='Right' Style='{StaticResource Badge}'/>
         <TextBlock Style='{StaticResource Body}' Text='Control the phone from this PC'/>
       </DockPanel>
+      <DockPanel x:Name='InstallUpdatesRow' Margin='0,12,0,0'>
+        <ContentControl x:Name='InstallUpdatesBadge' DockPanel.Dock='Right' Style='{StaticResource Badge}'/>
+        <TextBlock Style='{StaticResource Body}' Text='Update the phone app without a settings trip'/>
+      </DockPanel>
       <Expander Style='{StaticResource Disclosure}' Header='More' Margin='0,16,0,0'>
         <TextBlock Style='{StaticResource Small}' Text='Without a prompt, the phone shares its screen and audio straight away. From the background, it can start while locked. Control turns on Duet&apos;s accessibility service only while the screen shows here. Everything works without these, with a tap on the phone instead.'/>
       </Expander>
@@ -82,6 +86,8 @@ namespace Duet
             Grant("ProjectMediaBadge", grants?.ProjectMedia);
             Grant("OverlayBadge", grants?.Overlay);
             Grant("SecureSettingsBadge", grants?.SecureSettings);
+            Badge("InstallUpdatesBadge", grants?.InstallUpdates == true ? "On" : "Optional", grants?.InstallUpdates == true ? "Live" : "Muted");
+            Show("InstallUpdatesRow", grants?.InstallUpdates != null);
             var complete = grants?.Complete == true;
             Text("GrantsNote", grants == null ? (Link.IsConnected ? "The phone hasn't reported these. Update Duet on it." : "Connect your phone to see these.") : complete ? "All on" : "");
             Show("StepsCard", !complete);

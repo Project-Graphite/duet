@@ -18,6 +18,7 @@ namespace Duet
   <Grid.ColumnDefinitions><ColumnDefinition Width='208'/><ColumnDefinition/></Grid.ColumnDefinitions>
   <DockPanel Grid.ColumnSpan='2' Margin='28,20,28,16'>
     <Button x:Name='LinkButton' DockPanel.Dock='Right' Style='{StaticResource Quiet}' VerticalAlignment='Center' Margin='16,0,0,0'/>
+    <Button x:Name='NoticeButton' DockPanel.Dock='Right' Style='{StaticResource Quiet}' VerticalAlignment='Center' Margin='16,0,0,0'/>
     <Image x:Name='HeaderMark' Width='32' Height='32' Margin='0,0,14,0' VerticalAlignment='Center'/>
     <StackPanel VerticalAlignment='Center'>
       <TextBlock x:Name='PhoneName' FontSize='18' FontWeight='SemiBold' TextTrimming='CharacterEllipsis'/>
@@ -82,7 +83,7 @@ namespace Duet
             }
             overview = new OverviewPage(link, features.All, featurePages.ContainsKey, feature => Open(featurePages[feature]));
             pair = new PairPage(link);
-            settings = new SettingsPage(link, () => Open(pair), features.All.Select(feature => feature.CreateExtension()).OfType<Page>().ToArray());
+            settings = new SettingsPage(link, () => Open(pair), features.All.Select(feature => feature.CreateSettingsSection()).OfType<Page>().ToArray(), features.All.Select(feature => feature.CreateExtension()).OfType<Page>().ToArray());
             var nav = Find<StackPanel>("Nav");
             Navigate(overview, "Overview", nav);
             Navigate(pair, "Add a phone", nav);
@@ -90,10 +91,11 @@ namespace Duet
             foreach (var page in featurePages) Navigate(page.Value, page.Key.Title, nav);
             navigation[settings] = Find<RadioButton>("SettingsNav");
             navigation[settings].Checked += (s, e) => Open(settings);
-            about = new AboutPage(link);
+            about = new AboutPage(link, features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
             navigation[about] = Find<RadioButton>("AboutNav");
             navigation[about].Checked += (s, e) => Open(about);
 
+            Find<Button>("NoticeButton").Click += (s, e) => Open(about);
             Find<Button>("LinkButton").Click += (s, e) =>
             {
                 if (link.State == LinkState.Disconnected) link.Reconnect();
@@ -158,6 +160,10 @@ namespace Duet
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }
                 .Concat(features.All.Where(feature => feature.Title == null).Select(feature => feature.Status))
                 .Where(part => !string.IsNullOrEmpty(part)));
+            var notice = features.All.Select(feature => feature.Notice).FirstOrDefault(text => text != null);
+            var noticeButton = Find<Button>("NoticeButton");
+            noticeButton.Content = notice;
+            noticeButton.Visibility = notice == null ? Visibility.Collapsed : Visibility.Visible;
             var button = Find<Button>("LinkButton");
             button.Visibility = phone == null || state == LinkState.Pairing ? Visibility.Collapsed : Visibility.Visible;
             button.Content = state == LinkState.Disconnected ? "Connect" : "Disconnect";

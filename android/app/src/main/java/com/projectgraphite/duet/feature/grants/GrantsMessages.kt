@@ -9,6 +9,7 @@ data class Grants(
     val secureSettings: Boolean,
     val accessibility: Boolean,
     val legacyWireless: Boolean,
+    val installUpdates: Boolean,
     val t: String = "grants",
 )
 

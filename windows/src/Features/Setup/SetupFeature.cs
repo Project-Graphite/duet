@@ -25,6 +25,8 @@ namespace Duet
 
         static readonly string[] Commands = Appops.Concat(new[] { "shell pm grant " + Adb.AppPackage + " android.permission.WRITE_SECURE_SETTINGS" }).ToArray();
 
+        static readonly string[] Optional = { "shell appops set " + Adb.AppPackage + " REQUEST_INSTALL_PACKAGES allow" };
+
         readonly DispatcherTimer usbWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         TaskCompletionSource<int?> tlsPort;
         TaskCompletionSource<bool> confirmed;
@@ -166,7 +168,12 @@ namespace Duet
                 if (serials.Length == 0) Problem = "Connect " + phone.Name + " to this PC with a USB cable, turn on USB debugging in Developer options and allow this PC on the phone, then try again.";
                 else if (serials.Length > 1) Problem = "More than one " + phone.Model + " is connected. Unplug the others so Duet sets up " + phone.Name + ", then try again.";
                 else if (!Link.IsConnected) Problem = "Open Duet on " + phone.Name + " so it's connected to this PC, then try again. Duet needs it to confirm the setup.";
-                else if (!await Task.Run(() => Grant(serials[0], Commands))) Problem = "The phone refused a setup command. On Xiaomi phones, also turn on USB debugging (Security settings) in Developer options, then try again.";
+                else if (!await Task.Run(() =>
+                {
+                    var granted = Grant(serials[0], Commands);
+                    if (granted) Grant(serials[0], Optional);
+                    return granted;
+                })) Problem = "The phone refused a setup command. On Xiaomi phones, also turn on USB debugging (Security settings) in Developer options, then try again.";
                 else
                 {
                     confirmed = new TaskCompletionSource<bool>();

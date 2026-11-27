@@ -21,6 +21,7 @@ namespace Duet
   <Border Style='{StaticResource Card}'>
     <ToggleButton x:Name='StartupSwitch' Style='{StaticResource ToggleRow}' Margin='0' Content='Start Duet when I sign in'/>
   </Border>
+  <StackPanel x:Name='SectionsHost'/>
   <Border Style='{StaticResource Card}'>
     <StackPanel>
       <TextBlock Style='{StaticResource CardTitle}' Text='Phone'/>
@@ -40,11 +41,12 @@ namespace Duet
   </Border>
 </StackPanel>";
 
-        readonly Page[] extensions;
+        readonly Page[] hosted;
 
-        public SettingsPage(PhoneLink link, Action pairAnother, Page[] extensions) : base(link, new Feature[0], Layout)
+        public SettingsPage(PhoneLink link, Action pairAnother, Page[] sections, Page[] extensions) : base(link, new Feature[0], Layout)
         {
-            this.extensions = extensions;
+            hosted = sections.Concat(extensions).ToArray();
+            foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section);
             var settings = link.Settings;
             Options("ConnectOptions", "Connect over", new[] { Tuple.Create("Auto", (int)ConnectOver.Auto), Tuple.Create("Wi-Fi", (int)ConnectOver.WiFi), Tuple.Create("Bluetooth", (int)ConnectOver.Bluetooth) }, (int)settings.ConnectOver, value =>
             {
@@ -70,12 +72,12 @@ namespace Duet
 
         protected override void Shown()
         {
-            foreach (var extension in extensions) extension.Attach();
+            foreach (var page in hosted) page.Attach();
         }
 
         protected override void Hidden()
         {
-            foreach (var extension in extensions) extension.Detach();
+            foreach (var page in hosted) page.Detach();
         }
 
         public override void Render()
