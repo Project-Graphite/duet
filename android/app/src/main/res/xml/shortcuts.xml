@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_duet"
+        android:shortcutId="screen"
+        android:shortcutShortLabel="@string/shortcut_screen">
+        <intent
+            android:action="com.projectgraphite.duet.START_SCREEN"
+            android:targetClass="com.projectgraphite.duet.ui.MainActivity"
+            android:targetPackage="com.projectgraphite.duet" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_duet"
+        android:shortcutId="audio"
+        android:shortcutShortLabel="@string/shortcut_audio">
+        <intent
+            android:action="com.projectgraphite.duet.START_AUDIO"
+            android:targetClass="com.projectgraphite.duet.ui.MainActivity"
+            android:targetPackage="com.projectgraphite.duet" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_duet"
+        android:shortcutId="clipboard"
+        android:shortcutShortLabel="@string/shortcut_clipboard">
+        <intent
+            android:action="com.projectgraphite.duet.SEND_CLIPBOARD"
+            android:targetClass="com.projectgraphite.duet.ui.MainActivity"
+            android:targetPackage="com.projectgraphite.duet" />
+    </shortcut>
+</shortcuts>

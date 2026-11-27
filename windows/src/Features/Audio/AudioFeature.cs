@@ -38,7 +38,19 @@ namespace Duet
                 if (link.Route == null && State != StreamState.Idle) Stop("Your phone is out of reach, so Duet stopped its audio.");
             };
             link.PcAway += Stop;
+            Over = link.Share("audio.over", value => value is string over && (over == "wifi" || over == "bluetooth"), () => link.Settings.AudioOver == AudioOver.Bluetooth ? "bluetooth" : "wifi", value =>
+            {
+                link.Settings.AudioOver = (string)value == "bluetooth" ? AudioOver.Bluetooth : AudioOver.WiFi;
+                link.Settings.Save();
+                if (State == StreamState.Idle) return;
+                Stop();
+                Start();
+            });
+            SilencePhone = link.SharePhone("audio.silencePhone", value => value is bool);
         }
+
+        public SharedSetting Over { get; }
+        public SharedSetting SilencePhone { get; }
 
         public StreamState State { get; private set; }
         public string Via { get; private set; }
@@ -54,9 +66,9 @@ namespace Duet
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
-            : State == StreamState.On ? (Via == "bluetooth" ? "Playing here over Bluetooth." : "Playing here. The phone goes silent, unless “Silence this phone while your PC plays” is off in Duet on the phone.")
-            : State == StreamState.Connecting ? (OverBluetooth ? "Connecting over Bluetooth…" : StreamText.Waiting(Waiting))
-            : StreamText.Problem(Error) ?? (OverBluetooth ? "Ready to play your phone's audio here over Bluetooth." : "Ready to play your phone's audio here.");
+            : State == StreamState.On ? (Via == "bluetooth" ? "Playing over Bluetooth" : SilencePhone.Value as bool? == false ? "Playing · the phone plays too" : "Playing")
+            : State == StreamState.Connecting ? (OverBluetooth ? "Connecting…" : StreamText.Waiting(Waiting))
+            : StreamText.Problem(Error) ?? "Ready";
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
@@ -186,7 +198,7 @@ namespace Duet
             }
             catch (IOException error)
             {
-                Log.Write("bluetooth audio: " + error.Message);
+                Log.Write("bluetooth audio: " + Log.Describe(error));
                 throw new StreamFailure("bluetooth-unavailable", notReachable);
             }
             if (current != attempt) return;

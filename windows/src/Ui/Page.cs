@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -12,6 +13,7 @@ namespace Duet
         protected readonly PhoneLink Link;
         readonly Feature[] watched;
         readonly FrameworkElement root;
+        readonly List<Action> refreshers = new List<Action>();
 
         protected Page(PhoneLink link, Feature[] watched, string content)
         {
@@ -24,17 +26,23 @@ namespace Duet
 
         public void Attach()
         {
-            Link.Changed += Render;
-            foreach (var feature in watched) feature.Changed += Render;
+            Link.Changed += Refresh;
+            foreach (var feature in watched) feature.Changed += Refresh;
             Shown();
-            Render();
+            Refresh();
         }
 
         public void Detach()
         {
-            Link.Changed -= Render;
-            foreach (var feature in watched) feature.Changed -= Render;
+            Link.Changed -= Refresh;
+            foreach (var feature in watched) feature.Changed -= Refresh;
             Hidden();
+        }
+
+        public void Refresh()
+        {
+            Render();
+            foreach (var refresh in refreshers) refresh();
         }
 
         public abstract void Render();
@@ -81,6 +89,34 @@ namespace Duet
             var toggle = Find<ToggleButton>(name);
             toggle.IsChecked = initial;
             toggle.Click += (s, e) => changed(toggle.IsChecked == true);
+        }
+
+        protected void Toggle(string name, SharedSetting setting)
+        {
+            var toggle = Find<ToggleButton>(name);
+            var detail = toggle.Tag;
+            toggle.Click += (s, e) => setting.Set(toggle.IsChecked == true);
+            refreshers.Add(() =>
+            {
+                toggle.IsChecked = setting.Value as bool? == true;
+                toggle.IsEnabled = setting.Changeable;
+                toggle.Tag = setting.Changeable ? detail : "This is kept on the phone. Connect your phone to change it here.";
+            });
+        }
+
+        protected void Options<T>(string panelName, string label, Tuple<string, T>[] options, SharedSetting setting)
+        {
+            var panel = Find<StackPanel>(panelName);
+            AutomationProperties.SetName(panel, label);
+            foreach (var option in options)
+            {
+                var radio = new RadioButton { Content = option.Item1, GroupName = panelName, Style = Look("Segment") };
+                AutomationProperties.SetName(radio, label + ": " + option.Item1);
+                object value = option.Item2;
+                radio.Checked += (s, e) => setting.Set(value);
+                panel.Children.Add(radio);
+                refreshers.Add(() => radio.IsChecked = Equals(setting.Value, value));
+            }
         }
 
         protected void Options(string panelName, string label, Tuple<string, int>[] options, int current, Action<int> picked)

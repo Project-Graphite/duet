@@ -1,0 +1,124 @@
+# Changelog
+
+All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
+made for each other.
+
+## 1.3.0 - 2026-11-27
+
+### Added
+
+- **Clipboard sync.** Text you copy on the PC appears on the phone at once. Phone to PC, the
+  clipboard goes across when you open Duet, tap Send clipboard (notification, app or shortcut),
+  share text to Duet, or copy while you control the phone from the PC; Android does not let apps
+  read the clipboard in the background. Text that password managers mark as private, and clips
+  Android marks as sensitive, are never sent. On by default; one switch on either device.
+- **Shared settings.** Audio route, camera options, screen options, clipboard sync, notifications
+  and "Stop when the PC locks or sleeps" show the same on both apps, and a change on one device
+  shows on the other at once.
+- **Find my device, both ways.** Ring the PC from the phone (an alarm and a Stop window, for up to a
+  minute) and lock the PC from the phone, next to ringing the phone from the PC.
+- **Device information.** A Phone page on the PC and a PC page on the phone show the other device's
+  battery, storage, memory, display, network and versions.
+- **Screen up to 120 fps.** Smoothness (Auto, 30, 60, 90, 120), Sharpness (1280, 1920, 2560,
+  Native) and Quality settings. Auto follows the PC's monitor, and the phone never goes above its
+  own display.
+- **Camera controls.** Orientation (Auto, Landscape, Portrait), Quality and 60 fps where the phone's
+  camera offers it. The Duet camera now offers 30 and 60 fps to apps.
+- **Copy, cut and paste** from the mirror window (Ctrl+C, Ctrl+X, Ctrl+V); paste first sends the
+  PC's clipboard to the phone.
+- **Beacon extension.** See and answer the Claude agents running on the PC from the phone. Off by
+  default, switched on at the PC under Settings, Extensions.
+- **More ways to start on the phone:** a Show screen quick-settings tile, app shortcuts for screen,
+  audio and clipboard, and sending files from the app.
+- **New installer.** Shows the licence and the privacy policy and terms, lets you choose to start
+  with Windows, add a desktop shortcut and offer the phone as a camera, and ends with a QR code to
+  get the phone app.
+- **About pages** on both apps with the version, licence, privacy policy, terms and open-source
+  licences.
+- **Legal documents:** privacy policy, terms of use, security policy, contributing guide and
+  complete third-party notices with their licence texts, shipped in both apps.
+
+### Changed
+
+- **The phone is silent by default** while the PC plays its audio, and its volume comes back when
+  the audio stops.
+- **Honest connection states.** Both apps say exactly where the link stands: Not paired, Pairing,
+  Connected over Wi-Fi or Bluetooth, Disconnected (and on which side), Couldn't connect (and why),
+  Reconnecting, Connecting, Waiting for your PC, Stopped.
+- Both apps list the features in the same order with the same words, and the descriptions are
+  shorter.
+- The phone now drops a silent session after 15 seconds, like the PC.
+
+### Fixed
+
+- A phone whose Duet app was reinstalled is recognised: the PC says so and offers to pair again
+  instead of looking for the old phone forever.
+- A click in the mirror window while control is off now says how to turn control on.
+- Many smaller fixes from code review.
+
+### Security and privacy
+
+- The phone asks once, on a "Before you share" page, before it first shares its screen, sound or
+  camera.
+- The PC's log no longer holds file names or full error messages: it records the operation, the
+  address, error codes, the phone's name and device serial numbers cut to their last four
+  characters.
+- Test runs only look for phones on the PC itself, never on the network.
+
+## 1.2.0 - 2026-11-27
+
+### Added
+
+- The phone as a webcam for any app on Windows 11.
+- Native screen and audio streaming over Wi-Fi, without Developer options.
+- Control the phone from the mirror window with mouse and keyboard, through Duet's accessibility
+  service.
+- Hands-free extras: an optional one-time setup over USB that removes the prompts on the phone.
+
+### Changed
+
+- New interface on both apps.
+- The installer installs for everyone on the PC.
+- Each app is built from separate feature modules.
+
+### Removed
+
+- Wireless debugging is no longer used. USB mirroring with scrcpy stays for phones with USB
+  debugging.
+
+## 1.1.0 - 2026-11-26
+
+### Added
+
+- Connect and play the phone's audio over Bluetooth when Wi-Fi is not shared.
+
+### Changed
+
+- Pairing compares a code that neither side can steer.
+- Fixes from a security review.
+
+## 1.0.3 - 2026-11-22
+
+### Changed
+
+- Lower latency: full frame rate, lower audio delay, Wi-Fi locks and USB streaming.
+
+## 1.0.2 - 2026-11-22
+
+### Fixed
+
+- Asks for the local network permission on Android 17.
+
+## 1.0.1 - 2026-11-22
+
+### Added
+
+- An installer for Windows, disconnect from either side, and a guided streaming setup.
+
+### Changed
+
+- New look.
+
+## 1.0.0 - 2026-11-22
+
+- First release: the phone's audio, screen, notifications and files on the PC.

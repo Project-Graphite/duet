@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.core
 
+import android.app.PendingIntent
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import com.projectgraphite.duet.core.capture.ScreenCapture
@@ -21,6 +23,9 @@ interface FeatureHost {
     val preferences: AppPreferences
     val connectedPc: StateFlow<PairedPc?>
     val connectedOverBluetooth: StateFlow<Boolean>
+    val status: StateFlow<LinkStatus>
+    val settings: SharedSettings
+    val disclosure: Disclosure
     val capture: ScreenCapture
     val control: Control?
 
@@ -35,8 +40,13 @@ class Connection(val socket: SSLSocket, val input: InputStream, val output: Outp
 
 class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, val stopAction: String)
 
+class QuickAction(val label: String, val open: (Context) -> PendingIntent)
+
 interface Control {
     val active: StateFlow<Boolean>
+    val copied: Flow<Unit>
+
+    fun readClipboard(result: (ClipData?) -> Unit)
 
     suspend fun begin(): Boolean
 
@@ -59,12 +69,16 @@ interface Feature {
     val ongoing: Flow<Ongoing?> get() = flowOf(null)
     val control: Control? get() = null
     val home: Flow<FeatureHome> get() = flowOf(FeatureHome())
+    val settings: List<SharedSetting> get() = emptyList()
+    val quickActions: List<QuickAction> get() = emptyList()
 
     fun start(scope: CoroutineScope) = Unit
 
     fun stop() = Unit
 
     fun refresh() = Unit
+
+    fun focused(context: Context) = Unit
 
     fun connected(overBluetooth: Boolean) = Unit
 

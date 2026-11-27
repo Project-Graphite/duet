@@ -1,0 +1,93 @@
+package com.projectgraphite.duet.core
+
+import com.projectgraphite.duet.core.protocol.DuetJson
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+
+enum class Owner { Phone, Pc }
+
+class Choice(val value: JsonPrimitive, val label: String)
+
+class SharedSetting(val id: String, val label: String, val owner: Owner, val default: JsonPrimitive, val choices: List<Choice> = emptyList()) {
+    fun accepts(value: JsonElement): Boolean =
+        value is JsonPrimitive && if (choices.isEmpty()) !value.isString && value.booleanOrNull != null else choices.any { it.value == value }
+}
+
+fun toggle(id: String, label: String, owner: Owner, default: Boolean) = SharedSetting(id, label, owner, JsonPrimitive(default))
+
+fun pick(id: String, label: String, default: Choice, vararg choices: Choice) = SharedSetting(id, label, Owner.Pc, default.value, choices.toList())
+
+fun choice(value: String, label: String) = Choice(JsonPrimitive(value), label)
+
+fun choice(value: Int, label: String) = Choice(JsonPrimitive(value), label)
+
+@Serializable
+data class SettingsMessage(val values: Map<String, JsonElement>, val t: String = "settings")
+
+@Serializable
+data class SetSetting(val id: String, val value: JsonElement, val t: String = "setSetting")
+
+class SharedSettings(private val read: (id: String) -> String?, private val write: (id: String, value: String) -> Unit, private val send: (String) -> Boolean) {
+    @Volatile private var byId = emptyMap<String, SharedSetting>()
+    private val _values = MutableStateFlow(emptyMap<String, JsonPrimitive>())
+    val values: StateFlow<Map<String, JsonPrimitive>> = _values.asStateFlow()
+
+    @Synchronized
+    fun declare(settings: List<SharedSetting>) {
+        check(settings.none { it.id in byId }) { "Two owners declare the same setting" }
+        byId = byId + settings.associateBy { it.id }
+        _values.update { values -> values + settings.associate { it.id to stored(it) } }
+    }
+
+    fun declared(id: String): SharedSetting? = byId[id]
+
+    fun value(id: String): JsonPrimitive = _values.value.getValue(id)
+
+    fun on(id: String): Flow<Boolean> = values.map { it.getValue(id).booleanOrNull == true }.distinctUntilChanged()
+
+    fun isOn(id: String) = value(id).booleanOrNull == true
+
+    fun change(id: String, value: JsonPrimitive): Boolean {
+        val setting = byId[id]?.takeIf { it.accepts(value) } ?: return false
+        if (setting.owner == Owner.Pc) return send(DuetJson.encodeToString(SetSetting(id, value)))
+        apply(setting, value)
+        announce()
+        return true
+    }
+
+    fun receive(type: String, body: JsonObject) {
+        when (type) {
+            "settings" -> (body["values"] as? JsonObject)?.forEach { (id, value) ->
+                byId[id]?.takeIf { it.owner == Owner.Pc && it.accepts(value) }?.let { apply(it, value as JsonPrimitive) }
+            }
+            "setSetting" -> {
+                val setting = byId[(body["id"] as? JsonPrimitive)?.content]?.takeIf { it.owner == Owner.Phone } ?: return
+                val value = body["value"]?.takeIf(setting::accepts) as? JsonPrimitive ?: return
+                apply(setting, value)
+                announce()
+            }
+        }
+    }
+
+    fun announce() {
+        send(DuetJson.encodeToString(SettingsMessage(byId.values.filter { it.owner == Owner.Phone }.associate { it.id to value(it.id) })))
+    }
+
+    private fun apply(setting: SharedSetting, value: JsonPrimitive) {
+        write(setting.id, value.toString())
+        _values.update { it + (setting.id to value) }
+    }
+
+    private fun stored(setting: SharedSetting): JsonPrimitive =
+        read(setting.id)?.let { DuetJson.parseToJsonElement(it) as? JsonPrimitive }?.takeIf(setting::accepts) ?: setting.default
+}

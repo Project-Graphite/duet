@@ -24,12 +24,12 @@ class LinkService : Service() {
     override fun onCreate() {
         super.onCreate()
         val link = link
-        notification = DuetNotifications.link(this, null, emptyList(), link.preferences.disconnected.state.value, false)
+        notification = DuetNotifications.link(this, link.status.value, null, emptyList(), emptyList())
         foreground(0)
         link.start(::foreground)
         scope.launch {
-            combine(link.connectedPc, link.ongoing, link.preferences.disconnected.state, link.connectedOverBluetooth) { pc, ongoing, disconnected, overBluetooth ->
-                DuetNotifications.link(this@LinkService, pc?.name, ongoing, disconnected, overBluetooth)
+            combine(link.status, link.connectedPc, link.ongoing) { status, pc, ongoing ->
+                DuetNotifications.link(this@LinkService, status, pc?.name, ongoing, link.quickActions)
             }.collect {
                 notification = it
                 getSystemService(NotificationManager::class.java).notify(DuetNotifications.LINK_ID, it)
@@ -56,7 +56,7 @@ class LinkService : Service() {
     )
 
     companion object {
-        const val NOT_CONNECTED = "Duet isn't connected to a PC"
+        const val NOT_CONNECTED = "Not connected to your PC"
         fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java))
 
         fun stop(context: Context) = context.stopService(Intent(context, LinkService::class.java))

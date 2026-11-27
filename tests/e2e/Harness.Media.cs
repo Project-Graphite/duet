@@ -177,6 +177,7 @@ namespace Duet.E2E
             var landscape = await EncodedPattern(1280, 720, 4);
             var portrait = await EncodedPattern(720, 1280, 2);
             var mark = toasts.Count;
+            screen.Fps.Set(60);
             screen.Start();
             var (phoneSide, first) = await AcceptFirstLine("screen");
             Expect(first.Int("maxSize") == 1920 && first.Int("fps") == 60 && first.Int("bitrate") == 8000000 && first.Bool("control"), "the screen parameters, got " + Json.Write(first));
@@ -434,7 +435,7 @@ namespace Duet.E2E
             await PcSent("disableWirelessDebugging", m => m.Str("t") == "disableWirelessDebugging");
             await PcSent("checkGrants", m => m.Str("t") == "checkGrants");
             var migrations = File.ReadAllLines(Path.Combine(Log.LogsDir, "duet.log")).Where(line => line.Contains("legacy migration: ")).ToArray();
-            Expect(migrations.Length == 2 && migrations[0].Contains("the phone found no wireless debugging port") && new[] { 2, 267 }.Any(code => migrations[1].EndsWith(new System.ComponentModel.Win32Exception(code).Message)), "one logged migration without a port, then one that found no adb in the harness, got " + string.Join(" | ", migrations));
+            Expect(migrations.Length == 2 && migrations[0].Contains("the phone found no wireless debugging port") && new[] { 2, 267 }.Any(code => migrations[1].EndsWith("Win32Exception error " + code)), "one logged migration without a port, then one that found no adb in the harness, got " + string.Join(" | ", migrations));
         }
 
         Task SettingsCompat()

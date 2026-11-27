@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -12,7 +13,87 @@ namespace Duet
         const uint UnicodeText = 13;
         const uint Moveable = 2;
 
+        const int ClipboardUpdate = 0x031D;
+
         static HwndSource owner;
+
+        static HwndSource Owner => owner ?? (owner = new HwndSource(new HwndSourceParameters("Duet clipboard") { ParentWindow = new IntPtr(-3), WindowStyle = 0 }));
+
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern bool AddClipboardFormatListener(IntPtr window);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern uint RegisterClipboardFormat(string name);
+
+        [DllImport("user32.dll")]
+        static extern bool IsClipboardFormatAvailable(uint format);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr GetClipboardData(uint format);
+
+        [DllImport("kernel32.dll")]
+        static extern UIntPtr GlobalSize(IntPtr memory);
+
+        static readonly uint Excluded = RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing");
+        static readonly uint[] Permissions = { RegisterClipboardFormat("CanIncludeInClipboardHistory"), RegisterClipboardFormat("CanUploadToCloudClipboard") };
+
+        public static void Watch(Action copied)
+        {
+            Owner.AddHook((IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+            {
+                if (message == ClipboardUpdate) copied();
+                return IntPtr.Zero;
+            });
+            if (!AddClipboardFormatListener(Owner.Handle)) Log.Write("clipboard watch failed: " + Marshal.GetLastWin32Error());
+        }
+
+        static bool Forbidden(uint format)
+        {
+            var data = GetClipboardData(format);
+            if (data == IntPtr.Zero || (ulong)GlobalSize(data) < 4) return false;
+            var pointer = GlobalLock(data);
+            try
+            {
+                return Marshal.ReadInt32(pointer) == 0;
+            }
+            finally
+            {
+                GlobalUnlock(data);
+            }
+        }
+
+        public static string TryGetShareable()
+        {
+            for (int attempt = 0; attempt < Attempts; attempt++)
+            {
+                if (!OpenClipboard(Owner.Handle))
+                {
+                    Thread.Sleep(50);
+                    continue;
+                }
+                try
+                {
+                    if (IsClipboardFormatAvailable(Excluded) || Permissions.Any(format => IsClipboardFormatAvailable(format) && Forbidden(format)) || !IsClipboardFormatAvailable(UnicodeText)) return null;
+                    var data = GetClipboardData(UnicodeText);
+                    if (data == IntPtr.Zero) return null;
+                    var pointer = GlobalLock(data);
+                    try
+                    {
+                        return Marshal.PtrToStringUni(pointer);
+                    }
+                    finally
+                    {
+                        GlobalUnlock(data);
+                    }
+                }
+                finally
+                {
+                    CloseClipboard();
+                }
+            }
+            Log.Write("clipboard stayed busy while watching");
+            return null;
+        }
 
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool OpenClipboard(IntPtr window);
@@ -40,10 +121,9 @@ namespace Duet
 
         public static bool TrySet(string text)
         {
-            if (owner == null) owner = new HwndSource(0, 0, 0, 0, 0, "Duet clipboard", IntPtr.Zero);
             for (int attempt = 0; attempt < Attempts; attempt++)
             {
-                if (!OpenClipboard(owner.Handle))
+                if (!OpenClipboard(Owner.Handle))
                 {
                     Thread.Sleep(100);
                     continue;
@@ -79,7 +159,7 @@ namespace Duet
                 }
                 catch (COMException error)
                 {
-                    Log.Write("clipboard busy while reading: " + error.Message);
+                    Log.Write("clipboard busy while reading: " + Log.Describe(error));
                     Thread.Sleep(100);
                 }
             }

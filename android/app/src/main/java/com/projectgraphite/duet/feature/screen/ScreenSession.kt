@@ -54,9 +54,11 @@ class ScreenSession(
         val next = VideoEncoder(stream, ::lost)
         encoder = next
         val fitted = fit(display, next)
-        fps = min(request.fps, display.refreshRate.roundToInt())
+        val refresh = display.supportedModes.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
+            .maxOf { it.refreshRate }.roundToInt()
+        fps = min(request.fps, refresh)
         val surface = next.configure(fitted, fps, bitrate, REPEAT_MICROS) ?: return false
-        stream.ready(ScreenReady("h264", fitted.width, fitted.height, fps, controlActive))
+        stream.ready(ScreenReady("h264", fitted.width, fitted.height, fps, controlActive, refresh))
         next.start()
         capture.show(fitted, density(display), surface)
         size = fitted

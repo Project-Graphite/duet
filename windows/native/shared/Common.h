@@ -24,6 +24,7 @@ namespace duet {
 class __declspec(uuid(DUET_CAMERA_CLSID)) CameraActivator;
 inline constexpr wchar_t CameraSourceId[] = L"{" DUET_CAMERA_CLSID "}";
 inline constexpr wchar_t CameraPipeName[] = L"\\\\.\\pipe\\ProjectGraphite.Duet.Camera";
+inline constexpr wchar_t CameraTestPipeName[] = L"\\\\.\\pipe\\ProjectGraphite.Duet.Camera.Test";
 
 inline constexpr uint8_t PacketCodecConfig = 1;
 inline constexpr uint8_t PacketKeyFrame = 2;
@@ -33,6 +34,8 @@ inline constexpr uint32_t MaxPacketPayload = 4 * 1024 * 1024;
 inline constexpr uint8_t CameraMessageOpened = 1;
 inline constexpr uint8_t CameraMessageKeyFrame = 2;
 inline constexpr uint32_t CameraOpenedSize = 9;
+inline constexpr uint8_t CameraMessageOpenedAtRate = 3;
+inline constexpr uint32_t CameraOpenedAtRateSize = 13;
 
 struct HandleCloser {
     void operator()(HANDLE handle) const noexcept

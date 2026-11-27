@@ -41,8 +41,9 @@ size_t FindStartCode(const BYTE* data, size_t size, size_t from)
 
 }
 
-HRESULT Encoder::Initialize(UINT32 width, UINT32 height, UINT32 fps, UINT32 bitrate)
+HRESULT Encoder::Initialize(UINT32 width, UINT32 height, UINT32 fps, UINT32 bitrate, bool noisy)
 {
+    noisy_ = noisy;
     width_ = width;
     height_ = height;
     fps_ = fps;
@@ -77,6 +78,9 @@ HRESULT Encoder::Encode(UINT32 index, std::vector<EncodedPacket>& packets)
         BufferLock lock(buffer.Get());
         RETURN_IF_FAILED(lock.Lock());
         DrawPattern(lock.Data(), width_, width_, height_, index);
+        for (size_t offset = size_t{width_} * (height_ / 2); noisy_ && offset < size_t{width_} * height_; ++offset) {
+            lock.Data()[offset] = static_cast<BYTE>(16 + noise_() % 220);
+        }
     }
     RETURN_IF_FAILED(buffer->SetCurrentLength(size));
     ComPtr<IMFSample> sample;

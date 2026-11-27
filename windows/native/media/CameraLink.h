@@ -14,14 +14,14 @@ namespace duet {
 
 class CameraLink {
 public:
-    using Listener = std::function<void(int32_t kind, uint32_t client, uint32_t width, uint32_t height, DWORD process)>;
+    using Listener = std::function<void(int32_t kind, uint32_t client, uint32_t width, uint32_t height, uint32_t fps, DWORD process)>;
 
     CameraLink();
     CameraLink(const CameraLink&) = delete;
     CameraLink& operator=(const CameraLink&) = delete;
     ~CameraLink();
 
-    HRESULT Start(Listener listener);
+    HRESULT Start(Listener listener, const wchar_t* pipeName);
     HRESULT Push(uint8_t flags, int64_t ptsMicroseconds, const uint8_t* data, uint32_t size);
     HRESULT Send(std::initializer_list<std::span<const uint8_t>> parts);
     void Stop() noexcept;
@@ -33,6 +33,7 @@ private:
         uint32_t client;
         uint32_t width;
         uint32_t height;
+        uint32_t fps;
         DWORD process;
     };
 
@@ -41,6 +42,7 @@ private:
     HRESULT Complete(Client& client, Event* events, size_t& eventCount);
 
     Listener listener_;
+    const wchar_t* pipeName_ = nullptr;
     std::mutex mutex_;
     std::array<std::unique_ptr<Client>, 4> clients_;
     std::unique_ptr<Client> listening_;

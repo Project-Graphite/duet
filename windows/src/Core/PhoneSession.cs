@@ -96,7 +96,7 @@ namespace Duet
             }
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidOperationException || error is InvalidDataException || error is ArgumentException)
             {
-                Close(error.Message);
+                Close(error is ArgumentException ? "unreadable line: " + Log.Describe(error) : error.Message);
             }
         }
 

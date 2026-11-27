@@ -16,7 +16,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import com.projectgraphite.duet.R
-import com.projectgraphite.duet.core.CONNECT_FIRST
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureCard
@@ -27,7 +26,12 @@ import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Ongoing
-import com.projectgraphite.duet.core.Setting
+import com.projectgraphite.duet.core.Owner
+import com.projectgraphite.duet.core.Tone
+import com.projectgraphite.duet.core.choice
+import com.projectgraphite.duet.core.pick
+import com.projectgraphite.duet.core.toggle
+import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
@@ -44,6 +48,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.concurrent.atomic.AtomicBoolean
 
 class AudioFeature(private val host: FeatureHost) : Feature {
@@ -53,7 +58,6 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     private val busy = AtomicBoolean()
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var current: Stream? = null
-    private val silenceWhilePlaying = host.preferences.flag("silenceWhilePlaying", true)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val volumes = context.getSharedPreferences("audio", Context.MODE_PRIVATE)
 
@@ -65,7 +69,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
 
     override val streamTypes = setOf("audio")
     override val messageTypes = setOf("audioState")
-    override val actions = setOf(STOP_AUDIO)
+    override val actions = setOf(STOP_AUDIO, START_AUDIO)
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it.state == "on") Ongoing({ pcName -> if (it.via == "bluetooth") "Playing audio on $pcName over Bluetooth" else "Playing audio on $pcName" }, "Stop audio", STOP_AUDIO)
@@ -79,9 +83,10 @@ class AudioFeature(private val host: FeatureHost) : Feature {
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
+        host.preferences.takeLegacy("silenceWhilePlaying")?.let { host.settings.change(SILENCE, JsonPrimitive(it)) }
         restoreVolume(lastChance = true)
         scope.launch {
-            combine(host.connectedPc, state) { _, _ -> }
+            combine(host.status, state) { _, _ -> }
                 .collect { TileService.requestListeningState(context, ComponentName(context, TILE_SERVICE)) }
         }
     }
@@ -103,33 +108,39 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         _state.value = body.decode()
     }
 
-    override fun perform(intent: Intent) = request(false)
+    override fun perform(intent: Intent) = request(intent.action == START_AUDIO)
 
     override fun stream(type: String, body: JsonObject): suspend (Stream) -> Unit = { serve(it) }
 
-    override val home: Flow<FeatureHome> = combine(state, waitingForPermission, host.connectedPc) { audio, waiting, pc ->
+    override val settings = listOf(
+        pick("audio.over", "Play audio over", choice("wifi", "Wi-Fi"), choice("wifi", "Wi-Fi"), choice("bluetooth", "Bluetooth")),
+        toggle(SILENCE, "Silence the phone while the PC plays", Owner.Phone, true),
+    )
+
+    override val home: Flow<FeatureHome> = combine(state, waitingForPermission, host.status) { audio, waiting, link ->
         FeatureHome(
-            card = FeatureCard(
-                title = "Audio",
-                status = when {
-                    audio.error == "bluetooth-unavailable" -> "Your PC couldn't open Bluetooth audio. Check this phone is paired with the PC in Bluetooth settings, then try again."
-                    audio.error == "needs-wifi" -> "Audio over this connection needs Wi-Fi. Put the phone and the PC on the same Wi-Fi network, then try again."
-                    audio.error == "declined" -> "Audio wasn't shared because it wasn't confirmed on this phone. Try again and confirm when Android asks."
-                    audio.error == "timeout" -> "Nobody allowed the audio in time. Try again, then confirm on this phone."
-                    audio.error != null -> "This phone couldn't play its audio on your PC. Try again; if it keeps failing, restart Duet on the phone and the PC."
-                    audio.state == "on" && audio.via == "bluetooth" -> "Playing on your PC over Bluetooth."
-                    audio.state == "on" -> "Playing on your PC."
-                    audio.state == "connecting" -> "Connecting audio…"
-                    else -> "Hear this phone's sound, like music and videos, on your PC."
-                },
-                action = when (audio.state) {
-                    "on" -> null
-                    "connecting" -> HomeAction("Cancel") { request(false) }
-                    else -> HomeAction("Play audio on PC", if (pc == null) CONNECT_FIRST else null) { request(true) }
-                },
-                settings = listOf(Setting("Silence this phone while your PC plays", "The phone's media volume goes to zero and comes back when the PC stops.", silenceWhilePlaying)),
-                trouble = audio.error != null,
-            ),
+            card = when {
+                audio.state == "on" -> FeatureCard("Audio", if (audio.via == "bluetooth") "Playing over Bluetooth" else "Playing", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { request(false) }))
+                audio.state == "connecting" -> FeatureCard("Audio", "Connecting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
+                else -> FeatureCard(
+                    "Audio",
+                    when {
+                        audio.error != null -> "Didn't start"
+                        link.state != LinkState.Connected -> "Not connected"
+                        else -> "Ready"
+                    },
+                    if (audio.error != null) Tone.Trouble else Tone.Calm,
+                    listOf(HomeAction("Play audio", link.unavailable, "Starting…") { request(true) }),
+                    when (audio.error) {
+                        null -> null
+                        "bluetooth-unavailable" -> "Pair the phone with the PC in Bluetooth settings."
+                        "needs-wifi" -> "Needs Wi-Fi on both devices."
+                        "declined" -> "Not confirmed on the phone."
+                        "timeout" -> "Nobody confirmed in time."
+                        else -> "Something failed. Try again."
+                    },
+                )
+            },
             needs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 listOf(Need("Audio", "Lets your PC play this phone's sound.", listOf(Manifest.permission.RECORD_AUDIO), onFirstUse = true, wanted = waiting))
             } else {
@@ -137,30 +148,29 @@ class AudioFeature(private val host: FeatureHost) : Feature {
             },
         )
     }
-
     fun request(on: Boolean) {
         if (!on) current?.let { stream -> scope?.launch { stream.stop("Stop audio on the phone") } }
         host.post(AudioRequest(on))
     }
 
     fun onTileClick() {
-        if (host.connectedPc.value != null) request(state.value.state == "idle")
+        if (host.status.value.state == LinkState.Connected) request(state.value.state == "idle")
     }
 
     fun showOn(tile: Tile) {
-        val pc = host.connectedPc.value
+        val connected = host.status.value.state == LinkState.Connected
         val audio = state.value.state
         tile.state = when {
-            pc == null -> Tile.STATE_UNAVAILABLE
+            !connected -> Tile.STATE_UNAVAILABLE
             audio == "idle" -> Tile.STATE_INACTIVE
             else -> Tile.STATE_ACTIVE
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                pc == null -> "No PC"
+                !connected -> host.status.value.label
                 audio == "on" -> "Playing"
                 audio == "connecting" -> "Connecting…"
-                else -> pc.name
+                else -> "Ready"
             }
         }
         tile.updateTile()
@@ -176,6 +186,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                 launch {
                     var projection: MediaProjection? = null
                     val granted = withTimeoutOrNull(START_TIMEOUT_MILLIS) {
+                        host.disclosure.await(stream)
                         awaitPermission(stream)
                         projection = host.capture.acquire(this@AudioFeature, "Your PC wants to play your audio", stream::pending) {
                             scope?.launch { stream.end("capture-lost", "Android stopped the audio capture") }
@@ -187,7 +198,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                         false -> stream.reject("declined")
                         true -> {
                             restoreVolume(lastChance = true)
-                            if (silenceWhilePlaying.state.value) silencePhone()
+                            if (host.settings.isOn(SILENCE)) silencePhone()
                             try {
                                 AudioSession(stream, projection!!).also { session = it }.run()
                             } finally {
@@ -252,6 +263,8 @@ class AudioFeature(private val host: FeatureHost) : Feature {
 
     private companion object {
         const val STOP_AUDIO = "com.projectgraphite.duet.STOP_AUDIO"
+        const val START_AUDIO = "com.projectgraphite.duet.START_AUDIO"
+        const val SILENCE = "audio.silencePhone"
         const val REQUESTS_CHANNEL = "audio"
         const val REQUEST_ID = 1
         const val START_TIMEOUT_MILLIS = 60_000L

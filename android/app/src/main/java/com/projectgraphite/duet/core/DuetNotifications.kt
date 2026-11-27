@@ -16,6 +16,8 @@ object DuetNotifications {
     private const val PAIRING_ID = 2
     private const val OUTDATED_PC_ID = 5
     private const val CAPTURE_ID = 6
+    private const val DISCLOSURE_ID = 7
+    const val PAGE = "com.projectgraphite.duet.PAGE"
 
     private const val LINK_CHANNEL = "link"
     private const val PAIRING_CHANNEL = "pairing"
@@ -47,28 +49,49 @@ object DuetNotifications {
 
     fun cancelCaptureRequest(context: Context) = withdraw(context, null, CAPTURE_ID)
 
-    fun link(context: Context, pcName: String?, ongoing: List<Ongoing>, disconnected: Boolean, overBluetooth: Boolean): Notification {
-        val text = when {
-            disconnected -> "Disconnected. Tap Connect when you want your PC back"
-            pcName == null -> "Waiting for your PC"
-            else -> ongoing.mapNotNull { it.describe(pcName) }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-                ?: if (overBluetooth) "Connected to $pcName over Bluetooth" else "Connected to $pcName"
+    fun link(context: Context, status: LinkStatus, pcName: String?, ongoing: List<Ongoing>, quick: List<QuickAction>): Notification {
+        val connected = status.state == LinkState.Connected && pcName != null
+        val actions = buildList {
+            if (connected) {
+                ongoing.forEach { add(NotificationCompat.Action(0, it.stopLabel, ActionReceiver.intent(context, it.stopAction))) }
+                quick.forEach { add(NotificationCompat.Action(0, it.label, it.open(context))) }
+                add(NotificationCompat.Action(0, "Disconnect", ActionReceiver.intent(context, ActionReceiver.DISCONNECT)))
+            } else if (status.state == LinkState.Disconnected) {
+                add(NotificationCompat.Action(0, "Connect", ActionReceiver.intent(context, ActionReceiver.CONNECT)))
+            }
         }
         return NotificationCompat.Builder(context, LINK_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_duet)
-            .setContentTitle("Duet")
-            .setContentText(text)
+            .setContentTitle(status.label)
+            .setContentText(if (connected) (listOf(pcName) + ongoing.mapNotNull { it.describe(pcName) }).joinToString(" · ") else status.detail)
             .setContentIntent(openApp(context))
             .setOngoing(true)
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .apply {
-                ongoing.take(3).forEach { addAction(0, it.stopLabel, ActionReceiver.intent(context, it.stopAction)) }
-                if (disconnected) addAction(0, "Connect", ActionReceiver.intent(context, ActionReceiver.CONNECT))
-                else addAction(0, "Disconnect", ActionReceiver.intent(context, ActionReceiver.DISCONNECT))
-            }
+            .apply { actions.take(3).forEach(::addAction) }
             .build()
     }
+
+    fun showDisclosure(context: Context) = notify(
+        context, DISCLOSURE_ID,
+        NotificationCompat.Builder(context, CAPTURE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_duet)
+            .setContentTitle("Your PC is asking to share")
+            .setContentText("Open Duet to read what is shared and agree once")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openPage(context, "disclosure"))
+            .setAutoCancel(true)
+            .build()
+    )
+
+    fun cancelDisclosure(context: Context) = withdraw(context, null, DISCLOSURE_ID)
+
+    fun openPage(context: Context, page: String): PendingIntent = PendingIntent.getActivity(
+        context, page.hashCode(),
+        Intent().setComponent(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component).putExtra(PAGE, page),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 
     fun showPairing(context: Context, pairing: PendingPairing) = notify(
         context, PAIRING_ID,

@@ -1,21 +1,35 @@
 package com.projectgraphite.duet.core.link
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.wifi.WifiManager
 import android.util.Log
+import androidx.core.content.edit
 import com.projectgraphite.duet.core.AppPreferences
 import com.projectgraphite.duet.core.Connection
 import com.projectgraphite.duet.core.Control
+import com.projectgraphite.duet.core.DisconnectedOn
+import com.projectgraphite.duet.core.Disclosure
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.LOG_TAG
+import com.projectgraphite.duet.core.LinkFacts
+import com.projectgraphite.duet.core.LinkState
+import com.projectgraphite.duet.core.LinkStatus
+import com.projectgraphite.duet.core.NEARBY_PERMISSIONS
 import com.projectgraphite.duet.core.Ongoing
+import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.PairedPc
+import com.projectgraphite.duet.core.SharedSettings
 import com.projectgraphite.duet.core.TlsIdentity
 import com.projectgraphite.duet.core.TrustStore
+import com.projectgraphite.duet.core.linkStatus
+import com.projectgraphite.duet.core.toggle
 import com.projectgraphite.duet.core.capture.ScreenCapture
 import com.projectgraphite.duet.core.protocol.Bluetooth
+import com.projectgraphite.duet.core.protocol.BluetoothState
 import com.projectgraphite.duet.core.protocol.Credentials
 import com.projectgraphite.duet.core.protocol.DISCOVERY_PORT
 import com.projectgraphite.duet.core.protocol.Disconnect
@@ -33,6 +47,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -40,9 +55,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -87,6 +105,18 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     private val _connectedOverBluetooth = MutableStateFlow(false)
     override val connectedOverBluetooth: StateFlow<Boolean> = _connectedOverBluetooth.asStateFlow()
 
+    private val running = MutableStateFlow(false)
+    private val connecting = MutableStateFlow(0)
+    private val reconnecting = MutableStateFlow(false)
+    private val nearbyAllowed = MutableStateFlow(nearbyGranted())
+    private val disconnectedOnPc = preferences.flag("disconnectedOnPc", false)
+    private val settingStore = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val statusScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var reconnectWindow: Job? = null
+
+    override val settings = SharedSettings({ settingStore.getString(it, null) }, { id, value -> settingStore.edit { putString(id, value) } }, ::send)
+    override val disclosure = Disclosure(context, preferences)
+
     override val capture = ScreenCapture(context) { type, active -> foreground(type, active) }
     override val control: Control? by lazy { features.firstNotNullOfOrNull { it.control } }
 
@@ -104,9 +134,32 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     @Volatile private var foreground: ((Int) -> Unit)? = null
     private var foregroundTypes = 0
 
+    override val status: StateFlow<LinkStatus> = combine(
+        combine(running, preferences.stayAvailable.state, trust.pcs, pairing.pendingPairing, connecting) { up, stay, pcs, pending, handshakes ->
+            listOf(up, stay, pcs.isNotEmpty(), pending != null, handshakes > 0)
+        },
+        combine(
+            combine(_connectedPc, _connectedOverBluetooth) { pc, bridged -> bridged.takeIf { pc != null } },
+            reconnecting, preferences.disconnected.state, disconnectedOnPc.state,
+        ) { transport, dropped, disconnected, byPc ->
+            Triple(transport, dropped, if (!disconnected) null else if (byPc) DisconnectedOn.Pc else DisconnectedOn.Phone)
+        },
+        combine(localNetworks.available, bluetooth.state, bluetooth.pairedWithComputer, nearbyAllowed) { network, radio, bonded, nearby ->
+            Triple(network, radio == BluetoothState.Ready && bonded, nearby)
+        },
+    ) { (up, stay, paired, pending, handshaking), (transport, dropped, disconnectedOn), (network, bluetoothReady, nearby) ->
+        linkStatus(LinkFacts(up, stay, paired, pending, handshaking, transport != null, transport == true, dropped, disconnectedOn, network, bluetoothReady, nearby))
+    }.stateIn(statusScope, SharingStarted.Eagerly, LinkStatus(LinkState.Stopped))
+
     val features = featuresOf(this)
     private val registry = MessageRegistry(features)
     val ongoing: Flow<List<Ongoing>> = combine(features.map { it.ongoing }) { all -> all.filterNotNull() }
+    val quickActions = features.flatMap { it.quickActions }
+    val homes: Flow<List<FeatureHome>> = combine(features.map { it.home }) { it.toList() }
+
+    init {
+        settings.declare(LINK_SETTINGS + features.flatMap { it.settings })
+    }
 
     fun start(foreground: (types: Int) -> Unit) {
         if (scope != null) return
@@ -136,13 +189,21 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
         linkScope.launch { acceptSessions(server) }
         bluetooth.start(linkScope, server.localPort)
         localNetworks.hold()
+        running.value = true
         linkScope.launch { bluetooth.state.collect { session.get()?.post(Bluetooth(it)) } }
+        linkScope.launch {
+            localNetworks.available.collect { available ->
+                if (!available) session.get()?.takeIf { !_connectedOverBluetooth.value }?.close("Wi-Fi was lost")
+            }
+        }
     }
 
     fun stop() {
         val linkScope = scope ?: return
         scope = null
         foreground = null
+        running.value = false
+        reconnecting.value = false
         session.get()?.record("service stop")
         val teardown = CoroutineScope(Dispatchers.IO).launch {
             val ending = streams.keys.map { stream -> linkScope.launch { stream.stop("service stop") } }
@@ -165,13 +226,18 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     }
 
     fun refresh() {
+        nearbyAllowed.value = nearbyGranted()
         synchronized(this) { foreground?.invoke(foregroundTypes) }
         features.forEach { it.refresh() }
         bluetooth.refresh()
     }
 
+    fun focused(activity: Context) = features.forEach { it.focused(activity) }
+
     fun disconnect() {
+        disconnectedOnPc.set(false)
         preferences.disconnected.set(true)
+        reconnecting.value = false
         resumeRequested = false
         scope?.launch { streams.keys.forEach { it.stop("phone Disconnect") } }
         session.get()?.let { active ->
@@ -350,19 +416,29 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
 
     private fun hello(socket: SSLSocket, input: InputStream, output: OutputStream, hello: Hello) {
         val pc = trust.find(hello.pcId)
-        when {
-            pc == null -> output.writeMessage(Rejected("unknown-pc"))
-            !trust.verify(hello.pcId, hello.token) -> output.writeMessage(Rejected("bad-token"))
-            preferences.disconnected.state.value && !hello.resume -> output.writeMessage(Rejected("disconnected"))
-            else -> {
-                if (hello.resume) preferences.disconnected.set(false)
-                if (pc.name != hello.pcName) trust.rename(pc.id, hello.pcName)
-                runSession(socket, input, output, pc.id)
+        connecting.update { it + 1 }
+        var handshaking = true
+        val ready = {
+            if (handshaking) connecting.update { it - 1 }
+            handshaking = false
+        }
+        try {
+            when {
+                pc == null -> output.writeMessage(Rejected("unknown-pc"))
+                !trust.verify(hello.pcId, hello.token) -> output.writeMessage(Rejected("bad-token"))
+                preferences.disconnected.state.value && !hello.resume -> output.writeMessage(Rejected("disconnected"))
+                else -> {
+                    if (hello.resume) preferences.disconnected.set(false)
+                    if (pc.name != hello.pcName) trust.rename(pc.id, hello.pcName)
+                    runSession(socket, input, output, pc.id, ready)
+                }
             }
+        } finally {
+            ready()
         }
     }
 
-    private fun runSession(socket: SSLSocket, input: InputStream, output: OutputStream, pcId: String) {
+    private fun runSession(socket: SSLSocket, input: InputStream, output: OutputStream, pcId: String, ready: () -> Unit = { }) {
         val linkScope = scope ?: return
         val overBluetooth = socket.isBridged()
         val active = Session(socket, output, pcId, linkScope)
@@ -370,9 +446,13 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
         active.post(DeviceInfo.welcome(context, preferences.deviceId))
         active.post(Bluetooth(bluetooth.state.value))
         session.getAndSet(active)?.close("replaced by a new session")
+        settings.announce()
         features.forEach { it.connected(overBluetooth) }
+        reconnectWindow?.cancel()
+        reconnecting.value = false
         _connectedOverBluetooth.value = overBluetooth
         _connectedPc.value = trust.find(pcId)
+        ready()
         socket.soTimeout = SESSION_TIMEOUT_MILLIS
         var ended = "PC closed the connection"
         try {
@@ -393,6 +473,7 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
         } finally {
             active.close(ended)
             val teardown = if (session.compareAndSet(active, null)) {
+                expectBack(pcId)
                 _connectedPc.value = null
                 _connectedOverBluetooth.value = false
                 val ending = streams.filterValues { it == pcId }.keys
@@ -416,11 +497,13 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
                 return false
             }
             "disconnect" -> {
+                disconnectedOnPc.set(true)
                 preferences.disconnected.set(true)
                 active.record("PC disconnected")
                 stopStreams(active.pcId, "PC disconnected")
                 return false
             }
+            "settings", "setSetting" -> settings.receive(type, body)
             else -> registry.sessionMessages[type]?.receive(type, body)
         }
         return true
@@ -428,9 +511,23 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
 
     private inline fun <reified T> Session.post(message: T): Unit = enqueue(DuetJson.encodeToString(message))
 
+    private fun expectBack(pcId: String) {
+        if (preferences.disconnected.state.value || trust.find(pcId) == null || scope == null) return
+        reconnecting.value = true
+        reconnectWindow?.cancel()
+        reconnectWindow = statusScope.launch {
+            delay(RECONNECT_MILLIS)
+            reconnecting.value = false
+        }
+    }
+
+    private fun nearbyGranted() = NEARBY_PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
     private companion object {
         const val HANDSHAKE_TIMEOUT_MILLIS = 15_000
-        const val SESSION_TIMEOUT_MILLIS = 30_000
+        const val SESSION_TIMEOUT_MILLIS = 15_000
+        const val RECONNECT_MILLIS = 45_000L
+        val LINK_SETTINGS = listOf(toggle("link.stopOnLock", "Stop when the PC locks or sleeps", Owner.Pc, false))
         const val MAX_UNIDENTIFIED = 8
         const val MAX_UNIDENTIFIED_PER_PEER = 2
         const val RETRY_MILLIS = 1_000L

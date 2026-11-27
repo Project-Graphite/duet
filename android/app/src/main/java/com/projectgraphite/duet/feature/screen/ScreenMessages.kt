@@ -13,7 +13,7 @@ data class ScreenStreamRequest(val maxSize: Int, val fps: Int, val bitrate: Int,
 }
 
 @Serializable
-data class ScreenReady(val codec: String, val width: Int, val height: Int, val fps: Int, val control: Boolean, val t: String = "streamReady")
+data class ScreenReady(val codec: String, val width: Int, val height: Int, val fps: Int, val control: Boolean, val displayRefresh: Int, val t: String = "streamReady")
 
 @Serializable
 data class ScreenRequest(val on: Boolean, val t: String = "screenRequest")

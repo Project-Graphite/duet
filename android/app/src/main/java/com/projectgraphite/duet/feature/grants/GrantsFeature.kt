@@ -74,12 +74,11 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
         grants.map { granted ->
             FeatureHome(
                 extras = listOf(
-                    Extra("No prompt on the phone", "Your PC can show this screen and play its sound without Android asking on the phone each time.", extraState(granted.projectMedia, granted.secureSettings)),
+                    Extra("No prompt on the phone", extraState(granted.projectMedia, granted.secureSettings), "Your PC starts the screen and audio without Android asking each time."),
                     Extra(
                         "Start from your PC anytime",
-                        "Your PC can start the screen, audio or camera while the phone is locked or in your pocket.",
                         extraState(granted.overlay, granted.secureSettings),
-                        action = if (granted.overlay) null else HomeAction("Allow in settings") {
+                        "Your PC starts the screen, audio or camera while the phone is locked or in your pocket.", if (granted.overlay) null else HomeAction("Allow in settings") {
                             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                     ),

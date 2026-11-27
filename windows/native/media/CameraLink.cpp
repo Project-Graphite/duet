@@ -55,9 +55,10 @@ CameraLink::~CameraLink()
     Stop();
 }
 
-HRESULT CameraLink::Start(Listener listener)
+HRESULT CameraLink::Start(Listener listener, const wchar_t* pipeName)
 {
     listener_ = std::move(listener);
+    pipeName_ = pipeName;
     HANDLE token = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
         return LastError();
@@ -144,7 +145,7 @@ HRESULT CameraLink::Listen(DWORD flags)
         return LastError();
     }
     SECURITY_ATTRIBUTES attributes{sizeof attributes, security_.get(), FALSE};
-    const HANDLE pipe = CreateNamedPipeW(CameraPipeName, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | flags,
+    const HANDLE pipe = CreateNamedPipeW(pipeName_, PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | flags,
         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, static_cast<DWORD>(clients_.size()) + 1, 1 << 20, 4096, 0, &attributes);
     if (pipe == INVALID_HANDLE_VALUE) {
         return LastError();
@@ -213,14 +214,14 @@ void CameraLink::Run()
                 const auto slot = std::find_if(clients_.begin(), clients_.end(), [owner](const auto& client) { return client.get() == owner; });
                 if (FAILED(Complete(*owner, events, eventCount))) {
                     if (owner->opened) {
-                        events[eventCount++] = {DUET_CAMERA_CLOSED, owner->id, 0, 0, owner->process};
+                        events[eventCount++] = {DUET_CAMERA_CLOSED, owner->id, 0, 0, 0, owner->process};
                     }
                     slot->reset();
                 }
             }
         }
         for (size_t index = 0; index < eventCount; ++index) {
-            listener_(events[index].kind, events[index].client, events[index].width, events[index].height, events[index].process);
+            listener_(events[index].kind, events[index].client, events[index].width, events[index].height, events[index].fps, events[index].process);
         }
     }
     std::lock_guard lock(mutex_);
@@ -240,20 +241,22 @@ HRESULT CameraLink::Complete(Client& client, Event* events, size_t& eventCount)
     client.buffered += received;
     while (client.buffered > 0) {
         DWORD consumed = 1;
-        if (client.buffer[0] == CameraMessageOpened) {
-            if (client.buffered < CameraOpenedSize) {
+        if (client.buffer[0] == CameraMessageOpened || client.buffer[0] == CameraMessageOpenedAtRate) {
+            const bool rated = client.buffer[0] == CameraMessageOpenedAtRate;
+            consumed = rated ? CameraOpenedAtRateSize : CameraOpenedSize;
+            if (client.buffered < consumed) {
                 break;
             }
             const uint32_t width = ReadBigEndian32(client.buffer + 1);
             const uint32_t height = ReadBigEndian32(client.buffer + 5);
-            if (client.opened || !((width == 1920 && height == 1080) || (width == 1280 && height == 720))) {
+            const uint32_t fps = rated ? ReadBigEndian32(client.buffer + 9) : 30;
+            if (client.opened || !((width == 1920 && height == 1080) || (width == 1280 && height == 720)) || (fps != 30 && fps != 60)) {
                 return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             }
             client.opened = true;
-            events[eventCount++] = {DUET_CAMERA_OPENED, client.id, width, height, client.process};
-            consumed = CameraOpenedSize;
+            events[eventCount++] = {DUET_CAMERA_OPENED, client.id, width, height, fps, client.process};
         } else if (client.buffer[0] == CameraMessageKeyFrame) {
-            events[eventCount++] = {DUET_CAMERA_KEY_FRAME_NEEDED, client.id, 0, 0, client.process};
+            events[eventCount++] = {DUET_CAMERA_KEY_FRAME_NEEDED, client.id, 0, 0, 0, client.process};
         } else {
             return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
         }

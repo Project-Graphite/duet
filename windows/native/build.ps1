@@ -1,4 +1,7 @@
+param([string]$Version = "0.0.0")
 $ErrorActionPreference = "Stop"
+if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)$') { throw "Version must look like 1.2.3, not '$Version'." }
+$numericVersion = "$($Matches[1]),$($Matches[2]),$($Matches[3]),0"
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
 $vcvars = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find "VC\Auxiliary\Build\vcvars64.bat" | Select-Object -First 1
@@ -14,10 +17,40 @@ $compile = @(
 $link = @("/DEBUG", "/OPT:REF", "/OPT:ICF", "/guard:cf", "/CETCOMPAT", "/DYNAMICBASE", "/NXCOMPAT")
 $mediaFoundation = @("mfplat.lib", "mfuuid.lib", "mfreadwrite.lib", "wmcodecdspuuid.lib", "ole32.lib", "oleaut32.lib", "propsys.lib")
 
-function Build-Binary([string]$Name, [string[]]$Sources, [string[]]$Libraries, [string[]]$Options = @(), [string[]]$LinkOptions = @()) {
+function Build-Binary([string]$Name, [string]$Description, [string[]]$Sources, [string[]]$Libraries, [string[]]$Options = @(), [string[]]$LinkOptions = @()) {
     $intermediate = Join-Path $obj $Name
     New-Item -ItemType Directory -Force $intermediate | Out-Null
-    & cl.exe @compile @Options "/Fo$intermediate\" "/Fd$(Join-Path $intermediate 'compile.pdb')" "/Fe$(Join-Path $stage $Name)" @Sources `
+    $resource = Join-Path $intermediate "version.res"
+    Set-Content (Join-Path $intermediate "version.rc") -Encoding ascii -Value @(
+        "1 VERSIONINFO",
+        "FILEVERSION $numericVersion",
+        "PRODUCTVERSION $numericVersion",
+        "FILEOS 0x40004",
+        "FILETYPE $(if ($Name.EndsWith('.dll')) { '0x2' } else { '0x1' })",
+        "BEGIN",
+        "  BLOCK `"StringFileInfo`"",
+        "  BEGIN",
+        "    BLOCK `"040904b0`"",
+        "    BEGIN",
+        "      VALUE `"CompanyName`", `"Project Graphite`"",
+        "      VALUE `"FileDescription`", `"$Description`"",
+        "      VALUE `"FileVersion`", `"$Version`"",
+        "      VALUE `"InternalName`", `"$([IO.Path]::GetFileNameWithoutExtension($Name))`"",
+        "      VALUE `"LegalCopyright`", `"Copyright (c) 2026 Project Graphite contributors`"",
+        "      VALUE `"OriginalFilename`", `"$Name`"",
+        "      VALUE `"ProductName`", `"Duet`"",
+        "      VALUE `"ProductVersion`", `"$Version`"",
+        "    END",
+        "  END",
+        "  BLOCK `"VarFileInfo`"",
+        "  BEGIN",
+        "    VALUE `"Translation`", 0x409, 1200",
+        "  END",
+        "END"
+    )
+    & rc.exe /nologo /fo $resource (Join-Path $intermediate "version.rc")
+    if ($LASTEXITCODE) { throw "Compiling the version resource of $Name failed." }
+    & cl.exe @compile @Options "/Fo$intermediate\" "/Fd$(Join-Path $intermediate 'compile.pdb')" "/Fe$(Join-Path $stage $Name)" @Sources $resource `
         /link @link @LinkOptions "/IMPLIB:$(Join-Path $obj ([IO.Path]::ChangeExtension($Name, '.lib')))" "/PDB:$(Join-Path $stage ([IO.Path]::ChangeExtension($Name, '.pdb')))" @Libraries
     if ($LASTEXITCODE) { throw "Building $Name failed." }
 }
@@ -37,16 +70,18 @@ try {
     $encoder = Join-Path $PSScriptRoot "tools\Encoder.cpp"
     $toolLibraries = $mediaFoundation + @((Join-Path $obj "DuetMedia.lib"), "advapi32.lib", "user32.lib")
 
-    Build-Binary "DuetCamera.dll" (@(Get-ChildItem (Join-Path $PSScriptRoot "camera") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
+    Build-Binary "DuetCamera.dll" "Duet virtual camera" (@(Get-ChildItem (Join-Path $PSScriptRoot "camera") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
         ($mediaFoundation + @("advapi32.lib", "runtimeobject.lib")) @("/LD") @("/DEF:$(Join-Path $PSScriptRoot 'camera\DuetCamera.def')")
-    Build-Binary "DuetMedia.dll" (@(Get-ChildItem (Join-Path $PSScriptRoot "media") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
+    Build-Binary "DuetCameraTest.dll" "Duet virtual camera for the test harness" (@(Get-ChildItem (Join-Path $PSScriptRoot "camera") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
+        ($mediaFoundation + @("advapi32.lib", "runtimeobject.lib")) @("/LD", "/DDUET_TEST_PIPE") @("/DEF:$(Join-Path $PSScriptRoot 'camera\DuetCamera.def')")
+    Build-Binary "DuetMedia.dll" "Duet media playback" (@(Get-ChildItem (Join-Path $PSScriptRoot "media") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
         ($mediaFoundation + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib", "d3d11.lib", "dxgi.lib", "user32.lib", "advapi32.lib", "avrt.lib", "dwmapi.lib", "shell32.lib")) `
         @("/LD", "/DDUET_MEDIA_EXPORTS") @("/DELAYLOAD:mfsensorgroup.dll")
-    Build-Binary "DuetFeed.exe" @((Join-Path $PSScriptRoot "tools\Feed.cpp"), $encoder, $cameraLink) ($toolLibraries + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib")) @() @("/DELAYLOAD:mfsensorgroup.dll")
-    Build-Binary "DuetCameraClient.exe" @(Join-Path $PSScriptRoot "tools\CameraClient.cpp") ($mediaFoundation + "mf.lib")
-    Build-Binary "DuetLatency.exe" @((Join-Path $PSScriptRoot "tools\Latency.cpp"), $encoder, $cameraLink) ($toolLibraries + "mf.lib")
+    Build-Binary "DuetFeed.exe" "Duet test feed" @((Join-Path $PSScriptRoot "tools\Feed.cpp"), $encoder, $cameraLink) ($toolLibraries + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib")) @() @("/DELAYLOAD:mfsensorgroup.dll")
+    Build-Binary "DuetCameraClient.exe" "Duet camera test client" @(Join-Path $PSScriptRoot "tools\CameraClient.cpp") ($mediaFoundation + "mf.lib")
+    Build-Binary "DuetLatency.exe" "Duet latency probe" @((Join-Path $PSScriptRoot "tools\Latency.cpp"), $encoder, $cameraLink, $decoder) ($toolLibraries + "mf.lib")
     Copy-Item (Join-Path $stage "*") $bin -Force
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }
 }
-Write-Output "Built $bin"
+Write-Output "Built $bin (version $Version)"

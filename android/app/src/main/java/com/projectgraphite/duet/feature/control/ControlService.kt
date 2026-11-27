@@ -2,7 +2,10 @@ package com.projectgraphite.duet.feature.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.PixelFormat
 import android.graphics.Path
 import android.graphics.Point
 import android.hardware.display.DisplayManager
@@ -11,13 +14,17 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.Display
 import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.projectgraphite.duet.feature
 
 class ControlService : AccessibilityService(), GestureSink {
     private val gestures = PointerGestures(this, SystemClock::uptimeMillis)
     private var stroke: GestureDescription.StrokeDescription? = null
+    private var chipShown = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -29,7 +36,30 @@ class ControlService : AccessibilityService(), GestureSink {
         return super.onUnbind(intent)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
+        val shown = windows.any { window ->
+            window.type == AccessibilityWindowInfo.TYPE_SYSTEM && window.root?.findAccessibilityNodeInfosByViewId(CLIPBOARD_CHIP)?.isNotEmpty() == true
+        }
+        if (shown && !chipShown) feature<ControlFeature>().copiedOnPhone()
+        chipShown = shown
+    }
+
+    fun readClipboard(result: (ClipData?) -> Unit) {
+        val windows = getSystemService(WindowManager::class.java)
+        val probe = View(this)
+        windows.addView(
+            probe,
+            WindowManager.LayoutParams(
+                1, 1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM, PixelFormat.TRANSLUCENT,
+            ),
+        )
+        probe.post {
+            result(getSystemService(ClipboardManager::class.java).primaryClip)
+            windows.removeView(probe)
+        }
+    }
 
     override fun onInterrupt() = Unit
 
@@ -61,6 +91,13 @@ class ControlService : AccessibilityService(), GestureSink {
     override fun swipe(from: Spot, to: Spot, millis: Long, gesture: Int) = send(GestureDescription.StrokeDescription(line(from, to), 0, millis), gesture)
 
     fun key(key: String): Boolean {
+        val edit = when (key) {
+            "copy" -> android.R.id.copy
+            "cut" -> android.R.id.cut
+            "paste" -> android.R.id.paste
+            else -> null
+        }
+        if (edit != null) return editText(edit)
         val global = when (key) {
             "back" -> GLOBAL_ACTION_BACK
             "home" -> GLOBAL_ACTION_HOME
@@ -95,6 +132,22 @@ class ControlService : AccessibilityService(), GestureSink {
             KeyEvent.KEYCODE_DEL -> setText(field, field.text?.toString().orEmpty().dropLast(1))
             else -> false
         }
+    }
+
+    private fun editText(id: Int): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val connection = inputMethod?.currentInputConnection ?: return false
+            connection.performContextMenuAction(id)
+            return true
+        }
+        val field = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        return field.performAction(
+            when (id) {
+                android.R.id.copy -> AccessibilityNodeInfo.ACTION_COPY
+                android.R.id.cut -> AccessibilityNodeInfo.ACTION_CUT
+                else -> AccessibilityNodeInfo.ACTION_PASTE
+            },
+        )
     }
 
     fun text(value: String): Boolean {
@@ -146,5 +199,6 @@ class ControlService : AccessibilityService(), GestureSink {
     private companion object {
         const val SCROLL_STEP = 0.1f
         const val SCROLL_MILLIS = 200L
+        const val CLIPBOARD_CHIP = "com.android.systemui:id/clipboard_ui"
     }
 }

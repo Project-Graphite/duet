@@ -36,6 +36,7 @@ class UprightRenderer(context: Context, val output: VideoSize) {
     @Volatile private var deviceRotation = 0
     @Volatile private var natural = output
     @Volatile private var mirrored = false
+    @Volatile private var locked = "auto"
 
     private val orientation = object : OrientationEventListener(context) {
         override fun onOrientationChanged(degrees: Int) {
@@ -79,6 +80,10 @@ class UprightRenderer(context: Context, val output: VideoSize) {
         mirrored = front
     }
 
+    fun lock(mode: String) {
+        locked = mode
+    }
+
     fun release() {
         orientation.disable()
         handler.post {
@@ -97,7 +102,7 @@ class UprightRenderer(context: Context, val output: VideoSize) {
     private fun draw() {
         texture.updateTexImage()
         texture.getTransformMatrix(textureMatrix)
-        val rotation = deviceRotation
+        val rotation = lockedRotation(deviceRotation, locked)
         val image = natural
         val upright = if (rotation % 180 == 0) image else VideoSize(image.height, image.width)
         val scale = min(output.width.toFloat() / upright.width, output.height.toFloat() / upright.height)

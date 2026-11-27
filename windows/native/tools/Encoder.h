@@ -6,6 +6,7 @@
 #include <strmif.h>
 #include <codecapi.h>
 
+#include <random>
 #include <vector>
 
 namespace duet::tools {
@@ -18,7 +19,7 @@ struct EncodedPacket {
 
 class Encoder {
 public:
-    HRESULT Initialize(UINT32 width, UINT32 height, UINT32 fps, UINT32 bitrate);
+    HRESULT Initialize(UINT32 width, UINT32 height, UINT32 fps, UINT32 bitrate, bool noisy = false);
     HRESULT Encode(UINT32 index, std::vector<EncodedPacket>& packets);
     HRESULT ForceKeyFrame();
 
@@ -32,6 +33,8 @@ private:
     UINT32 height_ = 0;
     UINT32 fps_ = 0;
     bool configSent_ = false;
+    bool noisy_ = false;
+    std::mt19937 noise_;
 };
 
 }

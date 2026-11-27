@@ -42,6 +42,7 @@ HRESULT Read(int argc, wchar_t** argv)
     const UINT32 width = Number(argc, argv, L"--width", 1280);
     const UINT32 height = Number(argc, argv, L"--height", 720);
     const UINT32 frames = Number(argc, argv, L"--frames", 150);
+    const UINT32 fps = Number(argc, argv, L"--fps", 30);
     const UINT32 minimumStream = Number(argc, argv, L"--expect-stream", 0);
     const UINT32 minimumVideo = Number(argc, argv, L"--expect-video", 0);
     const bool expectsVideo = Option(argc, argv, L"--expect-video", nullptr) != nullptr;
@@ -57,7 +58,7 @@ HRESULT Read(int argc, wchar_t** argv)
         RETURN_IF_FAILED(control->SetDefaultAllocator(0, allocator.Get()));
     }
     ComPtr<IMFSourceReader> reader;
-    RETURN_IF_FAILED(CreateCameraReader(source.Get(), width, height, Flag(argc, argv, L"--shared"), reader));
+    RETURN_IF_FAILED(CreateCameraReader(source.Get(), width, height, fps, Flag(argc, argv, L"--shared"), reader));
     const LONGLONG ready = Now();
     UINT32 counts[4] = {};
     UINT32 backwards = 0;
@@ -67,6 +68,7 @@ HRESULT Read(int argc, wchar_t** argv)
     bool seen = false;
     LONGLONG previousTime = -1;
     UINT32 timeErrors = 0;
+    UINT32 durationErrors = 0;
     LONGLONG maximumGap = 0;
     LONGLONG previousArrival = 0;
     LONGLONG firstSample = 0;
@@ -91,6 +93,8 @@ HRESULT Read(int argc, wchar_t** argv)
         previousArrival = arrival;
         firstSample = firstSample != 0 ? firstSample : arrival;
         timeErrors += time <= previousTime ? 1 : 0;
+        LONGLONG duration = 0;
+        durationErrors += FAILED(sample->GetSampleDuration(&duration)) || duration != 10'000'000 / fps ? 1 : 0;
         previousTime = time;
         FrameKind kind = FrameKind::Unrecognised;
         UINT32 index = 0;
@@ -119,19 +123,19 @@ HRESULT Read(int argc, wchar_t** argv)
     const UINT32 video = counts[static_cast<size_t>(FrameKind::Video)];
     const UINT32 unrecognised = counts[static_cast<size_t>(FrameKind::Unrecognised)];
     const auto since = [opening](LONGLONG moment) { return moment != 0 ? Milliseconds(moment - opening) : -1.0; };
-    const double fps = framesAfterStart > 1 ? (framesAfterStart - 1) * 1000.0 / Milliseconds(lastFrame - firstFrame) : 0.0;
-    const bool passed = timeErrors == 0 && unrecognised == 0 && (!expectsVideo || video >= minimumVideo) &&
+    const double framesPerSecond = framesAfterStart > 1 ? (framesAfterStart - 1) * 1000.0 / Milliseconds(lastFrame - firstFrame) : 0.0;
+    const bool passed = timeErrors == 0 && durationErrors == 0 && unrecognised == 0 && (!expectsVideo || video >= minimumVideo) &&
         (expectsVideo || video == 0) && pattern >= minimumStream;
     std::wprintf(L"%u frames %ux%u: %u placeholder, %u pattern, %u video, %u unrecognised; %.1f fps over non-placeholder frames\n", frames, width, height,
-        placeholder, pattern, video, unrecognised, fps);
+        placeholder, pattern, video, unrecognised, framesPerSecond);
     std::wprintf(L"camera activated after %.0f ms, reader ready after %.0f ms, first sample after %.0f ms, first non-placeholder frame after %.0f ms\n",
         since(activated), since(ready), since(firstSample), since(firstFrame));
-    std::wprintf(L"pattern indices %u..%u, %u skipped, %u backwards; maximum gap between samples %.0f ms; %u non-increasing timestamps\n", first, last,
-        skipped, backwards, Milliseconds(maximumGap), timeErrors);
+    std::wprintf(L"pattern indices %u..%u, %u skipped, %u backwards; maximum gap between samples %.0f ms; %u non-increasing timestamps, %u wrong durations\n", first, last,
+        skipped, backwards, Milliseconds(maximumGap), timeErrors, durationErrors);
     std::wprintf(L"RESULT pass=%d width=%u height=%u frames=%u placeholder=%u pattern=%u video=%u unrecognised=%u activate_ms=%.0f reader_ms=%.0f "
-                 L"first_sample_ms=%.0f first_frame_ms=%.0f fps=%.2f max_gap_ms=%.0f timestamp_errors=%u pattern_skipped=%u pattern_backwards=%u\n",
+                 L"first_sample_ms=%.0f first_frame_ms=%.0f fps=%.2f max_gap_ms=%.0f timestamp_errors=%u duration_errors=%u pattern_skipped=%u pattern_backwards=%u\n",
         passed ? 1 : 0, width, height, frames, placeholder, pattern, video, unrecognised, since(activated), since(ready), since(firstSample),
-        since(firstFrame), fps, Milliseconds(maximumGap), timeErrors, skipped, backwards);
+        since(firstFrame), framesPerSecond, Milliseconds(maximumGap), timeErrors, durationErrors, skipped, backwards);
     return passed ? S_OK : E_FAIL;
 }
 
@@ -139,7 +143,7 @@ HRESULT Read(int argc, wchar_t** argv)
 int wmain(int argc, wchar_t** argv)
 {
     if (argc < 2) {
-        std::wprintf(L"usage: DuetCameraClient list | read [--dll path [--allocator]] [--name text] [--shared] [--width W] [--height H] [--frames N] [--expect-stream N] [--expect-video N]\n");
+        std::wprintf(L"usage: DuetCameraClient list | read [--dll path [--allocator]] [--name text] [--shared] [--width W] [--height H] [--fps 30|60] [--frames N] [--expect-stream N] [--expect-video N]\n");
         return 2;
     }
     ComScope com;

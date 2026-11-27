@@ -111,7 +111,9 @@ namespace Duet.E2E
             }
         }
 
-        public async Task SetToggleAsync(string text, bool on)
+        public Task SetToggleAsync(string text, bool on) => ToggleAsync(text, on);
+
+        public async Task<bool> ToggleAsync(string text, bool? on = null)
         {
             for (var swipe = 0; swipe < 6; swipe++) await ShellAsync("input swipe 540 700 540 1800 200");
             for (var swipes = 0; swipes < 10; swipes++)
@@ -126,8 +128,10 @@ namespace Duet.E2E
                 if (row != null && bounds(row)[3] < 2100)
                 {
                     var box = bounds(row);
-                    if (((string)row.Attribute("checked") == "true") != on) await ShellAsync("input tap " + (box[0] + box[2]) / 2 + " " + (box[1] + box[3]) / 2);
-                    return;
+                    var isOn = (string)row.Attribute("checked") == "true";
+                    if (on == null || isOn == on) return isOn;
+                    await ShellAsync("input tap " + (box[0] + box[2]) / 2 + " " + (box[1] + box[3]) / 2);
+                    return on.Value;
                 }
                 await ShellAsync("input swipe 540 1800 540 900 300");
             }

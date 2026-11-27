@@ -50,7 +50,7 @@ namespace Duet
             }
             catch (Exception error) when (error is DllNotFoundException || error is EntryPointNotFoundException || error is BadImageFormatException)
             {
-                Log.Write("media component unusable: " + error.Message);
+                Log.Write("media component unusable: " + Log.Describe(error));
                 return false;
             }
         });
@@ -79,7 +79,7 @@ namespace Duet
         }
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        public delegate void CameraCallback(IntPtr context, int kind, uint client, uint width, uint height);
+        public delegate void CameraCallback(IntPtr context, int kind, uint client, uint width, uint height, uint fps);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void VideoCallback(IntPtr context, ref VideoEvent videoEvent);

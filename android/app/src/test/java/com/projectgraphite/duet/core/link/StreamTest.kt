@@ -29,11 +29,11 @@ class StreamTest {
         val stream = stream()
         stream.pending("permission")
         stream.pending("tap")
-        stream.ready(CameraReady("h264", 1280, 720, 30, Facing.Back, listOf(Facing.Back, Facing.Front)))
+        stream.ready(CameraReady("h264", 1280, 720, 30, Facing.Back, listOf(Facing.Back, Facing.Front), listOf(30, 60)))
         assertEquals(
             """{"reason":"permission","t":"streamPending"}""" + "\n" +
                 """{"reason":"tap","t":"streamPending"}""" + "\n" +
-                """{"codec":"h264","width":1280,"height":720,"fps":30,"facing":"back","facings":["back","front"],"t":"streamReady"}""" + "\n",
+                """{"codec":"h264","width":1280,"height":720,"fps":30,"facing":"back","facings":["back","front"],"rates":[30,60],"t":"streamReady"}""" + "\n",
             sent.toString(Charsets.UTF_8.name()),
         )
     }
@@ -85,7 +85,7 @@ class StreamTest {
         assertEquals("phone Disconnect, rejected declined sent", pending.endedBy)
         sent.reset()
         val streaming = stream()
-        streaming.ready(CameraReady("h264", 640, 480, 30, Facing.Back, listOf(Facing.Back)))
+        streaming.ready(CameraReady("h264", 640, 480, 30, Facing.Back, listOf(Facing.Back), listOf(30)))
         sent.reset()
         streaming.stop("service stop")
         assertEquals(Stream.END_OF_STREAM, sent.toByteArray()[0].toInt())

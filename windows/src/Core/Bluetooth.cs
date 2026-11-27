@@ -46,7 +46,7 @@ namespace Duet
             }
             catch (Exception error) when (error is COMException || error is UnauthorizedAccessException)
             {
-                Log.Write("bluetooth radio unavailable: " + error.Message);
+                Log.Write("bluetooth radio unavailable: " + Log.Describe(error));
                 return;
             }
             if (found == null) return;

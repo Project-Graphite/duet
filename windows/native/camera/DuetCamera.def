@@ -1,4 +1,3 @@
-LIBRARY DuetCamera
 EXPORTS
     DllCanUnloadNow PRIVATE
     DllGetClassObject PRIVATE

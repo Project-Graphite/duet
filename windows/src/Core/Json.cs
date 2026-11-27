@@ -24,7 +24,7 @@ namespace Duet
             }
             catch (Exception error) when (error is ArgumentException || error is InvalidOperationException || error.GetBaseException() is FormatException || error.GetBaseException() is OverflowException)
             {
-                problem = error.Message;
+                problem = Log.Describe(error);
             }
             var bad = path + ".bad";
             File.Delete(bad);

@@ -27,7 +27,11 @@ private:
     static DWORD WINAPI Work(void* context);
     HRESULT Pump();
     HRESULT Offer(const Microsoft::WRL::ComPtr<IMFSample>& frame);
-    bool HasPendingRequest();
+    HRESULT ReleaseHeld();
+    bool FillerDue();
+    LONGLONG NextDelivery();
+    LONGLONG Due(LONGLONG now) const;
+    bool Allowed(LONGLONG now, bool filler);
     HRESULT Deliver(IMFSample* frame, IUnknown* token);
     HRESULT JoinWorker();
     void ClearRequests();
@@ -38,6 +42,10 @@ private:
     MF_STREAM_STATE state_ = MF_STREAM_STATE_STOPPED;
     UINT32 width_ = 0;
     UINT32 height_ = 0;
+    UINT32 fps_ = 30;
+    LONGLONG interval_ = 10'000'000 / 30;
+    LONGLONG start_ = 0;
+    LONGLONG delivered_ = 0;
     std::array<Microsoft::WRL::ComPtr<IUnknown>, 32> pending_;
     size_t pendingHead_ = 0;
     size_t pendingCount_ = 0;

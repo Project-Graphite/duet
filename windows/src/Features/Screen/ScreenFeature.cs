@@ -1,11 +1,80 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 namespace Duet
 {
+    partial class Settings
+    {
+        public string ScreenFps = "auto";
+        public string ScreenQuality = "balanced";
+        public string ScreenSize = "1920";
+    }
+
     sealed class ScreenFeature : Feature
     {
+        static readonly Dictionary<string, int> BaseBitrates = new Dictionary<string, int> { ["1280"] = 4000000, ["1920"] = 8000000, ["2560"] = 14000000, ["native"] = 20000000 };
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct CursorPoint
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct MonitorDetails
+        {
+            public int Size;
+            public int MonitorLeft, MonitorTop, MonitorRight, MonitorBottom;
+            public int WorkLeft, WorkTop, WorkRight, WorkBottom;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string Device;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DisplayMode
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string DeviceName;
+            public short SpecVersion, DriverVersion, Size, DriverExtra;
+            public int Fields, PositionX, PositionY, Orientation, FixedOutput;
+            public short Color, Duplex, YResolution, TTOption, Collate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string FormName;
+            public short LogPixels;
+            public int BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, DisplayFrequency;
+            public int IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+        }
+
+        [DllImport("user32.dll")]
+        static extern bool GetCursorPos(out CursorPoint point);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr MonitorFromPoint(CursorPoint point, uint flags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorDetails details);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern bool EnumDisplaySettings(string device, int mode, ref DisplayMode settings);
+
+        static int MonitorRefresh()
+        {
+            GetCursorPos(out var cursor);
+            var details = new MonitorDetails { Size = Marshal.SizeOf(typeof(MonitorDetails)) };
+            var mode = new DisplayMode { Size = (short)Marshal.SizeOf(typeof(DisplayMode)) };
+            return GetMonitorInfo(MonitorFromPoint(cursor, 1), ref details) && EnumDisplaySettings(details.Device, -1, ref mode) && mode.DisplayFrequency > 1 ? mode.DisplayFrequency : 60;
+        }
+
+        public int RequestedFps => Link.Settings.ScreenFps == "auto" ? Math.Min(120, Math.Max(30, MonitorRefresh())) : int.Parse(Link.Settings.ScreenFps);
+
+        int RequestedBitrate => Math.Max(1000000, Math.Min(50000000, (int)(BaseBitrates[Link.Settings.ScreenSize] * Math.Max(0.5, RequestedFps / 60.0) * StreamQuality.Scale[Link.Settings.ScreenQuality])));
+
+        static object Stored(string value) => int.TryParse(value, out var number) ? (object)number : value;
+
         public static readonly Tuple<string, string>[] ShortcutList =
         {
             Tuple.Create("Click", "Tap"),
@@ -19,6 +88,9 @@ namespace Duet
             Tuple.Create("Ctrl+L", "Lock"),
             Tuple.Create("Ctrl+P", "Wake"),
             Tuple.Create("Ctrl+B", "Back"),
+            Tuple.Create("Ctrl+C", "Copy"),
+            Tuple.Create("Ctrl+X", "Cut"),
+            Tuple.Create("Ctrl+V", "Paste"),
             Tuple.Create("F11", "Full screen")
         };
 
@@ -32,7 +104,7 @@ namespace Duet
 
         static readonly Dictionary<int, string> ControlShortcuts = new Dictionary<int, string>
         {
-            ['H'] = "home", ['R'] = "recents", ['N'] = "notifications", ['L'] = "lock", ['P'] = "wake", ['B'] = "back"
+            ['H'] = "home", ['R'] = "recents", ['N'] = "notifications", ['L'] = "lock", ['P'] = "wake", ['B'] = "back", ['C'] = "copy", ['X'] = "cut"
         };
 
         static uint Chord(uint modifiers) => modifiers & (NativeMedia.ModifierControl | NativeMedia.ModifierAlt);
@@ -66,6 +138,24 @@ namespace Duet
                 stream.SetControl(link.Grants.Accessibility);
                 Notify();
             };
+            Fps = link.Share("screen.fps", value => (value is string auto && auto == "auto") || (value is int fps && (fps == 30 || fps == 60 || fps == 90 || fps == 120)), () => Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
+            Quality = link.Share("screen.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality), () => link.Settings.ScreenQuality, value => Restart(() => link.Settings.ScreenQuality = (string)value));
+            Size = link.Share("screen.size", value => (value is string native && native == "native") || (value is int size && (size == 1280 || size == 1920 || size == 2560)), () => Stored(link.Settings.ScreenSize), value => Restart(() => link.Settings.ScreenSize = value.ToString()));
+        }
+
+        public SharedSetting Fps { get; }
+        public SharedSetting Quality { get; }
+        public SharedSetting Size { get; }
+        public int? DisplayRefresh { get; private set; }
+        public int? ActualFps { get; private set; }
+
+        void Restart(Action change)
+        {
+            change();
+            Link.Settings.Save();
+            if (State != StreamState.On) return;
+            Stop();
+            Start();
         }
 
         public StreamState State { get; private set; }
@@ -79,10 +169,10 @@ namespace Duet
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
-            : State == StreamState.On ? (Control ? "On screen in a window. You can use the phone from it." : "On screen in a window. Control is off.")
+            : State == StreamState.On ? (Control ? "On" : "On · control off")
             : State == StreamState.Connecting ? StreamText.Waiting(Waiting)
-            : Link.OverBluetooth ? "Needs Wi-Fi. Your phone is connected over Bluetooth."
-            : StreamText.Problem(Error) ?? "Ready to show your phone's screen in a window here.";
+            : Link.OverBluetooth ? "Needs Wi-Fi"
+            : StreamText.Problem(Error) ?? "Ready";
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
@@ -130,7 +220,7 @@ namespace Duet
             phoneAsked = false;
             stream = opening;
             Set(StreamState.Connecting, null);
-            opening.Channel = Link.OpenStream("screen", new Dictionary<string, object> { ["maxSize"] = 1920, ["fps"] = 60, ["bitrate"] = 8000000, ["control"] = true }, opening);
+            opening.Channel = Link.OpenStream("screen", new Dictionary<string, object> { ["maxSize"] = Link.Settings.ScreenSize == "native" ? 8192 : int.Parse(Link.Settings.ScreenSize), ["fps"] = RequestedFps, ["bitrate"] = RequestedBitrate, ["control"] = true }, opening);
         }
 
         public void Stop()
@@ -235,7 +325,14 @@ namespace Duet
                 var flags = NativeMedia.Headless ? NativeMedia.VideoHidden : inactive ? NativeMedia.VideoShowInactive : 0;
                 var result = NativeMedia.DuetVideoCreate(Title, parameters.Int("width") ?? 0, parameters.Int("height") ?? 0, flags, callback, IntPtr.Zero, out var created);
                 if (result >= 0) lock (gate) video = created;
-                feature.Link.OnUi(() => feature.OnReady(this, result < 0 ? "Windows couldn't open the mirror window (0x" + result.ToString("X8") + ")." : null));
+                var refresh = parameters.Int("displayRefresh");
+                var fps = parameters.Int("fps");
+                feature.Link.OnUi(() =>
+                {
+                    feature.DisplayRefresh = refresh;
+                    feature.ActualFps = fps;
+                    feature.OnReady(this, result < 0 ? "Windows couldn't open the mirror window (0x" + result.ToString("X8") + ")." : null);
+                });
             }
 
             public void Packet(PacketFlags flags, long pts, byte[] payload)
@@ -315,6 +412,13 @@ namespace Duet
                         break;
                     case NativeMedia.VideoHorizontalWheel:
                         Channel?.Send(Json.Message("scroll", "x", x, "y", y, "dx", Math.Round(videoEvent.Code / 120.0, 2), "dy", 0));
+                        break;
+                    case NativeMedia.VideoKeyDown when Chord(videoEvent.Modifiers) == NativeMedia.ModifierControl && videoEvent.Code == 'V':
+                        feature.Link.OnUi(() =>
+                        {
+                            feature.Link.RequestPaste();
+                            Channel?.Send(Json.Message("key", "key", "paste"));
+                        });
                         break;
                     case NativeMedia.VideoKeyDown when Chord(videoEvent.Modifiers) == NativeMedia.ModifierControl && ControlShortcuts.TryGetValue(videoEvent.Code, out var shortcut):
                         Channel?.Send(Json.Message("key", "key", shortcut));

@@ -1,5 +1,7 @@
 using System;
+using System.ComponentModel;
 using System.IO;
+using System.Net.Sockets;
 using System.Text;
 
 namespace Duet
@@ -10,6 +12,14 @@ namespace Duet
         public static string LogsDir => Path.Combine(DataDir, "logs");
         static string FilePath => Path.Combine(LogsDir, "duet.log");
         static readonly object Gate = new object();
+
+        public static string Masked(string serial) => serial.Length <= 4 ? serial : "…" + serial.Substring(serial.Length - 4);
+
+        public static string Describe(Exception error)
+        {
+            var root = error.GetBaseException();
+            return root.GetType().Name + (root is Win32Exception win32 ? " error " + win32.NativeErrorCode : " 0x" + root.HResult.ToString("X8")) + (root is SocketException socket ? " " + socket.SocketErrorCode : "");
+        }
 
         public static void Write(string line)
         {

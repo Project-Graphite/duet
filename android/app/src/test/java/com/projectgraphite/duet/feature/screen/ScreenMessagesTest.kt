@@ -24,8 +24,8 @@ class ScreenMessagesTest {
     @Test
     fun readyLinesKeepTheirWireShape() {
         assertEquals(
-            """{"codec":"h264","width":886,"height":1920,"fps":60,"control":true,"t":"streamReady"}""",
-            DuetJson.encodeToString(ScreenReady("h264", 886, 1920, 60, true)),
+            """{"codec":"h264","width":886,"height":1920,"fps":120,"control":true,"displayRefresh":120,"t":"streamReady"}""",
+            DuetJson.encodeToString(ScreenReady("h264", 886, 1920, 120, true, 120)),
         )
         assertEquals("""{"codec":"pcm","sampleRate":48000,"channels":2,"t":"streamReady"}""", DuetJson.encodeToString(AudioReady("pcm", 48000, 2)))
     }

@@ -20,9 +20,15 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
+import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Ongoing
+import com.projectgraphite.duet.core.Owner
+import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.Waiting
+import com.projectgraphite.duet.core.choice
+import com.projectgraphite.duet.core.pick
+import com.projectgraphite.duet.core.toggle
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +44,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class CameraState { Idle, Permission, Tap, Streaming }
@@ -78,7 +86,9 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         wake.trySend(Unit)
     }
 
-    override fun perform(intent: Intent) {
+    override fun perform(intent: Intent) = endStream()
+
+    private fun endStream() {
         val stream = current ?: return
         scope?.launch { stream.stop("Stop camera on the phone") }
     }
@@ -88,28 +98,37 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         return { serve(it, request) }
     }
 
-    override val home: Flow<FeatureHome> = combine(state, host.connectedOverBluetooth) { camera, overBluetooth ->
+    override val settings = listOf(
+        toggle(ENABLED, "Offer the phone as a camera", Owner.Pc, true),
+        pick(FACING, "Which camera", choice("back", "Back"), choice("back", "Back"), choice("front", "Front")),
+        pick("camera.orientation", "Orientation", choice("auto", "Auto"), choice("auto", "Auto"), choice("landscape", "Landscape"), choice("portrait", "Portrait")),
+        pick("camera.quality", "Quality", choice("balanced", "Balanced"), choice("saver", "Saver"), choice("balanced", "Balanced"), choice("high", "High")),
+        pick("camera.fps", "Frame rate", choice(30, "30"), choice(30, "30"), choice(60, "60")),
+    )
+
+    override val home: Flow<FeatureHome> = combine(state, host.status, host.connectedOverBluetooth, host.settings.values) { camera, link, overBluetooth, values ->
+        val front = values[FACING]?.content == "front"
+        val flip = HomeAction(if (front) "Use back" else "Use front", link.unavailable) { host.settings.change(FACING, JsonPrimitive(if (front) "back" else "front")) }
+        val offered = values[ENABLED]?.booleanOrNull != false
         FeatureHome(
-            card = FeatureCard(
-                title = "Camera",
-                status = when {
-                    camera == CameraState.Streaming -> "Your PC is using the camera."
-                    camera == CameraState.Permission -> "Your PC wants the camera. Allow the camera on this phone to start it."
-                    camera == CameraState.Tap -> "Your PC wants the camera. Tap Start camera to turn it on."
-                    overBluetooth -> "Use this phone as a webcam. Needs Wi-Fi; you're connected over Bluetooth."
-                    else -> "Use this phone as a webcam. Start it from Duet on your PC."
-                },
-            ),
-            waiting = if (camera == CameraState.Tap) {
-                Waiting("Your PC wants to use the camera", "Android needs a tap on this phone before the camera can start.", HomeAction("Start camera") { context.startActivity(startCamera) })
-            } else {
-                null
+            card = when {
+                camera == CameraState.Streaming -> FeatureCard("Camera", if (front) "In use · front camera" else "In use · back camera", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { endStream() }, flip))
+                camera != CameraState.Idle -> FeatureCard("Camera", "Starting…", Tone.Waiting)
+                !offered -> FeatureCard("Camera", "Off", actions = listOf(HomeAction("Turn on", link.unavailable, "Turned on") { host.settings.change(ENABLED, JsonPrimitive(true)) }))
+                else -> FeatureCard(
+                    "Camera",
+                    when {
+                        link.state != LinkState.Connected -> "Not connected"
+                        else -> "Ready"
+                    },
+                    actions = listOf(HomeAction("Turn off", link.unavailable, "Turned off") { host.settings.change(ENABLED, JsonPrimitive(false)) }, flip),
+                    detail = if (overBluetooth) "Needs Wi-Fi to stream." else null,
+                )
             },
+            waiting = if (camera == CameraState.Tap) Waiting("Your PC wants to use the camera", HomeAction("Start camera") { context.startActivity(startCamera) }) else null,
             needs = listOf(Need("Camera", "Lets your PC use this phone as a webcam.", listOf(Manifest.permission.CAMERA), onFirstUse = true, wanted = camera == CameraState.Permission)),
         )
     }
-
-
     private suspend fun serve(stream: Stream, request: CameraRequest) {
         if (!busy.compareAndSet(false, true)) return stream.reject("busy")
         current = stream
@@ -149,6 +168,7 @@ class CameraFeature(private val host: FeatureHost) : Feature {
     }
 
     private suspend fun awaitCamera(stream: Stream, session: CameraSession): Opening {
+        host.disclosure.await(stream)
         var trampolined = false
         while (true) {
             if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -199,6 +219,8 @@ class CameraFeature(private val host: FeatureHost) : Feature {
 
     private companion object {
         const val STOP_CAMERA = "com.projectgraphite.duet.STOP_CAMERA"
+        const val ENABLED = "camera.enabled"
+        const val FACING = "camera.facing"
         const val REQUESTS_CHANNEL = "camera"
         const val REQUEST_ID = 1
         const val START_TIMEOUT_MILLIS = 60_000L

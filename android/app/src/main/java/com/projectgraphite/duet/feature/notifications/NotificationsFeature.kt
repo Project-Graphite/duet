@@ -9,18 +9,33 @@ import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
+import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.Need
-import com.projectgraphite.duet.core.Setting
+import com.projectgraphite.duet.core.Owner
+import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.post
+import com.projectgraphite.duet.core.toggle
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.serialization.json.JsonPrimitive
 
 class NotificationsFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
-    private val mirrorNotifications = host.preferences.flag("mirrorNotifications", true)
+    private val access = MutableStateFlow(hasAccess())
+
+    override val settings = listOf(toggle(MIRROR, "Show the phone's notifications on the PC", Owner.Pc, true))
+
+    override fun refresh() {
+        access.value = hasAccess()
+    }
+
+    override fun connected(overBluetooth: Boolean) {
+        host.preferences.takeLegacy("mirrorNotifications")?.let { if (!it) host.settings.change(MIRROR, JsonPrimitive(false)) }
+    }
 
     fun mirrorPosted(notification: StatusBarNotification) {
-        if (!mirrorNotifications.state.value || notification.packageName == context.packageName) return
+        if (!host.settings.isOn(MIRROR) || notification.packageName == context.packageName) return
         val flags = notification.notification.flags
         if (notification.isOngoing || flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = notification.notification.extras
@@ -34,21 +49,30 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
     }
 
     fun mirrorRemoved(notification: StatusBarNotification) {
-        if (mirrorNotifications.state.value && notification.packageName != context.packageName) host.post(NotificationRemoved(notification.key))
+        if (host.settings.isOn(MIRROR) && notification.packageName != context.packageName) host.post(NotificationRemoved(notification.key))
     }
 
-    override val home: Flow<FeatureHome> = mirrorNotifications.state.map { mirroring ->
+    override val home: Flow<FeatureHome> = combine(host.settings.on(MIRROR), host.status, access) { mirroring, link, allowed ->
         FeatureHome(
             card = FeatureCard(
-                title = "Notifications",
-                status = if (mirroring) "New notifications from this phone show up on your PC." else "Off. Your PC doesn't get this phone's notifications.",
-                settings = listOf(Setting("Show notifications on PC", "Sends new notifications from this phone to your PC.", mirrorNotifications)),
+                "Notifications",
+                when {
+                    !mirroring -> "Off"
+                    !allowed -> "Needs access"
+                    else -> "On"
+                },
+                when {
+                    !mirroring -> Tone.Calm
+                    !allowed -> Tone.Waiting
+                    else -> Tone.Live
+                },
+                listOf(HomeAction(if (mirroring) "Turn off" else "Turn on", link.unavailable, if (mirroring) "Turned off" else "Turned on") { host.settings.change(MIRROR, JsonPrimitive(!mirroring)) }),
             ),
             needs = if (mirroring) {
                 listOf(
                     Need(
                         "Notification access",
-                        "Lets Duet show this phone's notifications on your PC. Find Duet in the list and turn it on.",
+                        "Find Duet in the list and turn it on.",
                         granted = { NotificationManagerCompat.getEnabledListenerPackages(it).contains(it.packageName) },
                         open = { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
                     ),
@@ -57,5 +81,11 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
                 emptyList()
             },
         )
+    }
+
+    private fun hasAccess() = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+    private companion object {
+        const val MIRROR = "notifications.mirror"
     }
 }

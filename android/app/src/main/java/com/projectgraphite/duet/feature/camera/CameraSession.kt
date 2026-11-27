@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Range
+import android.util.Size
 import android.view.Surface
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.link.summary
@@ -88,7 +89,8 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
         val upright = UprightRenderer(context, size)
         renderer = upright
         upright.start(surface)
-        stream.ready(CameraReady("h264", size.width, size.height, fps.last, request.facing, cameras.keys.toList()))
+        upright.lock(request.orientation)
+        stream.ready(CameraReady("h264", size.width, size.height, fps.last, request.facing, cameras.keys.toList(), rates(manager.getCameraCharacteristics(camera.id), size)))
         next.start()
         capture(camera, upright)
         return true
@@ -104,6 +106,7 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
             "keyframe" -> encoder?.keyframe()
             "bitrate" -> body.decode<BitrateControl>().value.let { bitrate -> encoder?.bitrate(bitrate) }
             "facing" -> body.decode<FacingControl>().value.let { facing -> scope.launch(dispatcher) { switch(facing) } }
+            "orientation" -> renderer?.lock(body.decode<OrientationControl>().value)
         }
     }
 
@@ -166,6 +169,15 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
 
     private fun sizes(characteristics: CameraCharacteristics) =
         characteristics[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]!!.getOutputSizes(SurfaceTexture::class.java).map { VideoSize(it.width, it.height) }
+
+    private fun rates(characteristics: CameraCharacteristics, output: VideoSize): List<Int> {
+        val capture = nearestSize(output, sizes(characteristics))
+        val map = characteristics[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]!!
+        return offeredRates(
+            characteristics[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]!!.map { it.lower..it.upper },
+            map.getOutputMinFrameDuration(SurfaceTexture::class.java, Size(capture.width, capture.height)),
+        )
+    }
 
     private fun fpsRange(characteristics: CameraCharacteristics) =
         nearestFpsRange(request.fps, characteristics[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]!!.map { it.lower..it.upper })

@@ -19,17 +19,19 @@ namespace {
 struct CameraState {
     std::atomic<uint32_t> generation{0};
     std::atomic<uint32_t> size{0};
+    std::atomic<uint32_t> rate{30};
     std::atomic<bool> opened{false};
     std::atomic<bool> keyFrameNeeded{false};
 
-    void Handle(int32_t kind, uint32_t client, uint32_t width, uint32_t height, DWORD process)
+    void Handle(int32_t kind, uint32_t client, uint32_t width, uint32_t height, uint32_t fps, DWORD process)
     {
         DWORD session = MAXDWORD;
         ProcessIdToSessionId(process, &session);
-        std::wprintf(L"%10llu camera client %u (process %lu, session %lu): %ls %ux%u\n", GetTickCount64(), client, process, session,
-            kind == DUET_CAMERA_OPENED ? L"opened" : kind == DUET_CAMERA_CLOSED ? L"closed" : L"key frame needed", width, height);
+        std::wprintf(L"%10llu camera client %u (process %lu, session %lu): %ls %ux%u at %u fps\n", GetTickCount64(), client, process, session,
+            kind == DUET_CAMERA_OPENED ? L"opened" : kind == DUET_CAMERA_CLOSED ? L"closed" : L"key frame needed", width, height, fps);
         if (kind == DUET_CAMERA_OPENED) {
             size = (width << 16) | height;
+            rate = fps;
             opened = true;
             ++generation;
         } else if (kind == DUET_CAMERA_CLOSED) {
@@ -300,20 +302,21 @@ HRESULT RunCamera(bool virtualCamera, bool malformed, UINT32 fps, UINT32 seconds
     DuetCamera* camera = nullptr;
     std::function<HRESULT(const EncodedPacket&)> push;
     if (virtualCamera) {
-        RETURN_IF_FAILED(DuetCameraStart(L"Duet", [](void* context, int32_t kind, uint32_t client, uint32_t width, uint32_t height) {
-            static_cast<CameraState*>(context)->Handle(kind, client, width, height, 0);
+        RETURN_IF_FAILED(DuetCameraStart(L"Duet", [](void* context, int32_t kind, uint32_t client, uint32_t width, uint32_t height, uint32_t fps) {
+            static_cast<CameraState*>(context)->Handle(kind, client, width, height, fps, 0);
         }, &state, &camera));
         push = [camera](const EncodedPacket& packet) { return DuetCameraPush(camera, packet.flags, packet.pts, packet.data.data(), static_cast<uint32_t>(packet.data.size())); };
         std::wprintf(L"virtual camera started\n");
     } else {
-        RETURN_IF_FAILED(link.Start([&state](int32_t kind, uint32_t client, uint32_t width, uint32_t height, DWORD process) {
-            state.Handle(kind, client, width, height, process);
-        }));
+        RETURN_IF_FAILED(link.Start([&state](int32_t kind, uint32_t client, uint32_t width, uint32_t height, uint32_t rate, DWORD process) {
+            state.Handle(kind, client, width, height, rate, process);
+        }, CameraTestPipeName));
         push = [&link](const EncodedPacket& packet) { return link.Push(packet.flags, packet.pts, packet.data.data(), static_cast<uint32_t>(packet.data.size())); };
         std::wprintf(L"pipe listening\n");
     }
     Encoder encoder;
     uint32_t streaming = 0;
+    UINT32 rate = 30;
     UINT32 index = 0;
     ULONGLONG openedAt = 0;
     bool malformedSent = false;
@@ -331,7 +334,8 @@ HRESULT RunCamera(bool virtualCamera, bool malformed, UINT32 fps, UINT32 seconds
             index = 0;
             openedAt = GetTickCount64();
             malformedSent = false;
-            result = encoder.Initialize(state.size >> 16, state.size & 0xFFFF, fps, (state.size >> 16) * (state.size & 0xFFFF) * 2);
+            rate = fps != 0 ? fps : state.rate.load();
+            result = encoder.Initialize(state.size >> 16, state.size & 0xFFFF, rate, (state.size >> 16) * (state.size & 0xFFFF) * 2);
         }
         if (SUCCEEDED(result) && malformed && !malformedSent && GetTickCount64() - openedAt > 1500) {
             malformedSent = true;
@@ -351,7 +355,7 @@ HRESULT RunCamera(bool virtualCamera, bool malformed, UINT32 fps, UINT32 seconds
                 result = push(packet);
             }
         }
-        next += Ticks(1000) / fps;
+        next += Ticks(1000) / rate;
         WaitUntil(next);
     }
     if (camera != nullptr) {
@@ -388,7 +392,7 @@ int wmain(int argc, wchar_t** argv)
         result = RunWindow(Number(argc, argv, L"--width", 1280), Number(argc, argv, L"--height", 720), Number(argc, argv, L"--fps", 60), seconds, Flag(argc, argv, L"--focus"),
             Flag(argc, argv, L"--rotate"));
     } else if (SUCCEEDED(result)) {
-        result = RunCamera(wcscmp(argv[1], L"camera") == 0, Flag(argc, argv, L"--malformed"), Number(argc, argv, L"--fps", 30), seconds);
+        result = RunCamera(wcscmp(argv[1], L"camera") == 0, Flag(argc, argv, L"--malformed"), Number(argc, argv, L"--fps", 0), seconds);
     }
     return Report(result);
 }

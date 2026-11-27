@@ -141,7 +141,7 @@ namespace Duet
             }
             catch (Win32Exception error)
             {
-                Log.Write("legacy migration: " + error.Message);
+                Log.Write("legacy migration: " + Log.Describe(error));
             }
             finally
             {
@@ -177,7 +177,7 @@ namespace Duet
             }
             catch (Win32Exception error)
             {
-                Log.Write("hands-free setup: " + error);
+                Log.Write("hands-free setup: " + Log.Describe(error));
                 Problem = "Duet's setup tool is missing. Reinstall Duet.";
             }
             finally

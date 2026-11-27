@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.control
 
+import android.content.ClipData
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -17,7 +18,9 @@ import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.OneTimeGrants
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -34,6 +37,9 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
     private val queued = AtomicInteger()
     private val pendingMove = AtomicReference<Spot?>()
     private val service = MutableStateFlow<ControlService?>(null)
+    private val _copied = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val copied: Flow<Unit> = _copied.asSharedFlow()
+    @Volatile private var inSession = false
 
     private val _active = MutableStateFlow(false)
     override val active: StateFlow<Boolean> = _active.asStateFlow()
@@ -47,7 +53,6 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
             extras = listOf(
                 Extra(
                     "Control from your PC",
-                    "Use your PC's mouse and keyboard on this phone while it shows the screen.",
                     if (running || setUp) ExtraState.On else ExtraState.Off,
                     "This uses an Android accessibility service, Duet control, which can see the screen and tap and type. " +
                         "It acts only on what your PC sends and keeps nothing. Once set up, Duet turns it on only while your PC is controlling the phone. " +
@@ -78,6 +83,7 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
     }
 
     override suspend fun begin(): Boolean {
+        inSession = true
         val listed = services.lists(enabledList())
         if (active.value && listed) return true
         val stale = service.value
@@ -92,6 +98,7 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
     }
 
     override fun end() {
+        inSession = false
         onService { it.release() }
         if (enabledByDuet.state.value) switchOff("the screen stream ended")
     }
@@ -113,10 +120,19 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
 
     override fun key(key: String) {
         if (key == "wake") return wake()
-        onService { if (!it.key(key)) Log.i(LOG_TAG, "Control key ${key.take(LOGGED_KEY_CHARS)} had no effect on this phone") }
+        onService {
+            if (!it.key(key)) Log.i(LOG_TAG, "A control key had no effect on this phone")
+            if (key == "copy" || key == "cut") copiedOnPhone()
+        }
     }
 
     override fun text(value: String) = onService { if (!it.text(value)) Log.i(LOG_TAG, "Control text had no focused field to go to") }
+
+    override fun readClipboard(result: (ClipData?) -> Unit) = onService { it.readClipboard(result) }
+
+    fun copiedOnPhone() {
+        if (inSession) _copied.tryEmit(Unit)
+    }
 
     private fun onService(action: (ControlService) -> Unit) {
         if (queued.incrementAndGet() > MAX_QUEUED) {
@@ -152,6 +168,5 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
         const val ENABLE_MILLIS = 3_000L
         const val WAKE_MILLIS = 1_000L
         const val MAX_QUEUED = 128
-        const val LOGGED_KEY_CHARS = 16
     }
 }

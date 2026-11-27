@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -56,17 +57,14 @@ namespace Duet
 
         string Status()
         {
-            var phone = link.Phone;
-            if (link.State == LinkState.Pairing) return "pairing with " + link.PairingWith.Name;
-            if (phone == null) return "no phone paired";
-            if (link.State == LinkState.Disconnected) return "disconnected from " + phone.Name;
-            if (link.State == LinkState.Connecting) return "connecting to " + phone.Name;
-            if (link.State != LinkState.Connected) return "looking for " + phone.Name;
-            return string.Join(" · ", new[] { phone.Name, link.OverBluetooth ? "Bluetooth" : "Wi-Fi" }
-                .Concat(features.All.Where(feature => feature.Title == null && feature.Status != null).Select(feature => feature.Status))
-                .Concat(features.All.Where(feature => feature.Active).Select(feature => feature.Title)));
+            var parts = new List<string> { link.Phone?.Name, LinkText.State(link) };
+            if (link.State == LinkState.Connected)
+            {
+                parts.AddRange(features.All.Where(feature => feature.Title == null && feature.Status != null).Select(feature => feature.Status));
+                parts.AddRange(features.All.Where(feature => feature.Active).Select(feature => feature.Title));
+            }
+            return string.Join(" · ", parts.Where(part => part != null));
         }
-
         void BuildMenu()
         {
             menu.Items.Clear();

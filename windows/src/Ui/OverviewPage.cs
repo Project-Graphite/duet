@@ -84,23 +84,15 @@ namespace Duet
         public override void Render()
         {
             var connected = Link.IsConnected;
-            var name = Link.Phone?.Name;
             var active = tiles.Where(tile => tile.Feature.Active).Select(tile => tile.Feature.Title).ToList();
-            Text("NowText", !connected ? "Your phone isn't connected right now." : active.Count > 0 ? "In use now: " + string.Join(", ", active) + "." : "Everything is ready. Pick what you'd like to do.");
+            Text("NowText", "In use: " + string.Join(", ", active));
+            Show("NowText", connected && active.Count > 0);
             var reinstalled = Link.PhoneReinstalled && !connected;
             Show("LinkCard", !connected || Link.OverBluetooth);
             Show("ConnectButton", Link.State == LinkState.Disconnected && !reinstalled);
             Show("PairAgainButton", reinstalled);
-            var over = Link.Settings.ConnectOver;
-            Text("LinkTitle", reinstalled ? "Duet on " + name + " was reinstalled or reset" : connected ? "Connected over Bluetooth" : Link.State == LinkState.Disconnected ? "Disconnected" : Link.State == LinkState.Connecting ? "Connecting to " + name + "…" : "Looking for " + name + "…");
-            Text("LinkText", reinstalled ? "It no longer knows this PC, so Duet can't connect to it. Pair again to use it, or keep waiting if this isn't your phone."
-                : connected ? "Some things need Wi-Fi, and each card below says what works now. Put your phone and this PC on the same network to use everything."
-                : Link.State == LinkState.Disconnected ? "Duet stays disconnected until you connect again, here or on the phone."
-                : Link.State == LinkState.Connecting ? "This usually takes a few seconds."
-                : over == ConnectOver.WiFi ? "Open Duet on your phone and keep it on the same Wi-Fi as this PC."
-                : Link.BluetoothRadio == BluetoothRadio.Off ? "Open Duet on your phone. Bluetooth is off on this PC, so Duet can only find the phone on the same Wi-Fi."
-                : over == ConnectOver.Bluetooth ? "Open Duet on your phone and keep Bluetooth on. The phone needs to be paired with this PC in Windows Bluetooth settings."
-                : "Open Duet on your phone. Duet connects over Wi-Fi when both are on the same network, or over Bluetooth when the phone is paired with this PC.");
+            Text("LinkTitle", LinkText.State(Link));
+            Text("LinkText", LinkText.Detail(Link) ?? "");
             foreach (var tile in tiles)
             {
                 var status = tile.Feature.Status;

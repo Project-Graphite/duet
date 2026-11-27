@@ -135,9 +135,11 @@ type that is missing a field) and closes, or:
 {"t":"welcome","v":1,"id":"b41e…","name":"Galaxy S24","model":"SM-S921B","manufacturer":"samsung","android":"16","sdk":36,"app":"1.1.0"}
 ```
 
-followed by a `bluetooth`, a `battery`, a `ringState` and a `grants` message, in that order. The
-PC answers `welcome` with its `screenState` and `audioState`. The phone holds one session at a
-time; a new authenticated session replaces the old one. That is how the PC moves from Bluetooth to
+followed by `bluetooth`, `settings` (the settings the phone owns), `battery`, `ringState` and
+`grants`, in that order, then `phoneInfo` and, when the phone wants agent updates, `beaconWatch`.
+The PC answers `welcome` with `screenState`, `audioState`, `pcRingState`, `pcInfo`, `beacon` (when
+there is something to say) and `settings` (the settings the PC owns). The phone holds one session at
+a time; a new authenticated session replaces the old one. That is how the PC moves from Bluetooth to
 Wi-Fi: it opens the Wi-Fi session first and lets go of the Bluetooth one when the phone answers
 `welcome`.
 
@@ -145,7 +147,7 @@ Wi-Fi: it opens the Wi-Fi session first and lets go of the Bluetooth one when th
 
 The PC sends `{"t":"ping"}` every 5 seconds and the phone answers `{"t":"pong"}`. The PC closes the
 session after 15 seconds without receiving anything (30 seconds over Bluetooth), and the phone
-after 30 seconds.
+after 15 seconds.
 
 ## Phone to PC
 
@@ -156,8 +158,12 @@ after 30 seconds.
 | `{"t":"grants","projectMedia":false,"overlay":true,"secureSettings":false,"accessibility":false,"legacyWireless":false}` | The one-time grants and the control service (see One-time grants). Sent at session start, in answer to `checkGrants`, and whenever a value changes |
 | `{"t":"notification","key":"0\|com.whatsapp\|…","package":"com.whatsapp","app":"WhatsApp","title":"Sam","text":"On my way","time":1795000000000}` | A new or updated notification, when mirroring is on. Ongoing notifications, group summaries, notifications with no title and no text, and Duet's own are not sent |
 | `{"t":"notificationRemoved","key":"…"}` | The notification was dismissed on the phone |
-| `{"t":"clipboard","text":"…"}` | Put this text on the PC clipboard. Either side refuses to send text whose line would reach 1 MiB |
-| `{"t":"audioRequest","on":true}` | The person asked on the phone (the app, the quick-settings tile, or Stop in the Duet notification) to start (`true`) or stop (`false`) playing the phone's audio on the PC. With `false` the phone also ends its audio stream itself |
+| `{"t":"clipboard","text":"…"}` | Put this text on the PC clipboard (see Clipboard). Either side refuses to send text whose line would reach 1 MiB |
+| `{"t":"phoneInfo",…}` | Facts about the phone for the PC's Phone page (see Device information). Sent at session start and every 60 seconds |
+| `{"t":"ringPc"}` / `{"t":"stopRingPc"}` | Ring the PC, or stop it (see Find my device) |
+| `{"t":"lockPc"}` | Lock the PC (Windows' Lock, like Windows+L) |
+| `beaconWatch`, `beaconDecide`, `beaconPrompt`, `beaconAck`, `beaconDetail` | The Beacon extension (see Beacon extension) |
+| `{"t":"audioRequest","on":true}` | The person asked on the phone (the app, a quick-settings tile, an app shortcut, or Stop in the Duet notification) to start (`true`) or stop (`false`) playing the phone's audio on the PC. With `false` the phone also ends its audio stream itself |
 | `{"t":"screenRequest","on":true}` | The same for showing the phone's screen on the PC |
 | `{"t":"fileOffer","id":"c2…","name":"IMG_2041.jpg","size":2481152,"mime":"image/jpeg"}` | The user shared a file to the PC; the PC fetches it |
 | `{"t":"ringState","ringing":false}` | Whether the phone is ringing. Sent at session start and whenever ringing starts or stops, including when the user stopped it on the phone or it ran out after 60 seconds |
@@ -172,10 +178,93 @@ after 30 seconds.
 | `{"t":"screenState","state":"idle","error":"needs-wifi"}` | The same for the screen, without `via`. `error`: `needs-wifi`, `declined`, `timeout` or `unavailable` |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
-| `{"t":"clipboard","text":"…"}` | Put this text on the phone clipboard |
+| `{"t":"clipboard","text":"…"}` | Put this text on the phone clipboard (see Clipboard) |
+| `{"t":"pcInfo",…}` | Facts about the PC for the phone's PC page (see Device information). Sent after `welcome` and every minute |
+| `{"t":"pcRingState","ringing":true}` | Whether the PC is ringing. Sent after `welcome` and whenever it starts or stops |
+| `beacon`, `beaconResult` | The Beacon extension (see Beacon extension) |
 | `{"t":"unpair"}` | Forget this PC; the phone closes the session |
 | `{"t":"disconnect"}` | The PC's user disconnected; the phone closes the session (see Disconnecting) |
 | `{"t":"enableWirelessDebugging"}` / `{"t":"disableWirelessDebugging"}` | Only for the wireless debugging migration (see Wireless debugging migration) |
+
+Both directions also carry `settings` and `setSetting` (see Shared settings).
+
+## Shared settings
+
+Each shared setting has one owner, the device that stores and applies it. Both apps show it with
+the same label, and either side can change it:
+
+```json
+{"t":"settings","values":{"clipboard.sync":true,"screen.fps":"auto"}}
+{"t":"setSetting","id":"clipboard.sync","value":false}
+```
+
+`settings` carries the values its sender owns. The phone sends it at session start and on every
+change; the PC sends it after `welcome` and on every change. `setSetting` asks the owner to change
+one value. The owner checks it, applies it and answers with `settings`; a PC that refuses a value
+sends its `settings` again. Unknown ids, values of the wrong type and values outside the list are
+ignored.
+
+| Id | Owner | Values | Default |
+| :--- | :--- | :--- | :--- |
+| `audio.over` | PC | `"wifi"`, `"bluetooth"` | `"wifi"` |
+| `audio.silencePhone` | phone | `true`, `false` | `true` |
+| `camera.enabled` | PC | `true`, `false` | `true` |
+| `camera.facing` | PC | `"back"`, `"front"` | `"back"` |
+| `camera.orientation` | PC | `"auto"`, `"landscape"`, `"portrait"` | `"auto"` |
+| `camera.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
+| `camera.fps` | PC | `30`, `60` | `30` |
+| `screen.fps` | PC | `"auto"`, `30`, `60`, `90`, `120` | `"auto"` |
+| `screen.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
+| `screen.size` | PC | `1280`, `1920`, `2560`, `"native"` | `1920` |
+| `clipboard.sync` | PC | `true`, `false` | `true` |
+| `notifications.mirror` | PC | `true`, `false` | `true` |
+| `link.stopOnLock` | PC | `true`, `false` | `true` |
+
+`notifications.mirror` decides whether the phone sends notifications at all. A phone upgraded from
+a version that kept this switch on the phone, set to off, asks the PC once to turn it off.
+
+## Device information
+
+The phone sends `phoneInfo` at session start and every 60 seconds; the PC sends `pcInfo` after
+`welcome` and every minute. Each side only shows them.
+
+```json
+{"t":"phoneInfo","android":"16","securityPatch":"2026-11-01","model":"samsung SM-S921B","battery":{"level":81,"charging":true,"temperature":31.5,"health":"good"},"storage":{"free":64000000000,"total":256000000000},"memory":{"free":3000000000,"total":8000000000},"display":{"width":1080,"height":2340,"refresh":120},"network":{"type":"wifi","address":"192.168.1.20","linkMbps":866},"uptimeSeconds":93600,"app":"1.3.0"}
+{"t":"pcInfo","name":"DESKTOP-AMR","windows":"Windows 11 25H2 (build 26200)","battery":{"level":64,"charging":false},"uptimeSeconds":5400,"app":"1.3.0"}
+```
+
+In `phoneInfo`, `model` is the manufacturer and model; `battery` may be missing; `health` is
+`good`, `overheat`, `cold`, `dead`, `over-voltage` or `unknown`; storage and memory are in bytes;
+`refresh` is the display's highest refresh rate; `network.type` is `wifi`, `ethernet`, `cellular`,
+`other` or `none`, and `address` and `linkMbps` may be `null`. In `pcInfo`, `battery` appears only
+on a PC with a battery. The phone keeps at most 120 characters of each value and drops control
+characters.
+
+## Find my device
+
+`ring` and `stopRing` ring the phone at alarm volume; the phone reports `ringState`. In the other
+direction, `ringPc` makes the PC play a looping alarm sound and show a small window with Stop, for
+at most 60 seconds; `stopRingPc` stops it. The PC reports `pcRingState` whenever it starts or
+stops. `lockPc` locks the PC.
+
+## Clipboard
+
+While `clipboard.sync` is on:
+
+- PC to phone: the PC watches its clipboard and sends new text at once, without a notification. It
+  skips text it has just received or sent, text that apps marked to stay out of clipboard history,
+  cloud clipboard or clipboard monitors (as password managers do), and text whose line would reach
+  1 MiB.
+- Phone to PC: Android lets an app read the clipboard only in some moments, so the phone sends its
+  clipboard when Duet comes to the front, when the person taps Send clipboard in the Duet
+  notification, the app or its shortcut, or shares text to Duet, and, during a screen session with
+  control, after a `copy` or `cut` key or when Android shows its "copied" chip. It never sends a
+  clip Android marks as sensitive, and the automatic routes skip text it has just received or
+  sent.
+
+The phone puts received text on its clipboard only while `clipboard.sync` is on, and the phone's
+own send buttons do nothing while it is off. The PC always accepts received text; with sync off it
+shows a notification for it. The PC's Send clipboard now sends whatever text is on its clipboard.
 
 ## Disconnecting
 
@@ -259,7 +348,7 @@ while it waits for the person holding the phone (the same reason can come more t
 
 | Pending reason | Kinds | The phone is waiting for |
 | :--- | :--- | :--- |
-| `permission` | `camera`, `audio` | The camera or the record-audio permission |
+| `permission` | all | The person's agreement on Duet's one-time "Before you share" page (all kinds, until agreed once), or the camera or record-audio permission (`camera`, `audio`) |
 | `tap` | all | A tap on its notification |
 | `consent` | `screen`, `audio` | An answer in Android's screen-sharing dialog |
 
@@ -304,7 +393,12 @@ The phone ignores unknown types, lines it cannot read and lines with a value out
 | `{"t":"keyframe"}` | Camera and screen: make a key frame as soon as possible |
 | `{"t":"bitrate","value":2000000}` | Camera and screen: change the encoder's bitrate, in bits per second. Duet for Windows does not send it |
 | `{"t":"facing","value":"front"}` | Camera: switch cameras (see Camera stream) |
+| `{"t":"orientation","value":"landscape"}` | Camera: change the orientation (see Camera stream) |
 | `pointer`, `scroll`, `key`, `text` | Screen: control (see Screen stream) |
+
+Before the first stream of any kind, the phone asks its person once to agree to sharing on a
+"Before you share" page and sends `streamPending` `permission` while it waits. This counts towards
+the same 60 seconds as the rest of start-up, and the agreement is remembered.
 
 The PC gives up when connecting or a step of the TLS handshake takes more than 4 seconds, when no
 line arrives for 75 seconds before `streamReady`, and when nothing arrives for 15 seconds after it.
@@ -354,9 +448,13 @@ The first line asks for a camera:
 | `width`, `height` | The picture size in pixels. The phone encodes exactly this size |
 | `fps` | The frame rate wanted |
 | `bitrate` | The encoder's bitrate in bits per second |
+| `orientation` | Optional, `auto` when left out: `auto`, `landscape` or `portrait` |
 
-Duet for Windows asks for the size an app on the PC opened its camera with, 1280x720 or 1920x1080,
-at 30 fps and 4 000 000 bits per second for 1280x720 or 8 000 000 for 1920x1080.
+Duet for Windows asks for the size and frame rate an app on the PC opened its camera with
+(1280x720 or 1920x1080, at 30 or 60 fps), capped by `camera.fps` and by the rates the phone last
+listed. The bitrate is 4 000 000 bits per second for 1280x720 or 8 000 000 for 1920x1080, times 0.5,
+1 or 2 for `camera.quality` `saver`, `balanced` or `high`. When `streamReady` shows that a different
+rate fits, it opens the stream again at that rate.
 
 Only one camera stream runs at a time; a second one gets `busy`. To start, the phone goes through
 these steps in order, and again each time it is woken:
@@ -380,7 +478,7 @@ Start-up has 60 seconds in all; then the phone answers `rejected` / `timeout`. I
 when its encoder cannot produce `width` x `height`. Otherwise it answers:
 
 ```json
-{"t":"streamReady","codec":"h264","width":1280,"height":720,"fps":30,"facing":"back","facings":["back","front"]}
+{"t":"streamReady","codec":"h264","width":1280,"height":720,"fps":30,"facing":"back","facings":["back","front"],"rates":[30,60]}
 ```
 
 | Field | Meaning |
@@ -390,6 +488,7 @@ when its encoder cannot produce `width` x `height`. Otherwise it answers:
 | `fps` | The frame rate the encoder is set to: the top of the camera's frame-rate range closest to the request |
 | `facing` | The camera in use: the one asked for, or the phone's other camera when it has none facing that way |
 | `facings` | The cameras the phone has, `back`, `front` or both |
+| `rates` | Which of 30 and 60 fps the camera in use can deliver at this size |
 
 The packets are H.264 with start codes (Annex B), as Android's encoder writes them. The first packet
 is the codec configuration (SPS and PPS) with bit 0 set; key frames have bit 1 set. The phone makes
@@ -398,9 +497,11 @@ and for its low-latency mode where the encoder supports them (low latency from A
 no B-frames from Android 10. `pts` comes from the camera's timestamps, so it does not start at 0;
 only the differences between packets mean anything.
 
-Every frame is exactly `width` x `height`. The phone turns the camera's image upright for the way
-the phone is held, in steps of 90 degrees, scales it to fit and centres it on black, so a phone
-held upright gives a portrait picture with black bars at the sides. The front camera's image is
+Every frame is exactly `width` x `height`. With `auto` the phone turns the camera's image upright
+for the way the phone is held, in steps of 90 degrees, scales it to fit and centres it on black, so
+a phone held upright gives a portrait picture with black bars at the sides. `landscape` always
+draws it as if the phone were held sideways, filling the frame, and `portrait` as if it were held
+upright. `{"t":"orientation","value":…}` changes this during the stream. The front camera's image is
 mirrored. The phone captures at the size the camera offers that is closest to the requested aspect
 ratio and area. The exact size matters: Duet for Windows' camera shows only frames of the size the
 app opened it with.
@@ -417,12 +518,13 @@ after it opened, when the encoder reports an error, when the capture session can
 the encoder produces nothing for 5 seconds, and when a switch cannot open the other camera.
 
 Duet for Windows sends `keyframe` when its camera's decoder waits for a key frame, at most once a
-second, and `facing` when its user picks the other camera, only if `facings` lists it. It closes
-the stream about 5 seconds after the last app on the PC closed the camera, when an app opens the
-camera at another size (it then opens a stream at that size), and when its user turns the camera
-off. When a stream ends for another reason while its session still runs over Wi-Fi and an app
-still has the camera open, it opens a new one 2 seconds later, doubling the wait each time up to 30
-seconds. After `declined` it does not try again until an app opens the camera again.
+second, `facing` when `camera.facing` changes, only if `facings` lists it, and `orientation` when
+`camera.orientation` changes. It closes the stream about 5 seconds after the last app on the PC
+closed the camera, when an app opens the camera at another size or rate (it then opens a stream to
+match), when `camera.quality` or `camera.fps` changes (it then opens a new one), and when its user
+turns the camera off. When a stream ends for another reason while its session still runs over
+Wi-Fi and an app still has the camera open, it opens a new one 2 seconds later, doubling the wait
+each time up to 30 seconds. After `declined` it does not try again until an app opens the camera again.
 
 ## Sharing the screen and audio
 
@@ -464,13 +566,17 @@ The first line asks for the phone's screen:
 | `bitrate` | Required. The encoder's bitrate in bits per second |
 | `control` | Optional, `false` when left out. Ask the phone to act on control lines |
 
-Duet for Windows sends exactly the line above.
+Duet for Windows always asks for control, and takes the rest from the shared settings: `maxSize`
+is `screen.size` (8192 for `native`); `fps` is `screen.fps`, or for `auto` the refresh rate of the
+monitor under the mouse, kept between 30 and 120; and `bitrate` is 4, 8, 14 or 20 Mbit/s for 1280,
+1920, 2560 or native, scaled by `fps` / 60 (at least 0.5) and by 0.5, 1 or 2 for `screen.quality`,
+kept between 1 and 50 Mbit/s. A change to any of these settings restarts a running stream.
 
 The phone takes its display's full size and scales it down, keeping the aspect ratio, until the
 longest side is at most `maxSize`; it never scales up. Each side is then rounded down to a multiple
 of the encoder's size alignment, and at least 2, so both are even. The frame rate is the lower of
-`fps` and the display's refresh rate. When the encoder does not support the size, the phone answers
-`rejected` / `unavailable`.
+`fps` and the display's highest refresh rate at its current resolution. When the encoder does not
+support the size, the phone answers `rejected` / `unavailable`.
 
 When `control` is true and Duet's control service is not on yet, the phone switches it on if it
 holds the `WRITE_SECURE_SETTINGS` grant and waits up to 3 seconds for it to start; without the
@@ -478,13 +584,14 @@ grant it leaves the service off. A service the phone switched on is switched off
 stream ends, or at once when it did not start in time. Then the phone answers:
 
 ```json
-{"t":"streamReady","codec":"h264","width":886,"height":1920,"fps":60,"control":true}
+{"t":"streamReady","codec":"h264","width":886,"height":1920,"fps":60,"control":true,"displayRefresh":120}
 ```
 
-`control` is true when the first line asked for control and the control service is on at that
-moment. The phone acts on control lines only on a stream whose `streamReady` said `control: true`,
-and only while the service stays on; a stream that started without control does not gain it
-later. Changes to the service show up as `accessibility` in `grants` on the session. When the
+`displayRefresh` is the display's highest refresh rate at its current resolution, so the PC can
+show what the phone could deliver. `control` is true when the first line asked for control and
+the control service is on at that moment. The phone acts on control lines only on a stream whose
+`streamReady` said `control: true`, and only while the service stays on; a stream that started
+without control does not gain it later. Changes to the service show up as `accessibility` in `grants` on the session. When the
 stream ends, the phone lifts a finger that is still down.
 
 The packets are H.264 as for the camera: the codec configuration first with bit 0 set, key frames
@@ -515,8 +622,11 @@ of range is ignored, and the phone drops control lines while more than 128 are w
 | `lock` | Locks the screen, from Android 9 |
 | `wake` | Turns the screen on for a moment |
 | `enter`, `backspace`, `delete`, `tab`, `escape`, `left`, `right`, `up`, `down` | From Android 13, a key press sent to the focused field. Before Android 13 only two work: `enter` runs the field's action from Android 11, and `backspace` removes the last character of the focused field |
+| `copy`, `cut`, `paste` | Copy, cut or paste in the focused field: through the input connection from Android 13, through the field's accessibility action before. After `copy` or `cut`, the phone sends its clipboard to the PC (see Clipboard) |
 
-Duet for Windows sends `keyframe` when its mirror window's decoder waits for a key frame.
+Duet for Windows sends `keyframe` when its mirror window's decoder waits for a key frame. For
+Ctrl+V in the mirror window it first sends its clipboard to the phone, even if it sent the same
+text before, then `paste`; Ctrl+C and Ctrl+X send `copy` and `cut`.
 
 ## Audio stream
 
@@ -617,6 +727,58 @@ The phone switches wireless debugging off again, but only if it switched it on, 
 `disableWirelessDebugging`, 60 seconds after the first `enableWirelessDebugging` (a repeated one
 does not extend that), when the session ends, and when its service stops. A failure is silent and
 leaves the setup over a USB cable.
+
+## Beacon extension
+
+Beacon is a separate app that runs Claude agents on the PC. With the extension on, Duet for Windows
+relays a reduced view of Beacon to the paired phone over the session, on Wi-Fi or Bluetooth. It is
+off by default and only the PC's person can switch it on, under Settings › Extensions; the phone
+cannot. Duet for Windows talks to Beacon only through Beacon's local control pipe, with the token
+Beacon writes to `%LOCALAPPDATA%\Beacon\endpoint`; it never sends or logs that token.
+
+Of Beacon's requests, the PC uses only `subscribe`, `decide` (with `allow`, `deny`, `deny_and_stop`
+and `answer`), `queue_prompt`, `acknowledge` and `detail`. Nothing else the phone sends can reach
+Beacon.
+
+Phone to PC:
+
+| Message | Meaning |
+| :--- | :--- |
+| `{"t":"beaconWatch","on":true}` | Start or stop sending updates. The phone watches while its Claude agents page is open or it notifies about agents, and sends `false` otherwise |
+| `{"t":"beaconDecide","request":7,"id":12,"decision":"deny","message":"…"}` | Answer a pending request. `decision`: `allow`, `deny`, `denyAndStop` or `answer`. `message` (optional, at most 2,000 characters) goes with `deny` and `denyAndStop`. `answer` needs `answers`, an object from each question's text to the chosen option's label (at most 2,000 characters each) |
+| `{"t":"beaconPrompt","request":8,"sessionId":"…","text":"…"}` | Send a prompt to a session; `text` is not blank and at most 8,000 characters |
+| `{"t":"beaconAck","sessionId":"…"}` | Acknowledge a session. No answer |
+| `{"t":"beaconDetail","request":9,"sessionId":"…"}` | Ask for a session's detail |
+
+Every message with a `request` number gets exactly one `beaconResult`; messages without one get
+none.
+
+PC to phone:
+
+```json
+{"t":"beacon","available":true,"sessions":[{"id":"…","title":"…","project":"…","state":"waiting","activity":"…","lastMessage":"…","canWake":true}],"pending":[{"id":12,"sessionId":"…","kind":"tool","tool":"Bash","preview":"…","cwd":"…","expiresMs":1795000000000}]}
+{"t":"beacon","available":false,"reason":"not-running"}
+{"t":"beaconResult","request":7,"ok":false,"error":"unknown"}
+```
+
+`beacon` comes after every change while the phone watches, at most twice a second and only when it
+differs from the last one, and once after `welcome`. With `available:false`, `reason` is `off`,
+`not-installed` or `not-running`. A pending request's `kind` is `tool`, `question` or `plan`;
+questions carry `questions`, each with `question`, `options` and `multi`, and plans carry `plan`.
+Fields Beacon leaves empty are left out. The PC caps what it relays: 50 sessions and 50 pending
+requests; 1 KiB for titles, projects, activities, previews, folders and question texts; 16 KiB for
+a last message; 256 bytes for tool names and option labels; 8 questions with 12 options each; and
+64 KiB for a pending request with its plan.
+
+`beaconResult` carries `ok` and, on failure, `error`. The PC's own errors are `off`,
+`not-installed`, `not-running`, `unknown` (no such pending request or session), `invalid` (a
+missing id, a message or answer that is too long or does not match the question, or a blank or too
+long prompt) and `not-allowed` (an unknown decision). Other errors are Beacon's own, cut to 1 KiB. A
+successful `beaconDetail` also carries `lastMessage` (up to 16 KiB) and the session's last 100
+`steps`, each with `kind`, `label` (up to 512 bytes), `status` and `durationMs`.
+
+On the phone, notifications for a pending request offer Allow and Deny only behind the phone's
+unlock; questions open the app instead.
 
 ## USB mirroring
 

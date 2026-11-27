@@ -1,4 +1,5 @@
 #include "Encoder.h"
+#include "..\shared\H264Decoder.h"
 #include "..\media\CameraLink.h"
 #include "..\media\Support.h"
 
@@ -54,10 +55,10 @@ void Summarize(const wchar_t* label, std::vector<double> values)
         values.front(), values[values.size() / 2], total / static_cast<double>(values.size()), values[values.size() * 95 / 100], values.back());
 }
 
-HRESULT Prepare(UINT32 width, UINT32 height, UINT32 fps, UINT32 frames, std::vector<std::vector<EncodedPacket>>& encoded)
+HRESULT Prepare(UINT32 width, UINT32 height, UINT32 fps, UINT32 frames, bool noisy, std::vector<std::vector<EncodedPacket>>& encoded)
 {
     Encoder encoder;
-    RETURN_IF_FAILED(encoder.Initialize(width, height, fps, width * height * 2));
+    RETURN_IF_FAILED(encoder.Initialize(width, height, fps, width * height * (noisy ? 8 : 2), noisy));
     encoded.resize(frames);
     const LONGLONG start = Now();
     for (UINT32 index = 0; index < frames; ++index) {
@@ -70,7 +71,7 @@ HRESULT Prepare(UINT32 width, UINT32 height, UINT32 fps, UINT32 frames, std::vec
 HRESULT VideoLatency(UINT32 width, UINT32 height, UINT32 fps, UINT32 seconds, bool offScreen)
 {
     std::vector<std::vector<EncodedPacket>> encoded;
-    RETURN_IF_FAILED(Prepare(width, height, fps, fps * seconds, encoded));
+    RETURN_IF_FAILED(Prepare(width, height, fps, fps * seconds, false, encoded));
     DuetVideo* video = nullptr;
     RETURN_IF_FAILED(DuetVideoCreate(L"Duet latency", 320, 180, DUET_VIDEO_HIDDEN, [](void*, const DuetVideoEvent*) {}, nullptr, &video));
     if (offScreen) {
@@ -92,28 +93,47 @@ HRESULT VideoLatency(UINT32 width, UINT32 height, UINT32 fps, UINT32 seconds, bo
     DuetLatency latency{};
     DuetVideoGetLatency(video, &latency);
     DuetVideoDestroy(video);
-    std::wprintf(L"video %ux%u at %u fps, %ls: average %.2f ms, maximum %.2f ms over %llu frames, %llu dropped\n", width, height, fps,
-        offScreen ? L"push to display (off-screen window, DXGI frame statistics)" : L"push to present (hidden window)",
-        latency.averageMilliseconds, latency.maximumMilliseconds, latency.count, latency.dropped);
+    std::wprintf(L"video %ux%u at %u fps: %zu frames pushed, %llu presented (%.1f fps), %llu dropped; %ls: average %.2f ms, maximum %.2f ms\n", width, height,
+        fps, encoded.size(), latency.count, static_cast<double>(latency.count) / seconds, latency.dropped,
+        offScreen ? L"push to display (off-screen window, DXGI frame statistics)" : L"push to present (hidden window)", latency.averageMilliseconds,
+        latency.maximumMilliseconds);
     return result;
 }
 
-HRESULT CameraLatency(const wchar_t* library, const wchar_t* name, UINT32 width, UINT32 height, UINT32 frames)
+HRESULT CameraLatency(const wchar_t* library, const wchar_t* name, UINT32 width, UINT32 height, UINT32 frames, UINT32 fps, bool noisy)
 {
     std::vector<std::vector<EncodedPacket>> encoded;
-    RETURN_IF_FAILED(Prepare(width, height, 30, frames, encoded));
-    std::atomic<bool> opened{false};
+    RETURN_IF_FAILED(Prepare(width, height, fps, frames, noisy, encoded));
+    {
+        H264Decoder decoder;
+        RETURN_IF_FAILED(decoder.Initialize(nullptr));
+        std::vector<double> decodes;
+        for (const auto& packets : encoded) {
+            const LONGLONG start = Now();
+            for (const auto& packet : packets) {
+                ComPtr<IMFSample> frame;
+                RETURN_IF_FAILED(decoder.Decode(packet.flags, packet.pts, packet.data.data(), static_cast<uint32_t>(packet.data.size()), frame));
+            }
+            decodes.push_back(Milliseconds(Now() - start));
+        }
+        Summarize(L"camera software decode per frame (the decoder the camera service uses)", decodes);
+    }
+    std::atomic<uint32_t> negotiated{0};
     CameraLink link;
-    RETURN_IF_FAILED(link.Start([&opened](int32_t kind, uint32_t, uint32_t, uint32_t, DWORD) { opened = opened || kind == DUET_CAMERA_OPENED; }));
+    RETURN_IF_FAILED(link.Start([&negotiated](int32_t kind, uint32_t, uint32_t, uint32_t, uint32_t rate, DWORD) {
+        if (kind == DUET_CAMERA_OPENED) {
+            negotiated = rate;
+        }
+    }, library != nullptr ? CameraTestPipeName : CameraPipeName));
     const LONGLONG opening = Now();
     ComPtr<IMFMediaSource> source;
     RETURN_IF_FAILED(library != nullptr ? OpenInProcessCamera(library, source) : OpenNamedCamera(name, false, source));
     ComPtr<IMFSourceReader> reader;
-    RETURN_IF_FAILED(CreateCameraReader(source.Get(), width, height, false, reader));
+    RETURN_IF_FAILED(CreateCameraReader(source.Get(), width, height, fps, false, reader));
     std::vector<std::atomic<LONGLONG>> pushed(frames);
     std::atomic<HRESULT> pushResult{S_OK};
     std::thread pusher([&] {
-        while (!opened) {
+        while (negotiated == 0) {
             Sleep(1);
         }
         const LONGLONG start = Now();
@@ -124,7 +144,7 @@ HRESULT CameraLatency(const wchar_t* library, const wchar_t* name, UINT32 width,
                     pushResult = link.Push(packet.flags, packet.pts, packet.data.data(), static_cast<uint32_t>(packet.data.size()));
                 }
             }
-            WaitUntil(start + Frequency() * (index + 1) / 30);
+            WaitUntil(start + Frequency() * (index + 1) / fps);
         }
     });
     std::vector<double> latencies;
@@ -143,7 +163,7 @@ HRESULT CameraLatency(const wchar_t* library, const wchar_t* name, UINT32 width,
             firstSample = firstSample < 0 ? Milliseconds(arrival - opening) : firstSample;
             result = InspectFrame(sample.Get(), width, [&](const BYTE* frame, size_t pitch, size_t) {
                 UINT32 index = 0;
-                if (ReadPattern(frame, pitch, width, height, index) && index < frames && pushed[index] != 0) {
+                if (ReadPattern(frame, pitch, width, height, index) && index < frames && pushed[index] != 0 && (latencies.empty() || index != last)) {
                     firstStream = firstStream < 0 ? Milliseconds(arrival - opening) : firstStream;
                     latencies.push_back(Milliseconds(arrival - pushed[index]));
                     last = index;
@@ -310,7 +330,7 @@ HRESULT AudioLatency(UINT32 seconds, UINT32 jitter, UINT32 burst, double drift, 
 int wmain(int argc, wchar_t** argv)
 {
     if (argc < 2) {
-        std::wprintf(L"usage: DuetLatency video [--width W] [--height H] [--fps F] [--seconds S] [--off-screen] | camera [--dll path | --name device] [--width W] [--height H] [--frames N] | audio [--seconds S] [--jitter milliseconds] [--burst packets] [--drift ppm] [--audible]\n");
+        std::wprintf(L"usage: DuetLatency video [--width W] [--height H] [--fps F] [--seconds S] [--off-screen] | camera [--dll path | --name device] [--width W] [--height H] [--fps 30|60] [--frames N] [--noisy] | audio [--seconds S] [--jitter milliseconds] [--burst packets] [--drift ppm] [--audible]\n");
         return 2;
     }
     ComScope com;
@@ -324,7 +344,8 @@ int wmain(int argc, wchar_t** argv)
     if (SUCCEEDED(result) && wcscmp(argv[1], L"video") == 0) {
         result = VideoLatency(width, height, Number(argc, argv, L"--fps", 60), Number(argc, argv, L"--seconds", 10), Flag(argc, argv, L"--off-screen"));
     } else if (SUCCEEDED(result) && wcscmp(argv[1], L"camera") == 0) {
-        result = CameraLatency(Option(argc, argv, L"--dll", nullptr), Option(argc, argv, L"--name", CameraDeviceName), width, height, Number(argc, argv, L"--frames", 300));
+        result = CameraLatency(Option(argc, argv, L"--dll", nullptr), Option(argc, argv, L"--name", CameraDeviceName), width, height, Number(argc, argv, L"--frames", 300),
+            Number(argc, argv, L"--fps", 30), Flag(argc, argv, L"--noisy"));
     } else if (SUCCEEDED(result)) {
         result = AudioLatency(Number(argc, argv, L"--seconds", 10), Number(argc, argv, L"--jitter", 0), (std::max)(Number(argc, argv, L"--burst", 1), 1u),
             _wtof(Option(argc, argv, L"--drift", L"0")), Flag(argc, argv, L"--audible"));

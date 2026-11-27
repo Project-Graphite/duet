@@ -37,7 +37,7 @@ namespace Duet
                 await connection.StartAsync();
                 var opened = await connection.OpenAsync();
                 if (opened.Status == AudioPlaybackConnectionOpenResultStatus.Success) return audio;
-                Log.Write("bluetooth audio from " + phone.Name + ": " + opened.Status + " " + opened.ExtendedError?.Message);
+                Log.Write("bluetooth audio from " + phone.Name + ": " + opened.Status + " " + (opened.ExtendedError == null ? "" : " 0x" + opened.ExtendedError.HResult.ToString("X8")));
                 throw new StreamFailure("bluetooth-unavailable", phone.Name + " didn't send its audio. On the phone, open Bluetooth settings, open this PC's details and turn on Media audio, then try again.");
             }
             catch (Exception error) when (error is COMException || error is UnauthorizedAccessException)

@@ -38,7 +38,7 @@ namespace Duet
                 }
                 catch (Exception error) when (error is CryptographicException || error is ArgumentNullException || error is FormatException)
                 {
-                    Log.Write("token for " + Name + " cannot be unsealed: " + error.Message);
+                    Log.Write("token for " + Name + " cannot be unsealed: " + Log.Describe(error));
                     return false;
                 }
             }

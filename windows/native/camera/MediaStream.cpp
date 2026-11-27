@@ -18,18 +18,17 @@ using Microsoft::WRL::ComPtr;
 namespace duet {
 namespace {
 
-constexpr LONGLONG FrameInterval = 10'000'000 / 30;
 constexpr LONGLONG StreamTimeout = 10'000'000;
 constexpr LONGLONG RetryInterval = 5'000'000;
 constexpr LONGLONG KeyFrameRequestInterval = 10'000'000;
 
-HRESULT CreateVideoType(UINT32 width, UINT32 height, ComPtr<IMFMediaType>& type)
+HRESULT CreateVideoType(UINT32 width, UINT32 height, UINT32 fps, ComPtr<IMFMediaType>& type)
 {
     RETURN_IF_FAILED(MFCreateMediaType(&type));
     RETURN_IF_FAILED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
     RETURN_IF_FAILED(type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12));
     RETURN_IF_FAILED(MFSetAttributeSize(type.Get(), MF_MT_FRAME_SIZE, width, height));
-    RETURN_IF_FAILED(MFSetAttributeRatio(type.Get(), MF_MT_FRAME_RATE, 30, 1));
+    RETURN_IF_FAILED(MFSetAttributeRatio(type.Get(), MF_MT_FRAME_RATE, fps, 1));
     RETURN_IF_FAILED(MFSetAttributeRatio(type.Get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1));
     RETURN_IF_FAILED(type->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive));
     RETURN_IF_FAILED(type->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE));
@@ -123,15 +122,16 @@ HRESULT MediaStream::RuntimeClassInitialize(IMFMediaSource* source)
 {
     source_ = source;
     RETURN_IF_FAILED(MFCreateEventQueue(&queue_));
-    ComPtr<IMFMediaType> full;
-    ComPtr<IMFMediaType> reduced;
-    RETURN_IF_FAILED(CreateVideoType(1920, 1080, full));
-    RETURN_IF_FAILED(CreateVideoType(1280, 720, reduced));
-    IMFMediaType* types[] = {full.Get(), reduced.Get()};
+    ComPtr<IMFMediaType> created[4];
+    IMFMediaType* types[ARRAYSIZE(created)] = {};
+    for (size_t index = 0; index < ARRAYSIZE(created); ++index) {
+        RETURN_IF_FAILED(CreateVideoType(index % 2 == 0 ? 1920 : 1280, index % 2 == 0 ? 1080 : 720, index < 2 ? 30 : 60, created[index]));
+        types[index] = created[index].Get();
+    }
     RETURN_IF_FAILED(MFCreateStreamDescriptor(0, ARRAYSIZE(types), types, &descriptor_));
     ComPtr<IMFMediaTypeHandler> handler;
     RETURN_IF_FAILED(descriptor_->GetMediaTypeHandler(&handler));
-    RETURN_IF_FAILED(handler->SetCurrentMediaType(full.Get()));
+    RETURN_IF_FAILED(handler->SetCurrentMediaType(types[0]));
     RETURN_IF_FAILED(descriptor_->SetGUID(MF_DEVICESTREAM_STREAM_CATEGORY, PINNAME_VIDEO_CAPTURE));
     RETURN_IF_FAILED(descriptor_->SetUINT32(MF_DEVICESTREAM_STREAM_ID, 0));
     RETURN_IF_FAILED(descriptor_->SetUINT32(MF_DEVICESTREAM_FRAMESERVER_SHARED, 1));
@@ -144,8 +144,11 @@ HRESULT MediaStream::Start(IMFMediaType* type)
 {
     UINT32 width = 0;
     UINT32 height = 0;
+    UINT32 numerator = 0;
+    UINT32 denominator = 0;
     RETURN_IF_FAILED(MFGetAttributeSize(type, MF_MT_FRAME_SIZE, &width, &height));
-    if (!(width == 1920 && height == 1080) && !(width == 1280 && height == 720)) {
+    RETURN_IF_FAILED(MFGetAttributeRatio(type, MF_MT_FRAME_RATE, &numerator, &denominator));
+    if ((!(width == 1920 && height == 1080) && !(width == 1280 && height == 720)) || denominator != 1 || (numerator != 30 && numerator != 60)) {
         return MF_E_INVALIDMEDIATYPE;
     }
     RETURN_IF_FAILED(JoinWorker());
@@ -159,6 +162,10 @@ HRESULT MediaStream::Start(IMFMediaType* type)
     }
     width_ = width;
     height_ = height;
+    fps_ = numerator;
+    interval_ = 10'000'000 / numerator;
+    start_ = 0;
+    delivered_ = 0;
     AddRef();
     worker_.reset(CreateThread(nullptr, 0, &MediaStream::Work, this, 0, nullptr));
     if (!worker_) {
@@ -231,7 +238,7 @@ STDMETHODIMP MediaStream::RequestSample(IUnknown* token)
     if (state_ != MF_STREAM_STATE_RUNNING) {
         return MF_E_MEDIA_SOURCE_WRONGSTATE;
     }
-    if (fresh_) {
+    if (fresh_ && Allowed(MFGetSystemTime(), false)) {
         const ComPtr<IMFSample> frame = std::move(fresh_);
         return Deliver(frame.Get(), token);
     }
@@ -300,13 +307,16 @@ HRESULT MediaStream::Pump()
     RETURN_IF_FAILED(com.Enter(COINIT_MULTITHREADED));
     UINT32 width = 0;
     UINT32 height = 0;
+    UINT32 fps = 0;
     ComPtr<IMFVideoSampleAllocatorEx> allocator;
     {
         std::lock_guard lock(mutex_);
         width = width_;
         height = height_;
+        fps = fps_;
         allocator = allocator_;
     }
+    const LONGLONG interval = 10'000'000 / fps;
     const UniqueHandle timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS));
     if (!timer) {
         return LastError();
@@ -318,20 +328,21 @@ HRESULT MediaStream::Pump()
     LONGLONG lastStreamFrame = 0;
     LONGLONG lastKeyFrameRequest = 0;
     ComPtr<IMFSample> lastStream;
-    LONGLONG nextTick = MFGetSystemTime();
+
     for (;;) {
         LONGLONG now = MFGetSystemTime();
         if (!connection.IsOpen() && now >= retryAt) {
             retryAt = now + RetryInterval;
-            if (SUCCEEDED(connection.Open(width, height))) {
+            if (SUCCEEDED(connection.Open(width, height, fps))) {
                 parser = {};
                 decoder = {};
                 RETURN_IF_FAILED(decoder.Initialize(nullptr));
             }
         }
-        LARGE_INTEGER due{};
-        due.QuadPart = -(std::max)(nextTick - now, LONGLONG{1});
-        if (!SetWaitableTimer(timer.get(), &due, 0, nullptr, nullptr, FALSE)) {
+        LARGE_INTEGER wait{};
+        const LONGLONG due = NextDelivery();
+        wait.QuadPart = due > now ? now - due : -(interval / 4);
+        if (!SetWaitableTimer(timer.get(), &wait, 0, nullptr, nullptr, FALSE)) {
             return LastError();
         }
         const HANDLE handles[] = {stopEvent_.get(), timer.get(), connection.ReadEvent()};
@@ -374,15 +385,13 @@ HRESULT MediaStream::Pump()
                 connection.Close();
             }
         }
-        if (now >= nextTick) {
-            nextTick = now - nextTick > FrameInterval ? now + FrameInterval : nextTick + FrameInterval;
-            if (now - lastStreamFrame >= 2 * FrameInterval && HasPendingRequest()) {
-                ComPtr<IMFSample> filler;
-                RETURN_IF_FAILED(now - lastStreamFrame >= StreamTimeout ? CreatePlaceholder(allocator.Get(), width, height, filler)
-                                                                        : CopyFrame(allocator.Get(), lastStream.Get(), width, height, filler));
-                if (filler) {
-                    RETURN_IF_FAILED(Offer(filler));
-                }
+        RETURN_IF_FAILED(ReleaseHeld());
+        if (FillerDue()) {
+            ComPtr<IMFSample> filler;
+            RETURN_IF_FAILED(now - lastStreamFrame >= StreamTimeout || !lastStream ? CreatePlaceholder(allocator.Get(), width, height, filler)
+                                                                                   : CopyFrame(allocator.Get(), lastStream.Get(), width, height, filler));
+            if (filler) {
+                RETURN_IF_FAILED(Offer(filler));
             }
         }
     }
@@ -392,7 +401,7 @@ HRESULT MediaStream::Offer(const ComPtr<IMFSample>& frame)
 {
     std::lock_guard lock(mutex_);
     RETURN_IF_FAILED(CheckShutdown());
-    if (pendingCount_ == 0) {
+    if (pendingCount_ == 0 || !Allowed(MFGetSystemTime(), false)) {
         fresh_ = frame;
         return S_OK;
     }
@@ -402,16 +411,56 @@ HRESULT MediaStream::Offer(const ComPtr<IMFSample>& frame)
     return Deliver(frame.Get(), token.Get());
 }
 
-bool MediaStream::HasPendingRequest()
+HRESULT MediaStream::ReleaseHeld()
 {
     std::lock_guard lock(mutex_);
-    return pendingCount_ > 0;
+    RETURN_IF_FAILED(CheckShutdown());
+    if (!fresh_ || pendingCount_ == 0 || !Allowed(MFGetSystemTime(), false)) {
+        return S_OK;
+    }
+    const ComPtr<IUnknown> token = std::move(pending_[pendingHead_]);
+    pendingHead_ = (pendingHead_ + 1) % pending_.size();
+    --pendingCount_;
+    const ComPtr<IMFSample> frame = std::move(fresh_);
+    return Deliver(frame.Get(), token.Get());
+}
+
+bool MediaStream::FillerDue()
+{
+    std::lock_guard lock(mutex_);
+    return pendingCount_ > 0 && !fresh_ && Allowed(MFGetSystemTime(), true);
+}
+
+LONGLONG MediaStream::NextDelivery()
+{
+    std::lock_guard lock(mutex_);
+    if (start_ == 0) {
+        return 0;
+    }
+    return fresh_ ? start_ + (delivered_ - 1) * interval_ : start_ + delivered_ * interval_ + interval_ / 4;
+}
+
+LONGLONG MediaStream::Due(LONGLONG now) const
+{
+    return start_ == 0 ? 1 : (now - start_) / interval_ + 1;
+}
+
+bool MediaStream::Allowed(LONGLONG now, bool filler)
+{
+    if (start_ == 0) {
+        return true;
+    }
+    delivered_ = (std::max)(delivered_, Due(now) - 1);
+    return filler ? delivered_ < Due(now - interval_ / 4) : delivered_ < Due(now) + 1;
 }
 
 HRESULT MediaStream::Deliver(IMFSample* frame, IUnknown* token)
 {
-    RETURN_IF_FAILED(frame->SetSampleTime(MFGetSystemTime()));
-    RETURN_IF_FAILED(frame->SetSampleDuration(FrameInterval));
+    const LONGLONG now = MFGetSystemTime();
+    start_ = start_ == 0 ? now : start_;
+    ++delivered_;
+    RETURN_IF_FAILED(frame->SetSampleTime(now));
+    RETURN_IF_FAILED(frame->SetSampleDuration(interval_));
     if (token != nullptr) {
         RETURN_IF_FAILED(frame->SetUnknown(MFSampleExtension_Token, token));
     }

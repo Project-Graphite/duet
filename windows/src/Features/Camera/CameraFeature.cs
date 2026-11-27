@@ -13,6 +13,9 @@ namespace Duet
     {
         public bool CameraEnabled = true;
         public CameraFacing CameraFacing;
+        public string CameraOrientation = "auto";
+        public string CameraQuality = "balanced";
+        public int CameraFps = 30;
     }
 
     sealed class CameraFeature : Feature
@@ -29,16 +32,17 @@ namespace Duet
         bool open;
         uint width;
         uint height;
+        uint fps;
         TimeSpan retryDelay = FirstRetry;
         string toasted;
         string requestedFacing;
 
         public CameraFeature(PhoneLink link) : base(link)
         {
-            callback = (context, kind, client, openedWidth, openedHeight) =>
+            callback = (context, kind, client, openedWidth, openedHeight, openedFps) =>
             {
                 if (kind == NativeMedia.CameraKeyFrameNeeded) stream?.Channel?.Send(Json.Message("keyframe"));
-                else link.OnUi(() => OnCamera(kind, openedWidth, openedHeight));
+                else link.OnUi(() => OnCamera(kind, openedWidth, openedHeight, openedFps));
             };
             linger.Tick += (s, e) =>
             {
@@ -53,14 +57,60 @@ namespace Duet
             link.Connected += Update;
             link.SessionClosed += Update;
             link.Forgotten += () => Facings = null;
+            Enabled = link.Share("camera.enabled", value => value is bool, () => link.Settings.CameraEnabled, value =>
+            {
+                link.Settings.CameraEnabled = (bool)value;
+                link.Settings.Save();
+                ApplyEnabled();
+            });
+            Facing = link.Share("camera.facing", value => value is string facing && (facing == "back" || facing == "front"), () => ChosenFacing, value =>
+            {
+                link.Settings.CameraFacing = (string)value == "front" ? CameraFacing.Front : CameraFacing.Back;
+                link.Settings.Save();
+                ApplyFacing();
+            });
+            Orientation = link.Share("camera.orientation", value => value is string orientation && (orientation == "auto" || orientation == "landscape" || orientation == "portrait"), () => link.Settings.CameraOrientation, value =>
+            {
+                link.Settings.CameraOrientation = (string)value;
+                link.Settings.Save();
+                stream?.Channel?.Send(Json.Message("orientation", "value", value));
+            });
+            Quality = link.Share("camera.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality), () => link.Settings.CameraQuality, value =>
+            {
+                link.Settings.CameraQuality = (string)value;
+                link.Settings.Save();
+                Restart();
+            });
+            Fps = link.Share("camera.fps", value => value is int fps && (fps == 30 || fps == 60), () => link.Settings.CameraFps, value =>
+            {
+                link.Settings.CameraFps = (int)value;
+                link.Settings.Save();
+                Restart();
+            });
             ApplyEnabled();
+        }
+
+        public SharedSetting Enabled { get; }
+        public SharedSetting Facing { get; }
+        public SharedSetting Orientation { get; }
+        public SharedSetting Quality { get; }
+        public SharedSetting Fps { get; }
+        public int[] Rates { get; private set; }
+
+        int RequestedFps => new[] { (int)fps, Link.Settings.CameraFps, Rates?.Max() ?? 30 }.Min();
+
+        void Restart()
+        {
+            if (stream == null) return;
+            StopStream("settings-changed");
+            Update();
         }
 
         public CameraState State { get; private set; }
         public string Detail { get; private set; }
         public string FacingInUse { get; private set; }
         public string[] Facings { get; private set; }
-        string Facing => Link.Settings.CameraFacing == CameraFacing.Front ? "front" : "back";
+        string ChosenFacing => Link.Settings.CameraFacing == CameraFacing.Front ? "front" : "back";
 
         public override string Title => "Camera";
         public override bool Active => State == CameraState.Streaming;
@@ -71,38 +121,27 @@ namespace Duet
             {
                 switch (State)
                 {
-                    case CameraState.Off: return "Off. Apps on this PC can't pick your phone as a camera.";
+                    case CameraState.Off: return "Off";
                     case CameraState.Unavailable:
-                        return Detail == "needs-windows-11" ? "Using your phone as a camera needs Windows 11."
-                            : Detail == "not-registered" ? "The Duet camera isn't installed on this PC. Reinstall Duet to add it."
+                        return Detail == "needs-windows-11" ? "Needs Windows 11"
+                            : Detail == "not-registered" ? "Not installed. Reinstall Duet."
                             : Detail == "native-missing" ? NativeMedia.UnusableMessage
-                            : Detail == "in-use" ? "Someone else signed in to this PC is using the Duet camera."
-                            : "Windows couldn't start the Duet camera. The logs folder in Settings has the details.";
-                    case CameraState.NoPhone:
-                        return Detail == "needs-wifi" ? "An app wants the camera, but it needs Wi-Fi and your phone is connected over Bluetooth."
-                            : "An app wants the camera. Connect your phone to show its camera.";
-                    case CameraState.Starting: return "Starting your phone's camera…";
+                            : Detail == "in-use" ? "In use by another person on this PC"
+                            : "Couldn't start. See the logs.";
+                    case CameraState.NoPhone: return Detail == "needs-wifi" ? "Needs Wi-Fi" : "Waiting for your phone";
+                    case CameraState.Starting: return "Starting…";
                     case CameraState.WaitingOnPhone:
-                        return Detail == "tap" ? "Tap the Duet notification on your phone to start the camera."
-                            : Detail == "permission" ? "Allow camera access for Duet on your phone."
-                            : "Waiting for your phone…";
-                    case CameraState.Streaming: return "Apps on this PC see your phone's " + FacingInUse + " camera.";
-                    case CameraState.Interrupted:
-                        return Detail == "declined" ? "Your phone declined the camera. Close the camera in the app and open it again to retry."
-                            : "Your phone's camera stopped. Duet tries again shortly.";
-                    default: return "Ready. Pick “Duet” as the camera in any app.";
+                        return Detail == "tap" ? "Tap the notification on your phone"
+                            : Detail == "permission" ? "Allow the camera on your phone"
+                            : "Waiting for your phone";
+                    case CameraState.Streaming: return "In use · " + FacingInUse + " camera";
+                    case CameraState.Interrupted: return Detail == "declined" ? "Declined on the phone" : "Stopped. Retrying…";
+                    default: return "Ready";
                 }
             }
         }
 
-        public override FeatureAction MainAction => State == CameraState.Off ? new FeatureAction("Turn on", () => SetEnabled(true)) : null;
-
-        public void SetEnabled(bool enabled)
-        {
-            Link.Settings.CameraEnabled = enabled;
-            Link.Settings.Save();
-            ApplyEnabled();
-        }
+        public override FeatureAction MainAction => State == CameraState.Off ? new FeatureAction("Turn on", () => Enabled.Set(true)) : null;
 
         public override System.Windows.FrameworkElement CreateView() => new CameraView(Link, this);
 
@@ -114,9 +153,9 @@ namespace Duet
 
         public void ApplyFacing()
         {
-            if (stream == null || Facing == FacingInUse || (Facings != null && !Facings.Contains(Facing))) return;
-            requestedFacing = Facing;
-            stream.Channel?.Send(Json.Message("facing", "value", Facing));
+            if (stream == null || ChosenFacing == FacingInUse || (Facings != null && !Facings.Contains(ChosenFacing))) return;
+            requestedFacing = ChosenFacing;
+            stream.Channel?.Send(Json.Message("facing", "value", ChosenFacing));
         }
 
         void StartCamera()
@@ -154,13 +193,14 @@ namespace Duet
             Set(state, detail);
         }
 
-        void OnCamera(int kind, uint openedWidth, uint openedHeight)
+        void OnCamera(int kind, uint openedWidth, uint openedHeight, uint openedFps)
         {
             if (camera == IntPtr.Zero) return;
             if (kind == NativeMedia.CameraOpened)
             {
                 width = openedWidth;
                 height = openedHeight;
+                fps = openedFps;
                 linger.Stop();
             }
             else if (open) linger.Start();
@@ -188,17 +228,19 @@ namespace Duet
                 return;
             }
             if (stream != null && (stream.Width != width || stream.Height != height)) StopStream("size-changed");
+            if (stream != null && stream.Fps != RequestedFps) StopStream("settings-changed");
             if (stream != null || retry.IsEnabled) return;
-            var opening = new CameraStream(this, width, height);
+            var opening = new CameraStream(this, width, height, RequestedFps);
             stream = opening;
             Set(CameraState.Starting, null);
             opening.Channel = Link.OpenStream("camera", new Dictionary<string, object>
             {
-                ["facing"] = Facing,
+                ["facing"] = ChosenFacing,
                 ["width"] = (int)width,
                 ["height"] = (int)height,
-                ["fps"] = 30,
-                ["bitrate"] = width * height >= 1920 * 1080 ? 8000000 : 4000000
+                ["fps"] = opening.Fps,
+                ["bitrate"] = (int)((width * height >= 1920 * 1080 ? 8000000 : 4000000) * StreamQuality.Scale[Link.Settings.CameraQuality]),
+                ["orientation"] = Link.Settings.CameraOrientation
             }, opening);
         }
 
@@ -228,12 +270,14 @@ namespace Duet
             else ShowToast("Allow the camera on " + Link.Phone.Name, "Open Duet on the phone and allow camera access so this PC can use it.");
         }
 
-        void OnReady(CameraStream from, string facing, string[] facings)
+        void OnReady(CameraStream from, string facing, string[] facings, int[] rates)
         {
             if (from != stream) return;
             FacingInUse = facing;
             Facings = facings;
+            Rates = rates;
             Set(CameraState.Streaming, null);
+            if (from.Fps != RequestedFps) Restart();
         }
 
         void OnFacingConfirmed(CameraStream from)
@@ -284,13 +328,15 @@ namespace Duet
             readonly CameraFeature feature;
             public readonly uint Width;
             public readonly uint Height;
+            public readonly int Fps;
             public StreamChannel Channel;
 
-            public CameraStream(CameraFeature feature, uint width, uint height)
+            public CameraStream(CameraFeature feature, uint width, uint height, int fps)
             {
                 this.feature = feature;
                 Width = width;
                 Height = height;
+                Fps = fps;
             }
 
             public void Pending(string reason) => feature.Link.OnUi(() => feature.OnPending(this, reason));
@@ -298,7 +344,8 @@ namespace Duet
             public void Ready(Dictionary<string, object> parameters)
             {
                 var facings = parameters.TryGetValue("facings", out var listed) && listed is object[] items ? items.Select(Convert.ToString).ToArray() : null;
-                feature.Link.OnUi(() => feature.OnReady(this, parameters.Str("facing"), facings));
+                var rates = parameters.TryGetValue("rates", out var offered) && offered is object[] values ? values.OfType<int>().Where(rate => rate > 0 && rate <= 120).DefaultIfEmpty(30).ToArray() : null;
+                feature.Link.OnUi(() => feature.OnReady(this, parameters.Str("facing"), facings, rates));
             }
 
             public void Packet(PacketFlags flags, long pts, byte[] payload) => feature.Push(this, flags, pts, payload);

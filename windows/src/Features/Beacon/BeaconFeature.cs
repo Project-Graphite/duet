@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+
+namespace Duet
+{
+    partial class Settings
+    {
+        public bool BeaconEnabled;
+    }
+
+    sealed class BeaconFeature : Feature
+    {
+        const int RequestBytes = 64 * 1024;
+        const int MessageBytes = 16 * 1024;
+        const int TextBytes = 1024;
+
+        readonly DispatcherTimer throttle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        readonly DispatcherTimer retry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        CancellationTokenSource subscription;
+        FileSystemWatcher endpoint;
+        Dictionary<string, object> snapshot;
+        string lastSent;
+        string unavailable;
+        bool due;
+
+        public BeaconFeature(PhoneLink link) : base(link)
+        {
+            link.On("beaconWatch", message =>
+            {
+                Watching = message.Bool("on");
+                lastSent = null;
+                Apply();
+            });
+            link.On("beaconDecide", Decide);
+            link.On("beaconPrompt", Prompt);
+            link.On("beaconAck", message =>
+            {
+                if (snapshot != null && Session(message) is string id) Relay(null, pipe => pipe.Acknowledge(id));
+            });
+            link.On("beaconDetail", Detail);
+            link.Connected += () =>
+            {
+                lastSent = null;
+                Publish();
+            };
+            link.SessionClosed += () =>
+            {
+                Watching = false;
+                Apply();
+            };
+            throttle.Tick += (s, e) => Flush();
+            retry.Tick += (s, e) =>
+            {
+                retry.Stop();
+                Apply();
+            };
+        }
+
+        public bool Watching { get; private set; }
+
+        public bool Enabled => Link.Settings.BeaconEnabled;
+
+        public string Reason
+        {
+            get
+            {
+                if (!Enabled) return "off";
+                if (snapshot != null) return null;
+                if (Watching) return unavailable;
+                return Problem(BeaconPipe.Find());
+            }
+        }
+
+        static string Problem(BeaconPipe pipe) => pipe == null ? "not-installed" : pipe.Running ? null : "not-running";
+
+        public override System.Windows.FrameworkElement CreateExtension() => new BeaconExtension(Link, this);
+
+        public void SetEnabled(bool on)
+        {
+            Link.Settings.BeaconEnabled = on;
+            Link.Settings.Save();
+            Apply();
+            Publish();
+            Notify();
+        }
+
+        void Apply()
+        {
+            if (Enabled && Watching && Link.IsConnected)
+            {
+                if (subscription == null && !retry.IsEnabled) Subscribe();
+                else Publish();
+                return;
+            }
+            Stop();
+            Publish();
+            Notify();
+        }
+
+        void Subscribe()
+        {
+            var pipe = BeaconPipe.Find();
+            unavailable = Problem(pipe);
+            WatchEndpoint();
+            if (unavailable != null)
+            {
+                retry.Start();
+                Publish();
+                Notify();
+                return;
+            }
+            var mine = subscription = new CancellationTokenSource();
+            pipe.Subscribe(state => Link.OnUi(() =>
+            {
+                if (subscription == mine) OnSnapshot(state);
+            }), mine.Token).ContinueWith(ended => Link.OnUi(() =>
+            {
+                if (subscription != mine) return;
+                if (ended.IsFaulted) Log.Write("beacon: the subscription ended (" + ended.Exception.GetBaseException().GetType().Name + ")");
+                subscription = null;
+                snapshot = null;
+                unavailable = "not-running";
+                retry.Start();
+                Publish();
+                Notify();
+            }));
+        }
+
+        void WatchEndpoint()
+        {
+            if (endpoint != null || !Directory.Exists(BeaconPipe.Home)) return;
+            endpoint = new FileSystemWatcher(BeaconPipe.Home, "endpoint") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.CreationTime };
+            endpoint.Changed += (s, e) => Link.OnUi(Reconnect);
+            endpoint.Created += (s, e) => Link.OnUi(Reconnect);
+            endpoint.Renamed += (s, e) => Link.OnUi(Reconnect);
+            endpoint.EnableRaisingEvents = true;
+        }
+
+        void Reconnect()
+        {
+            if (endpoint == null) return;
+            subscription?.Cancel();
+            subscription = null;
+            retry.Stop();
+            Apply();
+        }
+
+        void Stop()
+        {
+            subscription?.Cancel();
+            subscription = null;
+            retry.Stop();
+            endpoint?.Dispose();
+            endpoint = null;
+            throttle.Stop();
+            due = false;
+            snapshot = null;
+            unavailable = null;
+        }
+
+        void OnSnapshot(Dictionary<string, object> state)
+        {
+            var first = snapshot == null;
+            snapshot = state;
+            unavailable = null;
+            Publish();
+            if (first) Notify();
+        }
+
+        void Publish()
+        {
+            if (!Link.IsConnected) return;
+            if (snapshot != null)
+            {
+                due = true;
+                if (!throttle.IsEnabled) Flush();
+                return;
+            }
+            var reason = Reason;
+            if (reason == null && Watching) return;
+            Send(Compact(Json.Message("beacon", "available", reason == null, "reason", reason)));
+        }
+
+        void Flush()
+        {
+            if (!due || snapshot == null)
+            {
+                throttle.Stop();
+                return;
+            }
+            due = false;
+            Send(Reduce(snapshot));
+            throttle.Start();
+        }
+
+        void Send(Dictionary<string, object> message)
+        {
+            var json = Json.Write(message);
+            if (json == lastSent) return;
+            lastSent = json;
+            Link.Send(message);
+        }
+
+        static Dictionary<string, object> Reduce(Dictionary<string, object> state) => Json.Message("beacon", "available", true,
+            "sessions", Items(state, "sessions").Take(50).Select(session => Compact(new Dictionary<string, object>
+            {
+                ["id"] = session.Str("session_id"),
+                ["title"] = Fit(session.Str("display_title"), TextBytes),
+                ["project"] = Fit(session.Str("project"), TextBytes),
+                ["state"] = session.Str("state"),
+                ["activity"] = Fit(session.Str("activity"), TextBytes),
+                ["lastMessage"] = Fit(session.Str("last_message_preview"), MessageBytes),
+                ["canWake"] = session.Bool("can_wake")
+            })).ToArray(),
+            "pending", Items(state, "pending").Take(50).Select(Pending).ToArray());
+
+        static Dictionary<string, object> Pending(Dictionary<string, object> pending)
+        {
+            var item = Compact(new Dictionary<string, object>
+            {
+                ["id"] = pending.Long("id"),
+                ["sessionId"] = pending.Str("session_id"),
+                ["kind"] = pending.Str("kind"),
+                ["tool"] = Fit(pending.Str("tool_name"), 256),
+                ["preview"] = Fit(pending.Str("preview"), TextBytes),
+                ["cwd"] = Fit(pending.Str("cwd"), TextBytes),
+                ["questions"] = pending.Str("kind") != "question" ? null : Questions(pending).Take(8).Select(question => new Dictionary<string, object>
+                {
+                    ["question"] = Fit(question.Str("question"), TextBytes),
+                    ["options"] = Items(question, "options").Select(option => option.Str("label")).Where(label => label != null).Take(12).Select(label => Fit(label, 256)).ToArray(),
+                    ["multi"] = question.Bool("multiSelect")
+                }).ToArray(),
+                ["expiresMs"] = pending.Long("expires_ms")
+            });
+            if (pending.Str("plan") is string plan) item["plan"] = Fit(plan, RequestBytes - Size(item) - 16);
+            return item;
+        }
+
+        static IEnumerable<Dictionary<string, object>> Items(Dictionary<string, object> from, string key) =>
+            from != null && from.TryGetValue(key, out var list) && list is object[] items ? items.OfType<Dictionary<string, object>>() : Enumerable.Empty<Dictionary<string, object>>();
+
+        static IEnumerable<Dictionary<string, object>> Questions(Dictionary<string, object> pending) =>
+            Items(pending.TryGetValue("tool_input", out var input) ? input as Dictionary<string, object> : null, "questions");
+
+        static Dictionary<string, object> Compact(Dictionary<string, object> fields)
+        {
+            foreach (var key in fields.Where(field => field.Value == null).Select(field => field.Key).ToList()) fields.Remove(key);
+            return fields;
+        }
+
+        static int Size(object value) => Encoding.UTF8.GetByteCount(Json.Write(value));
+
+        static string Fit(string text, int bytes)
+        {
+            if (text == null) return null;
+            var size = Size(text);
+            if (size <= bytes || text.Length == 0) return text;
+            var length = Math.Max(0, (int)((long)text.Length * bytes / size) - 1);
+            if (length > 0 && char.IsHighSurrogate(text[length - 1])) length--;
+            return Fit(text.Substring(0, length), bytes);
+        }
+
+        static int? RequestOf(Dictionary<string, object> message) => message.TryGetValue("request", out var request) && request is int number ? number : (int?)null;
+
+        string Session(Dictionary<string, object> message)
+        {
+            var id = message.TryGetValue("sessionId", out var given) ? given as string : null;
+            return id != null && Items(snapshot, "sessions").Any(session => session.Str("session_id") == id) ? id : null;
+        }
+
+        bool Blocked(int? request)
+        {
+            if (request == null) return true;
+            var reason = !Enabled ? "off" : snapshot == null ? unavailable ?? "not-running" : null;
+            if (reason != null) Refuse(request, reason);
+            return reason != null;
+        }
+
+        void Refuse(int? request, string error)
+        {
+            if (request != null) Link.Send(Json.Message("beaconResult", "request", request, "ok", false, "error", error));
+        }
+
+        void Decide(Dictionary<string, object> message)
+        {
+            var request = RequestOf(message);
+            if (Blocked(request)) return;
+            if (!(message.TryGetValue("id", out var given) && (given is int || given is long)))
+            {
+                Refuse(request, "invalid");
+                return;
+            }
+            var id = Convert.ToInt64(given);
+            var pending = Items(snapshot, "pending").FirstOrDefault(item => item.Long("id") == id);
+            var note = message.TryGetValue("message", out var written) ? written : null;
+            if (pending == null)
+            {
+                Refuse(request, "unknown");
+                return;
+            }
+            if (note != null && !(note is string text && text.Length <= 2000))
+            {
+                Refuse(request, "invalid");
+                return;
+            }
+            Dictionary<string, object> decision;
+            switch (message.Str("decision"))
+            {
+                case "allow":
+                    decision = new Dictionary<string, object> { ["type"] = "allow" };
+                    break;
+                case "deny":
+                    decision = Compact(new Dictionary<string, object> { ["type"] = "deny", ["message"] = note });
+                    break;
+                case "denyAndStop":
+                    decision = Compact(new Dictionary<string, object> { ["type"] = "deny_and_stop", ["message"] = note });
+                    break;
+                case "answer":
+                    var answers = Answers(pending, message);
+                    if (answers == null)
+                    {
+                        Refuse(request, "invalid");
+                        return;
+                    }
+                    decision = new Dictionary<string, object> { ["type"] = "answer", ["answers"] = answers };
+                    break;
+                default:
+                    Refuse(request, "not-allowed");
+                    return;
+            }
+            Relay(request, pipe => pipe.Decide(id, decision));
+        }
+
+        static Dictionary<string, object> Answers(Dictionary<string, object> pending, Dictionary<string, object> message)
+        {
+            if (pending.Str("kind") != "question" || !(message.TryGetValue("answers", out var given) && given is Dictionary<string, object> answers) || answers.Count == 0) return null;
+            var questions = Questions(pending).Select(question => question.Str("question")).Where(question => question != null).ToList();
+            var chosen = new Dictionary<string, object>();
+            foreach (var answer in answers)
+            {
+                var question = questions.FirstOrDefault(asked => Fit(asked, TextBytes) == answer.Key);
+                if (question == null || !(answer.Value is string label) || label.Length > 2000) return null;
+                chosen[question] = label;
+            }
+            return chosen;
+        }
+
+        void Prompt(Dictionary<string, object> message)
+        {
+            var request = RequestOf(message);
+            if (Blocked(request)) return;
+            var session = Session(message);
+            var text = message.TryGetValue("text", out var given) ? given as string : null;
+            if (session == null) Refuse(request, "unknown");
+            else if (string.IsNullOrWhiteSpace(text) || text.Length > 8000) Refuse(request, "invalid");
+            else Relay(request, pipe => pipe.QueuePrompt(session, text));
+        }
+
+        void Detail(Dictionary<string, object> message)
+        {
+            var request = RequestOf(message);
+            if (Blocked(request)) return;
+            var session = Session(message);
+            if (session == null)
+            {
+                Refuse(request, "unknown");
+                return;
+            }
+            Relay(request, pipe => pipe.Detail(session), (reply, result) =>
+            {
+                var detail = reply.TryGetValue("detail", out var given) ? given as Dictionary<string, object> : null;
+                result["lastMessage"] = Fit(detail?.Str("last_message"), MessageBytes);
+                result["steps"] = Items(detail, "steps").Reverse().Take(100).Reverse().Select(step => Compact(new Dictionary<string, object>
+                {
+                    ["kind"] = step.Str("kind"),
+                    ["label"] = Fit(step.Str("label"), 512),
+                    ["status"] = step.Str("status"),
+                    ["durationMs"] = step.TryGetValue("duration_ms", out var duration) && (duration is int || duration is long) ? (object)Convert.ToInt64(duration) : null
+                })).ToArray();
+            });
+        }
+
+        void Relay(int? request, Func<BeaconPipe, Task<Dictionary<string, object>>> ask, Action<Dictionary<string, object>, Dictionary<string, object>> fill = null)
+        {
+            var pipe = BeaconPipe.Find();
+            if (pipe == null)
+            {
+                Refuse(request, "not-installed");
+                return;
+            }
+            ask(pipe).ContinueWith(asked => Link.OnUi(() =>
+            {
+                if (asked.Status != TaskStatus.RanToCompletion)
+                {
+                    Log.Write("beacon: a request failed (" + (asked.Exception?.GetBaseException().GetType().Name ?? "timed out") + ")");
+                    Refuse(request, "not-running");
+                    return;
+                }
+                if (request == null) return;
+                var reply = asked.Result;
+                var result = Json.Message("beaconResult", "request", request, "ok", reply.Bool("ok"), "error", Fit(reply.Str("error"), TextBytes));
+                if (reply.Bool("ok")) fill?.Invoke(reply, result);
+                Link.Send(Compact(result));
+            }));
+        }
+
+        public override void Shutdown() => Stop();
+    }
+}

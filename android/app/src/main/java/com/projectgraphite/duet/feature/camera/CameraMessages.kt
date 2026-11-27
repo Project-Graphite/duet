@@ -13,13 +13,21 @@ enum class Facing {
 }
 
 @Serializable
-data class CameraRequest(val facing: Facing, val width: Int, val height: Int, val fps: Int, val bitrate: Int) {
+data class CameraRequest(val facing: Facing, val width: Int, val height: Int, val fps: Int, val bitrate: Int, val orientation: String = "auto") {
     init {
-        if (width !in CAMERA_SIDES || height !in CAMERA_SIDES || fps !in VIDEO_FPS || bitrate !in VIDEO_BITRATES) throw SerializationException("camera request out of range")
+        if (width !in CAMERA_SIDES || height !in CAMERA_SIDES || fps !in VIDEO_FPS || bitrate !in VIDEO_BITRATES || orientation !in ORIENTATIONS) throw SerializationException("camera request out of range")
     }
 }
 
 val CAMERA_SIDES = 16..8192
+val ORIENTATIONS = setOf("auto", "landscape", "portrait")
+
+@Serializable
+data class OrientationControl(val value: String) {
+    init {
+        if (value !in ORIENTATIONS) throw SerializationException("unknown orientation")
+    }
+}
 
 @Serializable
 data class CameraReady(
@@ -29,6 +37,7 @@ data class CameraReady(
     val fps: Int,
     val facing: Facing,
     val facings: List<Facing>,
+    val rates: List<Int>,
     val t: String = "streamReady",
 )
 

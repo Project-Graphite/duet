@@ -10,10 +10,8 @@ namespace Duet
         const string Layout = @"
 <StackPanel>
   <TextBlock Style='{StaticResource PageTitle}' Text='Notifications'/>
-  <TextBlock Style='{StaticResource Lead}' Text='Your phone&apos;s notifications, shown on this PC as they arrive.'/>
   <Border Style='{StaticResource Card}'>
-    <ToggleButton x:Name='NotificationsSwitch' Style='{StaticResource ToggleRow}' Margin='0' Content='Show phone notifications on this PC'
-                  Tag='Each new one also appears as a Windows alert. Duet keeps the last 30.'/>
+    <ToggleButton x:Name='NotificationsSwitch' Style='{StaticResource ToggleRow}' Margin='0' Content='Show the phone&apos;s notifications on the PC'/>
   </Border>
   <Border Style='{StaticResource Card}'>
     <StackPanel>
@@ -32,13 +30,7 @@ namespace Duet
         public NotificationsView(PhoneLink link, NotificationsFeature notifications) : base(link, new Feature[] { notifications }, Layout)
         {
             this.notifications = notifications;
-            var settings = link.Settings;
-            Toggle("NotificationsSwitch", settings.MirrorNotifications, on =>
-            {
-                settings.MirrorNotifications = on;
-                settings.Save();
-                Render();
-            });
+            Toggle("NotificationsSwitch", notifications.Mirror);
             On("ClearButton", notifications.Clear);
         }
 
@@ -51,8 +43,7 @@ namespace Duet
             Show("NoNotifications", empty);
             Show("ClearButton", !empty);
             var placeholder = Find<ContentControl>("NoNotifications");
-            placeholder.Content = Link.Settings.MirrorNotifications ? "Nothing new" : "Showing notifications is off";
-            placeholder.Tag = Link.Settings.MirrorNotifications ? "Notifications from your phone show up here." : "Turn it on above to see your phone's notifications here.";
+            placeholder.Content = Link.Settings.MirrorNotifications ? "Nothing new" : "Off";
         }
 
         UIElement Row(PhoneNotification notification)

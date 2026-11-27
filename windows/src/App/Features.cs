@@ -14,20 +14,23 @@ namespace Duet
                 {
                     new ScreenFeature(link),
                     new AudioFeature(link),
-                    new CameraFeature(link),
-                    new ScrcpyFeature(link)
+                    new CameraFeature(link)
                 },
                 new Feature[]
                 {
                     new FilesFeature(link),
                     new ClipboardFeature(link),
+                    new NotificationsFeature(link),
                     new RingFeature(link)
                 },
                 new Feature[]
                 {
-                    new NotificationsFeature(link),
+                    new InfoFeature(link),
+                    new ScrcpyFeature(link),
                     new SetupFeature(link),
-                    new BatteryFeature(link)
+                    new BatteryFeature(link),
+                    new LockFeature(link),
+                    new BeaconFeature(link)
                 }
             };
         }

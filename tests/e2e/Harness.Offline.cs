@@ -91,7 +91,7 @@ namespace Duet.E2E
                 Expect(OnPage<StackPanel>(window, "NotificationList").Children.Count == 1, "the notification on the Notifications page");
                 Snapshot(window, "06-notifications");
                 var tray = string.Join(" | ", features.Groups.Select(group => string.Join(", ", group.SelectMany(feature => feature.TrayItems()).Select(item => item.Label))).Where(labels => labels.Length > 0));
-                Expect(tray == "Show screen, Play audio, Mirror over USB | Send files…, Send clipboard, Stop ringing", "the tray items, got " + tray);
+                Expect(tray == "Show screen, Play audio | Send files…, Send clipboard now, Stop ringing | Mirror over USB", "the tray items, got " + tray);
                 fakeSession.Write(Json.Message("notificationRemoved", "key", "e2e"));
                 fakeSession.Write(Json.Message("ringState", "ringing", false));
                 await Until("the notification to be removed", () => OnPage<StackPanel>(window, "NotificationList").Children.Count == 0 && !Of<RingFeature>().Ringing, 5);
@@ -116,7 +116,7 @@ namespace Duet.E2E
                 Expect(!link.AddingPhone && NavItems(window).All(nav => (string)nav.Content != "Add a phone" || nav.Visibility != Visibility.Visible), "leaving the pair page to stop looking for phones and hide it");
                 link.Disconnect();
                 await Until("the PC to disconnect", () => link.State == LinkState.Disconnected, 5);
-                Expect(badge() == "Disconnected" && OnPage<Button>(window, "ConnectButton").Visibility == Visibility.Visible, "the disconnected state with a Connect button, got " + badge());
+                Expect(badge() == "Disconnected on this PC" && OnPage<Button>(window, "ConnectButton").Visibility == Visibility.Visible, "the disconnected state with a Connect button, got " + badge());
                 Snapshot(window, (number++).ToString("00") + "-overview-disconnected");
                 link.Reconnect();
                 Snapshot(window, (number++).ToString("00") + "-overview-searching");

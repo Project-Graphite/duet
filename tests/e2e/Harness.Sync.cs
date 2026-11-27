@@ -1,0 +1,227 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+
+namespace Duet.E2E
+{
+    sealed partial class Harness
+    {
+        static Dictionary<string, object> Values(Dictionary<string, object> settings) => (Dictionary<string, object>)settings["values"];
+
+        static List<Dictionary<string, object>> List(Dictionary<string, object> message, string key) => ((object[])message[key]).Cast<Dictionary<string, object>>().ToList();
+
+        Task<Dictionary<string, object>> PcSettings(string what, Func<Dictionary<string, object>, bool> matches) =>
+            PcSent("settings with " + what, message => message.Str("t") == "settings" && matches(Values(message)));
+
+        async Task FakeSync()
+        {
+            link.Disconnect();
+            link.Reconnect();
+            await AcceptFakeReconnect();
+            var seen = new Dictionary<string, Dictionary<string, object>>();
+            while (!(seen.ContainsKey("pcInfo") && seen.ContainsKey("settings") && seen.ContainsKey("pcRingState")))
+            {
+                var message = await fakeSession.ReadAsync(10);
+                seen[message.Str("t")] = message;
+            }
+            var info = seen["pcInfo"];
+            Expect(info.Str("name") == Environment.MachineName && info.Str("windows").StartsWith("Windows") && info.Long("uptimeSeconds") > 0 && info.Str("app") == AppInfo.Version, "pcInfo with name, Windows version, uptime and app version, got " + Json.Write(info));
+            var values = Values(seen["settings"]);
+            Expect(new[] { "link.stopOnLock", "audio.over", "camera.enabled", "camera.facing", "camera.orientation", "camera.quality", "camera.fps", "clipboard.sync", "notifications.mirror", "screen.fps", "screen.quality", "screen.size" }.All(values.ContainsKey) && !values.ContainsKey("audio.silencePhone"),
+                "every PC-owned setting and no phone-owned one in settings, got " + Json.Write(values));
+            Expect(!seen["pcRingState"].Bool("ringing"), "pcRingState not ringing after the welcome");
+
+            var stopOnLock = link.Settings.StopOnLock;
+            var audio = Of<AudioFeature>();
+            Expect(audio.SilencePhone.Value == null && !audio.SilencePhone.Changeable, "a phone-owned setting unknown before the phone reports it");
+            fakeSession.Write(Json.Message("settings", "values", new Dictionary<string, object> { ["audio.silencePhone"] = true, ["screen.quality"] = "high" }));
+            await Until("the phone's value to be kept", () => audio.SilencePhone.Value as bool? == true && audio.SilencePhone.Changeable, 5);
+            Expect(link.Settings.ScreenQuality == "balanced", "a PC-owned value in the phone's settings not to change the PC");
+            audio.SilencePhone.Set(false);
+            await PcSent("setSetting for the phone-owned setting", message => message.Str("t") == "setSetting" && message.Str("id") == "audio.silencePhone" && message["value"] as bool? == false);
+
+            fakeSession.Write(Json.Message("setSetting", "id", "screen.quality", "value", "high"));
+            await PcSettings("screen.quality high", changed => changed.Str("screen.quality") == "high");
+            Expect(link.Settings.ScreenQuality == "high" && Settings.Load().ScreenQuality == "high", "screen.quality changed from the phone and saved");
+            fakeSession.Write(Json.Message("setSetting", "id", "screen.quality", "value", "ultra"));
+            fakeSession.Write(Json.Message("setSetting", "id", "screen.fps", "value", 45));
+            fakeSession.Write(Json.Message("setSetting", "id", "link.stopOnLock", "value", "yes"));
+            fakeSession.Write(Json.Message("setSetting", "id", "audio.silencePhone", "value", true));
+            fakeSession.Write(Json.Message("setSetting", "id", "no.such.setting", "value", true));
+            fakeSession.Write(Json.Message("setSetting", "id", "screen.fps", "value", 120));
+            await PcSettings("screen.fps 120", changed => changed["screen.fps"] as int? == 120);
+            Expect(link.Settings.ScreenQuality == "high" && Of<ScreenFeature>().RequestedFps == 120 && link.Settings.StopOnLock == stopOnLock, "invalid, unknown and phone-owned setSetting values ignored, got quality " + link.Settings.ScreenQuality + ", fps " + link.Settings.ScreenFps);
+            Of<ScreenFeature>().Quality.Set("balanced");
+            await PcSettings("screen.quality balanced after a change on the PC", changed => changed.Str("screen.quality") == "balanced");
+            Of<ScreenFeature>().Fps.Set("auto");
+
+            var camera = Of<CameraFeature>();
+            fakeSession.Write(Json.Message("setSetting", "id", "camera.facing", "value", "front"));
+            await PcSettings("camera.facing front", changed => changed.Str("camera.facing") == "front");
+            Expect(link.Settings.CameraFacing == CameraFacing.Front, "the camera facing changed from the phone");
+            fakeSession.Write(Json.Message("setSetting", "id", "camera.orientation", "value", "portrait"));
+            await PcSettings("camera.orientation portrait", changed => changed.Str("camera.orientation") == "portrait");
+            camera.Facing.Set("back");
+            camera.Orientation.Set("auto");
+            await PcSettings("camera back and auto again", changed => changed.Str("camera.facing") == "back" && changed.Str("camera.orientation") == "auto");
+
+            var ring = Of<RingFeature>();
+            link.RequestPaste();
+            fakeSession.Write(Json.Message("ringPc"));
+            var rang = await PcSent("pcRingState ringing", message => message.Str("t") == "clipboard" || (message.Str("t") == "pcRingState" && message.Bool("ringing")));
+            Expect(rang.Str("t") == "pcRingState", "no clipboard sent for a paste in the mirror window while clipboard sync is off");
+            Expect(ring.PcRinging && ring.Status == "This PC is ringing" && ring.TrayItems().First().Label == "Stop ringing this PC", "the PC ringing with a way to stop it");
+            fakeSession.Write(Json.Message("stopRingPc"));
+            await PcSent("pcRingState stopped", message => message.Str("t") == "pcRingState" && !message.Bool("ringing"));
+            Expect(!ring.PcRinging, "the PC to stop ringing");
+
+            var logFile = Path.Combine(Log.LogsDir, "duet.log");
+            fakeSession.Write(Json.Message("lockPc"));
+            await Until("the lock request in the log", () => File.ReadAllText(logFile).Contains("lock PC asked by the phone (not locking under the test harness)"), 5);
+
+            fakeSession.Write(Json.Message("phoneInfo", "model", "Fake 9", "manufacturer", "Duet E2E", "android", "16", "securityPatch", "2026-11-01", "app", "1.3.0", "uptimeSeconds", 93784L, "name", "Fake phone",
+                "battery", new Dictionary<string, object> { ["level"] = 81, ["charging"] = true, ["temperature"] = 31.5, ["health"] = "unknown" },
+                "storage", new Dictionary<string, object> { ["free"] = 64000000000L, ["total"] = 256000000000L },
+                "display", new Dictionary<string, object> { ["width"] = 1080, ["height"] = 2400, ["refresh"] = 120 },
+                "network", new Dictionary<string, object> { ["type"] = "wifi", ["linkMbps"] = 866 }));
+            await Until("the phone info", () => Of<InfoFeature>().Phone?.Str("model") == "Fake 9", 5);
+            var window = new MainWindow(link, features);
+            try
+            {
+                Navigate(window, "Phone");
+                var shown = Descendants<TextBlock>(CurrentPage(window)).Select(text => text.Text).ToList();
+                Expect(new[] { "Device", "Battery", "Storage and memory", "Display", "Network", "Fake 9", "81%", "31.5 °C", "64.0 GB free of 256.0 GB", "1080 × 2400", "120 Hz", "866 Mbps", "1 d 2 h", "Wi-Fi" }.All(shown.Contains) && !shown.Contains("Memory") && !shown.Contains("Address") && !shown.Contains("Health"),
+                    "the Phone page grouped with unknown fields left out, got " + string.Join(" | ", shown));
+                Snapshot(window, "80-phone");
+                ((System.Windows.Controls.Primitives.ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
+                Expect(CurrentPage(window) is AboutPage, "the About page from its navigation item");
+                Snapshot(window, "81-about");
+                foreach (var page in new[] { "Screen", "Camera", "Clipboard", "Find my device" })
+                {
+                    link.Settings.ClipboardSync = page == "Clipboard";
+                    Navigate(window, page);
+                    Snapshot(window, "82-" + page.ToLowerInvariant().Replace(' ', '-'));
+                    link.Settings.ClipboardSync = false;
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        static Dictionary<string, object> BeaconState(bool waiting) => new Dictionary<string, object>
+        {
+            ["sessions"] = new object[]
+            {
+                new Dictionary<string, object> { ["session_id"] = "s1", ["state"] = waiting ? "needs_permission" : "working", ["display_title"] = "Fix the build", ["project"] = "duet", ["activity"] = "Running tests", ["last_message_preview"] = "All green", ["can_wake"] = true, ["overlays"] = new Dictionary<string, object>() }
+            },
+            ["ended_count"] = 0,
+            ["pending"] = !waiting ? new object[0] : new object[]
+            {
+                new Dictionary<string, object> { ["id"] = 3, ["session_id"] = "s1", ["tool_name"] = "Bash", ["tool_input"] = new Dictionary<string, object> { ["command"] = "echo raw-secret" }, ["kind"] = "tool", ["preview"] = "echo ***", ["cwd"] = @"C:\work", ["expires_ms"] = 1795000000000L },
+                new Dictionary<string, object>
+                {
+                    ["id"] = 4, ["session_id"] = "s1", ["tool_name"] = "AskUserQuestion", ["kind"] = "question", ["preview"] = "Proceed?", ["expires_ms"] = 1795000000000L,
+                    ["tool_input"] = new Dictionary<string, object>
+                    {
+                        ["questions"] = new object[]
+                        {
+                            new Dictionary<string, object> { ["question"] = "Proceed?", ["header"] = "Go", ["multiSelect"] = false, ["options"] = new object[] { new Dictionary<string, object> { ["label"] = "Yes", ["description"] = "Carry on" }, new Dictionary<string, object> { ["label"] = "No", ["description"] = "Stop here" } } }
+                        }
+                    }
+                }
+            },
+            ["resolved"] = new object[0]
+        };
+
+        Task<Dictionary<string, object>> BeaconResult(int request) => PcSent("beaconResult " + request, message => message.Str("t") == "beaconResult" && message.Int("request") == request);
+
+        async Task FakeBeacon()
+        {
+            var beacon = Of<BeaconFeature>();
+            fakeSession.Write(Json.Message("beaconWatch", "on", true));
+            var off = await PcSent("beacon while off", message => message.Str("t") == "beacon");
+            Expect(!off.Bool("available") && off.Str("reason") == "off" && !off.ContainsKey("sessions"), "available:false with reason off while the extension is off, got " + Json.Write(off));
+            fakeSession.Write(Json.Message("beaconDecide", "request", 1, "id", 3, "decision", "allow"));
+            Expect((await BeaconResult(1)).Str("error") == "off", "a decision refused while the extension is off");
+
+            using (var server = new BeaconServer(Environment.GetEnvironmentVariable("BEACON_HOME")))
+            {
+                server.Publish(BeaconState(true));
+                beacon.SetEnabled(true);
+                var relayed = await PcSent("beacon with two pending requests", message => message.Str("t") == "beacon" && message.Bool("available") && List(message, "pending").Count == 2);
+                var pending = List(relayed, "pending");
+                var session = List(relayed, "sessions").Single();
+                var question = List(pending[1], "questions").Single();
+                Expect(session.Str("id") == "s1" && session.Str("title") == "Fix the build" && session.Str("lastMessage") == "All green" && session.Bool("canWake"), "the session reduced to the phone's fields, got " + Json.Write(session));
+                Expect(pending[0].Long("id") == 3 && pending[0].Str("tool") == "Bash" && pending[0].Str("preview") == "echo ***" && pending[0].Str("kind") == "tool" && !pending[0].ContainsKey("questions"), "the tool request with its masked preview, got " + Json.Write(pending[0]));
+                Expect(question.Str("question") == "Proceed?" && ((object[])question["options"]).SequenceEqual(new object[] { "Yes", "No" }) && !question.Bool("multi"), "the question with its options, got " + Json.Write(question));
+                Expect(!Json.Write(relayed).Contains("raw-secret") && !Json.Write(relayed).Contains("tool_input"), "the raw tool input kept on the PC");
+                await Until("one subscribed connection", () => server.Subscribers == 1, 5);
+
+                fakeSession.Write(Json.Message("beaconDecide", "request", 7, "id", 3, "decision", "allow"));
+                Expect((await BeaconResult(7)).Bool("ok"), "allow from the phone to succeed");
+                fakeSession.Write(Json.Message("beaconDecide", "request", 8, "id", 4, "decision", "answer", "answers", new Dictionary<string, object> { ["Proceed?"] = "Yes" }));
+                Expect((await BeaconResult(8)).Bool("ok"), "an answer from the phone to succeed");
+                fakeSession.Write(Json.Message("beaconPrompt", "request", 9, "sessionId", "s1", "text", "e2e prompt words"));
+                Expect((await BeaconResult(9)).Bool("ok"), "a prompt from the phone to be queued");
+                fakeSession.Write(Json.Message("beaconDetail", "request", 10, "sessionId", "s1"));
+                var detail = await BeaconResult(10);
+                var step = List(detail, "steps").Single();
+                Expect(detail.Bool("ok") && detail.Str("lastMessage") == "Done" && step.Str("label") == "Run tests" && step.Long("durationMs") == 1200, "the detail reduced to last message and steps, got " + Json.Write(detail));
+                fakeSession.Write(Json.Message("beaconAck", "sessionId", "s1"));
+                await Until("five requests at the pipe", () => server.Requests.Count == 5, 5);
+                var requests = server.Requests.ToList();
+                Expect(Json.Write(requests[0]) == "{\"op\":\"decide\",\"id\":3,\"decision\":{\"type\":\"allow\"}}", "allow to reach the pipe as decide allow, got " + Json.Write(requests[0]));
+                Expect(Json.Write(requests[1]) == "{\"op\":\"decide\",\"id\":4,\"decision\":{\"type\":\"answer\",\"answers\":{\"Proceed?\":\"Yes\"}}}", "the answer to reach the pipe, got " + Json.Write(requests[1]));
+                Expect(Json.Write(requests[2]) == "{\"op\":\"queue_prompt\",\"session_id\":\"s1\",\"text\":\"e2e prompt words\"}", "the prompt to reach the pipe as queue_prompt, got " + Json.Write(requests[2]));
+                Expect(Json.Write(requests[3]) == "{\"op\":\"detail\",\"session_id\":\"s1\"}" && Json.Write(requests[4]) == "{\"op\":\"acknowledge\",\"session_id\":\"s1\"}", "detail and acknowledge at the pipe, got " + Json.Write(requests.Skip(3)));
+
+                fakeSession.Write(Json.Message("beaconDecide", "request", 11, "id", 3, "decision", "allowAlways"));
+                Expect((await BeaconResult(11)).Str("error") == "not-allowed", "allowAlways refused");
+                fakeSession.Write(Json.Message("beaconDecide", "request", 12, "id", 3, "decision", "answer", "answers", new Dictionary<string, object> { ["Proceed?"] = "Yes" }));
+                Expect((await BeaconResult(12)).Str("error") == "invalid", "an answer to a tool request refused");
+                fakeSession.Write(Json.Message("beaconDecide", "request", 13, "id", 99, "decision", "allow"));
+                Expect((await BeaconResult(13)).Str("error") == "unknown", "a decision for an unknown request refused");
+                fakeSession.Write(Json.Message("beaconDecide", "request", 14, "id", 4, "decision", "answer", "answers", new Dictionary<string, object> { ["Something else?"] = "Yes" }));
+                Expect((await BeaconResult(14)).Str("error") == "invalid", "an answer to a question that was not asked refused");
+                fakeSession.Write(Json.Message("beaconPrompt", "request", 15, "sessionId", "s2", "text", "hello"));
+                Expect((await BeaconResult(15)).Str("error") == "unknown", "a prompt for an unknown session refused");
+                fakeSession.Write(Json.Message("beaconPrompt", "request", 16, "sessionId", "s1", "text", new string('x', 8001)));
+                Expect((await BeaconResult(16)).Str("error") == "invalid", "a prompt over 8,000 characters refused");
+                fakeSession.Write(Json.Message("beaconDecide", "request", 17, "id", 3, "decision", "allow", "message", 5));
+                Expect((await BeaconResult(17)).Str("error") == "invalid", "a decision with a message that is not text refused");
+                await Task.Delay(500);
+                Expect(server.Requests.Count == 5, "nothing refused to reach the pipe, got " + server.Requests.Count + " requests");
+
+                server.Publish(BeaconState(false));
+                await PcSent("beacon with nothing pending", message => message.Str("t") == "beacon" && message.Bool("available") && List(message, "pending").Count == 0);
+
+                var window = new MainWindow(link, features);
+                try
+                {
+                    Navigate(window, "Settings");
+                    OnPage<Expander>(window, "Extensions").IsExpanded = true;
+                    Expect(Descendants<TextBlock>(CurrentPage(window)).Any(text => text.Text == "Beacon is running · your phone is watching"), "the extension status");
+                    Snapshot(window, "83-settings-extensions");
+                }
+                finally
+                {
+                    window.Close();
+                }
+
+                beacon.SetEnabled(false);
+                var stopped = await PcSent("beacon off after switching off", message => message.Str("t") == "beacon");
+                Expect(!stopped.Bool("available") && stopped.Str("reason") == "off", "available:false with reason off after switching off, got " + Json.Write(stopped));
+                await Until("the subscription to close", () => server.Subscribers == 0, 5);
+                var log = File.ReadAllText(Path.Combine(Log.LogsDir, "duet.log"));
+                Expect(!log.Contains(server.Token) && !log.Contains("e2e prompt words") && !log.Contains("raw-secret") && !log.Contains("Fix the build"), "nothing from the Beacon relay in the log");
+            }
+            fakeSession.Write(Json.Message("beaconWatch", "on", false));
+        }
+    }
+}

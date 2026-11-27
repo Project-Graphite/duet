@@ -6,21 +6,19 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.core.net.toUri
 
-const val CONNECT_FIRST = "Connect to your PC first."
+class HomeAction(val label: String, val unavailable: String? = null, val done: String? = null, val run: () -> Unit)
 
-class HomeAction(val label: String, val unavailable: String? = null, val run: () -> Unit)
-
-class Setting(val title: String, val detail: String, val preference: BooleanPreference)
+enum class Tone { Calm, Live, Waiting, Trouble }
 
 class FeatureCard(
     val title: String,
-    val status: String,
-    val action: HomeAction? = null,
-    val settings: List<Setting> = emptyList(),
-    val trouble: Boolean = false,
+    val state: String,
+    val tone: Tone = Tone.Calm,
+    val actions: List<HomeAction> = emptyList(),
+    val detail: String? = null,
 )
 
-class Waiting(val title: String, val detail: String, val action: HomeAction)
+class Waiting(val title: String, val action: HomeAction)
 
 class Need(
     val title: String,
@@ -36,11 +34,35 @@ class Need(
 
 enum class ExtraState { On, Off, Reset }
 
-class Extra(val title: String, val gives: String, val state: ExtraState, val note: String? = null, val action: HomeAction? = null)
+class Extra(val title: String, val state: ExtraState, val detail: String, val action: HomeAction? = null)
+
+class LocalToggle(val label: String, val preference: BooleanPreference)
+
+sealed interface Block
+
+class Heading(val text: String) : Block
+
+class Item(
+    val title: String,
+    val value: String? = null,
+    val detail: String? = null,
+    val tone: Tone = Tone.Calm,
+    val actions: List<HomeAction> = emptyList(),
+) : Block
+
+class TextEntry(val label: String, val maxLength: Int, val send: (String) -> Unit) : Block
+
+class Note(val text: String) : Block
+
+class Page(val id: String, val title: String, val entry: String, val blocks: List<Block>, val watching: (Boolean) -> Unit = { })
+
+class Extension(val title: String, val warning: String, val toggles: List<LocalToggle>)
 
 class FeatureHome(
     val card: FeatureCard? = null,
     val waiting: Waiting? = null,
     val needs: List<Need> = emptyList(),
     val extras: List<Extra> = emptyList(),
+    val pages: List<Page> = emptyList(),
+    val extension: Extension? = null,
 )

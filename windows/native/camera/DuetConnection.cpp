@@ -2,7 +2,13 @@
 
 namespace duet {
 
-HRESULT DuetConnection::Open(UINT32 width, UINT32 height)
+#ifdef DUET_TEST_PIPE
+constexpr const wchar_t* PipeName = CameraTestPipeName;
+#else
+constexpr const wchar_t* PipeName = CameraPipeName;
+#endif
+
+HRESULT DuetConnection::Open(UINT32 width, UINT32 height, UINT32 fps)
 {
     Close();
     if (!readEvent_) {
@@ -13,15 +19,16 @@ HRESULT DuetConnection::Open(UINT32 width, UINT32 height)
         }
         buffer_.resize(256 * 1024);
     }
-    const HANDLE pipe = CreateFileW(CameraPipeName, FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE, 0, nullptr, OPEN_EXISTING,
+    const HANDLE pipe = CreateFileW(PipeName, FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE, 0, nullptr, OPEN_EXISTING,
         FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
     if (pipe == INVALID_HANDLE_VALUE) {
         return LastError();
     }
     pipe_.reset(pipe);
-    uint8_t opened[CameraOpenedSize] = {CameraMessageOpened};
+    uint8_t opened[CameraOpenedAtRateSize] = {CameraMessageOpenedAtRate};
     WriteBigEndian32(opened + 1, width);
     WriteBigEndian32(opened + 5, height);
+    WriteBigEndian32(opened + 9, fps);
     HRESULT result = WritePipe(pipe_.get(), writeEvent_.get(), opened, sizeof opened, 200);
     if (SUCCEEDED(result)) {
         result = BeginRead();

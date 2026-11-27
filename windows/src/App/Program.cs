@@ -59,7 +59,7 @@ namespace Duet
                     return;
                 }
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                app.DispatcherUnhandledException += (s, e) => Log.Write("unhandled: " + e.Exception);
+                app.DispatcherUnhandledException += (s, e) => Log.Write("unhandled: " + Log.Describe(e.Exception) + " at " + (e.Exception.GetBaseException().StackTrace ?? "").Replace("\r", "").Replace("\n", " | "));
                 var link = new PhoneLink(app.Dispatcher);
                 var features = new Features(link);
                 MainWindow window = null;

@@ -1,0 +1,34 @@
+namespace Duet
+{
+    static class LinkText
+    {
+        public static string State(PhoneLink link) =>
+            link.Phone == null ? (link.State == LinkState.Pairing ? "Pairing…" : "No phone paired")
+            : link.State == LinkState.Connected ? "Connected · " + (link.OverBluetooth ? "Bluetooth" : "Wi-Fi")
+            : link.State == LinkState.Pairing ? "Pairing…"
+            : link.PhoneReinstalled ? "Reinstalled on the phone"
+            : link.State == LinkState.Disconnected ? (link.DisconnectedHere == true ? "Disconnected on this PC" : link.DisconnectedHere == false ? "Disconnected on the phone" : "Disconnected")
+            : link.Failure != null ? "Couldn't connect"
+            : link.HadSession ? "Reconnecting…"
+            : link.State == LinkState.Connecting ? "Connecting…"
+            : "Looking for your phone";
+
+        public static string Tone(PhoneLink link) =>
+            link.State == LinkState.Connected ? "Live"
+            : link.Phone != null && (link.PhoneReinstalled || link.Failure != null) && link.State != LinkState.Pairing ? "Danger"
+            : link.Phone == null || link.State == LinkState.Disconnected ? "Muted"
+            : "Wip";
+
+        public static string Detail(PhoneLink link)
+        {
+            var name = link.Phone?.Name ?? "your phone";
+            return link.State == LinkState.Connected ? (link.OverBluetooth ? "Some features need Wi-Fi." : null)
+                : link.PhoneReinstalled ? "Duet on " + name + " was reinstalled or reset, so it no longer knows this PC."
+                : link.State == LinkState.Disconnected ? "Connect again here or on the phone."
+                : link.Failure == "refused" ? name + " refused the connection. Open Duet on it."
+                : link.Failure == "wrong-pairing" ? name + " has a different pairing. Pair it again."
+                : link.Failure == "no-answer" ? name + " didn't answer. Keep both on the same network."
+                : "Open Duet on " + name + ".";
+        }
+    }
+}

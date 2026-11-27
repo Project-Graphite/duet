@@ -7,11 +7,13 @@ import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.audio.AudioFeature
 import com.projectgraphite.duet.feature.battery.BatteryFeature
+import com.projectgraphite.duet.feature.beacon.BeaconFeature
 import com.projectgraphite.duet.feature.camera.CameraFeature
 import com.projectgraphite.duet.feature.clipboard.ClipboardFeature
 import com.projectgraphite.duet.feature.control.ControlFeature
 import com.projectgraphite.duet.feature.files.FilesFeature
 import com.projectgraphite.duet.feature.grants.GrantsFeature
+import com.projectgraphite.duet.feature.info.InfoFeature
 import com.projectgraphite.duet.feature.notifications.NotificationsFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
@@ -21,15 +23,17 @@ class DuetApp : Application() {
         Link(this) { host ->
             listOf(
                 BatteryFeature(host),
-                RingFeature(host),
                 ScreenFeature(host),
                 AudioFeature(host),
                 CameraFeature(host),
-                ClipboardFeature(host),
                 FilesFeature(host),
+                ClipboardFeature(host),
                 NotificationsFeature(host),
+                RingFeature(host),
                 GrantsFeature(host),
                 ControlFeature(host),
+                InfoFeature(host),
+                BeaconFeature(host),
             )
         }
     }

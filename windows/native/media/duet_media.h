@@ -81,7 +81,7 @@ typedef struct DuetLatency {
 } DuetLatency;
 
 typedef void (*DuetVideoCallback)(void* context, const DuetVideoEvent* event);
-typedef void (*DuetCameraCallback)(void* context, int32_t kind, uint32_t client, uint32_t width, uint32_t height);
+typedef void (*DuetCameraCallback)(void* context, int32_t kind, uint32_t client, uint32_t width, uint32_t height, uint32_t fps);
 
 DUET_MEDIA_API int32_t DuetVideoCreate(const wchar_t* title, int32_t width, int32_t height, uint32_t flags, DuetVideoCallback callback, void* context,
     DuetVideo** video);

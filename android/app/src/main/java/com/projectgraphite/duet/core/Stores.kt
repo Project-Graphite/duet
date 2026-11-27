@@ -25,6 +25,11 @@ class AppPreferences(context: Context) {
     val disconnected = flag("disconnected", false)
 
     fun flag(key: String, default: Boolean) = BooleanPreference(prefs, key, default)
+
+    fun takeLegacy(key: String): Boolean? {
+        if (!prefs.contains(key)) return null
+        return prefs.getBoolean(key, false).also { prefs.edit { remove(key) } }
+    }
 }
 
 class BooleanPreference(private val prefs: SharedPreferences, private val key: String, default: Boolean) {

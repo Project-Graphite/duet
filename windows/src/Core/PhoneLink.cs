@@ -30,6 +30,7 @@ namespace Duet
         readonly Dictionary<string, Action<Dictionary<string, object>>> handlers = new Dictionary<string, Action<Dictionary<string, object>>>();
         readonly List<Feature> features = new List<Feature>();
         readonly List<StreamChannel> streams = new List<StreamChannel>();
+        readonly Dictionary<string, SharedSetting> shared = new Dictionary<string, SharedSetting>();
         PhoneSession session;
         PhoneSession nextSession;
         DateTime lastDirectAttempt = DateTime.MinValue;
@@ -45,6 +46,7 @@ namespace Duet
         bool identityWarned;
         bool reinstallToasted;
         string reinstalledId;
+        Route lastAnnounced;
         byte[] pairingNonce;
         byte[] phoneNonce;
 
@@ -55,6 +57,10 @@ namespace Duet
         public string PhoneBluetooth { get; private set; }
         public PhoneGrants Grants { get; private set; }
         public bool PhoneReinstalled { get; private set; }
+        public SharedSetting StopOnLock { get; }
+        public string Failure { get; private set; }
+        public bool HadSession { get; private set; }
+        public bool? DisconnectedHere { get; private set; }
         public FoundPhone ReinstalledAs => reinstalledId == null ? null : NearbyPhones.FirstOrDefault(nearby => nearby.Preferred.Id == reinstalledId);
         public PairedPhone Phone => trust.Phone;
         public string PcId => trust.PcId;
@@ -76,6 +82,7 @@ namespace Duet
         public event Action Forgotten;
         public event Action GrantsChanged;
         public event Action PcAway;
+        public event Action PasteRequested;
 
         public PhoneLink(Dispatcher dispatcher)
         {
@@ -117,6 +124,24 @@ namespace Duet
                 Notify();
             });
             On("disconnect", message => OnPhoneDisconnected());
+            On("settings", message =>
+            {
+                if (!(message.TryGetValue("values", out var sent) && sent is Dictionary<string, object> values)) return;
+                foreach (var value in values)
+                    if (shared.TryGetValue(value.Key, out var setting) && setting.OnPhone) setting.Report(value.Value);
+                Notify();
+            });
+            On("setSetting", message =>
+            {
+                var id = message.Str("id");
+                if (id == null || !shared.TryGetValue(id, out var setting) || setting.OnPhone || !message.TryGetValue("value", out var value)) return;
+                if (!setting.Set(value)) PublishSettings();
+            });
+            StopOnLock = Share("link.stopOnLock", value => value is bool, () => Settings.StopOnLock, value =>
+            {
+                Settings.StopOnLock = (bool)value;
+                Settings.Save();
+            });
             State = IdleState;
         }
 
@@ -124,9 +149,28 @@ namespace Duet
 
         public void Add(Feature feature) => features.Add(feature);
 
+        public SharedSetting Share(string id, Func<object, bool> accepts, Func<object> read, Action<object> write)
+        {
+            var setting = new SharedSetting(this, id, accepts, read, write);
+            shared.Add(id, setting);
+            return setting;
+        }
+
+        public SharedSetting SharePhone(string id, Func<object, bool> accepts) => Share(id, accepts, null, null);
+
+        void PublishSettings() => Send(Json.Message("settings", "values", shared.Values.Where(setting => !setting.OnPhone).ToDictionary(setting => setting.Id, setting => setting.Value)));
+
+        public void SettingChanged()
+        {
+            PublishSettings();
+            Notify();
+        }
+
         public void On(string type, Action<Dictionary<string, object>> handler) => handlers.Add(type, handler);
 
         public void Send(Dictionary<string, object> message) => session?.Send(message);
+
+        public void RequestPaste() => PasteRequested?.Invoke();
 
         public void OnUi(Action action) => dispatcher.BeginInvoke(action);
 
@@ -201,6 +245,8 @@ namespace Duet
         void ForgetPhone(string phoneId)
         {
             ClearReinstall();
+            Failure = null;
+            HadSession = false;
             trust.Forget(phoneId);
             CloseStreams("forgotten");
             Forgotten?.Invoke();
@@ -235,7 +281,11 @@ namespace Duet
             {
                 if (announce.Resume) Connect(announce.Route, false, true);
             }
-            else if (State == LinkState.Searching) Connect(announce.Route, identityWarned, false);
+            else if (State == LinkState.Searching)
+            {
+                lastAnnounced = announce.Route;
+                Connect(announce.Route, identityWarned, false);
+            }
         }
 
         void PruneFound()
@@ -331,7 +381,7 @@ namespace Duet
             }
             catch (Exception error) when (error is IOException || error is AuthenticationException || error is SocketException || error is InvalidDataException || Announce.Unreadable(error))
             {
-                Log.Write(route + ": " + error.Message);
+                Log.Write(route + ": " + Log.Describe(error));
                 return null;
             }
         }
@@ -379,7 +429,7 @@ namespace Duet
             {
                 if (asked.IsFaulted)
                 {
-                    Log.Write("bluetooth poll: " + asked.Exception.GetBaseException().Message);
+                    Log.Write("bluetooth poll: " + Log.Describe(asked.Exception));
                     BackOffBluetooth();
                     return;
                 }
@@ -399,7 +449,7 @@ namespace Duet
                 nextNearbyProbe = DateTime.UtcNow.AddSeconds(10);
                 if (probed.IsFaulted)
                 {
-                    Log.Write("bluetooth probe: " + probed.Exception.GetBaseException().Message);
+                    Log.Write("bluetooth probe: " + Log.Describe(probed.Exception));
                     return;
                 }
                 bluetoothLookedAt = started;
@@ -455,9 +505,11 @@ namespace Duet
             if (opened.IsFaulted)
             {
                 var error = opened.Exception.GetBaseException();
-                Log.Write("connect " + (route?.ToString() ?? "over Bluetooth") + ": " + error.Message);
+                Log.Write("connect " + (route?.ToString() ?? "over Bluetooth") + ": " + Log.Describe(error));
                 if (overBluetooth) BackOffBluetooth();
                 else if (OverBluetooth) noMoveBefore = DateTime.UtcNow.AddSeconds(60);
+                if (session == null && route != null && route.Equals(lastAnnounced))
+                    Failure = error is AuthenticationException ? "wrong-pairing" : (error as SocketException ?? error.InnerException as SocketException)?.SocketErrorCode == SocketError.ConnectionRefused ? "refused" : "no-answer";
                 if (error is AuthenticationException && !identityWarned && epoch == linkEpoch && !overBluetooth && route.Host.ToString() == phone.Host && route.Port == phone.Port)
                 {
                     identityWarned = true;
@@ -552,7 +604,7 @@ namespace Duet
             }
             catch (Exception error) when (error is FormatException || error is InvalidCastException || error is OverflowException || error is ArgumentOutOfRangeException || error is ArgumentNullException)
             {
-                from.Close("unreadable " + type + " message: " + error.Message);
+                from.Close("unreadable " + type + " message: " + Log.Describe(error));
             }
         }
 
@@ -574,9 +626,12 @@ namespace Duet
             resumeRequested = false;
             identityWarned = false;
             ClearReinstall();
+            Failure = null;
+            HadSession = true;
             ResetBluetoothBackoff();
             State = LinkState.Connected;
             Connected?.Invoke();
+            PublishSettings();
             Notify();
         }
 
@@ -591,6 +646,8 @@ namespace Duet
         public void Disconnect()
         {
             if (Phone == null) return;
+            DisconnectedHere = true;
+            Failure = null;
             SessionEnding?.Invoke();
             resumeRequested = false;
             linkEpoch++;
@@ -602,6 +659,7 @@ namespace Duet
         {
             if (Phone == null) return;
             resumeRequested = true;
+            Failure = null;
             lastDirectAttempt = DateTime.MinValue;
             ResetBluetoothBackoff();
             SetDisconnected(false);
@@ -611,6 +669,7 @@ namespace Duet
 
         void OnPhoneDisconnected()
         {
+            DisconnectedHere = false;
             SessionEnding?.Invoke();
             SetDisconnected(true);
             Toast?.Invoke("Disconnected from " + Phone.Name, "The phone disconnected. Connect again from Duet or from the phone.", null);
@@ -640,7 +699,11 @@ namespace Duet
                 ForgetPhone(Phone.Id);
                 Toast?.Invoke("Pair again", name + " no longer knows this PC. Pair it again from Duet.", null);
             }
-            if (reason == "disconnected") SetDisconnected(true);
+            if (reason == "disconnected")
+            {
+                DisconnectedHere = false;
+                SetDisconnected(true);
+            }
             session.Close("rejected: " + reason);
         }
 
@@ -667,7 +730,7 @@ namespace Duet
                 }
                 if (opened.IsFaulted)
                 {
-                    Log.Write("pair connect: " + opened.Exception.GetBaseException().Message);
+                    Log.Write("pair connect: " + Log.Describe(opened.Exception));
                     CancelPairing();
                     Toast?.Invoke("Could not reach " + announce.Name, announce.Route.IsBluetooth ? "Check that Duet is open on the phone and Bluetooth is on." : "Check that Duet is open on the phone and both are on the same Wi-Fi.", null);
                     return;

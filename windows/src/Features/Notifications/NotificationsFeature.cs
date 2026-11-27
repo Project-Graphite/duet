@@ -30,14 +30,22 @@ namespace Duet
                 Notify();
             });
             link.Forgotten += Clear;
+            Mirror = link.Share("notifications.mirror", value => value is bool, () => link.Settings.MirrorNotifications, value =>
+            {
+                link.Settings.MirrorNotifications = (bool)value;
+                link.Settings.Save();
+                Notify();
+            });
         }
+
+        public SharedSetting Mirror { get; }
 
         public override string Title => "Notifications";
 
         public override string Status => !Link.IsConnected ? null
-            : !Link.Settings.MirrorNotifications ? "Off. Turn them on to see your phone's notifications here."
-            : Items.Count == 0 ? "Nothing new. Notifications from your phone appear here and as Windows alerts."
-            : Items.Count + (Items.Count == 1 ? " notification" : " notifications") + ", latest from " + Items[0].App + ".";
+            : !Link.Settings.MirrorNotifications ? "Off"
+            : Items.Count == 0 ? "Nothing new"
+            : Items.Count + " new · " + Items[0].App;
 
         public override System.Windows.FrameworkElement CreateView() => new NotificationsView(Link, this);
 

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
@@ -27,10 +29,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -40,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.duet.core.HomeAction
+import com.projectgraphite.duet.core.Tone
 
 enum class ButtonStyle { Primary, Secondary, Quiet, Danger }
 
@@ -72,11 +78,66 @@ fun GraphiteButton(label: String, style: ButtonStyle, enabled: Boolean, modifier
     }
 }
 
+val LocalConfirm = staticCompositionLocalOf<(String) -> Unit> { { } }
+
 @Composable
-fun ActionButton(action: HomeAction, style: ButtonStyle, modifier: Modifier = Modifier) {
+fun ActionButton(action: HomeAction, style: ButtonStyle, modifier: Modifier = Modifier, compact: Boolean = false, showReason: Boolean = true) {
+    val haptics = LocalHapticFeedback.current
+    val confirm = LocalConfirm.current
     Column(modifier) {
-        GraphiteButton(action.label, style, action.unavailable == null, Modifier.fillMaxWidth(), onClick = action.run)
-        action.unavailable?.let { Text(it, style = Graphite.Small, color = Graphite.Muted, modifier = Modifier.padding(top = Graphite.Space1)) }
+        GraphiteButton(action.label, style, action.unavailable == null, Modifier.fillMaxWidth(), compact = compact) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            action.run()
+            action.done?.let(confirm)
+        }
+        if (showReason) action.unavailable?.let { Text(it, style = Graphite.Small, color = Graphite.Muted, modifier = Modifier.padding(top = Graphite.Space1)) }
+    }
+}
+
+fun toneColor(tone: Tone) = when (tone) {
+    Tone.Calm -> Graphite.Muted
+    Tone.Live -> Graphite.Live
+    Tone.Waiting -> Graphite.Wip
+    Tone.Trouble -> Graphite.Danger
+}
+
+@Composable
+fun NavRow(title: String, value: String?, mark: String = "›", state: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Graphite.FieldShape).clickable(role = Role.Button, onClick = onClick).semantics { state?.let { stateDescription = it } },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = Graphite.Body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        value?.let { Text(it, style = Graphite.Small, color = Graphite.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Graphite.Space2)) }
+        Text(mark, style = Graphite.H2, color = Graphite.Muted)
+    }
+}
+
+@Composable
+fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
+        Text(title, style = Graphite.Body, fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
+            options.forEachIndexed { index, option ->
+                val chosen = index == selected
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .clip(Graphite.FieldShape)
+                        .background(if (chosen) Graphite.Ink else Color.Transparent)
+                        .border(1.dp, if (chosen) Graphite.Ink else Graphite.Line, Graphite.FieldShape)
+                        .selectable(chosen, enabled = enabled, role = Role.RadioButton) { onPick(index) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(option, style = Graphite.Small, fontWeight = FontWeight.Medium, color = when {
+                        !enabled -> Graphite.Faint
+                        chosen -> Graphite.Paper
+                        else -> Graphite.Ink
+                    }, maxLines = 1)
+                }
+            }
+        }
     }
 }
 
@@ -91,10 +152,6 @@ fun StatusBadge(text: String, tone: Color) {
         Text(text, style = Graphite.Micro, color = tone)
     }
 }
-
-@Composable
-fun Eyebrow(text: String, modifier: Modifier = Modifier) =
-    Text(text.lowercase(), style = Graphite.Mono, color = Graphite.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
 
 @Composable
 fun SectionTitle(title: String, description: String? = null) {
@@ -146,18 +203,18 @@ fun ItemRow(title: String, detail: String?, badge: (@Composable () -> Unit)? = n
 }
 
 @Composable
-fun ToggleRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun ToggleRow(title: String, detail: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .semantics { stateDescription = if (checked) "On" else "Off" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = Graphite.Body, fontWeight = FontWeight.Medium)
-            Text(detail, style = Graphite.Small, color = Graphite.Muted)
+            Text(title, style = Graphite.Body, fontWeight = FontWeight.Medium, color = if (enabled) Graphite.Ink else Graphite.Faint)
+            detail?.let { Text(it, style = Graphite.Small, color = Graphite.Muted) }
         }
         Spacer(Modifier.width(Graphite.Space3))
         GraphiteToggle(checked)
@@ -195,13 +252,5 @@ fun NeedRow(title: String, why: String, optional: Boolean, note: String?, label:
     ItemRow(title, why, badge = if (optional) { { StatusBadge("Optional", Graphite.Muted) } } else null) {
         note?.let { Text(it, style = Graphite.Small, color = Graphite.Ink) }
         GraphiteButton(label, ButtonStyle.Secondary, true, compact = true, description = "$label: $title", onClick = onClick)
-    }
-}
-
-@Composable
-fun EmptyState(title: String, detail: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = Graphite.Space2), verticalArrangement = Arrangement.spacedBy(Graphite.Space1)) {
-        Text(title, style = Graphite.Body, fontWeight = FontWeight.Medium)
-        Text(detail, style = Graphite.Small, color = Graphite.Muted)
     }
 }

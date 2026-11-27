@@ -99,8 +99,11 @@ namespace Duet
             }
         }
 
+        public static bool LoopbackOnly { get; set; }
+
         static IEnumerable<IPAddress> BroadcastAddresses()
         {
+            if (LoopbackOnly) return new[] { IPAddress.Loopback };
             var addresses = new HashSet<IPAddress> { IPAddress.Broadcast };
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
             {

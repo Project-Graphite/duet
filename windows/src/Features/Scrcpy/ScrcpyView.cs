@@ -7,7 +7,7 @@ namespace Duet
         const string Layout = @"
 <StackPanel>
   <TextBlock Style='{StaticResource PageTitle}' Text='USB mirroring'/>
-  <TextBlock Style='{StaticResource Lead}' Text='The classic mirror with sound over a USB cable, for when Wi-Fi is slow or busy. It needs USB debugging turned on in Developer options on the phone.'/>
+  <TextBlock Style='{StaticResource Lead}' Text='Needs USB debugging on the phone.'/>
   <Border Style='{StaticResource Card}'>
     <StackPanel>
       <DockPanel>
@@ -21,7 +21,6 @@ namespace Duet
   <Border Style='{StaticResource Card}'>
     <Expander Style='{StaticResource Disclosure}' Header='Quality'>
       <StackPanel>
-        <TextBlock Style='{StaticResource Small}' Margin='0,0,0,16' Text='Changes apply straight away and restart a running mirror. Higher settings need a good cable.'/>
         <TextBlock Style='{StaticResource Body}' Text='Picture quality'/>
         <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='BitrateOptions' Orientation='Horizontal'/></Border>
         <TextBlock Style='{StaticResource Body}' Text='Frame rate'/>
@@ -30,8 +29,7 @@ namespace Duet
         <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='SizeOptions' Orientation='Horizontal'/></Border>
         <TextBlock Style='{StaticResource Body}' Text='Audio delay'/>
         <Border Style='{StaticResource Segments}' Margin='0,8,0,20'><StackPanel x:Name='BufferOptions' Orientation='Horizontal'/></Border>
-        <ToggleButton x:Name='ScreenOffSwitch' Style='{StaticResource ToggleRow}' Margin='0' Content='Turn the phone screen off while mirroring'
-                      Tag='Saves battery. The phone keeps working and shows its screen again when you stop.'/>
+        <ToggleButton x:Name='ScreenOffSwitch' Style='{StaticResource ToggleRow}' Margin='0' Content='Turn the phone screen off while mirroring'/>
       </StackPanel>
     </Expander>
   </Border>
@@ -62,7 +60,7 @@ namespace Duet
         public override void Render()
         {
             Badge("StateBadge", scrcpy.Running ? "On" : scrcpy.Starting ? "Starting" : "Off", scrcpy.Running ? "Live" : scrcpy.Starting ? "Wip" : "Muted");
-            Text("StatusText", scrcpy.Status ?? (Link.Phone == null ? "Pair a phone first." : "Connect " + Link.Phone.Name + " with a USB cable, then start mirroring."));
+            Text("StatusText", scrcpy.Status ?? (Link.Phone == null ? "No phone paired" : "Ready"));
             ShowAction("MainButton", Link.Phone == null ? null : scrcpy.MainAction);
         }
     }

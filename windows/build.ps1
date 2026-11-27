@@ -45,11 +45,16 @@ Expand-Archive $scrcpyZip $unpacked
 $engine = Join-Path $out "engine"
 New-Item -ItemType Directory -Force $engine | Out-Null
 Get-ChildItem (Join-Path $unpacked "scrcpy-win64-v$scrcpyVersion") -File | Where-Object { $_.Extension -notin ".bat", ".vbs" } | Copy-Item -Destination $engine
-if (-not $SkipNative) { & (Join-Path $PSScriptRoot "native\build.ps1") }
+if (-not $SkipNative) { & (Join-Path $PSScriptRoot "native\build.ps1") -Version $Version }
 $native = Join-Path $PSScriptRoot "native\bin"
 Copy-Item (Join-Path $native "DuetMedia.dll") $out
 New-Item -ItemType Directory -Force (Join-Path $out "camera") | Out-Null
 Copy-Item (Join-Path $native "DuetCamera.dll") (Join-Path $out "camera")
+$legal = Join-Path $out "legal"
+New-Item -ItemType Directory -Force $legal | Out-Null
+$repository = Split-Path $PSScriptRoot
+"LICENSE", "NOTICE", "PRIVACY.md", "TERMS.md" | ForEach-Object { Copy-Item (Join-Path $repository $_) $legal }
+Copy-Item (Join-Path $repository "legal\*") $legal
 Write-Output "Built $out (Duet.exe $Version, DuetMedia.dll, camera\DuetCamera.dll and scrcpy $scrcpyVersion in engine)"
 
 if ($Setup) {
@@ -59,7 +64,10 @@ if ($Setup) {
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $iscc) { throw "Inno Setup 6 not found. Install it with: winget install JRSoftware.InnoSetup" }
     $dist = Join-Path (Split-Path $PSScriptRoot) "dist"
-    & $iscc /Q "/DAppVersion=$Version" "/DSourceDir=$out" "/O$dist" (Join-Path $PSScriptRoot "installer\duet.iss")
+    $assets = Join-Path $obj "installer"
+    $releasesUrl = [regex]::Match((Get-Content (Join-Path $PSScriptRoot "src\Core\AppInfo.cs") -Raw), 'ReleasesUrl = "([^"]+)"').Groups[1].Value
+    & (Join-Path $PSScriptRoot "tools\make-installer-assets.ps1") -OutDir $assets -Url $releasesUrl
+    & $iscc /Q "/DAppVersion=$Version" "/DSourceDir=$out" "/DAssetDir=$assets" "/DReleasesUrl=$releasesUrl" "/O$dist" (Join-Path $PSScriptRoot "installer\duet.iss")
     if ($LASTEXITCODE) { throw "Installer build failed." }
     Write-Output "Built $(Join-Path $dist "Duet-Setup-$Version.exe")"
 }

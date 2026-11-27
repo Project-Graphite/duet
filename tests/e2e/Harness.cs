@@ -55,6 +55,8 @@ namespace Duet.E2E
             ["fake-screen"] = FakeScreen,
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,
+            ["fake-sync"] = FakeSync,
+            ["fake-beacon"] = FakeBeacon,
             ["settings-compat"] = SettingsCompat,
             ["fake-reinstalled"] = FakeReinstalled,
             ["phone-pair-decline"] = PhonePairDecline,
@@ -81,6 +83,7 @@ namespace Duet.E2E
             ["phone-reconnect"] = PhoneReconnect,
             ["phone-malformed"] = PhoneMalformed,
             ["phone-forget"] = PhoneForget,
+            ["phone-crosscheck"] = PhoneCrossCheck,
             ["shutdown"] = Shutdown
         };
 
@@ -90,12 +93,14 @@ namespace Duet.E2E
             var unknown = names.Where(n => !scenarios.ContainsKey(n)).ToList();
             if (unknown.Count > 0) throw new ArgumentException("Unknown scenarios: " + string.Join(", ", unknown) + ". Known: " + string.Join(", ", scenarios.Keys));
             if (phone == null && names.Any(n => n.StartsWith("phone-"))) throw new ArgumentException("Phone scenarios need --adb and --serial.");
+            if (names.Contains("fake-camera") || names.Contains("phone-windows-camera")) throw new ArgumentException("The camera scenarios stay off until DuetMedia.dll can start the virtual camera on the test pipe: DuetCameraStart only opens the product pipe, which the installed Duet holds.");
             WatchBindings();
             link = new PhoneLink(dispatcher);
             link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
             features = new Features(link);
             cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;
+            link.Settings.ClipboardSync = false;
             link.Settings.Save();
             link.Toast += Record;
             foreach (var feature in features.All) feature.Toast += Record;

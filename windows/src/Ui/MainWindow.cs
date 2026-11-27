@@ -28,6 +28,7 @@ namespace Duet
     </StackPanel>
   </DockPanel>
   <DockPanel Grid.Row='1' Margin='16,8,8,20'>
+    <RadioButton x:Name='AboutNav' DockPanel.Dock='Bottom' GroupName='Nav' Style='{StaticResource Nav}' Content='About'/>
     <RadioButton x:Name='SettingsNav' DockPanel.Dock='Bottom' GroupName='Nav' Style='{StaticResource Nav}' Content='Settings'/>
     <StackPanel x:Name='Nav' AutomationProperties.Name='Pages'/>
   </DockPanel>
@@ -42,6 +43,7 @@ namespace Duet
         readonly Page overview;
         readonly Page pair;
         readonly Page settings;
+        readonly Page about;
         readonly Dictionary<Page, RadioButton> navigation = new Dictionary<Page, RadioButton>();
         readonly Dictionary<Feature, Page> featurePages = new Dictionary<Feature, Page>();
         Page current;
@@ -80,7 +82,7 @@ namespace Duet
             }
             overview = new OverviewPage(link, features.All, featurePages.ContainsKey, feature => Open(featurePages[feature]));
             pair = new PairPage(link);
-            settings = new SettingsPage(link, () => Open(pair));
+            settings = new SettingsPage(link, () => Open(pair), features.All.Select(feature => feature.CreateExtension()).OfType<Page>().ToArray());
             var nav = Find<StackPanel>("Nav");
             Navigate(overview, "Overview", nav);
             Navigate(pair, "Add a phone", nav);
@@ -88,6 +90,9 @@ namespace Duet
             foreach (var page in featurePages) Navigate(page.Value, page.Key.Title, nav);
             navigation[settings] = Find<RadioButton>("SettingsNav");
             navigation[settings].Checked += (s, e) => Open(settings);
+            about = new AboutPage(link);
+            navigation[about] = Find<RadioButton>("AboutNav");
+            navigation[about].Checked += (s, e) => Open(about);
 
             Find<Button>("LinkButton").Click += (s, e) =>
             {
@@ -138,20 +143,18 @@ namespace Duet
         void Render()
         {
             var phone = link.Phone;
-            if (phone == null && current != pair && current != settings)
+            if (phone == null && current != pair && current != settings && current != about)
             {
                 Open(pair);
                 return;
             }
-            foreach (var entry in navigation.Where(entry => entry.Key != settings))
+            foreach (var entry in navigation.Where(entry => entry.Key != settings && entry.Key != about))
                 entry.Value.Visibility = entry.Key == pair ? (phone == null || current == pair ? Visibility.Visible : Visibility.Collapsed) : phone == null ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
             var badge = Find<ContentControl>("StatusBadge");
             var state = link.State;
-            var reinstalled = link.PhoneReinstalled && state != LinkState.Connected;
-            badge.Content = phone == null ? "No phone paired" : reinstalled ? "Reinstalled on the phone · pair again" : state == LinkState.Connected ? "Connected · " + (link.OverBluetooth ? "Bluetooth" : "Wi-Fi")
-                : state == LinkState.Disconnected ? "Disconnected" : state == LinkState.Pairing ? "Pairing…" : state == LinkState.Connecting ? "Connecting…" : "Looking for your phone";
-            badge.Foreground = (Brush)root.FindResource(reinstalled && phone != null ? "Danger" : state == LinkState.Connected ? "Live" : state == LinkState.Disconnected || phone == null ? "Muted" : "Wip");
+            badge.Content = LinkText.State(link);
+            badge.Foreground = (Brush)root.FindResource(LinkText.Tone(link));
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }
                 .Concat(features.All.Where(feature => feature.Title == null).Select(feature => feature.Status))
                 .Where(part => !string.IsNullOrEmpty(part)));

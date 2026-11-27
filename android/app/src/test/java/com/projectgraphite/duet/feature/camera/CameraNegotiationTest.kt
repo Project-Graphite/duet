@@ -18,6 +18,23 @@ class CameraNegotiationTest {
     }
 
     @Test
+    fun sixtyIsOfferedOnlyWhenTheCameraCanDeliverIt() {
+        assertEquals(listOf(30, 60), offeredRates(listOf(15..30, 30..60), 16_666_666))
+        assertEquals(listOf(30), offeredRates(listOf(15..30, 30..60), 33_333_333))
+        assertEquals(listOf(30), offeredRates(listOf(15..30), 16_666_666))
+        assertEquals(listOf(30, 60), offeredRates(listOf(60..60), 0))
+    }
+
+    @Test
+    fun orientationLocksHoldTheirShape() {
+        assertEquals(270, lockedRotation(270, "auto"))
+        assertEquals(90, lockedRotation(0, "landscape"))
+        assertEquals(270, lockedRotation(270, "landscape"))
+        assertEquals(0, lockedRotation(90, "portrait"))
+        assertEquals(180, lockedRotation(180, "portrait"))
+    }
+
+    @Test
     fun exactSizeWins() {
         assertEquals(VideoSize(1280, 720), nearestSize(VideoSize(1280, 720), SIZES))
     }

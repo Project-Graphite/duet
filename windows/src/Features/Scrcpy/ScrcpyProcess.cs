@@ -41,8 +41,8 @@ namespace Duet
             };
             var lastError = "";
             var done = new TaskCompletionSource<bool>();
-            process.OutputDataReceived += (s, e) => { if (e.Data != null) Log.Write("scrcpy: " + e.Data); };
-            process.ErrorDataReceived += (s, e) => { if (e.Data == null) return; Log.Write("scrcpy: " + e.Data); if (e.Data.StartsWith("ERROR")) lastError = e.Data; };
+            process.OutputDataReceived += (s, e) => { if (e.Data != null) Log.Write("scrcpy: " + e.Data.Replace(serial, Log.Masked(serial))); };
+            process.ErrorDataReceived += (s, e) => { if (e.Data == null) return; Log.Write("scrcpy: " + e.Data.Replace(serial, Log.Masked(serial))); if (e.Data.StartsWith("ERROR")) lastError = e.Data; };
             var started = DateTime.UtcNow;
             process.Exited += (s, e) =>
             {
@@ -83,7 +83,7 @@ namespace Duet
             }
             catch (Exception error) when (error is InvalidOperationException || error is Win32Exception)
             {
-                Log.Write("scrcpy was already stopping: " + error.Message);
+                Log.Write("scrcpy was already stopping: " + Log.Describe(error));
             }
         }
     }

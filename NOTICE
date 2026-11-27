@@ -1,17 +1,86 @@
 Duet
 Copyright (c) 2026 Project Graphite contributors
-Licensed under the MIT License (see LICENSE).
+Licensed under the MIT License; the full text is in the file LICENSE.
 
-Duet for Windows ships the unmodified files of the scrcpy 5.0.1 Windows release
-(https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1) in its engine folder, leaving out
-the release's two helper scripts. That release and its own licence file contain:
+This file lists the third-party software that ships with Duet and the licence each comes under.
+The licence texts are in the folder named legal, next to this file.
 
-- scrcpy, Copyright (C) 2018 Genymobile and Romain Vimont, Apache License 2.0
-- adb (Android SDK Platform-Tools), The Android Open Source Project, Apache License 2.0
-- FFmpeg libraries (avcodec, avformat, avutil, swresample), GNU LGPL 2.1 or later,
-  source at https://ffmpeg.org
-- SDL 3, zlib License, https://libsdl.org
-- libusb, GNU LGPL 2.1 or later, source at https://libusb.info
 
-The Android app uses AndroidX, Jetpack Compose, Kotlin and kotlinx libraries under the
-Apache License 2.0.
+DUET FOR WINDOWS
+
+Duet for Windows itself (Duet.exe, DuetMedia.dll and, on Windows 11, camera\DuetCamera.dll) is
+Project Graphite's own code under the MIT License. It uses components of Windows and the .NET
+Framework that are part of the operating system and are not shipped with Duet.
+
+For USB mirroring, Duet for Windows ships the unmodified files of the scrcpy 5.0.1 release for
+64-bit Windows (https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1) in its engine folder,
+leaving out the release's two helper scripts (open_a_terminal_here.bat and
+scrcpy-noconsole.vbs). Those files contain:
+
+scrcpy (scrcpy.exe, scrcpy-server, scrcpy.png, disconnected.png)
+  Copyright (C) 2018 Genymobile
+  Copyright (C) 2018-2026 Romain Vimont
+  Apache License 2.0. The release's own copy of the licence is engine\LICENSE.txt; another copy
+  is legal\Apache-2.0.txt.
+  Source: https://github.com/Genymobile/scrcpy
+
+adb (adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll), from Android SDK Platform-Tools 37.0.1
+  Copyright (C) 2006-2015 The Android Open Source Project
+  Apache License 2.0 (legal\Apache-2.0.txt).
+  Source: https://android.googlesource.com/platform/packages/modules/adb
+  adb.exe contains further open-source components. Their notices are in
+  legal\platform-tools-NOTICE.txt, the NOTICE.txt that Google publishes with Android SDK
+  Platform-Tools 37.0.1, whose adb.exe and AdbWinApi.dll are identical to the ones shipped.
+
+FFmpeg libraries (avcodec-63.dll, avformat-63.dll, avutil-61.dll, swresample-7.dll)
+  Copyright (C) 2000-2026 the FFmpeg developers
+  GNU Lesser General Public License, version 2.1 or later (legal\LGPL-2.1.txt). These builds
+  report themselves as "LGPL version 2.1 or later".
+  Source: https://ffmpeg.org, and the build scripts in the scrcpy repository for the exact build.
+
+dav1d, built into the FFmpeg libraries above
+  Copyright (c) 2018-2019, VideoLAN and dav1d authors
+  BSD 2-Clause License (legal\BSD-2-Clause-dav1d.txt).
+  Source: https://code.videolan.org/videolan/dav1d
+
+zlib, built into the FFmpeg libraries and adb.exe
+  Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler
+  zlib License (legal\Zlib.txt).
+  Source: https://zlib.net
+
+SDL 3 (SDL3.dll)
+  Copyright (C) 1997-2026 Sam Lantinga
+  zlib License (legal\Zlib.txt).
+  Source: https://libsdl.org
+
+libusb (libusb-1.0.dll)
+  Copyright the libusb authors, see the individual source files
+  GNU Lesser General Public License, version 2.1 or later (legal\LGPL-2.1.txt).
+  Source: https://libusb.info
+
+The LGPL libraries are separate DLLs, so they can be replaced with other builds of the same
+versions. Their source code is available from the addresses above; Project Graphite did not
+modify them.
+
+
+DUET FOR ANDROID
+
+Duet for Android is Project Graphite's own code under the MIT License. It includes these libraries,
+all under the Apache License 2.0 (legal\Apache-2.0.txt):
+
+- AndroidX Core, Activity, Lifecycle and Jetpack Compose (UI, Foundation, Material 3),
+  Copyright The Android Open Source Project, https://developer.android.com/jetpack/androidx
+- The Kotlin standard library, Copyright JetBrains s.r.o. and Kotlin Programming Language
+  contributors, https://kotlinlang.org
+- kotlinx.serialization and kotlinx.coroutines, Copyright JetBrains s.r.o. and contributors,
+  https://github.com/Kotlin
+
+These libraries bring in further AndroidX and Kotlin libraries of their own, which are published
+by the same projects under the same licence.
+
+
+TRADEMARKS
+
+Android is a trademark of Google LLC. Windows is a trademark of the Microsoft group of companies.
+Other names may be trademarks of their owners. Duet is not affiliated with or endorsed by any of
+them.

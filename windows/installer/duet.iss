@@ -7,10 +7,15 @@ AppPublisher=Project Graphite
 AppPublisherURL=https://github.com/Project-Graphite/duet
 AppSupportURL=https://github.com/Project-Graphite/duet/issues
 AppUpdatesURL=https://github.com/Project-Graphite/duet/releases
+AppCopyright=Copyright (c) 2026 Project Graphite contributors
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\Duet
 DisableDirPage=yes
 DisableProgramGroupPage=yes
+DisableWelcomePage=no
+DisableReadyPage=yes
+LicenseFile={#SourceDir}\legal\LICENSE
+InfoBeforeFile={#AssetDir}\privacy-and-terms.rtf
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -18,26 +23,65 @@ OutputBaseFilename=Duet-Setup-{#AppVersion}
 SetupIconFile=..\assets\app.ico
 UninstallDisplayIcon={app}\Duet.exe
 UninstallDisplayName=Duet
-WizardStyle=modern
+WizardStyle=modern dark hidebevels
+WizardBackColor=#0c0c0e
+WizardImageBackColor=#0c0c0e
+WizardSmallImageBackColor=#0c0c0e
+WizardImageFile={#AssetDir}\wizard-*.png
+WizardSmallImageFile={#AssetDir}\small-*.png
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
+#ifdef SignTool
+SignTool={#SignTool}
+#endif
+
+[LangOptions]
+DialogFontName=Segoe UI Variable Text
+WelcomeFontName=Segoe UI Variable Display
+WelcomeFontSize=16
+
+[Messages]
+SetupWindowTitle=%1 Setup
+WelcomeLabel1=Welcome to Duet
+WelcomeLabel2=Duet brings your Android phone to this PC: its notifications, sound, screen, files and camera. The phone and the PC talk directly over your Wi-Fi or Bluetooth, and nothing goes through the internet.%n%nSetup will install [name/ver] for everyone who uses this PC. On Windows 11 it can also offer the phone as a camera to every app on this PC, which means registering a virtual camera for all users. That is why Windows asks for administrator rights.
+WizardLicense=Licence
+LicenseLabel=Duet is free and open source.
+LicenseLabel3=Please read the licence. You need to accept it to install Duet.
+LicenseAccepted=I &accept the licence
+LicenseNotAccepted=I &do not accept the licence
+WizardInfoBefore=Privacy and terms
+InfoBeforeLabel=Duet keeps everything between your phone and this PC. This is exactly what it handles, and the terms for using it.
+InfoBeforeClickLabel=Read them, then tick the box to continue.
+WizardSelectTasks=Options
+SelectTasksDesc=Choose how Duet fits into this PC.
+SelectTasksLabel2=Choose what you would like, then click Install.
+FinishedHeadingLabel=Duet is installed
+FinishedLabel=Find Duet next to the clock on the taskbar, or in the Start menu. Pair it with Duet on your phone and you are set.
+ClickFinish=Click Finish to close Setup.
 
 [Tasks]
 Name: "startup"; Description: "Start Duet when I sign in"; Check: not IsUpgrade
+Name: "desktopicon"; Description: "Add a shortcut to the desktop"; Flags: unchecked
+Name: "camera"; Description: "Offer the phone as a camera on this PC"; MinVersion: 10.0.22000
 
 [Files]
 Source: "{#SourceDir}\Duet.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\DuetMedia.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs
-Source: "{#SourceDir}\camera\DuetCamera.dll"; DestDir: "{app}\camera"; MinVersion: 10.0.22000; Flags: ignoreversion regserver
+Source: "{#SourceDir}\camera\DuetCamera.dll"; DestDir: "{app}\camera"; Tasks: camera; Flags: ignoreversion regserver
+Source: "{#SourceDir}\legal\*"; DestDir: "{app}\legal"; Flags: ignoreversion
+Source: "{#AssetDir}\phone-qr.bmp"; Flags: dontcopy
 
 [InstallDelete]
 Type: filesandordirs; Name: "{localappdata}\Duet\engine"
 Type: filesandordirs; Name: "{app}\engine"
+Type: filesandordirs; Name: "{app}\legal"
+Type: files; Name: "{autodesktop}\Duet.lnk"; Tasks: not desktopicon
 
 [Icons]
 Name: "{autoprograms}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android phone's audio, screen and notifications on this PC"
+Name: "{autodesktop}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android phone's audio, screen and notifications on this PC"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Duet.exe"; Parameters: "--remove-per-user-install"; Flags: runasoriginaluser
@@ -52,9 +96,67 @@ const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C8365C98-0A79-490F-947E-29451C267A86}_is1';
   FilesInUse = 'Duet''s files are still in use. Quit Duet for everyone signed in to this PC (right-click the Duet icon next to the clock, then Quit) and close any app that is using the Duet camera, then try again. Restarting the PC also frees them.';
 
+var
+  Acknowledgement: TNewCheckBox;
+  PhoneCode: TBitmapImage;
+
 function IsUpgrade(): Boolean;
 begin
   Result := RegKeyExists(HKLM, UninstallKey) or RegKeyExists(HKCU, UninstallKey);
+end;
+
+procedure AcknowledgementClick(Sender: TObject);
+begin
+  WizardForm.NextButton.Enabled := Acknowledgement.Checked;
+end;
+
+procedure InitializeWizard();
+var
+  PhoneTitle: TNewStaticText;
+  PhoneText: TNewStaticText;
+begin
+  Acknowledgement := TNewCheckBox.Create(WizardForm);
+  Acknowledgement.Parent := WizardForm.InfoBeforePage;
+  Acknowledgement.Caption := 'I have &read the privacy policy and the terms of use';
+  Acknowledgement.SetBounds(WizardForm.InfoBeforeMemo.Left, WizardForm.InfoBeforeMemo.Top + WizardForm.InfoBeforeMemo.Height - ScaleY(20), WizardForm.InfoBeforeMemo.Width, ScaleY(20));
+  Acknowledgement.Anchors := [akLeft, akRight, akBottom];
+  Acknowledgement.OnClick := @AcknowledgementClick;
+  WizardForm.InfoBeforeMemo.Height := WizardForm.InfoBeforeMemo.Height - ScaleY(30);
+
+  ExtractTemporaryFile('phone-qr.bmp');
+  PhoneCode := TBitmapImage.Create(WizardForm);
+  PhoneCode.Parent := WizardForm.FinishedPage;
+  PhoneCode.Stretch := True;
+  PhoneCode.Bitmap.LoadFromFile(ExpandConstant('{tmp}\phone-qr.bmp'));
+  PhoneCode.SetBounds(WizardForm.FinishedLabel.Left, WizardForm.FinishedPage.ClientHeight - ScaleY(124), ScaleX(104), ScaleY(104));
+  PhoneCode.Anchors := [akLeft, akBottom];
+
+  PhoneTitle := TNewStaticText.Create(WizardForm);
+  PhoneTitle.Parent := WizardForm.FinishedPage;
+  PhoneTitle.Caption := 'Get Duet for your phone';
+  PhoneTitle.Font.Style := [fsBold];
+  PhoneTitle.Left := PhoneCode.Left + PhoneCode.Width + ScaleX(16);
+  PhoneTitle.Top := PhoneCode.Top + ScaleY(8);
+  PhoneTitle.Anchors := [akLeft, akBottom];
+
+  PhoneText := TNewStaticText.Create(WizardForm);
+  PhoneText.Parent := WizardForm.FinishedPage;
+  PhoneText.AutoSize := False;
+  PhoneText.WordWrap := True;
+  PhoneText.Caption := 'Scan the code with the phone''s camera, or open this address on the phone:' + #13#10 + '{#ReleasesUrl}';
+  PhoneText.SetBounds(PhoneTitle.Left, PhoneTitle.Top + PhoneTitle.Height + ScaleY(6), WizardForm.FinishedPage.ClientWidth - PhoneTitle.Left - ScaleX(16), ScaleY(60));
+  PhoneText.Anchors := [akLeft, akRight, akBottom];
+  WizardForm.AdjustLabelHeight(PhoneText);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpInfoBefore then
+    WizardForm.NextButton.Enabled := Acknowledgement.Checked or WizardSilent
+  else if CurPageID = wpSelectTasks then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall)
+  else if CurPageID = wpFinished then
+    WizardForm.RunList.Height := PhoneCode.Top - WizardForm.RunList.Top - ScaleY(12);
 end;
 
 function ReleaseDuetFiles(): Boolean;
@@ -88,6 +190,21 @@ begin
     Result := ''
   else
     Result := FilesInUse;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Camera: String;
+  ExitCode: Integer;
+begin
+  Camera := ExpandConstant('{app}\camera\DuetCamera.dll');
+  if (CurStep <> ssInstall) or WizardIsTaskSelected('camera') or not FileExists(Camera) then Exit;
+  if not Exec(ExpandConstant('{sys}\regsvr32.exe'), '/s /u "' + Camera + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+    RaiseException('Setup could not start regsvr32 to remove the Duet camera: ' + SysErrorMessage(ExitCode));
+  if ExitCode <> 0 then
+    RaiseException('Setup could not unregister the Duet camera (regsvr32 exit code ' + IntToStr(ExitCode) + '). Restart the PC and run Setup again.');
+  if not DeleteFile(Camera) then
+    RaiseException('Setup unregistered the Duet camera but could not delete ' + Camera + '. Restart the PC and run Setup again.');
 end;
 
 function InitializeUninstall(): Boolean;

@@ -13,7 +13,7 @@ namespace Duet
         }
 
         public override string Title => "Files";
-        public override string Status => Link.IsConnected ? "Drop files on this window to send them to " + Link.Phone.Name + "." : null;
+        public override string Status => Link.IsConnected ? "Ready" : null;
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
@@ -45,7 +45,7 @@ namespace Duet
             {
                 if (fetched.IsFaulted)
                 {
-                    Log.Write("file fetch: " + fetched.Exception.GetBaseException());
+                    Log.Write("file fetch: " + Log.Describe(fetched.Exception));
                     ShowToast("Could not receive " + name, fetched.Exception.GetBaseException().Message);
                 }
                 else ShowToast("Received from " + phone.Name, Path.GetFileName(fetched.Result) + " is in Downloads\\Duet.", fetched.Result);
@@ -72,7 +72,7 @@ namespace Duet
             {
                 if (sent.IsFaulted)
                 {
-                    Log.Write("file send: " + sent.Exception.GetBaseException());
+                    Log.Write("file send: " + Log.Describe(sent.Exception));
                     ShowToast("Could not send to " + phone.Name, sent.Exception.GetBaseException().Message);
                 }
                 else ShowToast("Sent to " + phone.Name, files.Count == 1 ? Path.GetFileName(files[0]) + " is in Downloads/Duet on your phone." : files.Count + " files are in Downloads/Duet on your phone.");

@@ -8,7 +8,6 @@ namespace Duet
         const string Layout = @"
 <StackPanel>
   <TextBlock Style='{StaticResource PageTitle}' Text='Files'/>
-  <TextBlock Style='{StaticResource Lead}' Text='Send files to your phone, and find the ones your phone shares with this PC.'/>
   <Grid Margin='0,0,0,16'>
     <Rectangle RadiusX='12' RadiusY='12' Stroke='{StaticResource Line}' StrokeThickness='1.5' StrokeDashArray='4 3' Fill='{StaticResource Surface}'/>
     <StackPanel Margin='24,32' HorizontalAlignment='Center'>
@@ -34,14 +33,14 @@ namespace Duet
                 Directory.CreateDirectory(FileTransfer.ReceiveFolder);
                 Process.Start("explorer.exe", "\"" + FileTransfer.ReceiveFolder + "\"");
             });
-            Text("ReceiveText", "Share a file to Duet on your phone and it lands in " + FileTransfer.ReceiveFolder + ". Duet tells you when it arrives.");
+            Text("ReceiveText", FileTransfer.ReceiveFolder);
         }
 
         public override void Render()
         {
             var connected = Link.IsConnected;
-            Text("DropTitle", connected ? "Drop files here" : "Your phone isn't connected");
-            Text("DropText", connected ? "They go to Downloads/Duet on " + Link.Phone.Name + (Link.OverBluetooth ? ". Over Bluetooth, large files take a while." : ".") : "Connect your phone to send files to it.");
+            Text("DropTitle", connected ? "Drop files here" : LinkText.State(Link));
+            Text("DropText", connected ? "To Downloads/Duet on " + Link.Phone.Name : "");
             Show("ChooseButton", connected);
         }
     }

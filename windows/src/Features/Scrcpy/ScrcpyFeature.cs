@@ -32,7 +32,7 @@ namespace Duet
 
         public override string Title => "USB mirroring";
         public override bool Active => Running;
-        public override string Status => Running ? "Mirroring with sound over the USB cable." : Starting ? "Looking for your phone on the USB cable…" : null;
+        public override string Status => Running ? "Mirroring" : Starting ? "Starting…" : null;
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
@@ -73,7 +73,7 @@ namespace Duet
             }
             catch (Win32Exception error)
             {
-                Log.Write("usb mirroring: " + error);
+                Log.Write("usb mirroring: " + Log.Describe(error));
                 title = "Could not mirror over USB";
                 problem = new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? EngineMissing : "Windows couldn't start USB mirroring: " + error.Message;
             }

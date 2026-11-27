@@ -173,7 +173,7 @@ inline HRESULT OpenNamedCamera(const wchar_t* name, bool shared, Microsoft::WRL:
     return result;
 }
 
-inline HRESULT CreateCameraReader(IMFMediaSource* source, UINT32 width, UINT32 height, bool shared, Microsoft::WRL::ComPtr<IMFSourceReader>& reader)
+inline HRESULT CreateCameraReader(IMFMediaSource* source, UINT32 width, UINT32 height, UINT32 fps, bool shared, Microsoft::WRL::ComPtr<IMFSourceReader>& reader)
 {
     RETURN_IF_FAILED(MFCreateSourceReaderFromMediaSource(source, nullptr, &reader));
     if (shared) {
@@ -189,8 +189,11 @@ inline HRESULT CreateCameraReader(IMFMediaSource* source, UINT32 width, UINT32 h
         RETURN_IF_FAILED(reader->GetNativeMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM), index, &type));
         UINT32 typeWidth = 0;
         UINT32 typeHeight = 0;
+        UINT32 numerator = 0;
+        UINT32 denominator = 1;
         RETURN_IF_FAILED(MFGetAttributeSize(type.Get(), MF_MT_FRAME_SIZE, &typeWidth, &typeHeight));
-        if (typeWidth == width && typeHeight == height) {
+        RETURN_IF_FAILED(MFGetAttributeRatio(type.Get(), MF_MT_FRAME_RATE, &numerator, &denominator));
+        if (typeWidth == width && typeHeight == height && numerator == fps * denominator) {
             return reader->SetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM), nullptr, type.Get());
         }
     }

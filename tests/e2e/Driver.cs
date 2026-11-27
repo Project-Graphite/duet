@@ -12,6 +12,8 @@ namespace Duet.E2E
             var options = Enumerable.Range(0, args.Length / 2).ToDictionary(i => args[2 * i].TrimStart('-'), i => args[2 * i + 1]);
             Log.DataDir = options["data"];
             NativeMedia.Headless = true;
+            Discovery.LoopbackOnly = true;
+            Environment.SetEnvironmentVariable("BEACON_HOME", System.IO.Path.Combine(options["data"], "beacon"));
             var dispatcher = Dispatcher.CurrentDispatcher;
             var harness = new Harness(dispatcher, options.TryGetValue("adb", out var adb) ? new Phone(adb, options["serial"], options["apk"]) : null, options["native"], options.TryGetValue("renders", out var renders) ? renders : null);
             dispatcher.UnhandledException += (s, e) =>

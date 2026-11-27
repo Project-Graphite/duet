@@ -44,20 +44,27 @@ namespace Duet
                     }
                     catch (Exception error) when ((error is InvalidOperationException || error is Win32Exception) && process.HasExited)
                     {
-                        Log.Write("adb " + arguments + ": exited while being stopped");
+                        Log.Write(Shown(arguments, "exited while being stopped"));
                     }
-                    Log.Write("adb " + arguments + ": timed out");
+                    Log.Write(Shown(arguments, "timed out"));
                     return "timed out";
                 }
                 if (!Task.WaitAll(new Task[] { output, errors }, 3000))
                 {
-                    Log.Write("adb " + arguments + ": exited but its output stayed open");
+                    Log.Write(Shown(arguments, "exited but its output stayed open"));
                     return "output stayed open";
                 }
                 var text = (output.Result + errors.Result).Trim();
-                Log.Write("adb " + arguments + ": " + text.Replace("\r", "").Replace("\n", " | "));
+                Log.Write(Shown(arguments, "exit " + process.ExitCode + (arguments.StartsWith("devices") ? ", " + (text.Split('\n').Length - 1) + " devices" : text.Length == 0 ? "" : ", " + text.Replace("\r", "").Replace("\n", " | "))));
                 return text;
             }
+        }
+
+        static string Shown(string arguments, string outcome)
+        {
+            var line = "adb " + arguments + ": " + outcome;
+            var serial = Regex.Match(arguments, @"^-s (\S+)").Groups[1].Value;
+            return serial.Length == 0 ? line : line.Replace(serial, Log.Masked(serial));
         }
 
         public static void StopServer()

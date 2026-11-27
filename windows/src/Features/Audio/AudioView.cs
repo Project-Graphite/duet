@@ -22,7 +22,9 @@ namespace Duet
     <StackPanel>
       <TextBlock Style='{StaticResource CardTitle}' Text='Play audio over'/>
       <Border Style='{StaticResource Segments}'><StackPanel x:Name='AudioOverOptions' Orientation='Horizontal'/></Border>
-      <TextBlock x:Name='AudioNote' Style='{StaticResource Small}' Margin='0,12,0,0'/>
+      <TextBlock x:Name='AudioNote' Style='{StaticResource Small}' Margin='0,12,0,24'/>
+      <ToggleButton x:Name='SilenceSwitch' Style='{StaticResource ToggleRow}' Margin='0' Content='Silence the phone while the PC plays'
+                    Tag='The phone&apos;s media volume goes to zero while audio plays here, and comes back when it stops.'/>
     </StackPanel>
   </Border>
 </StackPanel>";
@@ -33,18 +35,8 @@ namespace Duet
         {
             this.audio = audio;
             WireAction("MainButton");
-            var settings = link.Settings;
-            Options("AudioOverOptions", "Play audio over", new[] { Tuple.Create("Wi-Fi", (int)AudioOver.WiFi), Tuple.Create("Bluetooth", (int)AudioOver.Bluetooth) }, (int)settings.AudioOver, value =>
-            {
-                settings.AudioOver = (AudioOver)value;
-                settings.Save();
-                if (audio.State != StreamState.Idle)
-                {
-                    audio.Stop();
-                    audio.Start();
-                }
-                Render();
-            });
+            Options("AudioOverOptions", "Play audio over", new[] { Tuple.Create("Wi-Fi", "wifi"), Tuple.Create("Bluetooth", "bluetooth") }, audio.Over);
+            Toggle("SilenceSwitch", audio.SilencePhone);
         }
 
         public override void Render()

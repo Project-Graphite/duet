@@ -7,6 +7,27 @@ plugins {
 val appVersionName = (findProperty("versionName") as String?) ?: "0.0.0"
 val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, minor, patch) -> (major * 1_000_000 + minor * 1_000 + patch).coerceAtLeast(1) }
 val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
+val repository: File = rootDir.parentFile
+
+abstract class CopyLegal : DefaultTask() {
+    @get:InputFiles
+    abstract val texts: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val folder = output.get().asFile.resolve("legal")
+        folder.deleteRecursively()
+        folder.mkdirs()
+        texts.files.forEach { it.copyTo(folder.resolve(it.name)) }
+    }
+}
+
+val copyLegal = tasks.register<CopyLegal>("copyLegal") {
+    texts.from(listOf("LICENSE", "NOTICE", "PRIVACY.md", "TERMS.md", "legal/Apache-2.0.txt").map(repository::resolve))
+}
 
 android {
     namespace = "com.projectgraphite.duet"
@@ -51,6 +72,10 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyLegal, CopyLegal::output) }
 }
 
 dependencies {
