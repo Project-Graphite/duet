@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -151,7 +153,15 @@ namespace Duet
                 var assets = release.TryGetValue("assets", out var listed) && listed is object[] items ? items.OfType<Dictionary<string, object>>().ToArray() : new Dictionary<string, object>[0];
                 var folder = System.IO.Path.Combine(Folder, Release);
                 Setup = forPc ? await Task.Run(() => Fetch(assets, "Duet-Setup-" + Release + ".exe", folder)) : null;
-                apk = await Task.Run(() => Fetch(assets, "Duet-" + Release + ".apk", folder));
+                try
+                {
+                    apk = await Task.Run(() => Fetch(assets, "Duet-" + Release + ".apk", folder));
+                }
+                catch (Exception error) when (forPc && Recoverable(error))
+                {
+                    apk = null;
+                    Log.Write("update check: the phone app was not downloaded, " + Reason(error));
+                }
                 Set(forPc ? UpdateState.Ready : UpdateState.UpToDate, null);
                 if (forPc && Link.Settings.UpdateAnnounced != Release)
                 {
@@ -161,14 +171,23 @@ namespace Duet
                 }
                 Offer();
             }
-            catch (Exception error) when (error is UpdateProblem || error is WebException || error is IOException || error is UnauthorizedAccessException)
+            catch (Exception error) when (Recoverable(error))
             {
                 Setup = null;
                 apk = null;
                 Log.Write("update check: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
-                Set(UpdateState.Failed, error is UpdateProblem ? error.Message : error is WebException web && web.Response is HttpWebResponse answer ? "GitHub answered " + (int)answer.StatusCode : "no connection");
+                Set(UpdateState.Failed, Reason(error));
             }
         }
+
+        static bool Recoverable(Exception error) => error is UpdateProblem || error is WebException || error is IOException || error is UnauthorizedAccessException
+            || error is ArgumentException || error is FormatException || error is InvalidCastException || error is OverflowException;
+
+        static string Reason(Exception error) =>
+            error is UpdateProblem ? error.Message
+            : error is WebException web ? (web.Response is HttpWebResponse answer ? "GitHub answered " + (int)answer.StatusCode : "no connection")
+            : error is IOException || error is UnauthorizedAccessException ? "couldn't save the download"
+            : "GitHub's answer was unreadable";
 
         void Set(UpdateState state, string problem)
         {
@@ -187,7 +206,17 @@ namespace Duet
         static void Clean(string keep)
         {
             if (!Directory.Exists(Folder)) return;
-            foreach (var folder in Directory.GetDirectories(Folder).Where(folder => System.IO.Path.GetFileName(folder) != keep)) Directory.Delete(folder, true);
+            foreach (var folder in Directory.GetDirectories(Folder).Where(folder => System.IO.Path.GetFileName(folder) != keep))
+            {
+                try
+                {
+                    Directory.Delete(folder, true);
+                }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                {
+                    Log.Write("update check: an old download is still in use, " + Log.Describe(error));
+                }
+            }
         }
 
         static HttpWebResponse Open(string url, string[] hosts, string accept)
@@ -202,10 +231,18 @@ namespace Duet
                 request.Accept = accept;
                 request.Timeout = 30000;
                 request.ReadWriteTimeout = 30000;
-                var response = (HttpWebResponse)request.GetResponse();
+                HttpWebResponse response;
+                try
+                {
+                    response = (HttpWebResponse)request.GetResponse();
+                }
+                catch (WebException error)
+                {
+                    error.Response?.Dispose();
+                    throw;
+                }
                 if ((int)response.StatusCode < 300 || (int)response.StatusCode >= 400) return response;
-                url = new Uri(uri, response.Headers["Location"]).ToString();
-                response.Dispose();
+                using (response) url = new Uri(uri, response.Headers["Location"] ?? throw new UpdateProblem("a redirect had no address")).ToString();
             }
             throw new UpdateProblem("too many redirects");
         }
@@ -222,11 +259,40 @@ namespace Duet
             }
         }
 
-        static string Hash(string path)
+        static string Hash(Stream file)
         {
             using (var sha = SHA256.Create())
-            using (var file = File.OpenRead(path))
                 return TlsChannel.Hex(sha.ComputeHash(file));
+        }
+
+        static FileStream Hold(string path) => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetFinalPathNameByHandle(SafeFileHandle file, StringBuilder path, uint length, uint flags);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetLongPathName(string shortPath, StringBuilder longPath, uint length);
+
+        static string LongPath(string path)
+        {
+            var full = new StringBuilder(1024);
+            var length = GetLongPathName(path, full, (uint)full.Capacity);
+            return length == 0 || length >= full.Capacity ? path : full.ToString();
+        }
+
+        static string FinalPath(FileStream file)
+        {
+            var path = new StringBuilder(1024);
+            var length = GetFinalPathNameByHandle(file.SafeFileHandle, path, (uint)path.Capacity, 0);
+            if (length == 0 || length >= path.Capacity) throw new UpdateProblem("the downloaded update couldn't be located");
+            var text = path.ToString();
+            return text.StartsWith(@"\\?\UNC\") ? @"\\" + text.Substring(8) : text.StartsWith(@"\\?\") ? text.Substring(4) : text;
+        }
+
+        static void RefuseLinks(params string[] items)
+        {
+            foreach (var item in items.Where(item => File.Exists(item) || Directory.Exists(item)))
+                if ((File.GetAttributes(item) & FileAttributes.ReparsePoint) != 0) throw new UpdateProblem("the updates folder was redirected");
         }
 
         static UpdateFile Fetch(Dictionary<string, object>[] assets, string name, string folder)
@@ -237,7 +303,8 @@ namespace Duet
             if (asset.Long("size") > MaxDownload) throw new UpdateProblem(name + " is too large");
             Directory.CreateDirectory(folder);
             var target = System.IO.Path.Combine(folder, name);
-            if (File.Exists(target) && Hash(target) == expected) return new UpdateFile { Path = target, Size = new FileInfo(target).Length, Sha256 = expected, Version = System.IO.Path.GetFileName(folder) };
+            RefuseLinks(Folder, folder, target);
+            if (File.Exists(target) && Verified(target, expected)) return new UpdateFile { Path = target, Size = new FileInfo(target).Length, Sha256 = expected, Version = System.IO.Path.GetFileName(folder) };
             var partial = target + ".part";
             try
             {
@@ -262,6 +329,7 @@ namespace Duet
                 }
                 File.Delete(target);
                 File.Move(partial, target);
+                RefuseLinks(Folder, folder, target);
                 return new UpdateFile { Path = target, Size = new FileInfo(target).Length, Sha256 = expected, Version = System.IO.Path.GetFileName(folder) };
             }
             catch
@@ -269,6 +337,11 @@ namespace Duet
                 File.Delete(partial);
                 throw;
             }
+        }
+
+        static bool Verified(string path, string expected)
+        {
+            using (var file = Hold(path)) return Hash(file) == expected;
         }
 
         void Offer()
@@ -279,33 +352,43 @@ namespace Duet
 
         static void Serve(UpdateFile file, PairedPhone phone, string pcId, Route route)
         {
-            if (Hash(file.Path) != file.Sha256) throw new UpdateProblem("the downloaded phone app changed on disk");
-            using (var channel = TlsChannel.OpenTransfer(phone, route))
-            using (var source = File.OpenRead(file.Path))
+            using (var source = Hold(file.Path))
             {
-                channel.WriteLine(Json.Message("appUpdateGet", "pcId", pcId, "token", phone.Token, "version", file.Version));
-                source.CopyTo(channel.Stream, 81920);
-                channel.Stream.Flush();
+                if (Hash(source) != file.Sha256) throw new UpdateProblem("the downloaded phone app changed on disk");
+                source.Position = 0;
+                using (var channel = TlsChannel.OpenTransfer(phone, route))
+                {
+                    channel.WriteLine(Json.Message("appUpdateGet", "pcId", pcId, "token", phone.Token, "version", file.Version));
+                    source.CopyTo(channel.Stream, 81920);
+                    channel.Stream.Flush();
+                }
             }
         }
 
         public void Install()
         {
             if (Setup == null) return;
-            if (Hash(Setup.Path) != Setup.Sha256)
-            {
-                File.Delete(Setup.Path);
-                Setup = null;
-                Set(UpdateState.Failed, "the downloaded update changed on disk");
-                return;
-            }
             try
             {
-                Process.Start(new ProcessStartInfo(Setup.Path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH") { UseShellExecute = true, Verb = "runas" });
+                var expected = LongPath(System.IO.Path.GetFullPath(Setup.Path));
+                RefuseLinks(Folder, System.IO.Path.GetDirectoryName(expected), expected);
+                using (var held = Hold(expected))
+                {
+                    var final = FinalPath(held);
+                    if (!string.Equals(final, expected, StringComparison.OrdinalIgnoreCase)) throw new UpdateProblem("the updates folder was redirected");
+                    if (Hash(held) != Setup.Sha256) throw new UpdateProblem("the downloaded update changed on disk");
+                    Process.Start(new ProcessStartInfo(final, "/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH") { UseShellExecute = true, Verb = "runas" })?.Dispose();
+                }
             }
             catch (Win32Exception error) when (error.NativeErrorCode == 1223)
             {
                 ShowToast("Update not installed", "Windows asked for permission and it wasn't given.");
+            }
+            catch (Exception error) when (error is UpdateProblem || error is IOException || error is UnauthorizedAccessException || error is Win32Exception)
+            {
+                Log.Write("update install: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
+                Setup = null;
+                Set(UpdateState.Failed, error is UpdateProblem ? error.Message : "the update couldn't start");
             }
         }
 

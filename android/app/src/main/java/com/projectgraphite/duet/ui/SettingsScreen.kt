@@ -2,12 +2,11 @@ package com.projectgraphite.duet.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -86,9 +85,9 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             Section("Hands-free extras") {
                 Text("Optional. Set up once from Duet on your PC.", style = Graphite.Small, color = Graphite.Muted)
                 extras.forEach { extra ->
-                    var more by remember(extra.title) { mutableStateOf(false) }
-                    ItemRow(
-                        extra.title, null,
+                    val (more, setMore) = rememberExpanded("extra.${extra.title}")
+                    Expandable(
+                        extra.title, more, { setMore(!more) },
                         badge = {
                             when (extra.state) {
                                 ExtraState.On -> StatusBadge("On", Graphite.Live)
@@ -98,11 +97,8 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                         },
                     ) {
                         if (extra.state == ExtraState.Reset) Text("Turned off since setup. Duet on your PC can turn it back on.", style = Graphite.Small)
-                        Expander("More", more) { more = !more }
-                        if (more) {
-                            Text(extra.detail, style = Graphite.Small, color = Graphite.Muted)
-                            extra.action?.let { ActionButton(it, ButtonStyle.Secondary, compact = true) }
-                        }
+                        Text(extra.detail, style = Graphite.Small, color = Graphite.Muted)
+                        extra.action?.let { ActionButton(it, ButtonStyle.Secondary, compact = true) }
                     }
                 }
             }
@@ -132,15 +128,11 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     val (expanded, setExpanded) = rememberExpanded(title)
     Surface(color = Graphite.Surface, shape = Graphite.CardShape, border = BorderStroke(1.dp, Graphite.Line), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = Graphite.Space6, vertical = Graphite.Space2), verticalArrangement = Arrangement.spacedBy(Graphite.Space3)) {
-            NavRow(title, null, if (expanded) "⌃" else "⌄", if (expanded) "Expanded" else "Collapsed") { setExpanded(!expanded) }
-            if (expanded) {
-                content()
-                Spacer(Modifier.height(Graphite.Space2))
-            }
+        Box(Modifier.padding(horizontal = Graphite.Space6, vertical = Graphite.Space2)) {
+            Expandable(title, expanded, { setExpanded(!expanded) }, Graphite.H3, content = content)
         }
     }
 }

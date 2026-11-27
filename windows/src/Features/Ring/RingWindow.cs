@@ -23,6 +23,7 @@ namespace Duet
             SizeToContent = SizeToContent.WidthAndHeight;
             MinWidth = 280;
             Topmost = true;
+            GraphiteXaml.DarkTitleBar(this);
             ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ((TextBlock)root.FindName("Caller")).Text = phoneName;

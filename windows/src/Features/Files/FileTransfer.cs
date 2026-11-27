@@ -1,5 +1,8 @@
 using System;
+using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 
 namespace Duet
@@ -85,9 +88,11 @@ namespace Duet
 
         static string SafeName(string name)
         {
-            var clean = Path.GetFileName(name ?? "");
+            var clean = new string((name ?? "").Where(character => char.GetUnicodeCategory(character) != UnicodeCategory.Format).ToArray());
             foreach (var invalid in Path.GetInvalidFileNameChars()) clean = clean.Replace(invalid, '_');
-            return string.IsNullOrWhiteSpace(clean) ? "file" : clean;
+            clean = clean.Trim(' ', '.');
+            if (Regex.IsMatch(clean, @"^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])\s*(\..*)?$", RegexOptions.IgnoreCase)) clean = "_" + clean;
+            return clean.Length == 0 ? "file" : clean;
         }
 
         static FileStream Reserve(string folder, string name, out string target)

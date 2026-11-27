@@ -25,6 +25,8 @@ namespace Duet
 
         public object Value => OnPhone ? reported : read();
 
+        public bool Valid => accepts(Value);
+
         public bool Changeable => !OnPhone || (link.IsConnected && reported != null);
 
         public bool Set(object value)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 
@@ -73,7 +74,7 @@ namespace Duet
 
         int RequestedBitrate => Math.Max(1000000, Math.Min(50000000, (int)(BaseBitrates[Link.Settings.ScreenSize] * Math.Max(0.5, RequestedFps / 60.0) * StreamQuality.Scale[Link.Settings.ScreenQuality])));
 
-        static object Stored(string value) => int.TryParse(value, out var number) ? (object)number : value;
+        static object Stored(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number.ToString(CultureInfo.InvariantCulture) == value ? (object)number : value;
 
         public static readonly Tuple<string, string>[] ShortcutList =
         {
@@ -94,7 +95,7 @@ namespace Duet
             Tuple.Create("F11", "Full screen")
         };
 
-        public static readonly string Shortcuts = string.Join(" · ", ShortcutList.Select(shortcut => shortcut.Item1 + ": " + shortcut.Item2.ToLowerInvariant()));
+        public static readonly string Shortcuts = "Right-click: back · Middle-click: home · F11: full screen";
 
         static readonly Dictionary<int, string> EditingKeys = new Dictionary<int, string>
         {
@@ -141,6 +142,9 @@ namespace Duet
             Fps = link.Share("screen.fps", value => (value is string auto && auto == "auto") || (value is int fps && (fps == 30 || fps == 60 || fps == 90 || fps == 120)), () => Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
             Quality = link.Share("screen.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality), () => link.Settings.ScreenQuality, value => Restart(() => link.Settings.ScreenQuality = (string)value));
             Size = link.Share("screen.size", value => (value is string native && native == "native") || (value is int size && (size == 1280 || size == 1920 || size == 2560)), () => Stored(link.Settings.ScreenSize), value => Restart(() => link.Settings.ScreenSize = value.ToString()));
+            if (!Fps.Valid) link.Settings.ScreenFps = "auto";
+            if (!Quality.Valid) link.Settings.ScreenQuality = "balanced";
+            if (!Size.Valid) link.Settings.ScreenSize = "1920";
         }
 
         public SharedSetting Fps { get; }
@@ -306,7 +310,7 @@ namespace Duet
                 }
             }
 
-            string Title => control ? phoneName + " · " + Shortcuts : phoneName + " · Control is off: turn on Duet's accessibility service on the phone, or set up Hands-free extras in Duet's settings.";
+            string Title => control ? phoneName + " · " + Shortcuts : phoneName + " · Control is off";
 
             public void SetControl(bool enabled)
             {

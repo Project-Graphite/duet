@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -40,13 +41,40 @@ namespace Duet
             var uninstaller = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Duet", "unins000.exe");
             if (!File.Exists(uninstaller)) return;
             var startAtSignIn = StartupShortcut.Exists;
-            using (var uninstall = Process.Start(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"))
+            try
             {
-                uninstall.WaitForExit();
-                if (uninstall.ExitCode != 0) throw new InvalidOperationException(uninstaller + " exited with code " + uninstall.ExitCode);
+                using (var uninstall = Process.Start(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"))
+                {
+                    if (!uninstall.WaitForExit(120000))
+                    {
+                        Log.Write("removing the per-user install: timed out, stopping it");
+                        Environment.ExitCode = 1;
+                        try
+                        {
+                            uninstall.Kill();
+                            uninstall.WaitForExit(10000);
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            Log.Write("removing the per-user install: it finished while being stopped");
+                        }
+                    }
+                    else if (uninstall.ExitCode != 0)
+                    {
+                        Log.Write("removing the per-user install: exit code " + uninstall.ExitCode);
+                        Environment.ExitCode = 1;
+                    }
+                }
+            }
+            catch (Win32Exception error)
+            {
+                Log.Write("removing the per-user install: " + Log.Describe(error));
+                Environment.ExitCode = 1;
             }
             if (startAtSignIn) StartupShortcut.Create();
         }
+
+        static void LogCrash(Exception error) => Log.Write("unhandled: " + (error == null ? "unknown" : Log.Describe(error) + " at " + (error.GetBaseException().StackTrace ?? "").Replace("\r", "").Replace("\n", " | ")));
 
         static void RunApp(bool background)
         {
@@ -59,7 +87,8 @@ namespace Duet
                     return;
                 }
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                app.DispatcherUnhandledException += (s, e) => Log.Write("unhandled: " + Log.Describe(e.Exception) + " at " + (e.Exception.GetBaseException().StackTrace ?? "").Replace("\r", "").Replace("\n", " | "));
+                app.DispatcherUnhandledException += (s, e) => LogCrash(e.Exception);
+                AppDomain.CurrentDomain.UnhandledException += (s, e) => LogCrash(e.ExceptionObject as Exception);
                 var link = new PhoneLink(app.Dispatcher);
                 var features = new Features(link);
                 MainWindow window = null;

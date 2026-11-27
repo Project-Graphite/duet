@@ -90,6 +90,7 @@ namespace Duet
             Show("InstallUpdatesRow", grants?.InstallUpdates != null);
             var complete = grants?.Complete == true;
             Text("GrantsNote", grants == null ? (Link.IsConnected ? "The phone hasn't reported these. Update Duet on it." : "Connect your phone to see these.") : complete ? "All on" : "");
+            Show("GrantsNote", grants == null || complete);
             Show("StepsCard", !complete);
             var seen = setup.Usb == UsbState.NeedsAllow || setup.Usb == UsbState.Ready;
             Step(1, seen, !seen);

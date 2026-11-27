@@ -1,6 +1,11 @@
 package com.projectgraphite.duet.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -52,7 +57,14 @@ fun DisclosureScreen(link: Link, back: () -> Unit) {
     PageScaffold("Before you share", back) {
         Card {
             Text("When you agree, $name can:", style = Graphite.Body)
-            Text("• show this phone's screen and play its sound\n• use this phone's camera\n• tap and type on this phone, if Control from your PC is set up", style = Graphite.Body)
+            Column(verticalArrangement = Arrangement.spacedBy(Graphite.Space1)) {
+                listOf("show this phone's screen and play its sound", "use this phone's camera", "tap and type on this phone, if Control from your PC is set up").forEach { line ->
+                    Row {
+                        Text("•", style = Graphite.Body, modifier = Modifier.width(Graphite.Space4))
+                        Text(line, style = Graphite.Body, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
         }
         Card {
             Text("It stays between this phone and $name. Nothing goes to the internet, to us or to anyone else.", style = Graphite.Body)

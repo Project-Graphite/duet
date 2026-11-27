@@ -100,6 +100,7 @@ const
 var
   Acknowledgement: TNewCheckBox;
   PhoneCode: TBitmapImage;
+  Installed: Boolean;
 
 function RelaunchRequested(): Boolean;
 var
@@ -209,6 +210,7 @@ var
   Camera: String;
   ExitCode: Integer;
 begin
+  if CurStep = ssPostInstall then Installed := True;
   Camera := ExpandConstant('{app}\camera\DuetCamera.dll');
   if (CurStep <> ssInstall) or WizardIsTaskSelected('camera') or not FileExists(Camera) then Exit;
   if not Exec(ExpandConstant('{sys}\regsvr32.exe'), '/s /u "' + Camera + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
@@ -217,6 +219,21 @@ begin
     RaiseException('Setup could not unregister the Duet camera (regsvr32 exit code ' + IntToStr(ExitCode) + '). Restart the PC and run Setup again.');
   if not DeleteFile(Camera) then
     RaiseException('Setup unregistered the Duet camera but could not delete ' + Camera + '. Restart the PC and run Setup again.');
+end;
+
+procedure DeinitializeSetup();
+var
+  App: String;
+  ResultCode: Integer;
+begin
+  if Installed or not RelaunchRequested() then Exit;
+  try
+    App := ExpandConstant('{app}\Duet.exe');
+  except
+    Exit;
+  end;
+  if FileExists(App) then
+    ExecAsOriginalUser(App, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
 function InitializeUninstall(): Boolean;

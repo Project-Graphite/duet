@@ -87,6 +87,9 @@ namespace Duet
                 link.Settings.Save();
                 Restart();
             });
+            if (!Orientation.Valid) link.Settings.CameraOrientation = "auto";
+            if (!Quality.Valid) link.Settings.CameraQuality = "balanced";
+            if (!Fps.Valid) link.Settings.CameraFps = 30;
             ApplyEnabled();
         }
 

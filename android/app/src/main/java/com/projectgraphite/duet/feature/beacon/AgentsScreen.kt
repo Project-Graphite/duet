@@ -37,8 +37,6 @@ import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,13 +82,15 @@ import com.projectgraphite.duet.ui.Graphite
 import com.projectgraphite.duet.ui.GraphiteButton
 import com.projectgraphite.duet.ui.LocalConfirm
 import com.projectgraphite.duet.ui.ScreenHeader
+import com.projectgraphite.duet.ui.Sheet
+import com.projectgraphite.duet.ui.tapRow
 import kotlinx.coroutines.delay
 
 @Composable
 fun AgentsScreen(feature: BeaconFeature, navigation: PageNavigation) {
     val sessionId = navigation.argument
     Box(Modifier.fillMaxSize().background(Graphite.Paper), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().safeDrawingPadding().imePadding().padding(horizontal = Graphite.Space4)) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().safeDrawingPadding().imePadding().padding(start = Graphite.Space4, top = Graphite.Space4, end = Graphite.Space4)) {
             if (sessionId == null) AgentList(feature, navigation) else AgentSession(feature, sessionId, navigation.back)
         }
     }
@@ -265,7 +265,7 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
     Surface(color = Graphite.Surface, shape = Graphite.CardShape, border = BorderStroke(1.dp, Graphite.Wip.copy(alpha = 0.6f)), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(Graphite.Space4), verticalArrangement = Arrangement.spacedBy(Graphite.Space3)) {
             Row(
-                Modifier.fillMaxWidth().then(if (openSession != null) Modifier.clip(Graphite.FieldShape).clickable(role = Role.Button, onClickLabel = "Open session", onClick = openSession) else Modifier),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (openSession != null) Modifier.tapRow(Modifier.clickable(role = Role.Button, onClickLabel = "Open session", onClick = openSession)) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StateDot(AgentTone.Attention)
@@ -304,20 +304,23 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
                         haptics.performHapticFeedback(HapticFeedbackType.Reject)
                         feature.decide(request.id, "deny", if (request.kind == "plan") "Rejected" else "Denied")
                     }
-                    Box {
-                        Box(
-                            Modifier.size(48.dp).clip(Graphite.FieldShape).clickable(enabled = !settled, role = Role.Button, onClickLabel = "More actions") { menu = true }.semantics { contentDescription = "More actions for $subject" },
-                            contentAlignment = Alignment.Center,
-                        ) { Text("⋯", style = Graphite.H2, color = if (settled) Graphite.Faint else Graphite.Muted) }
-                        DropdownMenu(menu, { menu = false }, containerColor = Graphite.Surface) {
-                            DropdownMenuItem({ Text("Deny and stop Claude", color = Graphite.Danger) }, {
-                                menu = false
-                                stopping = true
-                            })
-                        }
-                    }
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !settled, role = Role.Button, onClickLabel = "More actions") { menu = true }.semantics { contentDescription = "More actions for $subject" },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("⋯", style = Graphite.H2, color = if (settled) Graphite.Faint else Graphite.Muted) }
                 }
             }
+        }
+    }
+    if (menu) {
+        Sheet(title, { menu = false }) { close ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).tapRow(Modifier.clickable(role = Role.Button) {
+                    close()
+                    stopping = true
+                }),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Text("Deny and stop Claude", style = Graphite.Body, fontWeight = FontWeight.Medium, color = Graphite.Danger) }
         }
     }
     if (stopping) {

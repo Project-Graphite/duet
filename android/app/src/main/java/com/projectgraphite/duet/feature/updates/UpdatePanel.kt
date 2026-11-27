@@ -26,11 +26,14 @@ import com.projectgraphite.duet.ui.ButtonStyle
 import com.projectgraphite.duet.ui.Card
 import com.projectgraphite.duet.ui.Graphite
 import com.projectgraphite.duet.ui.GraphiteButton
+import com.projectgraphite.duet.ui.NavCard
 import com.projectgraphite.duet.ui.NavRow
 
 @Composable
-fun UpdateRow(state: UpdateState, onClick: () -> Unit) =
-    NavRow(headline(state), state.version.takeIf { state.phase != UpdatePhase.Offered }, onClick = onClick)
+fun UpdateRow(state: UpdateState, card: Boolean = false, onClick: () -> Unit) {
+    val value = state.version.takeIf { state.phase != UpdatePhase.Offered }
+    if (card) NavCard(headline(state), value, onClick = onClick) else NavRow(headline(state), value, onClick = onClick)
+}
 
 @Composable
 fun UpdateCard(feature: UpdatesFeature) {

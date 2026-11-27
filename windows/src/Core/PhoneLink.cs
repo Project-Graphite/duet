@@ -320,10 +320,20 @@ namespace Duet
             if (IPAddress.TryParse(Phone.Host, out var host) && !IsOwnAddress(host)) Connect(Route.WiFi(host, Phone.Port), true, false);
         }
 
-        static bool IsOwnAddress(IPAddress address) => NetworkInterface.GetAllNetworkInterfaces()
-            .Where(adapter => adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-            .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses)
-            .Any(unicast => unicast.Address.Equals(address));
+        static bool IsOwnAddress(IPAddress address)
+        {
+            try
+            {
+                return NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(adapter => adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                    .SelectMany(adapter => adapter.GetIPProperties().UnicastAddresses)
+                    .Any(unicast => unicast.Address.Equals(address));
+            }
+            catch (NetworkInformationException)
+            {
+                return false;
+            }
+        }
 
         Func<Route, T> NoticingNewIdentity<T>(Func<Route, T> attempt)
         {

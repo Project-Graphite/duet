@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -40,8 +41,10 @@ namespace Duet
             var phone = Link.Phone;
             var route = Link.Route;
             var name = message.Str("name") ?? "file";
+            var size = message.TryGetValue("size", out var given) && (given is int || given is long) ? Convert.ToInt64(given) : -1;
+            if (size < 0) return;
             ShowToast("Receiving from " + phone.Name + "…", name);
-            Task.Run(() => FileTransfer.Fetch(phone, Link.PcId, route, message.Str("id"), name, message.Long("size"))).ContinueWith(fetched => Link.OnUi(() =>
+            Task.Run(() => FileTransfer.Fetch(phone, Link.PcId, route, message.Str("id"), name, size)).ContinueWith(fetched => Link.OnUi(() =>
             {
                 if (fetched.IsFaulted)
                 {

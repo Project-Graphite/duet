@@ -74,6 +74,7 @@ namespace Duet.E2E
             var rang = await PcSent("pcRingState ringing", message => message.Str("t") == "clipboard" || (message.Str("t") == "pcRingState" && message.Bool("ringing")));
             Expect(rang.Str("t") == "pcRingState", "no clipboard sent for a paste in the mirror window while clipboard sync is off");
             Expect(ring.PcRinging && ring.Status == "This PC is ringing" && ring.TrayItems().First().Label == "Stop ringing this PC", "the PC ringing with a way to stop it");
+            Snapshot((System.Windows.FrameworkElement)new RingWindow("Fake phone", () => { }).Content, "85-ring-window", 320);
             fakeSession.Write(Json.Message("stopRingPc"));
             await PcSent("pcRingState stopped", message => message.Str("t") == "pcRingState" && !message.Bool("ringing"));
             Expect(!ring.PcRinging, "the PC to stop ringing");

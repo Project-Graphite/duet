@@ -8,6 +8,36 @@ using System.Windows.Forms;
 
 namespace Duet
 {
+    sealed class TrayColors : ProfessionalColorTable
+    {
+        static readonly Color Surface = Color.FromArgb(0x13, 0x13, 0x16);
+        static readonly Color Line = Color.FromArgb(0x26, 0x26, 0x2C);
+
+        public override Color ToolStripDropDownBackground => Surface;
+        public override Color ImageMarginGradientBegin => Surface;
+        public override Color ImageMarginGradientMiddle => Surface;
+        public override Color ImageMarginGradientEnd => Surface;
+        public override Color MenuBorder => Line;
+        public override Color MenuItemBorder => Line;
+        public override Color MenuItemSelected => Line;
+        public override Color SeparatorDark => Line;
+        public override Color SeparatorLight => Surface;
+    }
+
+    sealed class TrayRenderer : ToolStripProfessionalRenderer
+    {
+        public TrayRenderer() : base(new TrayColors())
+        {
+            RoundedEdges = false;
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = e.Item.Enabled ? Color.FromArgb(0xE8, 0xE8, 0xEA) : Color.FromArgb(0x8B, 0x8B, 0x95);
+            base.OnRenderItemText(e);
+        }
+    }
+
     sealed class Tray : IDisposable
     {
         readonly PhoneLink link;
@@ -17,7 +47,7 @@ namespace Duet
         readonly NotifyIcon icon;
         readonly Icon idleIcon;
         readonly Icon activeIcon;
-        readonly ContextMenuStrip menu = new ContextMenuStrip();
+        readonly ContextMenuStrip menu = new ContextMenuStrip { ShowImageMargin = false };
         string toastPath;
 
         public Tray(PhoneLink link, Features features, Action open, Action quit)
@@ -29,6 +59,7 @@ namespace Duet
             using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
                 idleIcon = new Icon(stream, SystemInformation.SmallIconSize);
             activeIcon = WithDot(idleIcon);
+            if (!SystemInformation.HighContrast) menu.Renderer = new TrayRenderer();
             icon = new NotifyIcon { Icon = idleIcon, Visible = true, ContextMenuStrip = menu };
             menu.Opening += (s, e) => BuildMenu();
             icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) open(); };
@@ -65,10 +96,12 @@ namespace Duet
             }
             return string.Join(" · ", parts.Where(part => part != null));
         }
+
         void BuildMenu()
         {
             menu.Items.Clear();
-            var header = menu.Items.Add(Status().Substring(0, 1).ToUpperInvariant() + Status().Substring(1));
+            var status = Status();
+            var header = menu.Items.Add(char.ToUpperInvariant(status[0]) + status.Substring(1));
             header.Enabled = false;
             menu.Items.Add(new ToolStripSeparator());
             if (link.State == LinkState.Connected)

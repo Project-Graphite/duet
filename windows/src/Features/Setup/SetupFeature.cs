@@ -35,6 +35,7 @@ namespace Duet
 
         public SetupFeature(PhoneLink link) : base(link)
         {
+            if (link.Settings.HandsFreePhones == null) link.Settings.HandsFreePhones = new List<string>();
             usbWatch.Tick += (s, e) => CheckUsb();
             link.GrantsChanged += OnGrants;
             link.On("adb", message =>

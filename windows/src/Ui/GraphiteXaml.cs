@@ -96,6 +96,7 @@ namespace Duet
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Opacity' Value='0.9'/></Trigger>
+          <Trigger Property='IsPressed' Value='True'><Setter TargetName='b' Property='Opacity' Value='0.75'/></Trigger>
           <Trigger Property='IsEnabled' Value='False'><Setter TargetName='b' Property='Background' Value='{StaticResource Line}'/><Setter Property='Foreground' Value='{StaticResource Muted}'/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -109,6 +110,8 @@ namespace Duet
         </Border>
         <ControlTemplate.Triggers>
           <Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='{StaticResource Ink}'/><Setter TargetName='b' Property='Background' Value='{StaticResource LineSoft}'/></Trigger>
+          <Trigger Property='IsPressed' Value='True'><Setter TargetName='b' Property='Background' Value='{StaticResource Line}'/></Trigger>
+          <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.5'/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -119,7 +122,10 @@ namespace Duet
           <ContentPresenter VerticalAlignment='Center' TextElement.FontSize='15' TextElement.FontWeight='SemiBold'/>
           <TextBlock x:Name='chevron' Text='&#xE76C;' FontFamily='Segoe Fluent Icons, Segoe MDL2 Assets' FontSize='11' Foreground='{StaticResource Muted}' VerticalAlignment='Center' Margin='8,1,0,0'/>
         </StackPanel>
-        <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='chevron' Property='Foreground' Value='{StaticResource Ink}'/></Trigger></ControlTemplate.Triggers>
+        <ControlTemplate.Triggers>
+          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='chevron' Property='Foreground' Value='{StaticResource Ink}'/></Trigger>
+          <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.75'/></Trigger>
+        </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key='Destructive' TargetType='Button' BasedOn='{StaticResource Secondary}'><Setter Property='Foreground' Value='{StaticResource Danger}'/></Style>
@@ -142,6 +148,9 @@ namespace Duet
           <Trigger Property='IsChecked' Value='True'>
             <Setter TargetName='track' Property='Background' Value='{StaticResource Ink}'/><Setter TargetName='thumb' Property='Fill' Value='{StaticResource OnInk}'/><Setter TargetName='thumb' Property='HorizontalAlignment' Value='Right'/>
           </Trigger>
+          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='thumb' Property='Fill' Value='{StaticResource Ink}'/></Trigger>
+          <MultiTrigger><MultiTrigger.Conditions><Condition Property='IsMouseOver' Value='True'/><Condition Property='IsChecked' Value='True'/></MultiTrigger.Conditions><Setter TargetName='thumb' Property='Fill' Value='{StaticResource OnInk}'/><Setter TargetName='track' Property='Opacity' Value='0.9'/></MultiTrigger>
+          <Trigger Property='IsPressed' Value='True'><Setter TargetName='track' Property='Opacity' Value='0.75'/></Trigger>
           <Trigger Property='Tag' Value='{x:Null}'><Setter TargetName='detail' Property='Visibility' Value='Collapsed'/></Trigger>
           <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.5'/></Trigger>
         </ControlTemplate.Triggers>
@@ -154,7 +163,8 @@ namespace Duet
           <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' TextElement.FontSize='13'/>
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='{StaticResource Ink}'/></Trigger>
+          <Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='{StaticResource Ink}'/><Setter TargetName='b' Property='Background' Value='{StaticResource LineSoft}'/></Trigger>
+          <Trigger Property='IsPressed' Value='True'><Setter TargetName='b' Property='Background' Value='{StaticResource Line}'/></Trigger>
           <Trigger Property='IsChecked' Value='True'><Setter TargetName='b' Property='Background' Value='{StaticResource Ink}'/><Setter Property='Foreground' Value='{StaticResource OnInk}'/></Trigger>
           <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.4'/></Trigger>
         </ControlTemplate.Triggers>
@@ -175,6 +185,7 @@ namespace Duet
         </Grid>
         <ControlTemplate.Triggers>
           <Trigger Property='IsMouseOver' Value='True'><Setter Property='Foreground' Value='{StaticResource Ink}'/><Setter TargetName='b' Property='Background' Value='{StaticResource LineSoft}'/></Trigger>
+          <Trigger Property='IsPressed' Value='True'><Setter TargetName='b' Property='Background' Value='{StaticResource Line}'/></Trigger>
           <Trigger Property='IsChecked' Value='True'><Setter Property='Foreground' Value='{StaticResource Ink}'/><Setter TargetName='b' Property='Background' Value='{StaticResource LineSoft}'/><Setter TargetName='mark' Property='Visibility' Value='Visible'/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -190,7 +201,11 @@ namespace Duet
                 <TextBlock x:Name='chevron' Text='&#xE76C;' FontFamily='Segoe Fluent Icons, Segoe MDL2 Assets' FontSize='12' Foreground='{StaticResource Muted}' VerticalAlignment='Center' Margin='0,0,10,0'/>
                 <ContentPresenter VerticalAlignment='Center' TextElement.FontSize='15' TextElement.FontWeight='SemiBold'/>
               </StackPanel>
-              <ControlTemplate.Triggers><Trigger Property='IsChecked' Value='True'><Setter TargetName='chevron' Property='Text' Value='&#xE70D;'/></Trigger></ControlTemplate.Triggers>
+              <ControlTemplate.Triggers>
+                <Trigger Property='IsChecked' Value='True'><Setter TargetName='chevron' Property='Text' Value='&#xE70D;'/></Trigger>
+                <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='chevron' Property='Foreground' Value='{StaticResource Ink}'/></Trigger>
+                <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.75'/></Trigger>
+              </ControlTemplate.Triggers>
             </ControlTemplate></ToggleButton.Template>
             <ContentPresenter ContentSource='Header' TextElement.FontSize='15' TextElement.FontWeight='SemiBold' TextElement.Foreground='{StaticResource Ink}'/>
           </ToggleButton>
@@ -208,6 +223,16 @@ namespace Duet
         </StackPanel>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key='Scroller' TargetType='ScrollViewer'>
+      <Setter Property='Focusable' Value='False'/><Setter Property='VerticalScrollBarVisibility' Value='Auto'/><Setter Property='HorizontalScrollBarVisibility' Value='Disabled'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollViewer'>
+        <Grid Background='Transparent'>
+          <ScrollContentPresenter Margin='{TemplateBinding Padding}' CanContentScroll='{TemplateBinding CanContentScroll}'/>
+          <ScrollBar x:Name='PART_VerticalScrollBar' HorizontalAlignment='Right' Margin='0,4,6,4' Value='{TemplateBinding VerticalOffset}' Maximum='{TemplateBinding ScrollableHeight}'
+                     ViewportSize='{TemplateBinding ViewportHeight}' Visibility='{TemplateBinding ComputedVerticalScrollBarVisibility}'/>
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key='Invisible' TargetType='RepeatButton'><Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RepeatButton'><Border Background='Transparent'/></ControlTemplate></Setter.Value></Setter></Style>
     <Style TargetType='ScrollBar'>
       <Setter Property='Width' Value='6'/><Setter Property='MinWidth' Value='6'/>
@@ -223,6 +248,15 @@ namespace Duet
       </ControlTemplate></Setter.Value></Setter>
     </Style>
   </Border.Resources>";
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+        public static void DarkTitleBar(Window window) => window.SourceInitialized += (s, e) =>
+        {
+            var dark = SystemParameters.HighContrast ? 0 : 1;
+            DwmSetWindowAttribute(new System.Windows.Interop.WindowInteropHelper(window).Handle, 20, ref dark, sizeof(int));
+        };
 
         public static FrameworkElement Parse(string content) => (FrameworkElement)XamlReader.Parse(
             "<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TextElement.FontFamily='Segoe UI Variable Text, Segoe UI'>"

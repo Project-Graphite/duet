@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -33,7 +31,7 @@ namespace Duet
     <RadioButton x:Name='SettingsNav' DockPanel.Dock='Bottom' GroupName='Nav' Style='{StaticResource Nav}' Content='Settings'/>
     <StackPanel x:Name='Nav' AutomationProperties.Name='Pages'/>
   </DockPanel>
-  <ScrollViewer x:Name='Scroller' Grid.Row='1' Grid.Column='1' VerticalScrollBarVisibility='Auto' Focusable='False' Padding='16,8,32,24'>
+  <ScrollViewer x:Name='Scroller' Grid.Row='1' Grid.Column='1' Style='{StaticResource Scroller}' Padding='16,8,32,24'>
     <ContentControl x:Name='PageHost' MaxWidth='720' Focusable='False'/>
   </ScrollViewer>
 </Grid>";
@@ -54,10 +52,10 @@ namespace Duet
             this.link = link;
             this.features = features;
             Title = "Duet";
-            Width = 920;
-            Height = 680;
-            MinWidth = 680;
-            MinHeight = 520;
+            Width = Math.Min(920, SystemParameters.WorkArea.Width);
+            Height = Math.Min(680, SystemParameters.WorkArea.Height);
+            MinWidth = Math.Min(680, Width);
+            MinHeight = Math.Min(520, Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
                 Icon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -71,11 +69,7 @@ namespace Duet
             {
                 if (e.Data.GetData(DataFormats.FileDrop) is string[] files) features.All.Any(feature => feature.TakeFiles(files));
             };
-            SourceInitialized += (s, e) =>
-            {
-                var dark = SystemParameters.HighContrast ? 0 : 1;
-                DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref dark, sizeof(int));
-            };
+            GraphiteXaml.DarkTitleBar(this);
 
             foreach (var feature in features.All)
             {
@@ -114,9 +108,6 @@ namespace Duet
             Open(link.Phone == null ? pair : overview);
             Render();
         }
-
-        [DllImport("dwmapi.dll")]
-        static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
         T Find<T>(string name) where T : class => root.FindName(name) as T;
 

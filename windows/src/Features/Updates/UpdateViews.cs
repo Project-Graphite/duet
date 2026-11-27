@@ -8,7 +8,9 @@ namespace Duet
 <Border Style='{StaticResource Card}'>
   <StackPanel>
     <TextBlock x:Name='UpdateState' Style='{StaticResource CardTitle}'/>
-    <TextBlock x:Name='UpdateNotes' Style='{StaticResource Small}' TextWrapping='Wrap' Margin='0,8,0,0'/>
+    <Expander x:Name='NotesDisclosure' Style='{StaticResource Disclosure}' Header='Release notes' Margin='0,12,0,0'>
+      <TextBlock x:Name='UpdateNotes' Style='{StaticResource Small}'/>
+    </Expander>
     <WrapPanel Margin='0,16,0,0'>
       <Button x:Name='InstallButton' Style='{StaticResource Primary}' Margin='0,0,8,0' Content='Install and restart'/>
       <Button x:Name='CheckButton' Style='{StaticResource Secondary}' Content='Check now'/>
@@ -30,9 +32,10 @@ namespace Duet
             var ready = updates.State == UpdateState.Ready;
             Text("UpdateState", updates.Summary);
             Text("UpdateNotes", ready ? updates.Notes : "");
-            Show("UpdateNotes", ready && !string.IsNullOrEmpty(updates.Notes));
+            Show("NotesDisclosure", ready && !string.IsNullOrEmpty(updates.Notes));
             Show("InstallButton", ready);
             Find<Button>("CheckButton").IsEnabled = updates.State != UpdateState.Checking && updates.State != UpdateState.Downloading && updates.State != UpdateState.Development;
+            Show("CheckButton", !ready);
         }
     }
 

@@ -69,7 +69,15 @@ namespace Duet
 
         public static void StopServer()
         {
-            if (Process.GetProcessesByName("adb").Any(process => string.Equals(ProcessPath(process), AdbPath, StringComparison.OrdinalIgnoreCase))) Process.Start(Start("kill-server", false)).Dispose();
+            var running = Process.GetProcessesByName("adb");
+            try
+            {
+                if (running.Any(process => string.Equals(ProcessPath(process), AdbPath, StringComparison.OrdinalIgnoreCase))) Process.Start(Start("kill-server", false)).Dispose();
+            }
+            finally
+            {
+                foreach (var process in running) process.Dispose();
+            }
         }
 
         static string ProcessPath(Process process)

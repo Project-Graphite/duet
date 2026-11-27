@@ -91,7 +91,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
                     status.detail?.let { Text(it, style = Graphite.Small, color = Graphite.Muted) }
                     if (status.state == LinkState.CouldNotConnect && needs.nearbyMissing) NeedButton(needs, needs.nearby)
                     when (status.state) {
-                        LinkState.Connected -> GraphiteButton("Disconnect", ButtonStyle.Quiet, true, Modifier.fillMaxWidth()) { link.disconnect() }
+                        LinkState.Connected -> GraphiteButton("Disconnect", ButtonStyle.Secondary, true, Modifier.fillMaxWidth()) { link.disconnect() }
                         LinkState.Disconnected -> GraphiteButton("Connect", ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { link.connect() }
                         else -> Unit
                     }
@@ -100,7 +100,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             homes.flatMap(FeatureHome::pages).firstOrNull { it.id == PC_PAGE }?.let { page -> NavRow(page.title, page.entry) { open(page.id) } }
         }
 
-        update?.let { Card { UpdateRow(it) { open(ABOUT) } } }
+        update?.let { UpdateRow(it, card = true) { open(ABOUT) } }
 
         captureRequest?.let { WaitingCard(Waiting(it, HomeAction("Allow") { link.capture.allow() })) }
         if (disclosureWaiting > 0) WaitingCard(Waiting("Your PC is asking to share", HomeAction("Read and agree") { open(DISCLOSURE) }))
@@ -127,10 +127,10 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(Graphite.Space3)) {
                 val pages = homes.flatMap(FeatureHome::pages).filter { it.id != PC_PAGE }
                 pages.filter { it.badge > 0 }.forEach { page ->
-                    Card(accent = Graphite.Wip) { NavRow(page.title, null, badge = { StatusBadge(page.entry, Graphite.Wip) }) { open(page.id) } }
+                    NavCard(page.title, null, Graphite.Wip, badge = { StatusBadge(page.entry, Graphite.Wip) }) { open(page.id) }
                 }
                 homes.mapNotNull(FeatureHome::card).forEach { FeatureCardView(it, status.unavailable) }
-                pages.filter { it.badge == 0 }.forEach { page -> Card { NavRow(page.title, page.entry) { open(page.id) } } }
+                pages.filter { it.badge == 0 }.forEach { page -> NavCard(page.title, page.entry) { open(page.id) } }
             }
         }
 
@@ -154,15 +154,12 @@ fun statusTone(state: LinkState) = when (state) {
 @Composable
 private fun FeatureCardView(card: FeatureCard, linkReason: String?) {
     Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(card.title, style = Graphite.H3, modifier = Modifier.weight(1f).semantics { heading() })
-            StatusBadge(card.state, toneColor(card.tone))
-        }
+        TitleRow(card.title, Graphite.H3, { StatusBadge(card.state, toneColor(card.tone)) }, Modifier.semantics(mergeDescendants = true) { heading() })
         card.detail?.let { Text(it, style = Graphite.Small, color = if (card.tone == Tone.Trouble) Graphite.Ink else Graphite.Muted) }
         if (card.actions.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
-                card.actions.forEachIndexed { index, action ->
-                    ActionButton(action, if (index == 0) ButtonStyle.Secondary else ButtonStyle.Quiet, Modifier.weight(1f), showReason = false)
+                card.actions.forEach { action ->
+                    ActionButton(action, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
                 }
             }
             card.actions.firstNotNullOfOrNull { it.unavailable }?.takeIf { it != linkReason }?.let { Text(it, style = Graphite.Small, color = Graphite.Muted) }

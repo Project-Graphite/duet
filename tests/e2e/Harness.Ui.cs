@@ -77,6 +77,20 @@ namespace Duet.E2E
             using (var file = File.Create(Path.Combine(renders, name + ".png"))) encoder.Save(file);
         }
 
+        void Snapshot(System.Windows.FrameworkElement element, string name, double width)
+        {
+            element.Measure(new Size(width, double.PositiveInfinity));
+            element.Arrange(new Rect(0, 0, width, element.DesiredSize.Height));
+            element.UpdateLayout();
+            if (renders == null) return;
+            var bitmap = new RenderTargetBitmap((int)width, (int)Math.Ceiling(element.DesiredSize.Height), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(element);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            Directory.CreateDirectory(renders);
+            using (var file = File.Create(Path.Combine(renders, name + ".png"))) encoder.Save(file);
+        }
+
         async Task UiUnpaired()
         {
             var window = new MainWindow(link, features);

@@ -32,7 +32,7 @@ namespace Duet
 
         static string Duration(double? seconds)
         {
-            if (seconds == null) return null;
+            if (seconds == null || seconds < 0 || seconds > TimeSpan.MaxValue.TotalSeconds / 2) return null;
             var span = TimeSpan.FromSeconds(seconds.Value);
             return span.TotalDays >= 1 ? (int)span.TotalDays + " d " + span.Hours + " h" : span.Hours + " h " + span.Minutes + " min";
         }

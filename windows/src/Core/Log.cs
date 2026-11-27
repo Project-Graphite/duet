@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
 using System.Text;
@@ -21,16 +22,38 @@ namespace Duet
             return root.GetType().Name + (root is Win32Exception win32 ? " error " + win32.NativeErrorCode : " 0x" + root.HResult.ToString("X8")) + (root is SocketException socket ? " " + socket.SocketErrorCode : "");
         }
 
+        static DateTime nextRotation;
+
+        static bool Rotated()
+        {
+            try
+            {
+                File.Copy(FilePath, FilePath + ".old", true);
+                return true;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                nextRotation = DateTime.UtcNow.AddMinutes(1);
+                return false;
+            }
+        }
+
         public static void Write(string line)
         {
             lock (Gate)
             {
-                Directory.CreateDirectory(LogsDir);
-                var file = new FileInfo(FilePath);
-                if (file.Exists && file.Length > 1024 * 1024) File.Copy(FilePath, FilePath + ".old", true);
-                var append = file.Exists && file.Length <= 1024 * 1024;
-                using (var writer = new StreamWriter(FilePath, append, Encoding.UTF8))
-                    writer.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + line);
+                try
+                {
+                    Directory.CreateDirectory(LogsDir);
+                    var file = new FileInfo(FilePath);
+                    var append = !(file.Exists && file.Length > 1024 * 1024 && DateTime.UtcNow >= nextRotation && Rotated());
+                    using (var writer = new StreamWriter(FilePath, append, Encoding.UTF8))
+                        writer.WriteLine(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  " + line);
+                }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                {
+                    Debug.WriteLine("duet.log unavailable, dropped a line: " + error.GetType().Name);
+                }
             }
         }
     }

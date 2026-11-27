@@ -26,10 +26,17 @@ namespace Duet
     <StackPanel>
       <TextBlock Style='{StaticResource CardTitle}' Text='Phone'/>
       <TextBlock x:Name='PairedText' Style='{StaticResource Small}' Margin='0,4,0,0'/>
-      <WrapPanel Margin='0,16,0,0'>
+      <WrapPanel x:Name='PhoneActions' Margin='0,16,0,0'>
         <Button x:Name='PairOtherButton' Style='{StaticResource Secondary}' Margin='0,0,8,0'/>
         <Button x:Name='ForgetButton' Style='{StaticResource Destructive}' Content='Forget this phone'/>
       </WrapPanel>
+      <StackPanel x:Name='ForgetConfirm' Margin='0,16,0,0' Visibility='Collapsed'>
+        <TextBlock x:Name='ForgetQuestion' Style='{StaticResource Body}'/>
+        <WrapPanel Margin='0,12,0,0'>
+          <Button x:Name='ForgetYesButton' Style='{StaticResource Destructive}' Margin='0,0,8,0' Content='Forget'/>
+          <Button x:Name='ForgetNoButton' Style='{StaticResource Quiet}' Content='Cancel'/>
+        </WrapPanel>
+      </StackPanel>
     </StackPanel>
   </Border>
   <Border Style='{StaticResource Card}'>
@@ -61,13 +68,24 @@ namespace Duet
                 else StartupShortcut.Remove();
             });
             On("PairOtherButton", pairAnother);
-            On("ForgetButton", () =>
+            On("ForgetButton", () => Confirming(true));
+            On("ForgetNoButton", () => Confirming(false));
+            On("ForgetYesButton", () =>
             {
-                if (MessageBox.Show(Window.GetWindow(this), "Forget " + link.Phone?.Name + "? You can pair it again later.", "Duet", MessageBoxButton.OKCancel) == MessageBoxResult.OK) link.Forget();
+                Confirming(false);
+                link.Forget();
             });
             var host = Find<StackPanel>("ExtensionsHost");
             foreach (var extension in extensions) host.Children.Add(extension);
             Show("NoExtensions", extensions.Length == 0);
+        }
+
+        void Confirming(bool asking)
+        {
+            Text("ForgetQuestion", "Forget " + Link.Phone?.Name + "? You can pair it again later.");
+            Show("ForgetConfirm", asking);
+            Show("PhoneActions", !asking);
+            if (asking) Find<Button>("ForgetNoButton").Focus();
         }
 
         protected override void Shown()
@@ -77,6 +95,7 @@ namespace Duet
 
         protected override void Hidden()
         {
+            Confirming(false);
             foreach (var page in hosted) page.Detach();
         }
 

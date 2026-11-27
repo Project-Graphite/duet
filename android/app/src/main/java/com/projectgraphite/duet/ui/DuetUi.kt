@@ -6,6 +6,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -143,9 +146,10 @@ fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowSc
 fun ScreenHeader(title: String?, back: (() -> Unit)?, trailing: (@Composable RowScope.() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         back?.let {
-            Box(Modifier.size(48.dp).clip(Graphite.FieldShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = it).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-                Text("←", style = Graphite.Title, color = Graphite.Ink)
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = it).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+                Chevron(90f, size = 24.dp, color = Graphite.Ink)
             }
+            Spacer(Modifier.width(Graphite.Space1))
         }
         title?.let { Text(it, style = Graphite.Title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }) }
         trailing?.invoke(this)

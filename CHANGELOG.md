@@ -3,6 +3,27 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 1.4.1 - 2026-11-27
+
+### Changed
+
+- **Phone app:** one choice control everywhere (a segmented row, or a sheet with options when they
+  don't fit), proper expandable sections, one subtle tap highlight shaped to what you tap, visible
+  "off" switches, consistent buttons, and layouts that hold at the largest text size.
+- **Windows app:** hover and pressed states on every control, a dark tray menu and ring window,
+  "Forget this phone" confirmed in place, a window that fits the screen at high scaling, a shorter
+  mirror window title, and release notes folded away in About.
+
+### Fixed
+
+- The Windows updater no longer stops on an unexpected answer from the network, holds the checked
+  setup file until it runs, refuses a redirected updates folder, and restarts Duet if a silent
+  update fails.
+- Received files with reserved Windows names or hidden text-direction characters are saved safely.
+- Duet for Windows no longer stops on a full disk, a network switch, an edited settings file or an
+  odd value from the phone, and keeps logging when the old log is locked.
+- "Start Duet when I sign in" survives the move from the old per-user install.
+
 ## 1.4.0 - 2026-11-27
 
 ### Added

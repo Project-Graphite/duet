@@ -8,7 +8,6 @@ namespace Duet
         const string Library = "DuetMedia.dll";
 
         public const int CameraOpened = 1;
-        public const int CameraClosed = 2;
         public const int CameraKeyFrameNeeded = 3;
 
         public const uint VideoShowInactive = 1;

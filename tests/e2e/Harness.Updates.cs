@@ -58,6 +58,16 @@ namespace Duet.E2E
                 Expect(File.ReadAllBytes(Path.Combine(folder, "1.3.2", "Duet-Setup-1.3.2.exe")).SequenceEqual(setup) && File.ReadAllBytes(Path.Combine(folder, "1.3.2", "Duet-1.3.2.apk")).SequenceEqual(apk), "both files verified in updates\\1.3.2");
                 Expect(updates.Notes.StartsWith("What's new\nFaster updates") && System.Text.Encoding.UTF8.GetByteCount(updates.Notes) <= 8192, "plain notes capped at 8 KiB");
                 Expect(updates.TrayItems().Single().Label == "Update to 1.3.2", "the tray item");
+                var window = new MainWindow(link, features);
+                try
+                {
+                    ((System.Windows.Controls.Primitives.ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
+                    Snapshot(window, "84-about-update-ready");
+                }
+                finally
+                {
+                    window.Close();
+                }
                 var offer = await PcSent("appUpdate", message => message.Str("t") == "appUpdate");
                 Expect(offer.Str("version") == "1.3.2" && offer.Long("size") == apk.Length && offer.Str("sha256") == TlsChannel.Hex(SHA256.Create().ComputeHash(apk)) && offer.Str("notes") == updates.Notes, "appUpdate with version, size, sha256 and notes, got " + Json.Write(offer).Substring(0, 120));
 

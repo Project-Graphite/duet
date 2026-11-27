@@ -86,7 +86,17 @@ namespace Duet
 
         public void ProbeNow()
         {
-            foreach (var address in BroadcastAddresses())
+            IEnumerable<IPAddress> addresses;
+            try
+            {
+                addresses = BroadcastAddresses();
+            }
+            catch (NetworkInformationException error)
+            {
+                Log.Write("discovery: the network list is unavailable (" + error.ErrorCode + ")");
+                return;
+            }
+            foreach (var address in addresses)
             {
                 try
                 {
@@ -95,6 +105,10 @@ namespace Duet
                 catch (SocketException error)
                 {
                     Log.Write("discovery send to " + address + ": " + error.SocketErrorCode);
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
                 }
             }
         }
