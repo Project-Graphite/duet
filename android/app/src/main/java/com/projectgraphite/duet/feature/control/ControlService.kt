@@ -2,9 +2,11 @@ package com.projectgraphite.duet.feature.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.res.Resources
 import android.graphics.PixelFormat
 import android.graphics.Path
 import android.graphics.Point
@@ -19,12 +21,16 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.util.Log
+import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.feature
 
 class ControlService : AccessibilityService(), GestureSink {
     private val gestures = PointerGestures(this, SystemClock::uptimeMillis)
     private var stroke: GestureDescription.StrokeDescription? = null
     private var chipShown = false
+    private var probing = false
+    private val copyWords by lazy { listOf(android.R.string.copy, android.R.string.cut).map { Resources.getSystem().getString(it) }.toSet() }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -37,15 +43,31 @@ class ControlService : AccessibilityService(), GestureSink {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOWS_CHANGED) return
-        val shown = windows.any { window ->
-            window.type == AccessibilityWindowInfo.TYPE_SYSTEM && window.root?.findAccessibilityNodeInfosByViewId(CLIPBOARD_CHIP)?.isNotEmpty() == true
+        when (event?.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> if (copyAction(event)) noticed("a text toolbar's Copy or Cut")
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
+                val shown = windows.any { window ->
+                    window.type == AccessibilityWindowInfo.TYPE_SYSTEM && window.root?.findAccessibilityNodeInfosByViewId(CLIPBOARD_CHIP)?.isNotEmpty() == true
+                }
+                if (shown && !chipShown) noticed("the clipboard chip")
+                chipShown = shown
+            }
         }
-        if (shown && !chipShown) feature<ControlFeature>().copiedOnPhone()
-        chipShown = shown
+    }
+
+    private fun noticed(trigger: String) {
+        Log.i(LOG_TAG, "A copy was noticed from $trigger")
+        feature<ControlFeature>().copiedOnPhone(false)
+    }
+
+    private fun copyAction(event: AccessibilityEvent): Boolean {
+        if (event.source?.viewIdResourceName in COPY_IDS) return true
+        return (event.text + event.contentDescription).any { it?.toString()?.trim() in copyWords }
     }
 
     fun readClipboard(result: (ClipData?) -> Unit) {
+        if (probing || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
+        probing = true
         val windows = getSystemService(WindowManager::class.java)
         val probe = View(this)
         windows.addView(
@@ -56,8 +78,13 @@ class ControlService : AccessibilityService(), GestureSink {
             ),
         )
         probe.post {
-            result(getSystemService(ClipboardManager::class.java).primaryClip)
-            windows.removeView(probe)
+            val clip = try {
+                getSystemService(ClipboardManager::class.java).primaryClip
+            } finally {
+                windows.removeViewImmediate(probe)
+                probing = false
+            }
+            result(clip)
         }
     }
 
@@ -200,5 +227,6 @@ class ControlService : AccessibilityService(), GestureSink {
         const val SCROLL_STEP = 0.1f
         const val SCROLL_MILLIS = 200L
         const val CLIPBOARD_CHIP = "com.android.systemui:id/clipboard_ui"
+        val COPY_IDS = setOf("android:id/copy", "android:id/cut")
     }
 }

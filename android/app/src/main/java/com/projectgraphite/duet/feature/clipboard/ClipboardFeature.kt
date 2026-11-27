@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.provider.Settings
 import android.widget.Toast
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureCard
@@ -16,18 +17,25 @@ import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LinkState
-import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.Tone
+import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.link.fitsOnOneLine
+import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
-import com.projectgraphite.duet.core.toggle
+import com.projectgraphite.duet.core.replacing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 enum class ClipboardSend(val message: String?) {
@@ -44,11 +52,14 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var lastSeen: String? = null
+    @Volatile private var asked = false
 
     override val messageTypes = setOf("clipboard")
     override val actions = setOf(SEND_CLIPBOARD)
 
-    override val settings = listOf(toggle(SYNC, "Keep both clipboards in sync", Owner.Pc, true))
+    override val settings = ClipboardMode.entries.map { choice(it.value, it.label) }.let { choices ->
+        listOf(pick(MODE, "Clipboard sync", choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing(SYNC, ClipboardMode::fromSync))
+    }
 
     override val quickActions = listOf(
         QuickAction("Send clipboard") {
@@ -57,11 +68,11 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     )
 
     override fun receive(type: String, body: JsonObject) {
-        if (!host.settings.isOn(SYNC)) return
-        val text = body.decode<Clipboard>().text
-        lastSeen = text
+        val clipboard = body.decode<Clipboard>()
+        if (!mode().takesFromPc(clipboard.manual)) return
+        lastSeen = clipboard.text
         mainHandler.post {
-            val clip = ClipData.newPlainText("Duet", text)
+            val clip = ClipData.newPlainText("Duet", clipboard.text)
             clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true) }
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         }
@@ -69,66 +80,81 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
 
     override fun start(scope: CoroutineScope) {
         val control = host.control ?: return
+        control.watchCopies(mode().toPc)
+        scope.launch { host.settings.values.map { mode().toPc }.distinctUntilChanged().collect(control::watchCopies) }
         scope.launch {
-            control.copied.collect {
+            control.copied.collectLatest { copy ->
+                if (copy.manual) asked = true
                 delay(SETTLE_MILLIS)
-                if (host.settings.isOn(SYNC)) control.readClipboard { clip -> sendClip(clip, context, onlyIfChanged = true) }
+                val manual = asked
+                asked = false
+                if (host.status.value.state == LinkState.Connected && mode().sendsToPc(manual)) {
+                    control.readClipboard { clip -> sendClip(clip, context, onlyIfChanged = !manual, manual = manual) }
+                }
             }
         }
     }
 
     override fun perform(intent: Intent) {
-        sendClipboard(context, onlyIfChanged = false).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        sendClipboard(context, onlyIfChanged = false, manual = true).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
 
     override fun focused(context: Context) {
-        if (host.settings.isOn(SYNC) && host.status.value.state == LinkState.Connected) sendClipboard(context, onlyIfChanged = true)
+        if (mode().toPc && host.status.value.state == LinkState.Connected) sendClipboard(context, onlyIfChanged = true, manual = false)
     }
 
-    fun sendClipboard(context: Context, onlyIfChanged: Boolean) = sendClip(context.getSystemService(ClipboardManager::class.java).primaryClip, context, onlyIfChanged)
+    fun sendClipboard(context: Context, onlyIfChanged: Boolean, manual: Boolean) =
+        sendClip(context.getSystemService(ClipboardManager::class.java).primaryClip, context, onlyIfChanged, manual)
 
-    private fun sendClip(primary: ClipData?, context: Context, onlyIfChanged: Boolean): ClipboardSend {
+    private fun sendClip(primary: ClipData?, context: Context, onlyIfChanged: Boolean, manual: Boolean): ClipboardSend {
         val clip = primary?.takeIf { it.itemCount > 0 }
         val text = clip?.getItemAt(0)?.coerceToText(context)?.toString()
         return when {
             text.isNullOrEmpty() -> ClipboardSend.Empty
             clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true -> ClipboardSend.Sensitive
             onlyIfChanged && text == lastSeen -> ClipboardSend.Unchanged
-            else -> send(text).also { if (it == ClipboardSend.Sent) lastSeen = text }
+            else -> send(text, manual).also { if (it == ClipboardSend.Sent) lastSeen = text }
         }
     }
 
-    fun send(text: String): ClipboardSend {
-        if (!host.settings.isOn(SYNC)) return ClipboardSend.Off
-        val line = DuetJson.encodeToString(Clipboard(text))
+    private fun send(text: String, manual: Boolean): ClipboardSend {
+        if (!mode().sendsToPc(manual)) return ClipboardSend.Off
+        val line = DuetJson.encodeToString(Clipboard(text, manual))
         if (!fitsOnOneLine(line)) return ClipboardSend.TooLarge
         return if (host.send(line)) ClipboardSend.Sent else ClipboardSend.NotConnected
     }
 
     override fun share(context: Context, intent: Intent): Boolean {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return false
-        send(text).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        send(text, manual = true).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
         return true
     }
 
-    override val home: Flow<FeatureHome> = combine(host.status, host.settings.on(SYNC)) { link, sync ->
-        FeatureHome(
-            card = FeatureCard(
-                "Clipboard",
-                when {
-                    link.state != LinkState.Connected -> "Not connected"
-                    sync -> "In sync"
-                    else -> "Off"
-                },
-                if (sync && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
-                listOf(HomeAction("Send clipboard now", link.unavailable ?: if (sync) null else "Sync is off") { sendClipboard(context, onlyIfChanged = false).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }),
-            ),
-        )
-    }
+    override val home: Flow<FeatureHome> =
+        combine(host.status, host.settings.values.map { mode() }.distinctUntilChanged(), flow { emitAll(host.control?.active ?: flowOf(false)) }) { link, mode, watching ->
+            val needsControl = mode.toPc && !watching
+            FeatureHome(
+                card = FeatureCard(
+                    "Clipboard",
+                    if (link.state == LinkState.Connected) mode.label else "Not connected",
+                    if (mode != ClipboardMode.Off && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
+                    listOfNotNull(
+                        HomeAction("Send clipboard now", link.unavailable) {
+                            sendClipboard(context, onlyIfChanged = false, manual = true).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                        },
+                        if (needsControl) HomeAction("Accessibility settings") { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else null,
+                    ),
+                    if (needsControl) "Automatic phone to PC needs Duet control turned on in Accessibility settings." else null,
+                ),
+            )
+        }
+
+    private fun mode() = ClipboardMode.of(host.settings.value(MODE))
 
     private companion object {
+        const val MODE = "clipboard.mode"
         const val SYNC = "clipboard.sync"
-        const val SETTLE_MILLIS = 150L
+        const val SETTLE_MILLIS = 300L
         const val SEND_CLIPBOARD = "com.projectgraphite.duet.SEND_CLIPBOARD"
     }
 }

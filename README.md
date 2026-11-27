@@ -44,7 +44,7 @@ After this, Duet updates itself, and the phone app updates from the PC.
 | Audio | The phone's sound through the PC, uncompressed over Wi-Fi or as Bluetooth audio. The phone goes silent by default |
 | Camera | The phone as a webcam for any app on Windows 11: back or front, 30 or 60 fps where the phone offers it |
 | Files | Send files either way, into `Downloads\Duet` on the PC and `Downloads/Duet` on the phone |
-| Clipboard | Text you copy on the PC appears on the phone. Phone to PC: see the limit below |
+| Clipboard | Sync Off, PC to phone, Phone to PC or Both ways. Phone to PC: see the limit below |
 | Notifications | Phone notifications on the PC |
 | Find my device | Ring the phone from the PC, or ring and lock the PC from the phone |
 | Device information | Each app shows the other device's details: battery, storage, display, network, versions |

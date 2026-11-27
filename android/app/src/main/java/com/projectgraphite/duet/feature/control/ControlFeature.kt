@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import com.projectgraphite.duet.core.Control
+import com.projectgraphite.duet.core.Copied
 import com.projectgraphite.duet.core.Extra
 import com.projectgraphite.duet.core.ExtraState
 import com.projectgraphite.duet.core.Feature
@@ -37,9 +38,10 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
     private val queued = AtomicInteger()
     private val pendingMove = AtomicReference<Spot?>()
     private val service = MutableStateFlow<ControlService?>(null)
-    private val _copied = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    override val copied: Flow<Unit> = _copied.asSharedFlow()
+    private val _copied = MutableSharedFlow<Copied>(extraBufferCapacity = 4)
+    override val copied: Flow<Copied> = _copied.asSharedFlow()
     @Volatile private var inSession = false
+    @Volatile private var watching = false
 
     private val _active = MutableStateFlow(false)
     override val active: StateFlow<Boolean> = _active.asStateFlow()
@@ -55,7 +57,8 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
                     "Control from your PC",
                     if (running || setUp) ExtraState.On else ExtraState.Off,
                     "This uses an Android accessibility service, Duet control, which can see the screen and tap and type. " +
-                        "It acts only on what your PC sends and keeps nothing. Once set up, Duet turns it on only while your PC is controlling the phone. " +
+                        "It acts only on what your PC sends and keeps nothing. While clipboard sync from phone to PC is on, it also notices when you copy and reads the clipboard only then. " +
+                        "Once set up, Duet turns it on only while your PC is controlling the phone or phone-to-PC clipboard sync is on. " +
                         "If you turned it on yourself, turn it off in Accessibility settings.",
                     HomeAction("Accessibility settings") { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
                 ),
@@ -64,11 +67,17 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
     }
 
     override fun start(scope: CoroutineScope) {
-        if (enabledByDuet.state.value) switchOff("left on when Duet last stopped")
+        if (enabledByDuet.state.value && !watching) switchOff("left on when Duet last stopped")
     }
 
     override fun refresh() {
         switchesItself.value = OneTimeGrants.secureSettings(context)
+        if (watching) switchOn("clipboard sync from phone to PC is on")
+    }
+
+    override fun watchCopies(on: Boolean) {
+        watching = on
+        if (on) switchOn("clipboard sync from phone to PC is on") else if (!inSession && enabledByDuet.state.value) switchOff("clipboard sync from phone to PC is off")
     }
 
     fun attached(connected: ControlService) {
@@ -84,23 +93,16 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
 
     override suspend fun begin(): Boolean {
         inSession = true
-        val listed = services.lists(enabledList())
-        if (active.value && listed) return true
+        if (active.value && services.lists(enabledList())) return true
         val stale = service.value
-        if (!listed) {
-            if (!OneTimeGrants.secureSettings(context)) return false
-            enabledByDuet.commit(true)
-            write(services.with(enabledList()))
-            Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
-            Log.i(LOG_TAG, "Control service switched on for a screen stream")
-        }
+        if (!switchOn("a screen stream")) return false
         return withTimeoutOrNull(ENABLE_MILLIS) { service.first { it != null && it !== stale } } != null
     }
 
     override fun end() {
         inSession = false
         onService { it.release() }
-        if (enabledByDuet.state.value) switchOff("the screen stream ended")
+        if (enabledByDuet.state.value && !watching) switchOff("the screen stream ended")
     }
 
     override fun pointer(action: String, x: Float, y: Float) {
@@ -122,7 +124,7 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
         if (key == "wake") return wake()
         onService {
             if (!it.key(key)) Log.i(LOG_TAG, "A control key had no effect on this phone")
-            if (key == "copy" || key == "cut") copiedOnPhone()
+            if (key == "copy" || key == "cut") copiedOnPhone(true)
         }
     }
 
@@ -130,8 +132,8 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
 
     override fun readClipboard(result: (ClipData?) -> Unit) = onService { it.readClipboard(result) }
 
-    fun copiedOnPhone() {
-        if (inSession) _copied.tryEmit(Unit)
+    fun copiedOnPhone(manual: Boolean) {
+        _copied.tryEmit(Copied(manual))
     }
 
     private fun onService(action: (ControlService) -> Unit) {
@@ -143,6 +145,16 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
             queued.decrementAndGet()
             service.value?.let(action)
         }
+    }
+
+    private fun switchOn(cause: String): Boolean {
+        if (services.lists(enabledList())) return true
+        if (!OneTimeGrants.secureSettings(context)) return false
+        enabledByDuet.commit(true)
+        write(services.with(enabledList()))
+        Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        Log.i(LOG_TAG, "Control service switched on: $cause")
+        return true
     }
 
     private fun switchOff(cause: String) {

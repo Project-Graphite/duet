@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -118,7 +119,7 @@ fun GraphiteButton(label: String, style: ButtonStyle, enabled: Boolean, modifier
             .padding(horizontal = if (compact) Graphite.Space3 else Graphite.Space4, vertical = Graphite.Space2),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = if (compact) Graphite.Small else Graphite.Body, color = content, fontWeight = if (style == ButtonStyle.Primary) FontWeight.SemiBold else FontWeight.Medium)
+        Text(label, style = if (compact) Graphite.Small else Graphite.Body, color = content, fontWeight = if (style == ButtonStyle.Primary) FontWeight.SemiBold else FontWeight.Medium, textAlign = TextAlign.Center)
     }
 }
 

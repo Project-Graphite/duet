@@ -101,7 +101,7 @@ namespace Duet.E2E
             features = new Features(link);
             cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;
-            link.Settings.ClipboardSync = false;
+            link.Settings.ClipboardMode = "off";
             link.Settings.CheckForUpdates = false;
             link.Settings.Save();
             link.Toast += Record;

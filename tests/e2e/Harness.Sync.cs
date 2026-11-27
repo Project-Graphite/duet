@@ -16,6 +16,62 @@ namespace Duet.E2E
         Task<Dictionary<string, object>> PcSettings(string what, Func<Dictionary<string, object>, bool> matches) =>
             PcSent("settings with " + what, message => message.Str("t") == "settings" && matches(Values(message)));
 
+        async Task ClipboardModes()
+        {
+            var file = Path.Combine(Log.DataDir, "settings.json");
+            foreach (var old in new[] { true, false })
+            {
+                File.WriteAllText(file, "{\"ClipboardSync\":" + (old ? "true" : "false") + "}");
+                var loaded = Settings.Load();
+                ClipboardFeature.Migrate(loaded);
+                Expect(loaded.ClipboardMode == (old ? "both" : "off") && loaded.ClipboardSync == null && Settings.Load().ClipboardMode == loaded.ClipboardMode, "ClipboardSync " + old + " migrated to clipboard.mode " + (old ? "both" : "off") + ", got " + loaded.ClipboardMode);
+            }
+            link.Settings.Save();
+
+            var clipboard = Of<ClipboardFeature>();
+            var placed = new List<string>();
+            var place = clipboard.Place;
+            clipboard.Place = text =>
+            {
+                placed.Add(text);
+                return true;
+            };
+            try
+            {
+                foreach (var mode in new[] { "off", "pcToPhone", "phoneToPc", "both" })
+                {
+                    fakeSession.Write(Json.Message("setSetting", "id", "clipboard.mode", "value", mode));
+                    await PcSettings("clipboard.mode " + mode, changed => changed.Str("clipboard.mode") == mode);
+                    clipboard.Copied("auto-" + mode);
+                    clipboard.Pasted("paste-" + mode);
+                    var first = await PcSent("a clipboard message in " + mode, message => message.Str("t") == "clipboard");
+                    if (mode == "pcToPhone" || mode == "both")
+                    {
+                        Expect(first.Str("text") == "auto-" + mode && !first.ContainsKey("manual"), "a copy on the PC sent automatically in " + mode + ", got " + Json.Write(first));
+                        first = await PcSent("the paste clip in " + mode, message => message.Str("t") == "clipboard");
+                    }
+                    Expect(first.Str("text") == "paste-" + mode && first.Bool("manual"), "only the manual paste clip in " + mode + ", got " + Json.Write(first));
+                    fakeSession.Write(Json.Message("clipboard", "text", "phone-auto-" + mode));
+                    fakeSession.Write(Json.Message("clipboard", "text", "phone-manual-" + mode, "manual", true));
+                    await Until("the phone's manual clip in " + mode, () => placed.Contains("phone-manual-" + mode), 5);
+                    Expect(placed.Contains("phone-auto-" + mode) == (mode == "phoneToPc" || mode == "both"), "an automatic clip from the phone set only when the mode includes phone to PC, in " + mode);
+                    Expect(clipboard.Status == (mode == "both" ? "Both ways" : mode == "pcToPhone" ? "PC to phone" : mode == "phoneToPc" ? "Phone to PC" : "Off"), "the card status for " + mode + ", got " + clipboard.Status);
+                }
+                fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", false));
+                await PcSettings("clipboard.mode off from an old phone's clipboard.sync", changed => changed.Str("clipboard.mode") == "off" && changed["clipboard.sync"] as bool? == false);
+                fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", true));
+                await PcSettings("clipboard.mode both from an old phone's clipboard.sync", changed => changed.Str("clipboard.mode") == "both" && changed["clipboard.sync"] as bool? == true);
+                fakeSession.Write(Json.Message("setSetting", "id", "clipboard.mode", "value", "sometimes"));
+                fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", true));
+                await PcSettings("clipboard.mode unchanged after bad requests", changed => changed.Str("clipboard.mode") == "both");
+            }
+            finally
+            {
+                clipboard.Place = place;
+                clipboard.Mode.Set("off");
+            }
+        }
+
         async Task FakeSync()
         {
             link.Disconnect();
@@ -30,7 +86,7 @@ namespace Duet.E2E
             var info = seen["pcInfo"];
             Expect(info.Str("name") == Environment.MachineName && info.Str("windows").StartsWith("Windows") && info.Long("uptimeSeconds") > 0 && info.Str("app") == AppInfo.Version, "pcInfo with name, Windows version, uptime and app version, got " + Json.Write(info));
             var values = Values(seen["settings"]);
-            Expect(new[] { "link.stopOnLock", "audio.over", "camera.enabled", "camera.facing", "camera.orientation", "camera.quality", "camera.fps", "clipboard.sync", "notifications.mirror", "screen.fps", "screen.quality", "screen.size" }.All(values.ContainsKey) && !values.ContainsKey("audio.silencePhone"),
+            Expect(new[] { "link.stopOnLock", "audio.over", "camera.enabled", "camera.facing", "camera.orientation", "camera.quality", "camera.fps", "clipboard.mode", "notifications.mirror", "screen.fps", "screen.quality", "screen.size" }.All(values.ContainsKey) && !values.ContainsKey("audio.silencePhone"),
                 "every PC-owned setting and no phone-owned one in settings, got " + Json.Write(values));
             Expect(!seen["pcRingState"].Bool("ringing"), "pcRingState not ringing after the welcome");
 
@@ -69,10 +125,9 @@ namespace Duet.E2E
             await PcSettings("camera back and auto again", changed => changed.Str("camera.facing") == "back" && changed.Str("camera.orientation") == "auto");
 
             var ring = Of<RingFeature>();
-            link.RequestPaste();
+            await ClipboardModes();
             fakeSession.Write(Json.Message("ringPc"));
-            var rang = await PcSent("pcRingState ringing", message => message.Str("t") == "clipboard" || (message.Str("t") == "pcRingState" && message.Bool("ringing")));
-            Expect(rang.Str("t") == "pcRingState", "no clipboard sent for a paste in the mirror window while clipboard sync is off");
+            await PcSent("pcRingState ringing", message => message.Str("t") == "pcRingState" && message.Bool("ringing"));
             Expect(ring.PcRinging && ring.Status == "This PC is ringing" && ring.TrayItems().First().Label == "Stop ringing this PC", "the PC ringing with a way to stop it");
             Snapshot((System.Windows.FrameworkElement)new RingWindow("Fake phone", () => { }).Content, "85-ring-window", 320);
             fakeSession.Write(Json.Message("stopRingPc"));
@@ -102,10 +157,10 @@ namespace Duet.E2E
                 Snapshot(window, "81-about");
                 foreach (var page in new[] { "Screen", "Camera", "Clipboard", "Find my device" })
                 {
-                    link.Settings.ClipboardSync = page == "Clipboard";
+                    link.Settings.ClipboardMode = page == "Clipboard" ? "both" : "off";
                     Navigate(window, page);
                     Snapshot(window, "82-" + page.ToLowerInvariant().Replace(' ', '-'));
-                    link.Settings.ClipboardSync = false;
+                    link.Settings.ClipboardMode = "off";
                 }
             }
             finally

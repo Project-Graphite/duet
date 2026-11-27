@@ -6,31 +6,56 @@ namespace Duet
 {
     partial class Settings
     {
-        public bool ClipboardSync = true;
+        public string ClipboardMode = "both";
+        public bool? ClipboardSync;
     }
 
     sealed class ClipboardFeature : Feature
     {
+        static readonly string[] Modes = { "off", "pcToPhone", "phoneToPc", "both" };
+
         string received;
         string sent;
 
         public ClipboardFeature(PhoneLink link) : base(link)
         {
-            link.On("clipboard", message => OnClipboard(message.Str("text")));
-            Sync = link.Share("clipboard.sync", value => value is bool, () => link.Settings.ClipboardSync, value =>
+            link.On("clipboard", message => OnClipboard(message.Str("text"), message.Bool("manual")));
+            Mode = link.Share("clipboard.mode", value => value is string mode && Array.IndexOf(Modes, mode) >= 0, () => link.Settings.ClipboardMode, value =>
             {
-                link.Settings.ClipboardSync = (bool)value;
+                link.Settings.ClipboardMode = (string)value;
                 link.Settings.Save();
                 Notify();
             });
-            ClipboardText.Watch(() => ShareQuietly(ClipboardText.TryGetShareable, false));
-            link.PasteRequested += () => ShareQuietly(ClipboardText.TryGetShareable, true);
+            link.Share("clipboard.sync", value => value is bool, () => link.Settings.ClipboardMode != "off", value => Mode.Set((bool)value ? "both" : "off"));
+            Migrate(link.Settings);
+            if (!Mode.Valid) link.Settings.ClipboardMode = "both";
+            ClipboardText.Watch(() => Offer(ClipboardText.TryGetShareable, false));
+            link.PasteRequested += () => Offer(ClipboardText.TryGetShareable, true);
         }
 
-        public SharedSetting Sync { get; }
+        public static void Migrate(Settings settings)
+        {
+            if (settings.ClipboardSync == null) return;
+            settings.ClipboardMode = settings.ClipboardSync == true ? "both" : "off";
+            settings.ClipboardSync = null;
+            settings.Save();
+        }
+
+        public SharedSetting Mode { get; }
+
+        public Func<string, bool> Place { get; set; } = ClipboardText.TrySet;
+
+        bool PcSends => Link.Settings.ClipboardMode == "pcToPhone" || Link.Settings.ClipboardMode == "both";
+
+        bool PhoneSends => Link.Settings.ClipboardMode == "phoneToPc" || Link.Settings.ClipboardMode == "both";
 
         public override string Title => "Clipboard";
-        public override string Status => !Link.IsConnected ? null : Link.Settings.ClipboardSync ? "In sync" : "Off";
+
+        public override string Status => !Link.IsConnected ? null
+            : Link.Settings.ClipboardMode == "both" ? "Both ways"
+            : Link.Settings.ClipboardMode == "pcToPhone" ? "PC to phone"
+            : Link.Settings.ClipboardMode == "phoneToPc" ? "Phone to PC"
+            : "Off";
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
@@ -42,29 +67,38 @@ namespace Duet
 
         static bool Fits(Dictionary<string, object> message) => Encoding.UTF8.GetByteCount(Json.Write(message)) < 1024 * 1024;
 
-        public void Copied(string text) => ShareQuietly(() => text, false);
+        public void Copied(string text) => Offer(() => text, false);
 
-        void ShareQuietly(Func<string> read, bool evenIfShared)
+        public void Pasted(string text) => Offer(() => text, true);
+
+        void Offer(Func<string> read, bool manual)
         {
-            if (!Link.Settings.ClipboardSync || !Link.IsConnected) return;
+            if (!Link.IsConnected || (!manual && !PcSends)) return;
             var text = read();
-            if (string.IsNullOrEmpty(text) || (!evenIfShared && (text == received || text == sent))) return;
-            var message = Json.Message("clipboard", "text", text);
+            if (string.IsNullOrEmpty(text) || (!manual && (text == received || text == sent))) return;
+            var message = Message(text, manual);
             if (!Fits(message)) return;
             sent = text;
             Link.Send(message);
         }
 
-        void OnClipboard(string text)
+        static Dictionary<string, object> Message(string text, bool manual)
         {
-            if (string.IsNullOrEmpty(text)) return;
+            var message = Json.Message("clipboard", "text", text);
+            if (manual) message["manual"] = true;
+            return message;
+        }
+
+        void OnClipboard(string text, bool manual)
+        {
+            if (string.IsNullOrEmpty(text) || (!manual && !PhoneSends)) return;
             received = text;
-            if (!ClipboardText.TrySet(text))
+            if (!Place(text))
             {
                 ShowToast("Could not copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
                 return;
             }
-            if (!Link.Settings.ClipboardSync) ShowToast("Copied from " + Link.Phone.Name, text.Length + (text.Length == 1 ? " character is" : " characters are") + " on the clipboard.");
+            if (manual && !PhoneSends) ShowToast("Copied from " + Link.Phone.Name, text.Length + (text.Length == 1 ? " character is" : " characters are") + " on the clipboard.");
         }
 
         public void SendClipboard()
@@ -81,7 +115,7 @@ namespace Duet
                 ShowToast("Nothing to send", "The clipboard has no text.");
                 return;
             }
-            var message = Json.Message("clipboard", "text", text);
+            var message = Message(text, true);
             if (!Fits(message))
             {
                 ShowToast("Too much text to send", "Save the text to a file and send the file instead.");

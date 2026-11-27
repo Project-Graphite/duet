@@ -54,12 +54,13 @@ Only what a feature needs, and only while you use it:
   title, the text and the time, while notification access is allowed on the phone and "Show the
   phone's notifications on the PC" is on. Notifications that are ongoing, that have no title and no
   text, that only group others, and Duet's own are not sent.
-- Clipboard: while "Keep both clipboards in sync" is on (it is on by default), text you copy on the
-  PC goes to the phone at once. The PC skips text that apps mark to stay out of clipboard history,
-  cloud clipboard or clipboard monitoring, as password managers do. From the phone, text goes to the
-  PC when you open Duet, tap Send clipboard, share text to Duet, or copy while you control the phone
-  from the PC; clips Android marks as sensitive are never sent. With sync off, nothing is sent
-  automatically.
+- Clipboard: "Clipboard sync" chooses what goes across by itself: Off, PC to phone, Phone to PC or
+  Both ways (the default). PC to phone, text you copy on the PC goes to the phone at once; the PC
+  skips text that apps mark to stay out of clipboard history, cloud clipboard or clipboard
+  monitoring, as password managers do. Phone to PC, text goes to the PC when you copy while Duet
+  control or the hands-free extras are on, otherwise when you open Duet; clips Android marks as
+  sensitive are never sent. In every mode, what you send on purpose (Send clipboard now, sharing
+  text to Duet, Ctrl+V or copy in the mirror window) goes across.
 - Files: the files you choose to send, with their names, sizes and types.
 - Find my device: requests to ring the phone or the PC and to lock the PC, and whether each is
   ringing.
@@ -139,9 +140,9 @@ The accessibility service, called Duet control, is optional. It lets you use the
 while the PC shows the phone's screen: it can tap, swipe and scroll, press Back, Home, Recent apps
 and the notifications, lock and wake the screen, and type, copy, cut and paste in the field you
 tapped. To do that it can see what is on the screen and the field that has focus. It acts only on
-input the paired PC sends during a screen session with control. During such a session it also
-notices when something is copied on the phone and then reads the clipboard once, so that it can be
-sent to the PC while clipboard sync is on. It stores nothing, and sends nothing else of what it
+input the paired PC sends during a screen session with control. While clipboard sync includes
+phone to PC, it also notices when something is copied on the phone and then reads the clipboard
+once, so that it can be sent to the PC. It stores nothing, and sends nothing else of what it
 sees. If you
 turn it on yourself in Android's accessibility settings, it stays on until you turn it off there.
 If you set up the hands-free extras, Duet turns it on when a screen session with control starts
@@ -163,8 +164,8 @@ these adb commands:
 
 ## What the PC app accesses
 
-Duet for Windows watches your clipboard while clipboard sync is on, reads it when you send it, and
-puts text on it when the phone sends some. It reads only the files you drop on its window or choose
+Duet for Windows watches your clipboard while clipboard sync includes PC to phone, reads it when you
+send it, and puts text on it when the phone sends some. It reads only the files you drop on its window or choose
 to send, and saves received files to Downloads\Duet. It uses the local network, Bluetooth and paired
 Bluetooth devices, plays audio (including an alarm sound when the phone rings the PC), opens its
 own window for the phone's screen, offers the Duet camera to apps on Windows 11, locks the PC when

@@ -42,11 +42,15 @@ class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, 
 
 class QuickAction(val label: String, val open: (Context) -> PendingIntent)
 
+class Copied(val manual: Boolean)
+
 interface Control {
     val active: StateFlow<Boolean>
-    val copied: Flow<Unit>
+    val copied: Flow<Copied>
 
     fun readClipboard(result: (ClipData?) -> Unit)
+
+    fun watchCopies(on: Boolean)
 
     suspend fun begin(): Boolean
 

@@ -2,6 +2,7 @@ package com.projectgraphite.duet.feature.screen
 
 import android.content.ClipData
 import com.projectgraphite.duet.core.Control
+import com.projectgraphite.duet.core.Copied
 import com.projectgraphite.duet.core.protocol.parseMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +16,7 @@ import org.junit.Test
 class ScreenControlTest {
     private class FakeControl(private val starts: Boolean, running: Boolean = false) : Control {
         override val active = MutableStateFlow(running)
-        override val copied = emptyFlow<Unit>()
+        override val copied = emptyFlow<Copied>()
         val received = mutableListOf<String>()
         var begun = 0
         var ended = 0
@@ -31,6 +32,8 @@ class ScreenControlTest {
         }
 
         override fun readClipboard(result: (ClipData?) -> Unit) = result(null)
+
+        override fun watchCopies(on: Boolean) = Unit
 
         override fun pointer(action: String, x: Float, y: Float) {
             received += "pointer"

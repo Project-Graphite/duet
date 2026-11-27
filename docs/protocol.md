@@ -158,7 +158,7 @@ after 15 seconds.
 | `{"t":"grants","projectMedia":false,"overlay":true,"secureSettings":false,"accessibility":false,"legacyWireless":false}` | The one-time grants and the control service (see One-time grants). Sent at session start, in answer to `checkGrants`, and whenever a value changes |
 | `{"t":"notification","key":"0\|com.whatsapp\|…","package":"com.whatsapp","app":"WhatsApp","title":"Sam","text":"On my way","time":1795000000000}` | A new or updated notification, when mirroring is on. Ongoing notifications, group summaries, notifications with no title and no text, and Duet's own are not sent |
 | `{"t":"notificationRemoved","key":"…"}` | The notification was dismissed on the phone |
-| `{"t":"clipboard","text":"…"}` | Put this text on the PC clipboard (see Clipboard). Either side refuses to send text whose line would reach 1 MiB |
+| `{"t":"clipboard","text":"…","manual":true}` | Put this text on the PC clipboard (see Clipboard). `manual` is present on a send the person asked for. Either side refuses to send text whose line would reach 1 MiB |
 | `{"t":"phoneInfo",…}` | Facts about the phone for the PC's Phone page (see Device information). Sent at session start and every 60 seconds |
 | `{"t":"ringPc"}` / `{"t":"stopRingPc"}` | Ring the PC, or stop it (see Find my device) |
 | `{"t":"lockPc"}` | Lock the PC (Windows' Lock, like Windows+L) |
@@ -178,7 +178,7 @@ after 15 seconds.
 | `{"t":"screenState","state":"idle","error":"needs-wifi"}` | The same for the screen, without `via`. `error`: `needs-wifi`, `declined`, `timeout` or `unavailable` |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
-| `{"t":"clipboard","text":"…"}` | Put this text on the phone clipboard (see Clipboard) |
+| `{"t":"clipboard","text":"…","manual":true}` | Put this text on the phone clipboard (see Clipboard) |
 | `{"t":"pcInfo",…}` | Facts about the PC for the phone's PC page (see Device information). Sent after `welcome` and every minute |
 | `{"t":"pcRingState","ringing":true}` | Whether the PC is ringing. Sent after `welcome` and whenever it starts or stops |
 | `beacon`, `beaconResult` | The Beacon extension (see Beacon extension) |
@@ -194,8 +194,8 @@ Each shared setting has one owner, the device that stores and applies it. Both a
 the same label, and either side can change it:
 
 ```json
-{"t":"settings","values":{"clipboard.sync":true,"screen.fps":"auto"}}
-{"t":"setSetting","id":"clipboard.sync","value":false}
+{"t":"settings","values":{"clipboard.mode":"both","screen.fps":"auto"}}
+{"t":"setSetting","id":"clipboard.mode","value":"off"}
 ```
 
 `settings` carries the values its sender owns. The phone sends it at session start and on every
@@ -216,7 +216,8 @@ ignored.
 | `screen.fps` | PC | `"auto"`, `30`, `60`, `90`, `120` | `"auto"` |
 | `screen.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
 | `screen.size` | PC | `1280`, `1920`, `2560`, `"native"` | `1920` |
-| `clipboard.sync` | PC | `true`, `false` | `true` |
+| `clipboard.mode` | PC | `"off"`, `"pcToPhone"`, `"phoneToPc"`, `"both"` | `"both"` |
+| `clipboard.sync` | PC | `true` when `clipboard.mode` is not `"off"`; setting `true` or `false` sets `"both"` or `"off"` | `true` |
 | `notifications.mirror` | PC | `true`, `false` | `true` |
 | `link.stopOnLock` | PC | `true`, `false` | `true` |
 
@@ -249,22 +250,26 @@ stops. `lockPc` locks the PC.
 
 ## Clipboard
 
-While `clipboard.sync` is on:
+`clipboard.mode` says which directions sync by themselves. Duet for Windows 1.5 and later reads
+an older `ClipboardSync` setting as `both` (on) or `off`. It also publishes `clipboard.sync` and accepts
+it in `setSetting`; both are kept for phones on Duet 1.4.2 and older.
 
-- PC to phone: the PC watches its clipboard and sends new text at once, without a notification. It
+- PC to phone, in `pcToPhone` and `both`: the PC watches its clipboard and sends new text at once, without a notification. It
   skips text it has just received or sent, text that apps marked to stay out of clipboard history,
   cloud clipboard or clipboard monitors (as password managers do), and text whose line would reach
   1 MiB.
-- Phone to PC: Android lets an app read the clipboard only in some moments, so the phone sends its
+- Phone to PC, in `phoneToPc` and `both`: Android lets an app read the clipboard only in some moments, so the phone sends its
   clipboard when Duet comes to the front, when the person taps Send clipboard in the Duet
   notification, the app or its shortcut, or shares text to Duet, and, during a screen session with
   control, after a `copy` or `cut` key or when Android shows its "copied" chip. It never sends a
   clip Android marks as sensitive, and the automatic routes skip text it has just received or
   sent.
 
-The phone puts received text on its clipboard only while `clipboard.sync` is on, and the phone's
-own send buttons do nothing while it is off. The PC always accepts received text; with sync off it
-shows a notification for it. The PC's Send clipboard now sends whatever text is on its clipboard.
+A send the person asked for carries `"manual": true`: Send clipboard now on either side, the
+phone's notification action, share sheet and shortcut, `copy` or `cut` from the mirror window, and
+the PC's clip before `paste`. Each side puts a manual clip on its clipboard in every mode, and an
+automatic one only when the mode includes that direction. The PC shows a notification for a manual
+clip from the phone when the mode does not include phone to PC.
 
 ## Disconnecting
 
@@ -641,8 +646,8 @@ of range is ignored, and the phone drops control lines while more than 128 are w
 | `copy`, `cut`, `paste` | Copy, cut or paste in the focused field: through the input connection from Android 13, through the field's accessibility action before. After `copy` or `cut`, the phone sends its clipboard to the PC (see Clipboard) |
 
 Duet for Windows sends `keyframe` when its mirror window's decoder waits for a key frame. For
-Ctrl+V in the mirror window it first sends its clipboard to the phone, even if it sent the same
-text before, then `paste`; Ctrl+C and Ctrl+X send `copy` and `cut`.
+Ctrl+V in the mirror window it first sends its clipboard to the phone as a manual clip, in every
+mode and even if it sent the same text before, then `paste`; Ctrl+C and Ctrl+X send `copy` and `cut`.
 
 ## Audio stream
 

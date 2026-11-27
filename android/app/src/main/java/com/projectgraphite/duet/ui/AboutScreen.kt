@@ -58,7 +58,7 @@ fun DisclosureScreen(link: Link, back: () -> Unit) {
         Card {
             Text("When you agree, $name can:", style = Graphite.Body)
             Column(verticalArrangement = Arrangement.spacedBy(Graphite.Space1)) {
-                listOf("show this phone's screen and play its sound", "use this phone's camera", "tap and type on this phone, if Control from your PC is set up").forEach { line ->
+                listOf("show this phone's screen and play its sound", "use this phone's camera", "tap and type on this phone, if Control from your PC is set up", "get what you copy on this phone while phone-to-PC clipboard sync is on; Duet reads the clipboard only when you copy and keeps nothing").forEach { line ->
                     Row {
                         Text("•", style = Graphite.Body, modifier = Modifier.width(Graphite.Space4))
                         Text(line, style = Graphite.Body, modifier = Modifier.weight(1f))

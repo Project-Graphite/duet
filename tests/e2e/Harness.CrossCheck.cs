@@ -126,7 +126,7 @@ namespace Duet.E2E
 
                         var test = "duet-crosscheck-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                         var clipboard = Of<ClipboardFeature>();
-                        clipboard.Sync.Set(true);
+                        clipboard.Mode.Set("both");
                         try
                         {
                             await Task.Delay(1500);
@@ -135,7 +135,7 @@ namespace Duet.E2E
                         }
                         finally
                         {
-                            clipboard.Sync.Set(false);
+                            clipboard.Mode.Set("off");
                         }
                         await phone.ShellAsync("input swipe 540 1800 540 900 300");
                         var field = System.Text.RegularExpressions.Regex.Match(await phone.RunAsync("exec-out uiautomator dump /dev/tty"), @"class=""android.widget.EditText""[^>]*bounds=""\[(\d+),(\d+)\]\[(\d+),(\d+)\]""");

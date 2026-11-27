@@ -3,6 +3,14 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## Unreleased
+
+### Changed
+
+- **Clipboard sync has four modes:** Off, PC to phone, Phone to PC and Both ways (the default),
+  chosen on either app. What you send on purpose, such as Send clipboard now, still goes across in
+  every mode. An existing "Keep both clipboards in sync" setting becomes Both ways, or Off.
+
 ## 1.4.2 - 2026-11-27
 
 ### Fixed

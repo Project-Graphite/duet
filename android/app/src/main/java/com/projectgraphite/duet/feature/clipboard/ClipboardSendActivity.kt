@@ -8,7 +8,7 @@ class ClipboardSendActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || isFinishing) return
-        feature<ClipboardFeature>().sendClipboard(this, onlyIfChanged = false).message?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+        feature<ClipboardFeature>().sendClipboard(this, onlyIfChanged = false, manual = true).message?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
         finish()
     }
 }
