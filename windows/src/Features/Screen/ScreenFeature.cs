@@ -192,6 +192,7 @@ namespace Duet
             readonly NativeMedia.VideoCallback callback;
             IntPtr video;
             bool pointerDown;
+            bool controlExplained;
             char highSurrogate;
             volatile bool control;
             public StreamChannel Channel;
@@ -275,7 +276,15 @@ namespace Duet
                     Channel?.Send(Json.Message("keyframe"));
                     return;
                 }
-                if (!control) return;
+                if (!control)
+                {
+                    if (videoEvent.Kind == NativeMedia.VideoPointerDown && !controlExplained)
+                    {
+                        controlExplained = true;
+                        feature.Link.OnUi(() => feature.ShowToast("Control from this PC is off", "Open Hands-free extras in Duet and set it up once with a USB cable, or turn on Duet control in Accessibility settings on " + phoneName + "."));
+                    }
+                    return;
+                }
                 var x = Math.Round(videoEvent.X, 4);
                 var y = Math.Round(videoEvent.Y, 4);
                 switch (videoEvent.Kind)

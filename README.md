@@ -175,8 +175,8 @@ Choose **Play audio** on the PC, **Play audio on PC** on the phone, or the quick
 
 - **Over Wi-Fi** (Android 10 or later) the PC plays the phone's sound uncompressed. The phone asks
   the same way as for the screen, and the first time it also asks for permission to record audio.
-  The phone keeps playing its sound too, unless you turn on its setting to silence the phone while
-  the PC plays.
+  The phone goes silent while the PC plays and gets its volume back afterwards; its setting
+  **Silence this phone while your PC plays** turns that off.
 - **Over Bluetooth**, chosen under **Play audio over** on the Audio page or used whenever the phone
   is connected over Bluetooth, the PC becomes the phone's Bluetooth speaker: the phone's media
   volume controls it, and it takes the sound from earbuds connected to the phone. Nothing to allow

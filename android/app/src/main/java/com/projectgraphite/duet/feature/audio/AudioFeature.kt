@@ -53,7 +53,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     private val busy = AtomicBoolean()
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var current: Stream? = null
-    private val silenceWhilePlaying = host.preferences.flag("silenceWhilePlaying", false)
+    private val silenceWhilePlaying = host.preferences.flag("silenceWhilePlaying", true)
     private val audio = context.getSystemService(AudioManager::class.java)
     private val volumes = context.getSharedPreferences("audio", Context.MODE_PRIVATE)
 

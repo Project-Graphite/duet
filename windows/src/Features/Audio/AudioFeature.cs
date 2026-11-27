@@ -54,7 +54,7 @@ namespace Duet
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
-            : State == StreamState.On ? (Via == "bluetooth" ? "Playing here over Bluetooth." : "Playing here. The phone keeps playing too, unless “Silence this phone while your PC plays” is on in Duet on the phone.")
+            : State == StreamState.On ? (Via == "bluetooth" ? "Playing here over Bluetooth." : "Playing here. The phone goes silent, unless “Silence this phone while your PC plays” is off in Duet on the phone.")
             : State == StreamState.Connecting ? (OverBluetooth ? "Connecting over Bluetooth…" : StreamText.Waiting(Waiting))
             : StreamText.Problem(Error) ?? (OverBluetooth ? "Ready to play your phone's audio here over Bluetooth." : "Ready to play your phone's audio here.");
 

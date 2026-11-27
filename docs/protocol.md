@@ -542,7 +542,7 @@ grows by 10,000 per packet. The phone captures what other apps play as media, ga
 usage; Android leaves out apps that do not allow their audio to be captured. The stream ends with
 `capture-lost` when the capture stops delivering sound or Android stops the projection.
 
-The phone has a setting to silence itself while the PC plays, off by default. When it is on, the
+The phone has a setting to silence itself while the PC plays, on by default. When it is on, the
 phone sets its media volume to 0 once it has the screen capture and, when the stream ends, puts the
 old volume back if the volume is still 0. Nothing about it travels over the protocol.
 
