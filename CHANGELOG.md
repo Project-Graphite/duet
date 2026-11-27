@@ -3,6 +3,19 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 1.3.1 - 2026-11-27
+
+### Changed
+
+- **A new Claude agents screen on the phone.** What needs you comes first, then one compact row
+  per session with its state, project, branch and last message. Requests show the command with
+  Allow and Deny on one row (Deny and stop sits behind a menu and asks first), questions show their
+  answers as buttons, and plans open in full for Approve or Reject. Tap a session for its last
+  message, its steps and a reply box. One notification per request, and the home screen shows how
+  many need you.
+- Duet for Windows now passes each session's branch and last activity time, and when each request
+  was made, so the phone can show them.
+
 ## 1.3.0 - 2026-11-27
 
 ### Added
