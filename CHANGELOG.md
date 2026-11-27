@@ -3,13 +3,18 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
-## Unreleased
+## 1.5.0 - 2026-11-27
 
 ### Changed
 
 - **Clipboard sync has four modes:** Off, PC to phone, Phone to PC and Both ways (the default),
   chosen on either app. What you send on purpose, such as Send clipboard now, still goes across in
   every mode. An existing "Keep both clipboards in sync" setting becomes Both ways, or Off.
+- **Phone to PC by itself:** while the mode includes Phone to PC, the phone notices a copy from a
+  text field's Copy or Cut button or Android's "copied" pop-up and sends it at once. This keeps
+  Duet control on in Accessibility; with Hands-free extras Duet switches it with the mode. Copies
+  made another way go across when you open Duet or tap Send clipboard. Sensitive clips are never
+  sent.
 
 ## 1.4.2 - 2026-11-27
 
