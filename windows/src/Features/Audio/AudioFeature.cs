@@ -63,6 +63,7 @@ namespace Duet
         public bool OverBluetooth => Link.Settings.AudioOver == AudioOver.Bluetooth || Link.OverBluetooth;
 
         public override string Title => "Audio";
+        public override string Glyph => "Speaker";
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
@@ -96,11 +97,14 @@ namespace Duet
             Notify();
         }
 
+        public override FeatureAction Quick => new FeatureAction("Play phone audio", Start);
+
         public async void Start()
         {
             if (!Link.IsConnected || State != StreamState.Idle) return;
             var current = ++attempt;
             toasted = null;
+            ClearResult();
             Set(StreamState.Connecting, null, null);
             if (OverBluetooth)
             {
@@ -112,14 +116,14 @@ namespace Duet
                 {
                     if (current != attempt) return;
                     Set(StreamState.Idle, null, failure.Code);
-                    ShowToast("Could not play your phone's audio", failure.Message);
+                    ReportError("Could not play your phone's audio", failure.Message);
                 }
                 return;
             }
             if (!NativeMedia.Usable)
             {
                 Set(StreamState.Idle, null, "unavailable");
-                ShowToast("Could not play your phone's audio", NativeMedia.UnusableMessage);
+                ReportError("Could not play your phone's audio", NativeMedia.UnusableMessage);
                 return;
             }
             var opening = new AudioStream(this);
@@ -138,7 +142,7 @@ namespace Duet
             closing?.Channel?.Close("stopped-on-pc");
             if (State == StreamState.Idle) return;
             Set(StreamState.Idle, null, null);
-            if (reason != null) ShowToast("Phone audio stopped", reason);
+            if (reason != null) ReportError("Phone audio stopped", reason);
         }
 
         void OnPending(AudioStream from, string reason)
@@ -148,9 +152,9 @@ namespace Duet
             Notify();
             if (reason == toasted) return;
             toasted = reason;
-            if (reason == "tap") ShowToast("Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to share its audio with this PC.");
-            else if (reason == "consent") ShowToast("Allow audio sharing on " + Link.Phone.Name, "Start sharing in the dialog on the phone.");
-            else if (reason == "permission") ShowToast("Allow audio recording on " + Link.Phone.Name, "Open Duet on the phone and allow it to record audio, so it can share what plays.");
+            if (reason == "tap") ShowToast(PopupKind.Errors, "Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to share its audio with this PC.");
+            else if (reason == "consent") ShowToast(PopupKind.Errors, "Allow audio sharing on " + Link.Phone.Name, "Start sharing in the dialog on the phone.");
+            else if (reason == "permission") ShowToast(PopupKind.Errors, "Allow audio recording on " + Link.Phone.Name, "Open Duet on the phone and allow it to record audio, so it can share what plays.");
         }
 
         void OnReady(AudioStream from, string problem)
@@ -164,7 +168,7 @@ namespace Duet
             stream = null;
             from.Channel.Close("player-failed");
             Set(StreamState.Idle, null, "unavailable");
-            ShowToast("Could not play your phone's audio", problem);
+            ReportError("Could not play your phone's audio", problem);
         }
 
         void OnEnded(AudioStream from, string reason)
@@ -179,7 +183,7 @@ namespace Duet
                 : reason == "connection-lost" || reason == "protocol-error" ? "The connection to the phone dropped."
                 : reason == "busy" || reason == "unavailable" ? "The phone can't share its audio right now."
                 : null);
-            if (explanation != null) ShowToast("Phone audio stopped", explanation);
+            if (explanation != null) ReportError("Phone audio stopped", explanation);
         }
 
         async Task StartBluetoothAsync(int current)

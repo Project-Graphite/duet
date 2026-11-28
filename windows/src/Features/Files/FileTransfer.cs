@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 
@@ -37,6 +38,7 @@ namespace Duet
             {
                 var folder = ReceiveFolder;
                 Directory.CreateDirectory(folder);
+                FileSafety.EnsureRoom(folder, size);
                 var file = Reserve(folder, SafeName(name), out var target);
                 var partial = target + ".part";
                 try
@@ -51,11 +53,13 @@ namespace Duet
                         {
                             var read = channel.Stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
                             if (read <= 0) throw new IOException(remaining == size ? "The phone no longer has " + name + " ready. Share it again from the phone." : "The phone stopped sending " + name + " with " + remaining + " bytes left");
+                            if (remaining == size && Rejection(buffer, read) is string reason) throw new TransferRefused(reason);
                             file.Write(buffer, 0, read);
                             remaining -= read;
                         }
                     }
                     File.Move(partial, target);
+                    FileSafety.MarkFromInternet(target);
                     return target;
                 }
                 catch
@@ -78,6 +82,7 @@ namespace Duet
                     channel.Stream.Flush();
                     var reply = Json.Read(channel.ReadLine() ?? "{}");
                     var reason = reply?.Str("t") == "fileSaved" ? null : reply?.Str("reason") ?? "no answer";
+                    if (reason == "disconnected" || reason == "no-session") throw new TransferRefused(reason);
                     if (reason == "storage-permission") throw new IOException("Allow Storage for Duet on the phone, then send " + info.Name + " again.");
                     if (reason == "save-failed") throw new IOException("The phone couldn't save " + info.Name + ". Its storage may be full.");
                     if (reason != null) throw new IOException("The phone did not save " + info.Name + ": " + reason);
@@ -86,7 +91,41 @@ namespace Duet
             }
         }
 
-        static string SafeName(string name)
+        public static string Download(string folder, string name, Action<Stream> write)
+        {
+            Directory.CreateDirectory(folder);
+            var file = Reserve(folder, SafeName(name), out var target);
+            var partial = target + ".part";
+            try
+            {
+                using (file) write(file);
+                File.Move(partial, target);
+                FileSafety.MarkFromInternet(target);
+                return target;
+            }
+            catch
+            {
+                File.Delete(partial);
+                throw;
+            }
+        }
+
+        static string Rejection(byte[] buffer, int length)
+        {
+            var end = Array.IndexOf(buffer, (byte)'\n', 0, Math.Min(length, 200));
+            if (end < 0 || buffer[0] != '{') return null;
+            try
+            {
+                var message = Json.Read(Encoding.UTF8.GetString(buffer, 0, end));
+                return message?.Str("t") == "rejected" ? message.Str("reason") ?? "refused" : null;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        public static string SafeName(string name)
         {
             var clean = new string((name ?? "").Where(character => char.GetUnicodeCategory(character) != UnicodeCategory.Format).ToArray());
             foreach (var invalid in Path.GetInvalidFileNameChars()) clean = clean.Replace(invalid, '_');

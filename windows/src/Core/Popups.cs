@@ -1,0 +1,44 @@
+using System;
+using System.Collections.Generic;
+
+namespace Duet
+{
+    enum PopupKind { Banners, Messages, Calls, Screenshots, Ringing, Updates, Connection, Phone, Errors }
+
+    partial class Settings
+    {
+        public Dictionary<string, bool> Popups = new Dictionary<string, bool>();
+    }
+
+    static class Popups
+    {
+        public static readonly Tuple<PopupKind, string, string>[] Kinds =
+        {
+            Tuple.Create(PopupKind.Banners, "Notification banners", "The phone's notifications, for the apps set to Banner on the Notifications page."),
+            Tuple.Create(PopupKind.Messages, "New messages", "A text message arrives, with a reply box."),
+            Tuple.Create(PopupKind.Calls, "Incoming calls", "The phone is ringing, with Answer and Decline."),
+            Tuple.Create(PopupKind.Screenshots, "New screenshots", "A screenshot was taken on the phone."),
+            Tuple.Create(PopupKind.Ringing, "PC ringing window", "A window with a Stop button while the phone rings this PC. The sound plays either way."),
+            Tuple.Create(PopupKind.Updates, "Updates", "A Duet update is ready to install."),
+            Tuple.Create(PopupKind.Connection, "Connection and pairing", "Pairing results, a lost connection or a phone that needs pairing again."),
+            Tuple.Create(PopupKind.Phone, "Phone status", "The phone's battery is low, or hands-free extras changed."),
+            Tuple.Create(PopupKind.Errors, "Errors and transfers", "Failures, taps the phone is waiting for, and files sent or received.")
+        };
+
+        public static bool Allows(Settings settings, PopupKind kind) => settings.Popups.TryGetValue(kind.ToString(), out var on) && on;
+
+        public static bool AllOff(Settings settings) => !settings.Popups.ContainsValue(true);
+
+        public static void Set(Settings settings, PopupKind kind, bool on)
+        {
+            settings.Popups[kind.ToString()] = on;
+            settings.Save();
+        }
+
+        public static void SetAll(Settings settings, bool on)
+        {
+            foreach (var kind in Kinds) settings.Popups[kind.Item1.ToString()] = on;
+            settings.Save();
+        }
+    }
+}

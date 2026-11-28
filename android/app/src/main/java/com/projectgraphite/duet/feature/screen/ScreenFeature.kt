@@ -7,6 +7,12 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
 import com.projectgraphite.duet.core.LinkState
+import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.Quick
+import com.projectgraphite.duet.core.QuickState
+import com.projectgraphite.duet.ui.design.DuetIcons
+import com.projectgraphite.duet.core.QuickAction
+import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
@@ -50,6 +56,8 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     override val streamTypes = setOf("screen")
     override val messageTypes = setOf("screenState")
     override val actions = setOf(STOP_SCREEN, START_SCREEN)
+    override val module = Module("screen", "Screen", DuetIcons.screen)
+    override val quickActions = listOf(QuickAction("screen", "Show screen", STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it.state == "on") Ongoing({ pcName -> "Showing screen on $pcName" }, "Stop screen", STOP_SCREEN) else null
@@ -135,6 +143,17 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                     },
                 )
             },
+            quick = listOf(
+                Quick(
+                    "Show screen", DuetIcons.screen,
+                    when (screen.state) {
+                        "on" -> QuickState.On
+                        "connecting" -> QuickState.Busy
+                        else -> QuickState.Off
+                    },
+                    if (screen.state == "on") null else link.unavailable ?: if (overBluetooth) "Needs Wi-Fi" else null,
+                ) { request(screen.state != "on" && screen.state != "connecting") },
+            ),
         )
     }
 

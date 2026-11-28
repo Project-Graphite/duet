@@ -12,12 +12,20 @@ namespace Duet
             {
                 new Feature[]
                 {
+                    new StatusFeature(link),
                     new ScreenFeature(link),
                     new AudioFeature(link),
+                    new MediaFeature(link),
                     new CameraFeature(link)
                 },
                 new Feature[]
                 {
+                    new MessagesFeature(link),
+                    new CallsFeature(link)
+                },
+                new Feature[]
+                {
+                    new PhotosFeature(link),
                     new FilesFeature(link),
                     new ClipboardFeature(link),
                     new NotificationsFeature(link),

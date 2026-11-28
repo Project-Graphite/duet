@@ -34,6 +34,7 @@ namespace Duet
         public Dictionary<string, object> Phone { get; private set; }
 
         public override string Title => "Phone";
+        public override string Glyph => "Phone";
 
         public override System.Windows.FrameworkElement CreateView() => new InfoView(Link, this);
 

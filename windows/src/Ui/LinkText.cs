@@ -14,10 +14,10 @@ namespace Duet
             : "Looking for your phone";
 
         public static string Tone(PhoneLink link) =>
-            link.State == LinkState.Connected ? "Live"
+            link.State == LinkState.Connected ? "Positive"
             : link.Phone != null && (link.PhoneReinstalled || link.Failure != null) && link.State != LinkState.Pairing ? "Danger"
-            : link.Phone == null || link.State == LinkState.Disconnected ? "Muted"
-            : "Wip";
+            : link.Phone == null || link.State == LinkState.Disconnected ? "TextMuted"
+            : "Warning";
 
         public static string Detail(PhoneLink link)
         {

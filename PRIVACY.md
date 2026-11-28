@@ -53,14 +53,36 @@ Only what a feature needs, and only while you use it:
 - Notifications: for each new notification on the phone, the app's name and package name, the
   title, the text and the time, while notification access is allowed on the phone and "Show the
   phone's notifications on the PC" is on. Notifications that are ongoing, that have no title and no
-  text, that only group others, and Duet's own are not sent.
+  text, that only group others, and Duet's own are not sent. With each one come the titles of its
+  actions (such as Reply or Mark as read) and the app's icon once per app. From the PC: the action
+  you pick, the text of a reply you type, a dismissal, and your per-app choice (Off, Feed or Banner);
+  the phone sends nothing for apps set to Off.
+- Do Not Disturb and status: the phone's Do Not Disturb mode (which either side can change), its
+  battery level and charging, Wi-Fi and mobile signal strength, network type and whether Bluetooth is
+  on.
+- Media: what plays on the phone (app, title, artist, album, length, position, playing or paused, and
+  the cover art), and the play, pause, skip and seek commands you give on the PC.
+- Photos: when you open Photos on the PC, the list of photos and screenshots on the phone (id, date,
+  size, type), the thumbnails it shows, the full pictures you open, copy, save or drag out, and your
+  delete requests (Android asks on the phone before deleting). A new screenshot is announced to the
+  PC.
+- Messages: when you open Messages on the PC, your SMS conversations (number, contact name, last
+  message, date, unread count), the messages of the conversation you open with their MMS pictures,
+  new messages as they arrive, and the SMS you send from the PC.
+- Calls: your call history (number, contact name, type, date, length), contact names and numbers that
+  match what you search for, the number you dial, and the state of a call with the caller's number
+  and name, with your Answer, Decline and End. The call's sound stays on the phone.
+- Phone storage: when you browse the phone's files from the PC, folder listings (names, sizes,
+  dates), the files you open, copy or upload, and your rename, new-folder and delete requests
+  (deleted items go to a ".Duet recycle" folder on the phone).
 - Clipboard: "Clipboard sync" chooses what goes across by itself: Off, PC to phone, Phone to PC or
   Both ways (the default). PC to phone, text you copy on the PC goes to the phone at once; the PC
   skips text that apps mark to stay out of clipboard history, cloud clipboard or clipboard
   monitoring, as password managers do. Phone to PC, text goes to the PC when you copy while Duet
   control or the hands-free extras are on, otherwise when you open Duet; clips Android marks as
   sensitive are never sent. In every mode, what you send on purpose (Send clipboard now, sharing
-  text to Duet, Ctrl+V or copy in the mirror window) goes across.
+  text to Duet, Ctrl+V or copy in the mirror window) goes across. Copied pictures follow the same
+  rules as text, scaled down to fit 1 MB.
 - Files: the files you choose to send, with their names, sizes and types.
 - Find my device: requests to ring the phone or the PC and to lock the PC, and whether each is
   ringing.
@@ -93,13 +115,18 @@ On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
   network address and port used, error types and codes, the phone's name, and the adb commands
   Duet runs with their output, with device serial numbers masked to their last four characters.
   USB mirroring output can include the phone's model. The log does not contain notification text,
-  clipboard text, file names, Beacon content or tokens, or the screen, audio or camera content.
+  clipboard text, file names, message text, phone numbers, contacts, photos, Beacon content or
+  tokens, or the screen, audio or camera content.
 - updates: the latest downloaded update, deleted once it is no longer newer.
+- cache: app icons, photo thumbnails, the photos and phone files you opened, and MMS pictures, kept
+  so they do not travel twice; the oldest are deleted once it passes 256 MB. Deleting the folder is
+  safe.
 - Downloads\Duet: files you receive from the phone.
 
 Windows shows phone notifications as Windows notifications, and Windows may keep them in its own
-notification centre according to your Windows settings. Duet keeps the last 30 notifications in
-memory only, and forgets them when it quits.
+notification centre according to your Windows settings. Duet keeps the last 100 notifications,
+and the conversations, call history, photo list and folder listings it shows, in memory only, and
+forgets them when it quits.
 
 On the phone, in Duet's private app storage:
 
@@ -128,7 +155,17 @@ Duet for Android asks only for what its features use:
   plays the phone's audio. Duet does not record the microphone.
 - Screen sharing: Android asks each time the screen or audio starts, unless the optional grant
   below was given.
-- Notification access (optional): to send notifications to the PC.
+- Notification access (optional): to send notifications to the PC, run their actions and replies,
+  and show what is playing with its controls.
+- Photos and videos (optional): to list photos and screenshots for the PC. With "Allow limited
+  access" the PC sees only the photos you chose.
+- SMS (optional; Android may need "Allow restricted settings" for Duet first): to read, receive and
+  send text messages from the PC. Duet sends no MMS and cannot send RCS chats.
+- Phone, call log and contacts (optional): to place calls the PC asks for, answer and end them, show
+  the call history and search contacts.
+- Do Not Disturb access (optional): to change Do Not Disturb from the PC.
+- All files access (optional, Android 11 and later): to browse the phone's shared storage from the
+  PC. Android/data and Android/obb stay out of reach.
 - Storage (Android 9 and older only): to save received files to Downloads/Duet.
 - Display over other apps (optional): so the PC can start the screen, audio or camera without a
   tap on the phone.
@@ -161,6 +198,10 @@ these adb commands:
   once, to turn wireless debugging on and off for phones set up with Duet 1.0 or 1.1.
 - appops set com.projectgraphite.duet REQUEST_INSTALL_PACKAGES allow (optional): Duet may install
   its own updates from the PC without a trip to "Install unknown apps".
+- cmd notification allow_dnd com.projectgraphite.duet (optional): Do Not Disturb access without a
+  trip to Android's settings.
+- appops set com.projectgraphite.duet MANAGE_EXTERNAL_STORAGE allow (optional): All files access
+  without a trip to Android's settings.
 
 ## What the PC app accesses
 

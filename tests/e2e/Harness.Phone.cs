@@ -26,6 +26,7 @@ namespace Duet.E2E
 
         async Task PhonePairDecline()
         {
+            PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
             await StartEmulatorPairing();
             await phone.TapAsync("Decline");
@@ -35,6 +36,7 @@ namespace Duet.E2E
 
         async Task PhonePairBusy()
         {
+            PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
             await Until("the emulator phone in the nearby list", () => Emulator() != null, 10);
             link.StartPairing(Emulator());
@@ -45,6 +47,7 @@ namespace Duet.E2E
         async Task PhonePairCancel()
         {
             await Task.Delay(11000);
+            PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
             await StartEmulatorPairing();
             link.CancelPairing();
@@ -91,6 +94,7 @@ namespace Duet.E2E
             using (var saved = new ClipboardSnapshot())
             try
             {
+                PopupsOn(PopupKind.Errors);
                 var mark = toasts.Count;
                 var fromPhone = "duet-e2e-from-phone-" + Guid.NewGuid().ToString("N");
                 await phone.ShellAsync("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT " + fromPhone + " " + Phone.Package);
@@ -122,6 +126,7 @@ namespace Duet.E2E
             File.WriteAllBytes(path, bytes);
             string hash;
             using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+            PopupsOn(PopupKind.Errors);
             var mark = toasts.Count;
             Of<FilesFeature>().SendFiles(new[] { path });
             await Toasted("Sent to", mark, 60);
@@ -177,6 +182,7 @@ namespace Duet.E2E
 
         async Task PhoneDisconnectFromPhone()
         {
+            PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
             await phone.LaunchAsync();
             await phone.TapAsync("Disconnect");

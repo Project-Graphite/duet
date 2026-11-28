@@ -15,6 +15,8 @@ import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.Connection
 import com.projectgraphite.duet.core.DuetNotifications
+import com.projectgraphite.duet.core.PopupKind
+import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
@@ -57,8 +59,6 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     override val actions = setOf(INSTALL_STATUS)
 
     init {
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_LOW))
         folder.deleteRecursively()
     }
 
@@ -85,7 +85,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
         prefs.edit { putString(NOTIFIED, next.version) }
         notifications.show(
             NOTIFICATION_ID,
-            NotificationCompat.Builder(context, CHANNEL)
+            NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Updates))
                 .setSmallIcon(R.drawable.ic_stat_duet)
                 .setContentTitle("Update to ${next.version}")
                 .setContentText("Your PC has a new Duet.")
@@ -221,7 +221,6 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     private companion object {
-        const val CHANNEL = "updates"
         const val NOTIFICATION_ID = 1
         const val NOTIFIED = "notified"
         const val INSTALLING = "installing"

@@ -10,18 +10,17 @@ namespace Duet
 {
     sealed class TrayColors : ProfessionalColorTable
     {
-        static readonly Color Surface = Color.FromArgb(0x13, 0x13, 0x16);
-        static readonly Color Line = Color.FromArgb(0x26, 0x26, 0x2C);
+        public static Color Token(string name) => ColorTranslator.FromHtml("#" + ((string)(Design.Dark ? typeof(DesignTokens.Dark) : typeof(DesignTokens.Light)).GetField(name).GetValue(null)).Substring(3));
 
-        public override Color ToolStripDropDownBackground => Surface;
-        public override Color ImageMarginGradientBegin => Surface;
-        public override Color ImageMarginGradientMiddle => Surface;
-        public override Color ImageMarginGradientEnd => Surface;
-        public override Color MenuBorder => Line;
-        public override Color MenuItemBorder => Line;
-        public override Color MenuItemSelected => Line;
-        public override Color SeparatorDark => Line;
-        public override Color SeparatorLight => Surface;
+        public override Color ToolStripDropDownBackground => Token("SurfaceRaised");
+        public override Color ImageMarginGradientBegin => Token("SurfaceRaised");
+        public override Color ImageMarginGradientMiddle => Token("SurfaceRaised");
+        public override Color ImageMarginGradientEnd => Token("SurfaceRaised");
+        public override Color MenuBorder => Token("Outline");
+        public override Color MenuItemBorder => Token("SurfaceOverlay");
+        public override Color MenuItemSelected => Token("SurfaceOverlay");
+        public override Color SeparatorDark => Token("Outline");
+        public override Color SeparatorLight => Token("SurfaceRaised");
     }
 
     sealed class TrayRenderer : ToolStripProfessionalRenderer
@@ -33,7 +32,7 @@ namespace Duet
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            e.TextColor = e.Item.Enabled ? Color.FromArgb(0xE8, 0xE8, 0xEA) : Color.FromArgb(0x8B, 0x8B, 0x95);
+            e.TextColor = TrayColors.Token(e.Item.Enabled ? "Text" : "TextMuted");
             base.OnRenderItemText(e);
         }
     }
@@ -47,6 +46,7 @@ namespace Duet
         readonly NotifyIcon icon;
         readonly Icon idleIcon;
         readonly Icon activeIcon;
+        readonly Icon attentionIcon;
         readonly ContextMenuStrip menu = new ContextMenuStrip { ShowImageMargin = false };
         string toastPath;
 
@@ -58,7 +58,8 @@ namespace Duet
             this.quit = quit;
             using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
                 idleIcon = new Icon(stream, SystemInformation.SmallIconSize);
-            activeIcon = WithDot(idleIcon);
+            activeIcon = WithDot(idleIcon, "Positive");
+            attentionIcon = WithDot(idleIcon, "Accent");
             if (!SystemInformation.HighContrast) menu.Renderer = new TrayRenderer();
             icon = new NotifyIcon { Icon = idleIcon, Visible = true, ContextMenuStrip = menu };
             menu.Opening += (s, e) => BuildMenu();
@@ -74,6 +75,10 @@ namespace Duet
             {
                 feature.Changed += Refresh;
                 feature.Toast += ShowToast;
+                feature.RichToast += toast =>
+                {
+                    if (Popups.Allows(link.Settings, toast.Kind) && !Toasts.Show(toast, System.Windows.Threading.Dispatcher.CurrentDispatcher)) ShowToast(toast.Kind, toast.Title, toast.Text, null);
+                };
             }
             BuildMenu();
             Refresh();
@@ -81,8 +86,9 @@ namespace Duet
 
         void Refresh()
         {
-            icon.Icon = features.All.Any(feature => feature.Active) ? activeIcon : idleIcon;
-            var text = "Duet: " + Status();
+            var attention = features.All.Sum(feature => feature.Attention);
+            icon.Icon = attention > 0 ? attentionIcon : features.All.Any(feature => feature.Active) ? activeIcon : idleIcon;
+            var text = "Duet: " + (attention > 0 ? attention + " new · " : "") + Status();
             icon.Text = text.Length > 63 ? text.Substring(0, 63) : text;
         }
 
@@ -104,6 +110,13 @@ namespace Duet
             var header = menu.Items.Add(char.ToUpperInvariant(status[0]) + status.Substring(1));
             header.Enabled = false;
             menu.Items.Add(new ToolStripSeparator());
+            var waiting = features.All.Where(feature => feature.Title != null && feature.Attention > 0).ToList();
+            foreach (var feature in waiting) menu.Items.Add(feature.Title + " · " + feature.Attention + (feature.Unread > 0 ? " new" : " needs a look"), null, (s, e) =>
+            {
+                open();
+                feature.RequestOpen();
+            });
+            if (waiting.Count > 0) menu.Items.Add(new ToolStripSeparator());
             if (link.State == LinkState.Connected)
             {
                 foreach (var items in features.Groups.Select(group => group.SelectMany(feature => feature.TrayItems()).ToList()).Where(items => items.Count > 0))
@@ -118,18 +131,19 @@ namespace Duet
             menu.Items.Add("Quit", null, (s, e) => quit());
         }
 
-        void ShowToast(string title, string text, string path)
+        void ShowToast(PopupKind kind, string title, string text, string path)
         {
+            if (!Popups.Allows(link.Settings, kind)) return;
             toastPath = path;
             icon.ShowBalloonTip(5000, title, string.IsNullOrEmpty(text) ? " " : text, ToolTipIcon.None);
         }
 
-        static Icon WithDot(Icon source)
+        static Icon WithDot(Icon source, string color)
         {
             var bitmap = source.ToBitmap();
             using (var graphics = Graphics.FromImage(bitmap))
-            using (var fill = new SolidBrush(Color.FromArgb(0x46, 0xB9, 0x7A)))
-            using (var outline = new Pen(Color.FromArgb(0x0C, 0x0C, 0x0E), Math.Max(1, bitmap.Width / 16f)))
+            using (var fill = new SolidBrush(TrayColors.Token(color)))
+            using (var outline = new Pen(TrayColors.Token("Background"), Math.Max(1, bitmap.Width / 16f)))
             {
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 var size = bitmap.Width * 0.42f;

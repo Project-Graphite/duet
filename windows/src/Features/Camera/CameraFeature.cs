@@ -116,6 +116,7 @@ namespace Duet
         string ChosenFacing => Link.Settings.CameraFacing == CameraFacing.Front ? "front" : "back";
 
         public override string Title => "Camera";
+        public override string Glyph => "Camera";
         public override bool Active => State == CameraState.Streaming;
 
         public override string Status
@@ -144,9 +145,13 @@ namespace Duet
             }
         }
 
-        public override FeatureAction MainAction => State == CameraState.Off ? new FeatureAction("Turn on", () => Enabled.Set(true)) : null;
+        public override FeatureAction MainAction => State == CameraState.Off ? new FeatureAction("Turn on camera", () => Enabled.Set(true)) : null;
 
         public override System.Windows.FrameworkElement CreateView() => new CameraView(Link, this);
+
+        public override System.Windows.FrameworkElement CreateWidget() => new CameraWidget(Link, this);
+
+        public override bool WidgetShown => State == CameraState.Streaming;
 
         public void ApplyEnabled()
         {
@@ -269,8 +274,8 @@ namespace Duet
             Set(CameraState.WaitingOnPhone, reason);
             if (reason == toasted || (reason != "tap" && reason != "permission")) return;
             toasted = reason;
-            if (reason == "tap") ShowToast("Tap Duet on " + Link.Phone.Name, "An app on this PC wants the camera. Tap the Duet notification on the phone to start it.");
-            else ShowToast("Allow the camera on " + Link.Phone.Name, "Open Duet on the phone and allow camera access so this PC can use it.");
+            if (reason == "tap") ShowToast(PopupKind.Errors, "Tap Duet on " + Link.Phone.Name, "An app on this PC wants the camera. Tap the Duet notification on the phone to start it.");
+            else ShowToast(PopupKind.Errors, "Allow the camera on " + Link.Phone.Name, "Open Duet on the phone and allow camera access so this PC can use it.");
         }
 
         void OnReady(CameraStream from, string facing, string[] facings, int[] rates)

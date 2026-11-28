@@ -41,6 +41,7 @@ namespace Duet.E2E
                 await phone.ReinstallAsync();
                 await Until("the PC to reconnect after the reinstall started the service without the app", () => link.State == LinkState.Connected, 60);
                 await Task.Delay(3000);
+                PopupsOn(PopupKind.Errors);
                 var mark = toasts.Count;
                 var opened = DateTime.UtcNow;
                 var reading = ReadCamera(900, 1280, 720, "--expect-video 100");

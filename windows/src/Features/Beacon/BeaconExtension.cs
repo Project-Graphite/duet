@@ -4,9 +4,9 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel Margin='0,12,0,0'>
-  <ToggleButton x:Name='BeaconSwitch' Style='{StaticResource ToggleRow}' Margin='0' Content='Claude agents on your phone (Beacon)'/>
-  <TextBlock Style='{StaticResource Small}' Margin='0,8,0,0' TextWrapping='Wrap' Text='Your phone can then see what the Claude agents on this PC are doing, approve or deny their requests and send them prompts. That is as powerful as sitting at this PC.'/>
-  <TextBlock x:Name='BeaconState' Style='{StaticResource Small}' Margin='0,8,0,0'/>
+  <ToggleButton x:Name='BeaconSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Claude agents on your phone (Beacon)'/>
+  <TextBlock Style='{DynamicResource Muted}' Margin='0,8,0,0' TextWrapping='Wrap' Text='Your phone can then see what the Claude agents on this PC are doing, approve or deny their requests and send them prompts. That is as powerful as sitting at this PC.'/>
+  <TextBlock x:Name='BeaconState' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>
 </StackPanel>";
 
         readonly BeaconFeature beacon;

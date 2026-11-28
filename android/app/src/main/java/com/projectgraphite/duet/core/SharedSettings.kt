@@ -29,7 +29,7 @@ fun SharedSetting.replacing(old: String, convert: (JsonPrimitive) -> JsonPrimiti
 
 fun toggle(id: String, label: String, owner: Owner, default: Boolean) = SharedSetting(id, label, owner, JsonPrimitive(default))
 
-fun pick(id: String, label: String, default: Choice, vararg choices: Choice) = SharedSetting(id, label, Owner.Pc, default.value, choices.toList())
+fun pick(id: String, label: String, default: Choice, vararg choices: Choice, owner: Owner = Owner.Pc) = SharedSetting(id, label, owner, default.value, choices.toList())
 
 fun choice(value: String, label: String) = Choice(JsonPrimitive(value), label)
 

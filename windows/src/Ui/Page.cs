@@ -19,14 +19,16 @@ namespace Duet
         {
             Link = link;
             this.watched = watched;
-            root = GraphiteXaml.Parse(content);
+            root = Design.Parse(content);
             Content = root;
             Focusable = false;
+            if (Find<ToggleButton>("SettingsButton") is ToggleButton settings) settings.Click += (s, e) => Show("SettingsPanel", settings.IsChecked == true);
         }
 
         public void Attach()
         {
             Link.Changed += Refresh;
+            Design.ThemeChanged += Refresh;
             foreach (var feature in watched) feature.Changed += Refresh;
             Shown();
             Refresh();
@@ -35,6 +37,7 @@ namespace Duet
         public void Detach()
         {
             Link.Changed -= Refresh;
+            Design.ThemeChanged -= Refresh;
             foreach (var feature in watched) feature.Changed -= Refresh;
             Hidden();
         }
@@ -71,7 +74,7 @@ namespace Duet
         {
             var badge = Find<ContentControl>(name);
             badge.Content = text;
-            badge.Foreground = Token(tone);
+            badge.SetResourceReference(ForegroundProperty, tone);
         }
 
         protected void ShowAction(string name, FeatureAction action)
@@ -110,7 +113,7 @@ namespace Duet
             AutomationProperties.SetName(panel, label);
             foreach (var option in options)
             {
-                var radio = new RadioButton { Content = option.Item1, GroupName = panelName, Style = Look("Segment") };
+                var radio = new RadioButton { Content = option.Item1, GroupName = panelName, Style = Look("SegmentItem") };
                 AutomationProperties.SetName(radio, label + ": " + option.Item1);
                 object value = option.Item2;
                 radio.Checked += (s, e) => setting.Set(value);
@@ -125,7 +128,7 @@ namespace Duet
             AutomationProperties.SetName(panel, label);
             foreach (var option in options)
             {
-                var radio = new RadioButton { Content = option.Item1, GroupName = panelName, IsChecked = option.Item2 == current, Style = Look("Segment") };
+                var radio = new RadioButton { Content = option.Item1, GroupName = panelName, IsChecked = option.Item2 == current, Style = Look("SegmentItem") };
                 AutomationProperties.SetName(radio, label + ": " + option.Item1);
                 var value = option.Item2;
                 radio.Checked += (s, e) => picked(value);

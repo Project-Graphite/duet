@@ -11,7 +11,7 @@ import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.io.OutputStream
+import com.projectgraphite.duet.core.link.copyExactly
 
 data class SavedFile(val name: String, val uri: Uri?)
 
@@ -57,16 +57,5 @@ object Downloads {
             throw error
         }
         return SavedFile(target.name, null)
-    }
-
-    fun copyExactly(input: InputStream, output: OutputStream, size: Long) {
-        val buffer = ByteArray(64 * 1024)
-        var remaining = size
-        while (remaining > 0) {
-            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-            if (read == -1) throw IOException("Connection closed with $remaining bytes left")
-            output.write(buffer, 0, read)
-            remaining -= read
-        }
     }
 }

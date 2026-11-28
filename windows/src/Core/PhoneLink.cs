@@ -60,6 +60,7 @@ namespace Duet
         public bool PhoneReinstalled { get; private set; }
         public SharedSetting StopOnLock { get; }
         public string Failure { get; private set; }
+        public string ConnectionProblem { get; private set; }
         public bool HadSession { get; private set; }
         public bool? DisconnectedHere { get; private set; }
         public FoundPhone ReinstalledAs => reinstalledId == null ? null : NearbyPhones.FirstOrDefault(nearby => nearby.Preferred.Id == reinstalledId);
@@ -75,7 +76,7 @@ namespace Duet
         bool RouteHeld => features.Any(f => f.HoldsRoute);
 
         public event Action Changed;
-        public event Action<string, string, string> Toast;
+        public event Action<PopupKind, string, string, string> Toast;
         public event Action Paired;
         public event Action Connected;
         public event Action SessionEnding;
@@ -84,6 +85,7 @@ namespace Duet
         public event Action GrantsChanged;
         public event Action PcAway;
         public event Action PasteRequested;
+        public event Action<string[]> FilesDropped;
 
         public PhoneLink(Dispatcher dispatcher)
         {
@@ -150,6 +152,8 @@ namespace Duet
 
         public void Add(Feature feature) => features.Add(feature);
 
+        public FeatureAction QuickOf(string id) => features.FirstOrDefault(feature => feature.Id == id)?.Quick;
+
         public SharedSetting Share(string id, Func<object, bool> accepts, Func<object> read, Action<object> write)
         {
             var setting = new SharedSetting(this, id, accepts, read, write);
@@ -169,9 +173,11 @@ namespace Duet
 
         public void On(string type, Action<Dictionary<string, object>> handler) => handlers.Add(type, handler);
 
-        public void Send(Dictionary<string, object> message) => session?.Send(message);
+        public bool Send(Dictionary<string, object> message) => session?.Send(message) ?? false;
 
         public void RequestPaste() => PasteRequested?.Invoke();
+
+        public void DropFiles(string[] paths) => FilesDropped?.Invoke(paths);
 
         public void OnUi(Action action) => dispatcher.BeginInvoke(action);
 
@@ -195,7 +201,7 @@ namespace Duet
         {
             if (Phone != null && !Phone.TokenReadable)
             {
-                Toast?.Invoke("Pair again", "This PC can no longer read its saved pairing with " + Phone.Name + ". Pair the phone again from Duet.", null);
+                Warn("Pair again", "This PC can no longer read its saved pairing with " + Phone.Name + ". Pair the phone again from Duet.");
                 ForgetPhone(Phone.Id);
                 State = IdleState;
             }
@@ -206,6 +212,13 @@ namespace Duet
         }
 
         void Notify() => Changed?.Invoke();
+
+        void Warn(string title, string text)
+        {
+            ConnectionProblem = title + ". " + text;
+            Toast?.Invoke(PopupKind.Connection, title, text, null);
+            Notify();
+        }
 
         void LeaveForSystem(string reason)
         {
@@ -225,7 +238,7 @@ namespace Duet
             if (!reinstallToasted)
             {
                 reinstallToasted = true;
-                Toast?.Invoke("Pair " + Phone.Name + " again", "Duet on " + Phone.Name + " was reinstalled or reset, so it no longer knows this PC. Open Duet on this PC and choose Pair again.", null);
+                Warn("Pair " + Phone.Name + " again", "Duet on " + Phone.Name + " was reinstalled or reset, so it no longer knows this PC. Open Duet on this PC and choose Pair again.");
             }
             Notify();
         }
@@ -249,6 +262,7 @@ namespace Duet
             Failure = null;
             HadSession = false;
             trust.Forget(phoneId);
+            DiskCache.Clear(phoneId);
             CloseStreams("forgotten");
             Forgotten?.Invoke();
         }
@@ -600,7 +614,7 @@ namespace Duet
             UpdateProbing();
             Grants = null;
             SessionClosed?.Invoke();
-            if (wasPairing) Toast?.Invoke("Pairing stopped", "The phone did not finish pairing.", null);
+            if (wasPairing) Warn("Pairing stopped", "The phone did not finish pairing.");
             Notify();
         }
 
@@ -642,6 +656,7 @@ namespace Duet
             HadSession = true;
             ResetBluetoothBackoff();
             State = LinkState.Connected;
+            ConnectionProblem = null;
             Connected?.Invoke();
             PublishSettings();
             Notify();
@@ -684,7 +699,7 @@ namespace Duet
             DisconnectedHere = false;
             SessionEnding?.Invoke();
             SetDisconnected(true);
-            Toast?.Invoke("Disconnected from " + Phone.Name, "The phone disconnected. Connect again from Duet or from the phone.", null);
+            Toast?.Invoke(PopupKind.Connection, "Disconnected from " + Phone.Name, "The phone disconnected. Connect again from Duet or from the phone.", null);
             session.Close("disconnected from the phone");
         }
 
@@ -696,10 +711,10 @@ namespace Duet
                 var name = PairingWith.Name;
                 switch (reason)
                 {
-                    case "timeout": Toast?.Invoke("Pairing didn't finish", name + " waited a minute for you to tap Pair. Try again.", null); break;
-                    case "busy": Toast?.Invoke("Pairing didn't start", name + " is handling another pairing request. Try again in a moment.", null); break;
-                    case "malformed": Toast?.Invoke("Update Duet on your phone", name + " has an older Duet than this PC. Update Duet on the phone, then pair again.", null); break;
-                    default: Toast?.Invoke("Pairing declined", name + " did not pair with this PC.", null); break;
+                    case "timeout": Warn("Pairing didn't finish", name + " waited a minute for you to tap Pair. Try again."); break;
+                    case "busy": Warn("Pairing didn't start", name + " is handling another pairing request. Try again in a moment."); break;
+                    case "malformed": Warn("Update Duet on your phone", name + " has an older Duet than this PC. Update Duet on the phone, then pair again."); break;
+                    default: Warn("Pairing declined", name + " did not pair with this PC."); break;
                 }
                 Log.Write("pairing rejected: " + reason);
                 CancelPairing();
@@ -709,7 +724,7 @@ namespace Duet
             {
                 var name = Phone?.Name;
                 ForgetPhone(Phone.Id);
-                Toast?.Invoke("Pair again", name + " no longer knows this PC. Pair it again from Duet.", null);
+                Warn("Pair again", name + " no longer knows this PC. Pair it again from Duet.");
             }
             if (reason == "disconnected")
             {
@@ -723,6 +738,7 @@ namespace Duet
         {
             var announce = nearby.Preferred;
             SessionEnding?.Invoke();
+            ConnectionProblem = null;
             linkEpoch++;
             Detach("pairing another phone");
             PairingWith = announce;
@@ -744,7 +760,7 @@ namespace Duet
                 {
                     Log.Write("pair connect: " + Log.Describe(opened.Exception));
                     CancelPairing();
-                    Toast?.Invoke("Could not reach " + announce.Name, announce.Route.IsBluetooth ? "Check that Duet is open on the phone and Bluetooth is on." : "Check that Duet is open on the phone and both are on the same Wi-Fi.", null);
+                    Warn("Could not reach " + announce.Name, announce.Route.IsBluetooth ? "Check that Duet is open on the phone and Bluetooth is on." : "Check that Duet is open on the phone and both are on the same Wi-Fi.");
                     return;
                 }
                 Attach(new PhoneSession(opened.Result) { SilenceLimit = PhoneSession.PairingSilenceLimit });
@@ -759,7 +775,7 @@ namespace Duet
             var nonce = message.Str("nonce");
             if (phoneNonce != null || nonce == null || !Regex.IsMatch(nonce, "^[A-Za-z0-9+/]{22}==$"))
             {
-                Toast?.Invoke("Pairing stopped", PairingWith.Name + " sent a pairing reply Duet can't use. Try again.", null);
+                Warn("Pairing stopped", PairingWith.Name + " sent a pairing reply Duet can't use. Try again.");
                 CancelPairing();
                 return;
             }

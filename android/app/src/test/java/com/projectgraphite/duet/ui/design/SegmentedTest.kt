@@ -1,4 +1,4 @@
-package com.projectgraphite.duet.ui
+package com.projectgraphite.duet.ui.design
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

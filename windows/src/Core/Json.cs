@@ -52,11 +52,21 @@ namespace Duet
         public static string Str(this Dictionary<string, object> message, string key) =>
             message.TryGetValue(key, out var value) && value != null ? Convert.ToString(value) : null;
 
-        public static int? Int(this Dictionary<string, object> message, string key) =>
-            message.TryGetValue(key, out var value) && value != null ? Convert.ToInt32(value) : (int?)null;
+        public static string Str(this Dictionary<string, object> message, string key, int maxLength) =>
+            message.Str(key) is string text && text.Length > maxLength ? text.Substring(0, maxLength) : message.Str(key);
+
+        public static long? Number(this Dictionary<string, object> message, string key, long min, long max)
+        {
+            if (!message.TryGetValue(key, out var value) || !(value is int || value is long || value is decimal || value is double)) return null;
+            var number = Convert.ToDouble(value);
+            return number >= min && number <= max ? (long?)number : null;
+        }
+
+        public static int? Int(this Dictionary<string, object> message, string key, int min = int.MinValue, int max = int.MaxValue) =>
+            (int?)message.Number(key, min, max);
 
         public static long Long(this Dictionary<string, object> message, string key) =>
-            message.TryGetValue(key, out var value) && value != null ? Convert.ToInt64(value) : 0;
+            message.Number(key, -(1L << 53), 1L << 53) ?? 0;
 
         public static bool Bool(this Dictionary<string, object> message, string key) =>
             message.TryGetValue(key, out var value) && value is bool flag && flag;

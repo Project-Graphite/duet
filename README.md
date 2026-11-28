@@ -4,7 +4,7 @@ Duet puts your Android phone on your Windows PC: its screen, sound, camera, noti
 and clipboard. Two small apps, **Duet for Windows** and **Duet for Android**, find each other on
 your Wi-Fi or over Bluetooth and talk directly. No account, no cloud, no cable.
 
-![Duet for Windows: the Overview page with a card for each feature](.images/windows-overview.png)
+![Duet for Windows: the dashboard with the phone, quick actions, messages, calls and photos](.images/windows-overview.png)
 
 ## Get it
 
@@ -43,9 +43,13 @@ After this, Duet updates itself, and the phone app updates from the PC.
 | Screen | The phone's screen in a window on the PC, up to 120 frames per second where the phone allows. Use it with mouse and keyboard once control is on |
 | Audio | The phone's sound through the PC, uncompressed over Wi-Fi or as Bluetooth audio. The phone goes silent by default |
 | Camera | The phone as a webcam for any app on Windows 11: back or front, 30 or 60 fps where the phone offers it |
-| Files | Send files either way, into `Downloads\Duet` on the PC and `Downloads/Duet` on the phone |
+| Files | Send files either way, into `Downloads\Duet` on the PC and `Downloads/Duet` on the phone, or drop them on the phone's screen window. Browse the phone's storage from the PC: open, copy, upload, rename, delete |
+| Messages | Your SMS conversations on the PC: read, reply, start new ones; MMS pictures shown. No RCS sending |
+| Calls | Dial, search contacts, call history, and answer or decline incoming calls from the PC. The call's sound stays on the phone |
+| Photos | The phone's recent photos and screenshots: open, save, copy, drag out, delete, edit a screenshot in Snipping Tool |
+| Now playing | What plays on the phone, with cover art, play, pause, skip and seek |
 | Clipboard | Sync Off, PC to phone, Phone to PC or Both ways. Phone to PC: see the limit below |
-| Notifications | Phone notifications on the PC |
+| Notifications | Phone notifications on the PC with their actions, replies and dismiss both ways, per app: off, feed or banner. Do Not Disturb from either side |
 | Find my device | Ring the phone from the PC, or ring and lock the PC from the phone |
 | Device information | Each app shows the other device's details: battery, storage, display, network, versions |
 

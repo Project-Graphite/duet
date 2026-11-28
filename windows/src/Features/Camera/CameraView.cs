@@ -7,29 +7,32 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <TextBlock Style='{StaticResource PageTitle}' Text='Camera'/>
-  <Border Style='{StaticResource Card}'>
+  <DockPanel Margin='0,0,0,16'>
+    <ToggleButton x:Name='SettingsButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Settings}' ToolTip='Camera settings' AutomationProperties.Name='Camera settings'/>
+    <TextBlock Style='{DynamicResource Title}' Text='Camera' VerticalAlignment='Center'/>
+  </DockPanel>
+  <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{StaticResource Badge}'/>
-        <TextBlock Style='{StaticResource CardTitle}' Text='Duet camera'/>
+        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
+        <TextBlock Style='{DynamicResource Headline}' Text='Duet camera'/>
       </DockPanel>
-      <TextBlock x:Name='StatusText' Style='{StaticResource Body}' Margin='0,8,0,0'/>
-      <TextBlock Style='{StaticResource Small}' Margin='0,4,0,0' Text='Pick “Duet” as the camera in any app.'/>
+      <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' Margin='0,8,0,0'/>
+      <TextBlock Style='{DynamicResource Muted}' Margin='0,4,0,16' Text='Pick “Duet” as the camera in any app.'/>
+      <ToggleButton x:Name='CameraSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Offer the phone as a camera'/>
     </StackPanel>
   </Border>
-  <Border Style='{StaticResource Card}'>
+  <Border x:Name='SettingsPanel' Style='{DynamicResource Panel}' Visibility='Collapsed'>
     <StackPanel>
-      <ToggleButton x:Name='CameraSwitch' Style='{StaticResource ToggleRow}' Content='Offer the phone as a camera'/>
-      <TextBlock Style='{StaticResource CardTitle}' Text='Which camera'/>
-      <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='FacingOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{StaticResource CardTitle}' Text='Orientation'/>
-      <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='OrientationOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{StaticResource CardTitle}' Text='Quality'/>
-      <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='QualityOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{StaticResource CardTitle}' Text='Frame rate'/>
-      <Border Style='{StaticResource Segments}'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
-      <TextBlock x:Name='CameraNote' Style='{StaticResource Small}' Margin='0,12,0,0'/>
+      <TextBlock Style='{DynamicResource Headline}' Text='Which camera'/>
+      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='FacingOptions' Orientation='Horizontal'/></Border>
+      <TextBlock Style='{DynamicResource Headline}' Text='Orientation'/>
+      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='OrientationOptions' Orientation='Horizontal'/></Border>
+      <TextBlock Style='{DynamicResource Headline}' Text='Quality'/>
+      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='QualityOptions' Orientation='Horizontal'/></Border>
+      <TextBlock Style='{DynamicResource Headline}' Text='Frame rate'/>
+      <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
+      <TextBlock x:Name='CameraNote' Style='{DynamicResource Muted}' Margin='0,12,0,0'/>
     </StackPanel>
   </Border>
 </StackPanel>";
@@ -49,7 +52,7 @@ namespace Duet
         public override void Render()
         {
             var streaming = camera.State == CameraState.Streaming;
-            Badge("StateBadge", streaming ? "In use" : camera.State == CameraState.Off ? "Off" : camera.State == CameraState.Unavailable ? "Unavailable" : "Ready", streaming ? "Live" : "Muted");
+            Badge("StateBadge", streaming ? "In use" : camera.State == CameraState.Off ? "Off" : camera.State == CameraState.Unavailable ? "Unavailable" : "Ready", streaming ? "Positive" : "TextMuted");
             Text("StatusText", camera.Status);
             var missing = new[] { "back", "front" }.Where(facing => camera.Facings != null && !camera.Facings.Contains(facing)).ToList();
             Allow("FacingOptions", 0, !missing.Contains("back"));

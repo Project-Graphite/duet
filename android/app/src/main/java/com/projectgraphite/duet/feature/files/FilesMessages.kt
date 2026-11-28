@@ -13,3 +13,6 @@ data class FilePut(val pcId: String, val token: String, val name: String, val si
 
 @Serializable
 data class FileSaved(val name: String, val t: String = "fileSaved")
+
+@Serializable
+data class Transfer(val name: String, val sent: Boolean, val at: Long, val uri: String?)

@@ -27,6 +27,12 @@ import com.projectgraphite.duet.core.TlsIdentity
 import com.projectgraphite.duet.core.TrustStore
 import com.projectgraphite.duet.core.linkStatus
 import com.projectgraphite.duet.core.toggle
+import com.projectgraphite.duet.core.QuickAction
+import com.projectgraphite.duet.core.choice
+import com.projectgraphite.duet.core.pick
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.contentOrNull
 import com.projectgraphite.duet.core.capture.ScreenCapture
 import com.projectgraphite.duet.core.protocol.Bluetooth
 import com.projectgraphite.duet.core.protocol.BluetoothState
@@ -54,7 +60,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,12 +93,16 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
-fun streamRefusal(bridged: Boolean, disconnected: Boolean, sessionPc: String?, pcId: String): String? = when {
-    bridged -> "needs-wifi"
+const val NOTIFICATION_BUTTON = "notification.quickAction"
+
+fun transferRefusal(disconnected: Boolean, sessionPc: String?, pcId: String): String? = when {
     disconnected -> "disconnected"
     sessionPc != pcId -> "no-session"
     else -> null
 }
+
+fun streamRefusal(bridged: Boolean, disconnected: Boolean, sessionPc: String?, pcId: String): String? =
+    if (bridged) "needs-wifi" else transferRefusal(disconnected, sessionPc, pcId)
 
 class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feature>) : FeatureHost {
     override val preferences = AppPreferences(context)
@@ -155,6 +168,7 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     private val registry = MessageRegistry(features)
     val ongoing: Flow<List<Ongoing>> = combine(features.map { it.ongoing }) { all -> all.filterNotNull() }
     val quickActions = features.flatMap { it.quickActions }
+    val quickAction: Flow<QuickAction?> = settings.values.map { values -> quickActions.firstOrNull { it.id == values[NOTIFICATION_BUTTON]?.contentOrNull } }.distinctUntilChanged()
     val homes: Flow<List<FeatureHome>> = combine(features.map { it.home }) { it.toList() }
 
     init {
@@ -267,7 +281,14 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
         registry.intentActions[intent.action ?: return]?.perform(intent)
     }
 
-    override fun send(line: String): Boolean = session.get()?.enqueue(line) != null
+    override fun send(line: String): Boolean = session.get()?.enqueue(line) == true
+
+    private val _feedback = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val feedback: SharedFlow<String> = _feedback.asSharedFlow()
+
+    override fun feedback(message: String) {
+        _feedback.tryEmit(message)
+    }
 
     @Synchronized
     override fun foreground(type: Int, active: Boolean) {
@@ -367,6 +388,7 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
                     registry.connections[type]?.let { owner ->
                         val serve = owner.serve(type, body)
                         val pc = authenticated(body) ?: return
+                        transferRefusal(preferences.disconnected.state.value, session.get()?.pcId, pc.id)?.let { return output.writeMessage(Rejected(it)) }
                         serve(Connection(socket, input, output, pc, socket.isBridged()))
                     }
                     registry.streams[type]?.let { owner ->
@@ -509,7 +531,9 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
         return true
     }
 
-    private inline fun <reified T> Session.post(message: T): Unit = enqueue(DuetJson.encodeToString(message))
+    private inline fun <reified T> Session.post(message: T) {
+        enqueue(DuetJson.encodeToString(message))
+    }
 
     private fun expectBack(pcId: String) {
         if (preferences.disconnected.state.value || trust.find(pcId) == null || scope == null) return
@@ -527,7 +551,14 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
         const val HANDSHAKE_TIMEOUT_MILLIS = 15_000
         const val SESSION_TIMEOUT_MILLIS = 15_000
         const val RECONNECT_MILLIS = 45_000L
-        val LINK_SETTINGS = listOf(toggle("link.stopOnLock", "Stop when the PC locks or sleeps", Owner.Pc, false))
+        val LINK_SETTINGS = listOf(
+            toggle("link.stopOnLock", "Stop when the PC locks or sleeps", Owner.Pc, false),
+            pick(
+                NOTIFICATION_BUTTON, "Notification button", choice("audio", "Play audio"),
+                choice("audio", "Play audio"), choice("screen", "Show screen"), choice("clipboard", "Send clipboard"), choice("ring", "Ring PC"), choice("none", "None"),
+                owner = Owner.Phone,
+            ),
+        )
         const val MAX_UNIDENTIFIED = 8
         const val MAX_UNIDENTIFIED_PER_PEER = 2
         const val RETRY_MILLIS = 1_000L

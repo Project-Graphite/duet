@@ -31,6 +31,7 @@ namespace Duet
         public bool Running => engine.Running;
 
         public override string Title => "USB mirroring";
+        public override string Glyph => "Monitor";
         public override bool Active => Running;
         public override string Status => Running ? "Mirroring" : Starting ? "Starting…" : null;
 
@@ -47,6 +48,7 @@ namespace Duet
             var current = ++attempt;
             var phone = Link.Phone;
             Starting = true;
+            ClearResult();
             Notify();
             string title = null;
             string problem = null;
@@ -68,7 +70,7 @@ namespace Duet
                 else engine.Launch(serials[0], Link.Settings, phone.Name, (failedEarly, reason) =>
                 {
                     Notify();
-                    if (failedEarly) ShowToast("USB mirroring stopped", reason);
+                    if (failedEarly) ReportError("USB mirroring stopped", reason);
                 });
             }
             catch (Win32Exception error)
@@ -85,7 +87,7 @@ namespace Duet
                     Notify();
                 }
             }
-            if (problem != null && current == attempt) ShowToast(title, problem);
+            if (problem != null && current == attempt) ReportError(title, problem);
         }
         public void Stop()
         {

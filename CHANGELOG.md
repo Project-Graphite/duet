@@ -3,6 +3,37 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.0.0 - 2026-11-28
+
+### Added
+
+- **Phone Link's features, on our own design.** Messages (SMS and MMS pictures), Calls (dialer,
+  contacts, history, answer and decline), Photos (with a new-screenshot alert and Snipping Tool),
+  Now playing, notification actions, replies, dismiss and per-app filters, Do Not Disturb, phone
+  status, the phone's storage, picture clipboard both ways, and dropping files on the phone's screen
+  window.
+- A dashboard of widgets you arrange and resize, a collapsible menu, quick actions in the tray and the
+  taskbar jump list, light and dark themes that follow Windows, and Mica on Windows 11.
+- The phone app's own new design: the PC at the top, one set of quick actions, live widgets, a view
+  per feature and permissions asked per feature.
+- The phone's notification button plays audio by default and can be set to show the screen, send
+  the clipboard, ring the PC or nothing.
+
+### Changed
+
+- Duet's own design system on both apps, shared from one token file; nothing of Graphite remains.
+- No pop-ups by default on either device: each kind has its own switch under Settings, Pop-ups.
+
+### Security and privacy
+
+- Disconnect on the phone now stops every connection, including files, photos and storage.
+- The phone dials and texts only plain numbers: no service codes, no emergency numbers, at most ten
+  recipients and thirty texts a minute.
+- Duet for Windows never runs a program from the phone, shows the same file name it saves, and marks
+  files from the phone as downloaded.
+- Oversized images, lines and downloads are refused instead of exhausting memory or dropping the
+  link; cached photos and pictures are kept per phone and removed when you forget it.
+
 ## 1.5.0 - 2026-11-27
 
 ### Changed

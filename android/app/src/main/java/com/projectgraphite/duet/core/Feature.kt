@@ -31,6 +31,8 @@ interface FeatureHost {
 
     fun send(line: String): Boolean
 
+    fun feedback(message: String)
+
     fun foreground(type: Int, active: Boolean)
 }
 
@@ -40,7 +42,7 @@ class Connection(val socket: SSLSocket, val input: InputStream, val output: Outp
 
 class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, val stopAction: String)
 
-class QuickAction(val label: String, val open: (Context) -> PendingIntent)
+class QuickAction(val id: String, val label: String, val shownBy: String? = null, val open: (Context) -> PendingIntent)
 
 class Copied(val manual: Boolean)
 
@@ -73,6 +75,7 @@ interface Feature {
     val ongoing: Flow<Ongoing?> get() = flowOf(null)
     val control: Control? get() = null
     val home: Flow<FeatureHome> get() = flowOf(FeatureHome())
+    val module: Module? get() = null
     val settings: List<SharedSetting> get() = emptyList()
     val quickActions: List<QuickAction> get() = emptyList()
 

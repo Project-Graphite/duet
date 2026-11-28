@@ -220,6 +220,11 @@ ignored.
 | `clipboard.sync` | PC | `true` when `clipboard.mode` is not `"off"`; setting `true` or `false` sets `"both"` or `"off"` | `true` |
 | `notifications.mirror` | PC | `true`, `false` | `true` |
 | `link.stopOnLock` | PC | `true`, `false` | `true` |
+| `notification.quickAction` | phone | `"audio"`, `"screen"`, `"clipboard"`, `"ring"`, `"none"` | `"audio"` |
+
+`notification.quickAction` is the button on the phone's own ongoing notification ("Notification
+button" in its Settings): Play audio, Show screen, Send clipboard or Ring PC. It is hidden while the
+thing it starts is already running, because that item's Stop button is shown instead.
 
 `notifications.mirror` decides whether the phone sends notifications at all. A phone upgraded from
 a version that kept this switch on the phone, set to off, asks the PC once to turn it off.
@@ -702,11 +707,14 @@ adb -s <serial> shell appops set com.projectgraphite.duet PROJECT_MEDIA allow
 adb -s <serial> shell appops set com.projectgraphite.duet SYSTEM_ALERT_WINDOW allow
 adb -s <serial> shell pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS
 adb -s <serial> shell appops set com.projectgraphite.duet REQUEST_INSTALL_PACKAGES allow
+adb -s <serial> shell cmd notification allow_dnd com.projectgraphite.duet
+adb -s <serial> shell appops set com.projectgraphite.duet MANAGE_EXTERNAL_STORAGE allow
 ```
 
 It finds the phone among `adb devices -l` by its model, runs the commands in that order with 10
 seconds each, stops at the first one that prints anything, and sends `checkGrants` when all three
-succeeded. The fourth is optional: it runs after the three, and its outcome does not fail the setup.
+succeeded. The last three are optional: they run after the first three, each on its own, and their
+outcome does not fail the setup.
 
 | Field in `grants` | Grant | How the phone checks | What it unlocks |
 | :--- | :--- | :--- | :--- |
@@ -714,6 +722,8 @@ succeeded. The fourth is optional: it runs after the three, and its outcome does
 | `overlay` | `SYSTEM_ALERT_WINDOW` | `Settings.canDrawOverlays` | Duet may start its activities from the background, so the screen, audio and camera start without a tap. The person can also allow this in Android settings (Display over other apps) |
 | `secureSettings` | `WRITE_SECURE_SETTINGS` | `checkSelfPermission` | The phone switches its control service on for a screen stream with `control` and off when it ends |
 | `installUpdates` (optional) | `REQUEST_INSTALL_PACKAGES` app-op | `canRequestPackageInstalls` | The phone installs app updates from the PC without a trip to "Install unknown apps" |
+| `dndAccess` (optional) | `cmd notification allow_dnd com.projectgraphite.duet` | `isNotificationPolicyAccessGranted` | Do Not Disturb follows the PC without a trip to settings |
+| `allFiles` (optional) | `MANAGE_EXTERNAL_STORAGE` app-op | `Environment.isExternalStorageManager` | The PC can browse the phone's storage without a trip to settings |
 
 Two more fields are not grants. `accessibility` says whether Duet's control service is running.
 `legacyWireless` is true when the phone holds `WRITE_SECURE_SETTINGS` but lacks `PROJECT_MEDIA` or
@@ -808,3 +818,94 @@ unlock; questions open the app instead.
 Duet for Windows can also mirror the phone with sound over a USB cable with USB debugging on, using
 a bundled scrcpy 5.0.1 and its own adb. That runs entirely through adb, sends nothing to Duet on the
 phone and is not part of this protocol.
+
+## Phone Link features (2.0)
+
+Built on the phone in 2.0. Every request from the PC carries a `request` number that the answer
+repeats. The phone checks and caps everything the PC sends and answers an empty list or an `error`
+when Android's permission for that module is missing; the first such request shows the
+permission prompt on the phone, with one sentence of why.
+
+Every transfer connection (`fileGet`, `filePut`, `appUpdateGet`, `mediaGet`, `fsGet`, `fsPut`) is refused with `{"t":"rejected","reason":"disconnected"}` or `"no-session"` unless that PC has the current session, as for streams. Over Bluetooth they are allowed. The phone drops, and logs, any message of its own that would not fit on one line.
+
+Transfers that return bytes (`mediaGet`, `fsGet`) answer with one JSON line `{"size":N,"mime":"…"}`
+or `{"error":"…"}`, then exactly `size` bytes. Caps: thumbnails 256 KiB (JPEG, 256 px), full images
+and MMS parts 64 MiB, files 4 GiB.
+
+### Notifications
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| phone to PC | `notification` (`title` at most 512 characters, `text` 4,096, `app` 200) gains `actions` `[{"id":"0","title":"Reply","reply":true}]` (at most 3, titles at most 40 characters), `icon` (the package name) and `conversation` (bool) | |
+| phone to PC | `{"t":"appIcon","package":"…","png":"<base64, 96 px, at most 32 KiB>"}` | Once per package and session, before that package's first notification |
+| PC to phone | `{"t":"notificationAction","key":"…","action":"<id>","text":"…"}` | Runs the action; `text` (at most 2,000 characters) answers a reply action |
+| PC to phone | `{"t":"notificationDismiss","key":"…"}` | Dismisses it on the phone, which then sends `notificationRemoved` as for any removal |
+| PC to phone | `{"t":"notificationApps","apps":{"<package>":"off"\|"feed"\|"banner"}}` | The PC's per-app filter, sent at session start and on change. The phone keeps it and sends nothing for `"off"` packages; `feed` and `banner` are the PC's own presentation |
+
+The filter is a message, not a shared setting, because shared settings carry one value each. The phone keeps the last filter and applies it to removals too, so a muted app is never named.
+
+### Do Not Disturb and status
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| shared setting | `phone.dnd` (phone): `"off"`, `"priority"`, `"alarms"`, `"silent"` | Set from either side with `setSetting`; follows changes made on the phone. Needs Do Not Disturb access, reported as `dndAccess` in `grants` |
+| phone to PC | `{"t":"phoneStatus","battery":N,"charging":true,"wifi":0-4,"signal":0-4,"network":"wifi\|cellular\|none","bluetooth":true}` | At session start and on change |
+
+### Media
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| phone to PC | `{"t":"nowPlaying","app":"…","title":"…","artist":"…","album":"…","durationMs":N,"positionMs":N,"playing":true,"art":"<base64 JPEG, 256 px, at most 48 KiB>"}`; `{"t":"nowPlaying"}` alone when nothing plays | At session start and whenever the track or the playback state changes (play, pause, seek). It is not repeated while playing: the PC advances `positionMs` itself while `playing` is true |
+| PC to phone | `{"t":"mediaControl","action":"play\|pause\|next\|previous\|seek","positionMs":N}` | |
+
+Needs notification access on the phone.
+
+### Photos
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| PC to phone | `{"t":"photos","request":N,"cursor":"…","limit":N}` | `limit` 1–200, newest first (by date added, then id). `cursor` is the `next` of the previous page; leave it out for the first page |
+| phone to PC | `{"t":"photoList","request":N,"items":[{"id":"…","date":ms,"width":N,"height":N,"mime":"…","size":N,"screenshot":true}],"next":"…","error":null}` | `next` is an opaque cursor, absent on the last page; `error: "invalid"` for a bad cursor |
+| phone to PC | `{"t":"photoNew","id":"…","screenshot":true}` | A photo or screenshot was added on the phone |
+| PC to phone | `{"t":"photoDelete","request":N,"id":"…"}` → `{"t":"photoResult","request":N,"ok":true,"error":null,"confirm":true}` | `confirm: true` means Android asks on the phone first (a notification opens its dialog). The PC lists again to see it gone |
+| transfer | `{"t":"mediaGet","pcId":"…","token":"…","id":"…","variant":"thumb\|full\|mms"}` | `mms` reads an MMS picture part by its id from `smsMessages`; only image parts are served |
+
+With "Allow limited access" on Android 14 and later the list holds only the photos the person chose.
+
+### Messages
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| PC to phone | `{"t":"smsThreads","request":N}` → `{"t":"smsThreadList","request":N,"items":[{"threadId":"…","address":"…","name":"…","snippet":"…","date":ms,"unread":N}]}` | At most 50 threads |
+| PC to phone | `{"t":"smsThread","request":N,"threadId":"…","cursor":"…"}` → `{"t":"smsMessages","request":N,"threadId":"…","items":[{"id":"…","address":"…","body":"…","date":ms,"sent":true,"parts":[{"id":"…","mime":"image/jpeg"}]}],"next":"…","error":null}` | At most 50, newest first; MMS ids start with `mms` and carry picture `parts`; `next` as for photos |
+| PC to phone | `{"t":"smsSend","request":N,"to":"…","text":"…"}` → `{"t":"smsResult","request":N,"ok":true,"error":null}` | `to` is one number or up to 10 separated by `,` or `;`; only `+` and digits after spaces, dashes, dots and brackets are removed. At most 30 messages a minute per session. `error`: `invalid`, `too-many`, `emergency`, `no-access`, `rate-limited`, `not-sent`. Text only; no MMS or RCS. Android's own confirmation for premium short codes still applies |
+| phone to PC | `{"t":"smsNew","message":{…as in smsMessages, "id":""…},"threadId":"…","name":"…"}` | On arrival; the id is empty because Android has not stored it yet |
+
+### Calls
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| PC to phone | `{"t":"contacts","request":N,"query":"…"}` → `{"t":"contactList","request":N,"items":[{"name":"…","numbers":["…"]}]}` | At most 50 |
+| PC to phone | `{"t":"callLog","request":N,"before":ms}` → `{"t":"callLogList","request":N,"items":[{"number":"…","name":"…","type":"incoming\|outgoing\|missed\|rejected","date":ms,"durationSec":N}]}` | At most 50 |
+| PC to phone | `{"t":"call","number":"…"}`, `{"t":"callAnswer"}`, `{"t":"callEnd"}` | The call's sound stays on the phone. Numbers follow the `smsSend` rules; codes with `*` or `#` are refused |
+| phone to PC | `{"t":"callState","state":"ringing\|active\|idle","number":"…","name":"…"}` | On change |
+| phone to PC | `{"t":"callError","number":"…","error":"invalid\|emergency\|no-access","message":"Call emergency numbers from the phone"}` | When `call` is refused; `message` only for emergency numbers |
+
+### Phone storage
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| PC to phone | `{"t":"fsList","request":N,"path":"/…","limit":500,"cursor":"…"}` → `{"t":"fsListing","request":N,"path":"/…","items":[{"name":"…","dir":true,"size":N,"modified":ms}],"error":null,"next":"…"}` | Folders first; `limit` 1–1,000; `next` is the cursor for the following page |
+| PC to phone | `{"t":"fsRename","request":N,"path":"…","name":"…"}`, `{"t":"fsDelete","request":N,"path":"…"}`, `{"t":"fsMkdir","request":N,"path":"…","name":"…"}` → `{"t":"fsResult","request":N,"error":null,"ok":true}` | Delete moves to `/.Duet recycle`; deleting inside it deletes for good |
+| transfer | `{"t":"fsGet","pcId":"…","token":"…","path":"…"}`; `{"t":"fsPut","pcId":"…","token":"…","path":"…","size":N}` then bytes, answered `{"t":"fsSaved"}` or `{"t":"rejected","reason":"…"}` | `fsPut` never overwrites (`exists`), needs `size` plus 64 MiB free (`no-space`), and writes to a hidden temporary name until complete |
+
+Paths are relative to shared storage, use `/`, and may not contain `.` or `..` segments, `\`, or
+control characters; `Android/data` and `Android/obb` are refused, and nothing under `Android` can be renamed, deleted or created (`protected`). Errors: `no-access`, `invalid`, `protected`, `no-space`,
+`not-found`, `exists`, `failed`, `too-large`. Needs "All files access" (Android 11 and later),
+reported as `allFiles` in `grants`.
+
+### Clipboard images
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| either | `{"t":"clipboardImage","png":"<base64 PNG>","manual":true}` | Follows `clipboard.mode` like text. The whole line must fit in 1 MiB, so the PNG is at most about 760 KiB; the phone scales its images down until it fits |

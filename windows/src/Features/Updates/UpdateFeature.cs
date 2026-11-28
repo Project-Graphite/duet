@@ -119,6 +119,8 @@ namespace Duet
 
         public override string Notice => State == UpdateState.Ready ? "Update to " + Release : null;
 
+        public override int Unread => State == UpdateState.Ready ? 1 : 0;
+
         public override IEnumerable<FeatureAction> TrayItems()
         {
             if (State == UpdateState.Ready) yield return new FeatureAction("Update to " + Release, Install);
@@ -177,7 +179,7 @@ namespace Duet
                 {
                     Link.Settings.UpdateAnnounced = Release;
                     Link.Settings.Save();
-                    ShowToast("Duet " + Release + " is ready", "Install it from About in Duet.");
+                    ShowToast(PopupKind.Updates, "Duet " + Release + " is ready", "Install it from About in Duet.");
                 }
                 Offer();
                 if (requested != null) ServeRequested();
@@ -380,6 +382,7 @@ namespace Duet
         public void Install()
         {
             if (Setup == null) return;
+            ClearResult();
             try
             {
                 var expected = LongPath(System.IO.Path.GetFullPath(Setup.Path));
@@ -394,7 +397,7 @@ namespace Duet
             }
             catch (Win32Exception error) when (error.NativeErrorCode == 1223)
             {
-                ShowToast("Update not installed", "Windows asked for permission and it wasn't given.");
+                ReportError("Update not installed", "Windows asked for permission and it wasn't given.", PopupKind.Updates);
             }
             catch (Exception error) when (error is UpdateProblem || error is IOException || error is UnauthorizedAccessException || error is Win32Exception)
             {

@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Controls;
+
+namespace Duet
+{
+    sealed class PhotosWidget : Page
+    {
+        static readonly string Layout = @"
+<Grid>
+  <TextBlock x:Name='EmptyText' Style='{DynamicResource Muted}' VerticalAlignment='Center'/>
+  <ItemsControl x:Name='Strip'>
+    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation='Horizontal'/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>" + PhotoTile.Template + @"</ItemsControl.ItemTemplate>
+  </ItemsControl>
+</Grid>";
+
+        const double TileSize = 92;
+        const double TileSlot = TileSize + 6;
+
+        readonly PhotosFeature photos;
+        readonly Dictionary<string, PhotoTile> tiles = new Dictionary<string, PhotoTile>();
+        List<PhotoTile> shown = new List<PhotoTile>();
+
+        public PhotosWidget(PhoneLink link, PhotosFeature photos) : base(link, new Feature[] { photos }, Layout)
+        {
+            this.photos = photos;
+            var strip = Find<ItemsControl>("Strip");
+            new PhotoDrag(strip, photos, tile =>
+            {
+                photos.Select(tile.Photo.Id);
+                photos.RequestOpen();
+            });
+            strip.SizeChanged += (s, e) => Refresh();
+        }
+
+        protected override void Shown() => photos.Viewing(true);
+
+        protected override void Hidden() => photos.Viewing(false);
+
+        public override void Render()
+        {
+            var strip = Find<ItemsControl>("Strip");
+            var fit = strip.ActualWidth > 0 ? Math.Max(1, (int)(strip.ActualWidth / TileSlot)) : 4;
+            var latest = photos.Items.Take(fit).ToList();
+            if (!latest.Select(photo => photo.Id).SequenceEqual(shown.Select(tile => tile.Photo.Id)))
+            {
+                shown = latest.Select(photo =>
+                {
+                    if (!tiles.TryGetValue(photo.Id, out var tile)) tiles[photo.Id] = tile = new PhotoTile(photos, photo, TileSize);
+                    return tile;
+                }).ToList();
+                strip.ItemsSource = shown;
+            }
+            Show("EmptyText", shown.Count == 0);
+            Text("EmptyText", !Link.IsConnected ? LinkText.State(Link) : photos.Loading ? "Loading photos…" : "No photos yet");
+        }
+    }
+}

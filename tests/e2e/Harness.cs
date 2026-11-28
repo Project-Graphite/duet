@@ -27,11 +27,13 @@ namespace Duet.E2E
         readonly string nativeTools;
         readonly string renders;
         readonly List<Tuple<string, string, string>> toasts = new List<Tuple<string, string, string>>();
+        readonly List<Toast> richToasts = new List<Toast>();
         public readonly List<Exception> Unhandled = new List<Exception>();
         PhoneLink link;
         Features features;
         DiscoveryRelay relay;
         DateTime cameraCreatedAt;
+        double startupMs;
 
         public Harness(Dispatcher dispatcher, Phone phone, string nativeTools, string renders)
         {
@@ -56,8 +58,18 @@ namespace Duet.E2E
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,
             ["fake-sync"] = FakeSync,
+            ["fake-storage"] = FakeStorage,
+            ["fake-clipboard-image"] = FakeClipboardImage,
+            ["fake-notifications"] = FakeNotifications,
+            ["fake-media"] = FakeMedia,
+            ["fake-messages"] = FakeMessages,
+            ["fake-calls"] = FakeCalls,
+            ["fake-photos"] = FakePhotos,
+            ["fake-safety"] = FakeSafety,
+            ["fake-contract"] = FakeContract,
             ["fake-beacon"] = FakeBeacon,
             ["fake-update"] = FakeUpdate,
+            ["fake-popups"] = FakePopups,
             ["settings-compat"] = SettingsCompat,
             ["fake-reinstalled"] = FakeReinstalled,
             ["phone-pair-decline"] = PhonePairDecline,
@@ -85,6 +97,9 @@ namespace Duet.E2E
             ["phone-malformed"] = PhoneMalformed,
             ["phone-forget"] = PhoneForget,
             ["phone-crosscheck"] = PhoneCrossCheck,
+            ["phone-crosscheck-2"] = PhoneCrossCheck2,
+            ["perf"] = Perf,
+            ["ui-gallery"] = UiGallery,
             ["shutdown"] = Shutdown
         };
 
@@ -96,16 +111,27 @@ namespace Duet.E2E
             if (phone == null && names.Any(n => n.StartsWith("phone-"))) throw new ArgumentException("Phone scenarios need --adb and --serial.");
             if (names.Contains("fake-camera") || names.Contains("phone-windows-camera")) throw new ArgumentException("The camera scenarios stay off until DuetMedia.dll can start the virtual camera on the test pipe: DuetCameraStart only opens the product pipe, which the installed Duet holds.");
             WatchBindings();
+            var startup = System.Diagnostics.Stopwatch.StartNew();
             link = new PhoneLink(dispatcher);
             link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
             features = new Features(link);
+            startupMs = startup.Elapsed.TotalMilliseconds;
             cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;
             link.Settings.ClipboardMode = "off";
             link.Settings.CheckForUpdates = false;
             link.Settings.Save();
             link.Toast += Record;
-            foreach (var feature in features.All) feature.Toast += Record;
+            foreach (var feature in features.All)
+            {
+                feature.Toast += Record;
+                feature.RichToast += toast =>
+                {
+                    if (!Popups.Allows(link.Settings, toast.Kind)) return;
+                    richToasts.Add(toast);
+                    Record(toast.Kind, toast.Title, toast.Text, null);
+                };
+            }
             var failed = new List<string>();
             var skipped = 0;
             using (relay = new DiscoveryRelay(link.PcId, phone != null))
@@ -119,6 +145,7 @@ namespace Duet.E2E
                     try
                     {
                         if (phone != null && link.Phone != null && name.StartsWith("phone-")) await PhoneBaseline();
+                        Popups.SetAll(link.Settings, false);
                         await scenarios[name]();
                         Expect(Unhandled.Count == unhandled, "no exception reached the UI thread");
                         Console.WriteLine("PASS " + name + " (" + (DateTime.UtcNow - started).TotalSeconds.ToString("0.0") + " s)");
@@ -141,8 +168,14 @@ namespace Duet.E2E
 
         T Of<T>() where T : Feature => features.All.OfType<T>().Single();
 
-        void Record(string title, string text, string path)
+        void PopupsOn(params PopupKind[] kinds)
         {
+            foreach (var kind in kinds) Popups.Set(link.Settings, kind, true);
+        }
+
+        void Record(PopupKind kind, string title, string text, string path)
+        {
+            if (!Popups.Allows(link.Settings, kind)) return;
             toasts.Add(Tuple.Create(title, text, path));
             Console.WriteLine("  toast: " + title + " | " + text);
         }

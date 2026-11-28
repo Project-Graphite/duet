@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.updates
 
+import com.projectgraphite.duet.ui.design.*
+
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -22,12 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.projectgraphite.duet.core.LinkState
-import com.projectgraphite.duet.ui.ButtonStyle
-import com.projectgraphite.duet.ui.Card
-import com.projectgraphite.duet.ui.Graphite
-import com.projectgraphite.duet.ui.GraphiteButton
-import com.projectgraphite.duet.ui.NavCard
-import com.projectgraphite.duet.ui.NavRow
 
 @Composable
 fun UpdateRow(state: UpdateState, card: Boolean = false, onClick: () -> Unit) {
@@ -44,30 +40,30 @@ fun UpdateCard(feature: UpdatesFeature) {
     val update = state ?: return
     val connected = status.state == LinkState.Connected
     Card {
-        Text(headline(update), style = Graphite.H3, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
-        if (update.phase != UpdatePhase.Offered && update.phase != UpdatePhase.Updated) Text("Duet ${update.version}", style = Graphite.Small, color = Graphite.Muted)
+        Text(headline(update), style = TypeScale.headline, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
+        if (update.phase != UpdatePhase.Offered && update.phase != UpdatePhase.Updated) Text("Duet ${update.version}", style = TypeScale.small, color = Duet.colors.textMuted)
         if (update.phase == UpdatePhase.Downloading) {
-            Box(Modifier.fillMaxWidth().height(4.dp).background(Graphite.LineSoft, CircleShape)) {
-                Box(Modifier.fillMaxWidth(update.percent / 100f).fillMaxHeight().background(Graphite.Live, CircleShape))
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Duet.colors.surfaceRaised, CircleShape)) {
+                Box(Modifier.fillMaxWidth(update.percent / 100f).fillMaxHeight().background(Duet.colors.positive, CircleShape))
             }
         }
-        update.reason?.takeIf { update.phase == UpdatePhase.Failed }?.let { Text(it, style = Graphite.Small, color = Graphite.Danger) }
+        update.reason?.takeIf { update.phase == UpdatePhase.Failed }?.let { Text(it, style = TypeScale.small, color = Duet.colors.danger) }
         when {
             update.phase == UpdatePhase.Ready && !update.allowed -> {
-                Text("Allow Duet to install apps, then come back.", style = Graphite.Small)
-                GraphiteButton("Open settings", ButtonStyle.Primary, true) {
+                Text("Allow Duet to install apps, then come back.", style = TypeScale.small)
+                DuetButton("Open settings", ButtonStyle.Primary, true) {
                     context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
                 }
             }
-            update.phase == UpdatePhase.Ready && update.confirm -> GraphiteButton("Install", ButtonStyle.Primary, true, onClick = feature::confirm)
+            update.phase == UpdatePhase.Ready && update.confirm -> DuetButton("Install", ButtonStyle.Primary, true, onClick = feature::confirm)
             update.phase == UpdatePhase.Offered || update.phase == UpdatePhase.Failed -> {
-                GraphiteButton(if (update.phase == UpdatePhase.Offered) "Update" else "Try again", ButtonStyle.Primary, connected, onClick = feature::update)
-                if (!connected) Text("Connect to your PC to update.", style = Graphite.Small, color = Graphite.Muted)
+                DuetButton(if (update.phase == UpdatePhase.Offered) "Update" else "Try again", ButtonStyle.Primary, connected, onClick = feature::update)
+                if (!connected) Text("Connect to your PC to update.", style = TypeScale.small, color = Duet.colors.textMuted)
             }
         }
         if (update.notes.isNotEmpty() && update.phase != UpdatePhase.Updated) {
-            Text("What's new", style = Graphite.Small, color = Graphite.Muted)
-            Text(update.notes, style = Graphite.Small)
+            Text("What's new", style = TypeScale.small, color = Duet.colors.textMuted)
+            Text(update.notes, style = TypeScale.small)
         }
     }
 }

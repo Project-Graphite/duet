@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.net.toUri
 
 class HomeAction(val label: String, val unavailable: String? = null, val done: String? = null, val run: () -> Unit)
@@ -50,17 +51,26 @@ class Item(
 
 class Note(val text: String) : Block
 
-class PageNavigation(val argument: String?, val open: (String) -> Unit, val back: () -> Unit)
+class PageNavigation(val argument: String?, val open: (String) -> Unit, val back: (() -> Unit)?)
+
+class Module(val id: String, val title: String, val icon: ImageVector)
 
 class Page(
     val id: String,
     val title: String,
     val entry: String,
+    val icon: ImageVector,
     val blocks: List<Block> = emptyList(),
     val badge: Int = 0,
     val screen: (@Composable (PageNavigation) -> Unit)? = null,
     val watching: (Boolean) -> Unit = { },
 )
+
+enum class QuickState { Off, On, Busy }
+
+class Quick(val label: String, val icon: ImageVector, val state: QuickState = QuickState.Off, val unavailable: String? = null, val run: () -> Unit)
+
+class DashWidget(val id: String, val title: String, val wide: Boolean, val content: @Composable (open: (String) -> Unit) -> Unit)
 
 class Extension(val title: String, val warning: String, val toggles: List<LocalToggle>)
 
@@ -71,4 +81,6 @@ class FeatureHome(
     val extras: List<Extra> = emptyList(),
     val pages: List<Page> = emptyList(),
     val extension: Extension? = null,
+    val quick: List<Quick> = emptyList(),
+    val widgets: List<DashWidget> = emptyList(),
 )

@@ -393,6 +393,7 @@ namespace Duet.E2E
                 await Until("secureSettings after checkGrants", () => link.Grants.SecureSettings && badge("SecureSettingsBadge") == "On", 10);
                 await Until("the phone to be remembered as set up", () => link.Settings.HandsFreePhones.Contains(link.Phone.Id), 5);
                 Snapshot(window, "62-phone-grants-complete");
+                PopupsOn(PopupKind.Phone);
                 var mark = toasts.Count;
                 await phone.ShellAsync("appops set " + Phone.Package + " SYSTEM_ALERT_WINDOW default");
                 var reset = await Toasted("An update reset", mark, 10);

@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.beacon
 
+import com.projectgraphite.duet.ui.design.*
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -76,21 +78,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.PageNavigation
-import com.projectgraphite.duet.ui.ButtonStyle
-import com.projectgraphite.duet.ui.ConfirmDialog
-import com.projectgraphite.duet.ui.Graphite
-import com.projectgraphite.duet.ui.GraphiteButton
-import com.projectgraphite.duet.ui.LocalConfirm
 import com.projectgraphite.duet.ui.ScreenHeader
-import com.projectgraphite.duet.ui.Sheet
-import com.projectgraphite.duet.ui.tapRow
 import kotlinx.coroutines.delay
 
 @Composable
 fun AgentsScreen(feature: BeaconFeature, navigation: PageNavigation) {
     val sessionId = navigation.argument
-    Box(Modifier.fillMaxSize().background(Graphite.Paper), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().safeDrawingPadding().imePadding().padding(start = Graphite.Space4, top = Graphite.Space4, end = Graphite.Space4)) {
+    Box(Modifier.fillMaxSize().background(Duet.colors.background), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().safeDrawingPadding().imePadding().padding(start = Space.l, top = Space.l, end = Space.l)) {
             if (sessionId == null) AgentList(feature, navigation) else AgentSession(feature, sessionId, navigation.back)
         }
     }
@@ -103,7 +98,7 @@ private fun ColumnScope.AgentList(feature: BeaconFeature, navigation: PageNaviga
     val link by feature.status.collectAsState()
     val now by rememberNow()
     ScreenHeader("Claude agents", navigation.back)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Graphite.Space8), verticalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.xxl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         when {
             link.state != LinkState.Connected -> item("offline") { Message("Not connected", "Connect to your PC to see its agents.") }
             !beacon.available -> item("off") {
@@ -128,7 +123,7 @@ private fun ColumnScope.AgentList(feature: BeaconFeature, navigation: PageNaviga
 }
 
 @Composable
-private fun ColumnScope.AgentSession(feature: BeaconFeature, sessionId: String, back: () -> Unit) {
+private fun ColumnScope.AgentSession(feature: BeaconFeature, sessionId: String, back: (() -> Unit)?) {
     val beacon by feature.view.collectAsState()
     val outcomes by feature.outcomes.collectAsState()
     val details by feature.details.collectAsState()
@@ -142,35 +137,35 @@ private fun ColumnScope.AgentSession(feature: BeaconFeature, sessionId: String, 
     }
     ScreenHeader(session?.name ?: "Session", back) {
         if (session != null && canAcknowledge(session.state)) {
-            GraphiteButton("Acknowledge", ButtonStyle.Quiet, true, compact = true) {
+            DuetButton("Acknowledge", ButtonStyle.Quiet, true, compact = true) {
                 feature.acknowledge(sessionId)
                 confirm("Acknowledged")
             }
         }
     }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Graphite.Space3)) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         if (session == null) {
             item("gone") { Message("This session has ended", "It is no longer on your PC's list.") }
             return@LazyColumn
         }
-        item("facts") { Facts(session, Modifier.padding(start = Graphite.Space2)) }
+        item("facts") { Facts(session, Modifier.padding(start = Space.s)) }
         items(beacon.pending.filter { it.sessionId == sessionId }, key = { "request" + it.id }) { request ->
             RequestCard(feature, request, null, outcomes[request.id], Modifier.animateItem())
         }
         val message = detail?.lastMessage?.ifEmpty { null } ?: session.lastMessage.ifEmpty { null }
         message?.let {
             item("message") {
-                Column(verticalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     Section("Last message")
-                    SelectionContainer { Text(it, style = Graphite.Body) }
+                    SelectionContainer { Text(it, style = TypeScale.body) }
                 }
             }
         }
         item("activity") { Section("Activity") }
         val steps = detail?.steps.orEmpty()
         when {
-            detail == null -> item("loading") { Text("Loading activity…", style = Graphite.Small, color = Graphite.Muted) }
-            steps.isEmpty() -> item("quiet") { Text("No steps yet.", style = Graphite.Small, color = Graphite.Muted) }
+            detail == null -> item("loading") { Text("Loading activity…", style = TypeScale.small, color = Duet.colors.textMuted) }
+            steps.isEmpty() -> item("quiet") { Text("No steps yet.", style = TypeScale.small, color = Duet.colors.textMuted) }
             else -> stepRows(steps, earlier) { earlier = true }
         }
     }
@@ -179,22 +174,22 @@ private fun ColumnScope.AgentSession(feature: BeaconFeature, sessionId: String, 
 
 private fun LazyListScope.stepRows(steps: List<AgentStep>, earlier: Boolean, showEarlier: () -> Unit) {
     val hidden = if (earlier) 0 else (steps.size - RECENT_STEPS).coerceAtLeast(0)
-    if (hidden > 0) item("earlier") { GraphiteButton("Show earlier ($hidden)", ButtonStyle.Quiet, true, compact = true, onClick = showEarlier) }
+    if (hidden > 0) item("earlier") { DuetButton("Show earlier ($hidden)", ButtonStyle.Quiet, true, compact = true, onClick = showEarlier) }
     items(steps.drop(hidden).withIndex().toList(), key = { "step" + (it.index + hidden) }) { (_, step) -> StepRow(step) }
 }
 
 @Composable
 private fun StepRow(step: AgentStep) {
     val (glyph, colour) = when (step.status) {
-        "running" -> "•" to Graphite.Ink
-        "failed" -> "✕" to Graphite.Danger
-        "stopped" -> "–" to Graphite.Faint
-        else -> "✓" to Graphite.Muted
+        "running" -> "•" to Duet.colors.text
+        "failed" -> "✕" to Duet.colors.danger
+        "stopped" -> "–" to Duet.colors.textFaint
+        else -> "✓" to Duet.colors.textMuted
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 28.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.Top) {
-        Text(glyph, style = Graphite.Small, color = colour, modifier = Modifier.width(20.dp))
-        Text(step.label.ifEmpty { step.kind }, style = Graphite.Small, color = if (step.status == "running") Graphite.Ink else Graphite.Muted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        step.durationMs?.let { Text(duration(it), style = Graphite.Micro, color = Graphite.Faint, modifier = Modifier.padding(start = Graphite.Space2)) }
+        Text(glyph, style = TypeScale.small, color = colour, modifier = Modifier.width(20.dp))
+        Text(step.label.ifEmpty { step.kind }, style = TypeScale.small, color = if (step.status == "running") Duet.colors.text else Duet.colors.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        step.durationMs?.let { Text(duration(it), style = TypeScale.caption, color = Duet.colors.textFaint, modifier = Modifier.padding(start = Space.s)) }
     }
 }
 
@@ -205,28 +200,28 @@ private fun SessionRow(session: AgentSession, now: Long, modifier: Modifier, ope
         modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clip(Graphite.FieldShape)
-            .background(if (stateTone(session.state) == AgentTone.Attention) Graphite.Wip.copy(alpha = 0.07f) else Color.Transparent)
+            .clip(Shapes.small)
+            .background(if (stateTone(session.state) == AgentTone.Attention) Duet.colors.warning.copy(alpha = 0.07f) else Color.Transparent)
             .clickable(role = Role.Button, onClickLabel = "Open", onClick = open)
-            .padding(horizontal = Graphite.Space3, vertical = Graphite.Space3),
+            .padding(horizontal = Space.m, vertical = Space.m),
         verticalAlignment = Alignment.Top,
     ) {
         StateDot(stateTone(session.state), Modifier.padding(top = 7.dp))
-        Spacer(Modifier.width(Graphite.Space3))
+        Spacer(Modifier.width(Space.m))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(session.name, style = Graphite.Body, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                session.lastEventMs?.let { Text(ago(it, now), style = Graphite.Micro, color = Graphite.Faint, modifier = Modifier.padding(start = Graphite.Space2)) }
+                Text(session.name, style = TypeScale.body, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                session.lastEventMs?.let { Text(ago(it, now), style = TypeScale.caption, color = Duet.colors.textFaint, modifier = Modifier.padding(start = Space.s)) }
             }
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = tone)) { append(stateWords(session.state)) }
                     listOf(session.project.takeIf { session.title.isNotEmpty() }, session.branch).filterNot { it.isNullOrEmpty() }.forEach { append(" · $it") }
                 },
-                style = Graphite.Small, color = Graphite.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             session.activity.ifEmpty { session.lastMessage }.takeIf { it.isNotEmpty() }?.let {
-                Text(it.replace('\n', ' '), style = Graphite.Small, color = Graphite.Faint, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(it.replace('\n', ' '), style = TypeScale.small, color = Duet.colors.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -236,14 +231,14 @@ private fun SessionRow(session: AgentSession, now: Long, modifier: Modifier, ope
 private fun Facts(session: AgentSession, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         StateDot(stateTone(session.state))
-        Spacer(Modifier.width(Graphite.Space2))
+        Spacer(Modifier.width(Space.s))
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(color = toneColour(stateTone(session.state)))) { append(stateWords(session.state)) }
                 session.project.takeIf { it.isNotEmpty() }?.let { append(" · $it") }
                 session.branch.takeIf { it.isNotEmpty() }?.let { withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(" · $it") } }
             },
-            style = Graphite.Small, color = Graphite.Muted,
+            style = TypeScale.small, color = Duet.colors.textMuted,
         )
     }
 }
@@ -262,52 +257,52 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
     var menu by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
-    Surface(color = Graphite.Surface, shape = Graphite.CardShape, border = BorderStroke(1.dp, Graphite.Wip.copy(alpha = 0.6f)), modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Graphite.Space4), verticalArrangement = Arrangement.spacedBy(Graphite.Space3)) {
+    Surface(color = Duet.colors.surface, shape = Shapes.large, border = BorderStroke(1.dp, Duet.colors.warning.copy(alpha = 0.6f)), modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (openSession != null) Modifier.tapRow(Modifier.clickable(role = Role.Button, onClickLabel = "Open session", onClick = openSession)) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StateDot(AgentTone.Attention)
-                Spacer(Modifier.width(Graphite.Space2))
+                Spacer(Modifier.width(Space.s))
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(color = Graphite.Wip)) { append(ask(request)) }
+                        withStyle(SpanStyle(color = Duet.colors.warning)) { append(ask(request)) }
                         session?.let { append(" · ${it.name}") }
                     },
-                    style = Graphite.Small, color = Graphite.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                request.createdMs?.let { Text(ago(it, rememberNow().value), style = Graphite.Micro, color = Graphite.Faint) }
+                request.createdMs?.let { Text(ago(it, rememberNow().value), style = TypeScale.caption, color = Duet.colors.textFaint) }
             }
-            Text(title, style = Graphite.H3, modifier = Modifier.semantics { heading() })
+            Text(title, style = TypeScale.headline, modifier = Modifier.semantics { heading() })
             when (request.kind) {
                 "question" -> Question(feature, request, settled, outcome?.done == null, subject)
                 "plan" -> {
-                    Surface(color = Graphite.Paper, shape = Graphite.FieldShape, modifier = Modifier.fillMaxWidth()) {
-                        Text(request.plan, style = Graphite.Body, maxLines = PLAN_LINES, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(Graphite.Space3))
+                    Surface(color = Duet.colors.background, shape = Shapes.small, modifier = Modifier.fillMaxWidth()) {
+                        Text(request.plan, style = TypeScale.body, maxLines = PLAN_LINES, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(Space.m))
                     }
-                    GraphiteButton("Read the whole plan", ButtonStyle.Quiet, true, compact = true) { reading = true }
+                    DuetButton("Read the whole plan", ButtonStyle.Quiet, true, compact = true) { reading = true }
                 }
                 else -> Preview(request.preview)
             }
             AnimatedVisibility(outcome?.done != null) {
-                Text("✓ ${outcome?.done.orEmpty()}", style = Graphite.Small, color = Graphite.Live, fontWeight = FontWeight.Medium)
+                Text("✓ ${outcome?.done.orEmpty()}", style = TypeScale.small, color = Duet.colors.positive, fontWeight = FontWeight.Medium)
             }
-            outcome?.error?.let { Text(it, style = Graphite.Small, color = Graphite.Danger) }
+            outcome?.error?.let { Text(it, style = TypeScale.small, color = Duet.colors.danger) }
             if (request.kind != "question" && outcome?.done == null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Graphite.Space2), verticalAlignment = Alignment.CenterVertically) {
-                    GraphiteButton(if (request.kind == "plan") "Approve plan" else "Allow", ButtonStyle.Primary, !settled, Modifier.weight(1f), description = "${if (request.kind == "plan") "Approve" else "Allow"} $subject") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                    DuetButton(if (request.kind == "plan") "Approve plan" else "Allow", ButtonStyle.Primary, !settled, Modifier.weight(1f), description = "${if (request.kind == "plan") "Approve" else "Allow"} $subject") {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                         feature.decide(request.id, "allow", if (request.kind == "plan") "Approved" else "Allowed")
                     }
-                    GraphiteButton(if (request.kind == "plan") "Reject" else "Deny", ButtonStyle.Secondary, !settled, Modifier.weight(1f), description = "${if (request.kind == "plan") "Reject" else "Deny"} $subject") {
+                    DuetButton(if (request.kind == "plan") "Reject" else "Deny", ButtonStyle.Secondary, !settled, Modifier.weight(1f), description = "${if (request.kind == "plan") "Reject" else "Deny"} $subject") {
                         haptics.performHapticFeedback(HapticFeedbackType.Reject)
                         feature.decide(request.id, "deny", if (request.kind == "plan") "Rejected" else "Denied")
                     }
                     Box(
                         Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !settled, role = Role.Button, onClickLabel = "More actions") { menu = true }.semantics { contentDescription = "More actions for $subject" },
                         contentAlignment = Alignment.Center,
-                    ) { Text("⋯", style = Graphite.H2, color = if (settled) Graphite.Faint else Graphite.Muted) }
+                    ) { Text("⋯", style = TypeScale.headline, color = if (settled) Duet.colors.textFaint else Duet.colors.textMuted) }
                 }
             }
         }
@@ -320,7 +315,7 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
                     stopping = true
                 }),
                 verticalAlignment = Alignment.CenterVertically,
-            ) { Text("Deny and stop Claude", style = Graphite.Body, fontWeight = FontWeight.Medium, color = Graphite.Danger) }
+            ) { Text("Deny and stop Claude", style = TypeScale.body, fontWeight = FontWeight.Medium, color = Duet.colors.danger) }
         }
     }
     if (stopping) {
@@ -352,17 +347,17 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
 private fun Preview(preview: String) {
     var expanded by rememberSaveable(preview) { mutableStateOf(false) }
     val long = preview.lines().size > PREVIEW_LINES || preview.length > PREVIEW_CHARACTERS
-    Surface(color = Graphite.Paper, shape = Graphite.FieldShape, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = Duet.colors.background, shape = Shapes.small, modifier = Modifier.fillMaxWidth()) {
         Text(
             preview,
-            style = Graphite.Mono.copy(fontSize = 13.sp),
-            color = Graphite.Ink,
+            style = TypeScale.mono.copy(fontSize = 13.sp),
+            color = Duet.colors.text,
             maxLines = if (expanded) Int.MAX_VALUE else PREVIEW_LINES,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(Graphite.Space3),
+            modifier = Modifier.padding(Space.m),
         )
     }
-    if (long) GraphiteButton(if (expanded) "Show less" else "Show all", ButtonStyle.Quiet, true, compact = true) { expanded = !expanded }
+    if (long) DuetButton(if (expanded) "Show less" else "Show all", ButtonStyle.Quiet, true, compact = true) { expanded = !expanded }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -372,17 +367,17 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
     val picks = remember(request.id) { mutableStateMapOf<Int, Set<String>>() }
     val chosen = answers(request.questions, picks)
     request.questions.forEachIndexed { index, question ->
-        Text(question.question, style = Graphite.Body)
-        if (question.multi) Text("Choose any", style = Graphite.Micro, color = Graphite.Faint)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Graphite.Space2), verticalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
+        Text(question.question, style = TypeScale.body)
+        if (question.multi) Text("Choose any", style = TypeScale.caption, color = Duet.colors.textFaint)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             question.options.forEach { option ->
                 val picked = option in picks[index].orEmpty()
                 Box(
                     Modifier
                         .heightIn(min = 48.dp)
                         .clip(CircleShape)
-                        .background(if (picked) Graphite.Ink else Color.Transparent)
-                        .border(1.dp, if (picked) Graphite.Ink else Graphite.Line, CircleShape)
+                        .background(if (picked) Duet.colors.text else Color.Transparent)
+                        .border(1.dp, if (picked) Duet.colors.text else Duet.colors.outline, CircleShape)
                         .toggleable(picked, enabled = !settled, role = if (question.multi) Role.Checkbox else Role.RadioButton) { on ->
                             picks[index] = when {
                                 !question.multi -> setOf(option)
@@ -391,18 +386,18 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
                             }
                         }
                         .semantics { stateDescription = if (picked) "Chosen" else "Not chosen" }
-                        .padding(horizontal = Graphite.Space4, vertical = Graphite.Space3),
+                        .padding(horizontal = Space.l, vertical = Space.m),
                     contentAlignment = Alignment.Center,
-                ) { Text(option, style = Graphite.Small, fontWeight = FontWeight.Medium, color = if (picked) Graphite.Paper else Graphite.Ink) }
+                ) { Text(option, style = TypeScale.small, fontWeight = FontWeight.Medium, color = if (picked) Duet.colors.background else Duet.colors.text) }
             }
         }
     }
-    if (open) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
-        GraphiteButton("Send answer", ButtonStyle.Primary, !settled && chosen != null, Modifier.weight(1f), description = "Send answer to $subject") {
+    if (open) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        DuetButton("Send answer", ButtonStyle.Primary, !settled && chosen != null, Modifier.weight(1f), description = "Send answer to $subject") {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             chosen?.let { feature.answer(request.id, it) }
         }
-        GraphiteButton("Dismiss", ButtonStyle.Secondary, !settled, Modifier.weight(1f), description = "Dismiss $subject") {
+        DuetButton("Dismiss", ButtonStyle.Secondary, !settled, Modifier.weight(1f), description = "Dismiss $subject") {
             haptics.performHapticFeedback(HapticFeedbackType.Reject)
             feature.decide(request.id, "deny", "Dismissed")
         }
@@ -412,16 +407,16 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
 @Composable
 private fun PlanDialog(plan: String, open: Boolean, approve: () -> Unit, reject: () -> Unit, close: () -> Unit) {
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(color = Graphite.Paper, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().padding(horizontal = Graphite.Space4)) {
+        Surface(color = Duet.colors.background, modifier = Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().padding(horizontal = Space.l)) {
                 ScreenHeader("Plan", close)
                 SelectionContainer(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Text(plan, style = Graphite.Body, modifier = Modifier.padding(bottom = Graphite.Space6))
+                    Text(plan, style = TypeScale.body, modifier = Modifier.padding(bottom = Space.xl))
                 }
                 if (open) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = Graphite.Space3), horizontalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
-                        GraphiteButton("Approve plan", ButtonStyle.Primary, true, Modifier.weight(1f), onClick = approve)
-                        GraphiteButton("Reject", ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = reject)
+                    Row(Modifier.fillMaxWidth().padding(vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        DuetButton("Approve plan", ButtonStyle.Primary, true, Modifier.weight(1f), onClick = approve)
+                        DuetButton("Reject", ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = reject)
                     }
                 }
             }
@@ -436,52 +431,52 @@ private fun Composer(feature: BeaconFeature, session: AgentSession, outcome: Out
     LaunchedEffect(text) { snapshotFlow { text.text.toString() }.collect { feature.keep(session.id, it) } }
     LaunchedEffect(outcome?.done) { if (outcome?.done != null) text.clearText() }
     val length = text.text.length
-    HorizontalDivider(color = Graphite.LineSoft, thickness = 1.dp)
-    Column(Modifier.fillMaxWidth().padding(vertical = Graphite.Space3), verticalArrangement = Arrangement.spacedBy(Graphite.Space1)) {
+    HorizontalDivider(color = Duet.colors.surfaceRaised, thickness = 1.dp)
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Surface(color = Graphite.Surface, shape = Graphite.FieldShape, border = BorderStroke(1.dp, Graphite.Line), modifier = Modifier.weight(1f)) {
+            Surface(color = Duet.colors.surface, shape = Shapes.small, border = BorderStroke(1.dp, Duet.colors.outline), modifier = Modifier.weight(1f)) {
                 BasicTextField(
                     state = text,
                     inputTransformation = InputTransformation.maxLengthTrim(MAX_PROMPT),
                     lineLimits = TextFieldLineLimits.MultiLine(1, 6),
-                    textStyle = Graphite.Body.copy(color = Graphite.Ink),
-                    cursorBrush = SolidColor(Graphite.Ink),
+                    textStyle = TypeScale.body.copy(color = Duet.colors.text),
+                    cursorBrush = SolidColor(Duet.colors.text),
                     decorator = { field ->
                         Box {
-                            if (length == 0) Text("Reply to ${session.name}", style = Graphite.Body, color = Graphite.Faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (length == 0) Text("Reply to ${session.name}", style = TypeScale.body, color = Duet.colors.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             field()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Graphite.Space3, vertical = Graphite.Space3).semantics { contentDescription = "Reply to ${session.name}" },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.m, vertical = Space.m).semantics { contentDescription = "Reply to ${session.name}" },
                 )
             }
-            Spacer(Modifier.width(Graphite.Space2))
-            GraphiteButton("Send", ButtonStyle.Primary, text.text.isNotBlank() && outcome?.busy != true, description = "Send reply to ${session.name}") {
+            Spacer(Modifier.width(Space.s))
+            DuetButton("Send", ButtonStyle.Primary, text.text.isNotBlank() && outcome?.busy != true, description = "Send reply to ${session.name}") {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 feature.prompt(session.id, text.text.toString())
             }
         }
         val status = when {
-            outcome?.busy == true -> "Sending…" to Graphite.Muted
-            outcome?.error != null -> outcome.error to Graphite.Danger
-            outcome?.done != null -> outcome.done to Graphite.Live
-            length > MAX_PROMPT - COUNTER_FROM -> "%,d / %,d".format(length, MAX_PROMPT) to if (length >= MAX_PROMPT) Graphite.Danger else Graphite.Muted
+            outcome?.busy == true -> "Sending…" to Duet.colors.textMuted
+            outcome?.error != null -> outcome.error to Duet.colors.danger
+            outcome?.done != null -> outcome.done to Duet.colors.positive
+            length > MAX_PROMPT - COUNTER_FROM -> "%,d / %,d".format(length, MAX_PROMPT) to if (length >= MAX_PROMPT) Duet.colors.danger else Duet.colors.textMuted
             else -> null
         }
-        status?.let { (words, colour) -> Text(words, style = Graphite.Micro, color = colour, modifier = Modifier.padding(start = Graphite.Space1)) }
+        status?.let { (words, colour) -> Text(words, style = TypeScale.caption, color = colour, modifier = Modifier.padding(start = Space.xs)) }
     }
 }
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = Graphite.H3, color = Graphite.Muted, modifier = Modifier.padding(top = Graphite.Space3, bottom = Graphite.Space1).semantics { heading() })
+    Text(title, style = TypeScale.headline, color = Duet.colors.textMuted, modifier = Modifier.padding(top = Space.m, bottom = Space.xs).semantics { heading() })
 }
 
 @Composable
 private fun Message(title: String, detail: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = Graphite.Space8), verticalArrangement = Arrangement.spacedBy(Graphite.Space2), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, style = Graphite.H3)
-        Text(detail, style = Graphite.Small, color = Graphite.Muted)
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xxl), verticalArrangement = Arrangement.spacedBy(Space.s), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, style = TypeScale.headline)
+        Text(detail, style = TypeScale.small, color = Duet.colors.textMuted)
     }
 }
 
@@ -496,11 +491,11 @@ private fun StateDot(tone: AgentTone, modifier: Modifier = Modifier) {
 
 @Composable
 private fun toneColour(tone: AgentTone) = when (tone) {
-    AgentTone.Attention -> Graphite.Wip
-    AgentTone.Working -> Graphite.Ink
-    AgentTone.Done -> Graphite.Live
-    AgentTone.Error -> Graphite.Danger
-    AgentTone.Calm -> Graphite.Muted
+    AgentTone.Attention -> Duet.colors.warning
+    AgentTone.Working -> Duet.colors.text
+    AgentTone.Done -> Duet.colors.positive
+    AgentTone.Error -> Duet.colors.danger
+    AgentTone.Calm -> Duet.colors.textMuted
 }
 
 @Composable
@@ -519,3 +514,21 @@ private const val COUNTER_FROM = 1_000
 private const val NOW_MILLIS = 30_000L
 private const val SUBJECT = 100
 private const val PLAN_LINES = 6
+
+@Composable
+fun AgentsWidget(feature: BeaconFeature, open: (String) -> Unit) {
+    val beacon by feature.view.collectAsState()
+    val first = beacon.pending.firstOrNull()
+    WidgetFrame("Claude agents", DuetIcons.sparkle, onOpen = { open(first?.sessionId?.let { "$AGENTS/$it" } ?: AGENTS) }) {
+        Text(
+            when {
+                !beacon.available -> "Beacon isn't running"
+                beacon.pending.isNotEmpty() -> "${beacon.pending.size} need you"
+                else -> "${beacon.sessions.size} sessions"
+            },
+            style = TypeScale.headline,
+            color = if (beacon.pending.isNotEmpty()) Duet.colors.warning else Duet.colors.text,
+        )
+        first?.let { Text("${ask(it)} · ${gist(it)}", style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    }
+}

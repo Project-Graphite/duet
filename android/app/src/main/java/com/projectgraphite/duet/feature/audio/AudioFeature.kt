@@ -17,6 +17,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.DuetNotifications
+import com.projectgraphite.duet.core.PopupKind
+import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
@@ -32,6 +34,12 @@ import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.toggle
 import com.projectgraphite.duet.core.LinkState
+import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.Quick
+import com.projectgraphite.duet.core.QuickState
+import com.projectgraphite.duet.ui.design.DuetIcons
+import com.projectgraphite.duet.core.QuickAction
+import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
@@ -70,16 +78,14 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val streamTypes = setOf("audio")
     override val messageTypes = setOf("audioState")
     override val actions = setOf(STOP_AUDIO, START_AUDIO)
+    override val module = Module("audio", "Audio", DuetIcons.speaker)
+    override val quickActions = listOf(QuickAction("audio", "Play audio", STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it.state == "on") Ongoing({ pcName -> if (it.via == "bluetooth") "Playing audio on $pcName over Bluetooth" else "Playing audio on $pcName" }, "Stop audio", STOP_AUDIO)
         else null
     }
 
-    init {
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(REQUESTS_CHANNEL, "Audio requests", NotificationManager.IMPORTANCE_HIGH))
-    }
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
@@ -141,6 +147,17 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                     },
                 )
             },
+            quick = listOf(
+                Quick(
+                    "Play audio", DuetIcons.speaker,
+                    when (audio.state) {
+                        "on" -> QuickState.On
+                        "connecting" -> QuickState.Busy
+                        else -> QuickState.Off
+                    },
+                    if (audio.state == "on") null else link.unavailable,
+                ) { request(audio.state != "on" && audio.state != "connecting") },
+            ),
             needs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 listOf(Need("Audio", "Lets your PC play this phone's sound.", listOf(Manifest.permission.RECORD_AUDIO), onFirstUse = true, wanted = waiting))
             } else {
@@ -244,7 +261,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
             stream.pending("permission")
             notifications.show(
                 REQUEST_ID,
-                NotificationCompat.Builder(context, REQUESTS_CHANNEL)
+                NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
                     .setSmallIcon(R.drawable.ic_stat_duet)
                     .setContentTitle("Allow audio for your PC")
                     .setContentText("Tap to open Duet and allow audio recording")
@@ -265,7 +282,6 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         const val STOP_AUDIO = "com.projectgraphite.duet.STOP_AUDIO"
         const val START_AUDIO = "com.projectgraphite.duet.START_AUDIO"
         const val SILENCE = "audio.silencePhone"
-        const val REQUESTS_CHANNEL = "audio"
         const val REQUEST_ID = 1
         const val START_TIMEOUT_MILLIS = 60_000L
         const val SILENCED_FROM = "silencedFrom"

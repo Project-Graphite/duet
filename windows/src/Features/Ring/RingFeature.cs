@@ -35,9 +35,14 @@ namespace Duet
 
         public bool Ringing { get; private set; }
         public bool PcRinging { get; private set; }
+        public bool WindowShown { get; private set; }
 
         public override string Title => "Find my device";
+        public override string Glyph => "Locate";
         public override bool Active => Ringing || PcRinging;
+        public override int Unread => PcRinging ? 1 : 0;
+        public override bool WidgetShown => PcRinging;
+        public override string WidgetSize => "small";
         public override string Status => PcRinging ? "This PC is ringing" : !Link.IsConnected ? null : Ringing ? "Ringing the phone" : "Ready";
 
         public override IEnumerable<FeatureAction> TrayItems()
@@ -48,6 +53,10 @@ namespace Duet
         }
 
         public override FrameworkElement CreateView() => new RingView(Link, this);
+
+        public override FrameworkElement CreateWidget() => new RingWidget(Link, this);
+
+        public override FeatureAction Quick => new FeatureAction("Ring phone", Ring);
 
         public void Ring()
         {
@@ -64,6 +73,7 @@ namespace Duet
             if (PcRinging) return;
             PcRinging = true;
             limit.Start();
+            WindowShown = Popups.Allows(Link.Settings, PopupKind.Ringing);
             if (!NativeMedia.Headless)
             {
                 if (File.Exists(Alarm))
@@ -72,8 +82,11 @@ namespace Duet
                     player.PlayLooping();
                 }
                 else Log.Write("ring this PC: " + Alarm + " is missing, ringing silently");
-                window = new RingWindow(Link.Phone?.Name ?? "Your phone", StopRingPc);
-                window.Show();
+                if (WindowShown)
+                {
+                    window = new RingWindow(Link.Phone?.Name ?? "Your phone", StopRingPc);
+                    window.Show();
+                }
             }
             SendPcState();
             Notify();
@@ -83,6 +96,7 @@ namespace Duet
         {
             if (!PcRinging) return;
             PcRinging = false;
+            WindowShown = false;
             limit.Stop();
             player?.Stop();
             player?.Dispose();

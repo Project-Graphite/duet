@@ -1,46 +1,57 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Media;
 
 namespace Duet
 {
     partial class Settings
     {
         public bool MirrorNotifications = true;
-    }
-
-    sealed class PhoneNotification
-    {
-        public string Key;
-        public string App;
-        public string Title;
-        public string Text;
-        public DateTime Time;
+        public Dictionary<string, string> NotificationApps = new Dictionary<string, string>();
     }
 
     sealed class NotificationsFeature : Feature
     {
-        public readonly List<PhoneNotification> Items = new List<PhoneNotification>();
+        const int MaxApps = 500;
+
+        readonly Dictionary<string, ImageSource> icons = new Dictionary<string, ImageSource>();
+        readonly Dictionary<string, Task<string>> iconFiles = new Dictionary<string, Task<string>>();
+
+        public readonly ObservableCollection<PhoneNotification> Items = new ObservableCollection<PhoneNotification>();
+        public readonly Dictionary<string, string> Apps = new Dictionary<string, string>();
 
         public NotificationsFeature(PhoneLink link) : base(link)
         {
             link.On("notification", OnNotification);
-            link.On("notificationRemoved", message =>
+            link.On("notificationRemoved", OnRemoved);
+            link.On("appIcon", OnAppIcon);
+            link.Forgotten += () =>
             {
-                Items.RemoveAll(n => n.Key == message.Str("key"));
-                Notify();
-            });
-            link.Forgotten += Clear;
+                icons.Clear();
+                iconFiles.Clear();
+                Apps.Clear();
+                Clear();
+            };
             Mirror = link.Share("notifications.mirror", value => value is bool, () => link.Settings.MirrorNotifications, value =>
             {
                 link.Settings.MirrorNotifications = (bool)value;
                 link.Settings.Save();
                 Notify();
             });
+            link.Connected += SendApps;
         }
 
         public SharedSetting Mirror { get; }
 
         public override string Title => "Notifications";
+        public override string Glyph => "Bell";
+        public override string WidgetSize => "tall";
+
+        public override int Unread => Link.IsConnected && Link.Settings.MirrorNotifications ? Items.Count : 0;
 
         public override string Status => !Link.IsConnected ? null
             : !Link.Settings.MirrorNotifications ? "Off"
@@ -49,22 +60,41 @@ namespace Duet
 
         public override System.Windows.FrameworkElement CreateView() => new NotificationsView(Link, this);
 
-        void OnNotification(Dictionary<string, object> message)
+        public override System.Windows.FrameworkElement CreateWidget() => new NotificationsWidget(Link, this);
+
+        public string ModeOf(string package) => package != null && Link.Settings.NotificationApps.TryGetValue(package, out var mode) ? mode : "banner";
+
+        public ImageSource IconOf(string package) => package != null && icons.TryGetValue(package, out var icon) ? icon : null;
+
+        public void SetMode(string package, string mode)
         {
-            if (!Link.Settings.MirrorNotifications) return;
-            var key = message.Str("key");
-            var isUpdate = Items.RemoveAll(n => n.Key == key) > 0;
-            var notification = new PhoneNotification
-            {
-                Key = key,
-                App = message.Str("app") ?? message.Str("package") ?? "Phone",
-                Title = message.Str("title") ?? "",
-                Text = message.Str("text") ?? "",
-                Time = DateTimeOffset.FromUnixTimeMilliseconds(message.Long("time")).LocalDateTime
-            };
-            Items.Insert(0, notification);
-            if (Items.Count > 30) Items.RemoveRange(30, Items.Count - 30);
-            if (!isUpdate) ShowToast(notification.App + (notification.Title.Length > 0 ? ": " + notification.Title : ""), notification.Text);
+            if (ModeOf(package) == mode) return;
+            Link.Settings.NotificationApps[package] = mode;
+            Link.Settings.Save();
+            foreach (var hidden in Items.Where(notification => ModeOf(notification.Package) == "off").ToList()) Items.Remove(hidden);
+            SendApps();
+            Notify();
+        }
+
+        void SendApps() => Link.Send(Json.Message("notificationApps", "apps", Link.Settings.NotificationApps.ToDictionary(app => app.Key, app => (object)app.Value)));
+
+        public void Run(NotificationAction action, string text = null)
+        {
+            Link.Send(action.Reply ? Json.Message("notificationAction", "key", action.Notification.Key, "action", action.Id, "text", text?.Length > 2000 ? text.Substring(0, 2000) : text)
+                : Json.Message("notificationAction", "key", action.Notification.Key, "action", action.Id));
+        }
+
+        public void Reply(PhoneNotification notification)
+        {
+            if (notification.ReplyText.Trim().Length == 0) return;
+            Run(notification.ReplyAction, notification.ReplyText);
+            notification.ReplyText = "";
+        }
+
+        public void Dismiss(PhoneNotification notification)
+        {
+            Items.Remove(notification);
+            Link.Send(Json.Message("notificationDismiss", "key", notification.Key));
             Notify();
         }
 
@@ -72,6 +102,124 @@ namespace Duet
         {
             Items.Clear();
             Notify();
+        }
+
+        void OnRemoved(Dictionary<string, object> message)
+        {
+            var key = message.Str("key");
+            foreach (var notification in Items.Where(item => item.Key == key).ToList()) Items.Remove(notification);
+            Notify();
+        }
+
+        void OnNotification(Dictionary<string, object> message)
+        {
+            if (!Link.Settings.MirrorNotifications) return;
+            var key = message.Str("key", 500);
+            var package = message.Str("package", 200);
+            var notification = new PhoneNotification
+            {
+                Key = key,
+                Package = package,
+                IconPackage = message.Str("icon", 200) ?? package,
+                App = message.Str("app", 200) ?? package ?? "Phone",
+                Title = (message.Str("title", 512) ?? "").Trim(),
+                Text = message.Str("text", 4096) ?? "",
+                Time = PhoneTimes.Parse(message, "time") ?? DateTime.Now,
+                Conversation = message.Bool("conversation"),
+                Actions = ((message.TryGetValue("actions", out var sent) ? sent as object[] : null) ?? new object[0])
+                    .OfType<Dictionary<string, object>>().Where(action => action.Str("id", 100) != null).Take(3)
+                    .Select(action => new NotificationAction { Id = action.Str("id", 100), Title = action.Str("title", 40) ?? "", Reply = action.Bool("reply") }).ToArray()
+            };
+            foreach (var action in notification.Actions) action.Notification = notification;
+            if (package != null && (Apps.ContainsKey(package) || Apps.Count < MaxApps)) Apps[package] = notification.App;
+            var mode = ModeOf(package);
+            var removed = Items.Where(item => item.Key == key).ToList();
+            foreach (var old in removed) Items.Remove(old);
+            if (mode != "off")
+            {
+                Items.Insert(0, notification);
+                while (Items.Count > 100) Items.RemoveAt(Items.Count - 1);
+                ShowIcon(notification);
+                if (removed.Count == 0 && mode == "banner") Announce(notification);
+            }
+            Notify();
+        }
+
+        void ShowIcon(PhoneNotification notification)
+        {
+            var package = notification.IconPackage;
+            if (package == null) return;
+            if (icons.TryGetValue(package, out var icon)) notification.Icon = icon;
+            else if (!iconFiles.ContainsKey(package) && iconFiles.Count < MaxApps)
+            {
+                var phoneId = Link.Phone?.Id;
+                LoadIcon(package, iconFiles[package] = Task.Run(() => DiskCache.Find(phoneId, "appicons", package, ".png")));
+            }
+        }
+
+        void OnAppIcon(Dictionary<string, object> message)
+        {
+            var package = message.Str("package", 200);
+            var encoded = message.Str("png");
+            if (package == null || encoded == null || encoded.Length > 44000 || !(iconFiles.ContainsKey(package) || iconFiles.Count < MaxApps)) return;
+            var phoneId = Link.Phone?.Id;
+            LoadIcon(package, iconFiles[package] = Task.Run(() => StoreIcon(phoneId, package, encoded)));
+        }
+
+        static string StoreIcon(string phoneId, string package, string encoded)
+        {
+            try
+            {
+                var bytes = Convert.FromBase64String(encoded);
+                return DiskCache.Store(phoneId, "appicons", package, ".png", file => file.Write(bytes, 0, bytes.Length));
+            }
+            catch (Exception error) when (error is FormatException || error is IOException || error is UnauthorizedAccessException)
+            {
+                Log.Write("app icon: " + Log.Describe(error));
+                return null;
+            }
+        }
+
+        async void LoadIcon(string package, Task<string> file)
+        {
+            ImageSource icon;
+            try
+            {
+                var path = await file;
+                if (path == null) return;
+                icon = await Images.Decode(path, 48);
+            }
+            catch (Exception error) when (Images.Unreadable(error))
+            {
+                Log.Write("app icon: " + Log.Describe(error));
+                return;
+            }
+            icons[package] = icon;
+            foreach (var notification in Items.Where(item => item.IconPackage == package)) notification.Icon = icon;
+            Notify();
+        }
+
+        async void Announce(PhoneNotification notification)
+        {
+            var image = notification.IconPackage != null && iconFiles.TryGetValue(notification.IconPackage, out var file) ? await file : null;
+            var toast = new Toast
+            {
+                Kind = PopupKind.Banners,
+                Tag = notification.Key,
+                Title = notification.App + (notification.Title.Length > 0 ? ": " + notification.Title : ""),
+                Text = notification.Text,
+                Image = image,
+                InputHint = notification.ReplyAction?.Title,
+                Activated = (id, text) =>
+                {
+                    var action = notification.Actions.FirstOrDefault(candidate => candidate.Id == id);
+                    if (action == null) RequestOpen();
+                    else Run(action, text);
+                }
+            };
+            foreach (var action in notification.Chips.Concat(notification.Actions.Where(candidate => candidate == notification.ReplyAction)))
+                toast.Buttons.Add(new ToastButton { Id = action.Id, Label = action.Title, SendsInput = action.Reply });
+            ShowToast(toast);
         }
     }
 }

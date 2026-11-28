@@ -25,7 +25,12 @@ namespace Duet
 
         static readonly string[] Commands = Appops.Concat(new[] { "shell pm grant " + Adb.AppPackage + " android.permission.WRITE_SECURE_SETTINGS" }).ToArray();
 
-        static readonly string[] Optional = { "shell appops set " + Adb.AppPackage + " REQUEST_INSTALL_PACKAGES allow" };
+        static readonly string[] Optional =
+        {
+            "shell appops set " + Adb.AppPackage + " REQUEST_INSTALL_PACKAGES allow",
+            "shell cmd notification allow_dnd " + Adb.AppPackage,
+            "shell appops set " + Adb.AppPackage + " MANAGE_EXTERNAL_STORAGE allow"
+        };
 
         readonly DispatcherTimer usbWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         TaskCompletionSource<int?> tlsPort;
@@ -55,6 +60,7 @@ namespace Duet
         public UsbState Usb { get; private set; }
 
         public override string Title => "Hands-free extras";
+        public override string Glyph => "Sparkle";
 
         public override System.Windows.FrameworkElement CreateView() => new SetupView(Link, this);
 
@@ -110,12 +116,12 @@ namespace Duet
             {
                 remembered.Add(phone.Id);
                 Link.Settings.Save();
-                ShowToast("Hands-free extras are on", phone.Name + " can now start sharing and take control from this PC without a tap.");
+                ShowToast(PopupKind.Phone, "Hands-free extras are on", phone.Name + " can now start sharing and take control from this PC without a tap.");
             }
             else if (!grants.Complete && remembered.Remove(phone.Id))
             {
                 Link.Settings.Save();
-                ShowToast("An update reset " + Missing(grants) + " on " + phone.Name, "Connect the phone with a USB cable and run Hands-free extras again in Duet's settings.");
+                ShowToast(PopupKind.Phone, "An update reset " + Missing(grants) + " on " + phone.Name, "Connect the phone with a USB cable and run Hands-free extras again in Duet's settings.");
             }
             if (grants.LegacyWireless && !(grants.ProjectMedia && grants.Overlay) && !migrationTried && !Link.OverBluetooth) Migrate();
             Notify();
@@ -172,7 +178,8 @@ namespace Duet
                 else if (!await Task.Run(() =>
                 {
                     var granted = Grant(serials[0], Commands);
-                    if (granted) Grant(serials[0], Optional);
+                    if (granted)
+                        foreach (var command in Optional) Grant(serials[0], new[] { command });
                     return granted;
                 })) Problem = "The phone refused a setup command. On Xiaomi phones, also turn on USB debugging (Security settings) in Developer options, then try again.";
                 else

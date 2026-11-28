@@ -3,7 +3,6 @@ package com.projectgraphite.duet.core.link
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.MAX_LINE_BYTES
 import com.projectgraphite.duet.feature.clipboard.Clipboard
-import com.projectgraphite.duet.feature.files.Downloads
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,12 +59,12 @@ class LineIoTest {
     @Test
     fun copyExactlyStopsAtTheSize() {
         val output = ByteArrayOutputStream()
-        Downloads.copyExactly(ByteArrayInputStream(ByteArray(10) { it.toByte() }), output, 4)
+        copyExactly(ByteArrayInputStream(ByteArray(10) { it.toByte() }), output, 4)
         assertArrayEquals(byteArrayOf(0, 1, 2, 3), output.toByteArray())
     }
 
     @Test
     fun copyExactlyThrowsWhenTheInputEndsEarly() {
-        assertThrows(IOException::class.java) { Downloads.copyExactly(ByteArrayInputStream(ByteArray(3)), ByteArrayOutputStream(), 4) }
+        assertThrows(IOException::class.java) { copyExactly(ByteArrayInputStream(ByteArray(3)), ByteArrayOutputStream(), 4) }
     }
 }

@@ -143,6 +143,7 @@ namespace Duet.E2E
             Expect(retries[0] >= 1.5 && retries[0] <= 3 && retries[1] >= 3.5 && retries[1] <= 5.5, "retries after about 2 s, then 4 s");
             phoneSide.Dispose();
 
+            PopupsOn(PopupKind.Errors);
             var pendingAt = toasts.Count;
             await Until("the camera feature to retry", () => camera.State == CameraState.Starting, 10);
             phoneSide = await AcceptFakeStream();

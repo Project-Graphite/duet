@@ -1,14 +1,12 @@
 package com.projectgraphite.duet.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -19,24 +17,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.window.Dialog
 import com.projectgraphite.duet.core.ExtraState
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LocalToggle
-import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.PairedPc
-import com.projectgraphite.duet.core.SharedSetting
+import com.projectgraphite.duet.core.PopupKind
+import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.link.Link
+import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
 import com.projectgraphite.duet.feature.updates.UpdateRow
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
+import com.projectgraphite.duet.ui.design.ActionButton
+import com.projectgraphite.duet.ui.design.ButtonStyle
+import com.projectgraphite.duet.ui.design.ConfirmDialog
+import com.projectgraphite.duet.ui.design.Duet
+import com.projectgraphite.duet.ui.design.DuetButton
+import com.projectgraphite.duet.ui.design.DuetIcons
+import com.projectgraphite.duet.ui.design.Expandable
+import com.projectgraphite.duet.ui.design.ItemRow
+import com.projectgraphite.duet.ui.design.NavRow
+import com.projectgraphite.duet.ui.design.SectionTitle
+import com.projectgraphite.duet.ui.design.Shapes
+import com.projectgraphite.duet.ui.design.Space
+import com.projectgraphite.duet.ui.design.StatusBadge
+import com.projectgraphite.duet.ui.design.ToggleRow
+import com.projectgraphite.duet.ui.design.TypeScale
 
 @Composable
-fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: () -> Unit) {
+fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (() -> Unit)?) {
     val status by link.status.collectAsState()
     val values by link.settings.values.collectAsState()
     val pcs by link.trust.pcs.collectAsState()
@@ -47,57 +57,52 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
     val needs = rememberNeeds(link, resumeCount, homes)
     val connected = status.state == LinkState.Connected
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
-    val groups = buildList {
-        link.features.forEachIndexed { index, feature ->
-            if (feature.settings.isNotEmpty()) add((homes.getOrNull(index)?.card?.title ?: "") to feature.settings)
-        }
-    }
 
     PageScaffold("Settings", back) {
-        groups.forEach { (title, settings) ->
-            Section(title) {
-                if (!connected && settings.any { it.owner == Owner.Pc }) Text("Connect to your PC to change these.", style = Graphite.Small, color = Graphite.Muted)
-                settings.forEach { SettingRow(it, values[it.id], it.owner == Owner.Phone || connected) { value -> link.settings.change(it.id, value) } }
-            }
-        }
-        Section("Connection") {
-            ToggleRow("Stay available", null, stayAvailable) { link.preferences.stayAvailable.set(it) }
+        Group("Connection") {
+            ToggleRow("Stay available", "Keeps Duet reachable in the background.", stayAvailable) { link.preferences.stayAvailable.set(it) }
             link.settings.declared("link.stopOnLock")?.let { SettingRow(it, values[it.id], connected) { value -> link.settings.change(it.id, value) } }
-            Text("Paired PCs", style = Graphite.H3)
-            if (pcs.isEmpty()) Text("None yet", style = Graphite.Small, color = Graphite.Muted)
             pcs.forEach { paired ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(paired.name, style = Graphite.Body, modifier = Modifier.weight(1f))
-                    GraphiteButton("Forget", ButtonStyle.Danger, true, compact = true, description = "Forget ${paired.name}") { forgetting = paired }
+                    Column(Modifier.weight(1f)) {
+                        Text(paired.name, style = TypeScale.bodyStrong)
+                        Text("Paired PC", style = TypeScale.small, color = Duet.colors.textMuted)
+                    }
+                    DuetButton("Forget", ButtonStyle.Danger, true, compact = true, description = "Forget ${paired.name}") { forgetting = paired }
                 }
             }
+            if (pcs.isEmpty()) Text("No paired PC yet.", style = TypeScale.small, color = Duet.colors.textMuted)
         }
-        Section("Permissions") {
+        Group("Notification") {
+            link.settings.declared(NOTIFICATION_BUTTON)?.let { SettingRow(it, values[it.id], true) { value -> link.settings.change(it.id, value) } }
+            Text("Duet's notification shows this button while connected, next to Stop for whatever is running.", style = TypeScale.small, color = Duet.colors.textMuted)
+        }
+        Group("Permissions") {
             needs.all.forEach { need ->
                 val granted = need !in needs.missing
-                ItemRow(need.title, if (granted) null else need.why, badge = { StatusBadge(if (granted) "On" else "Off", if (granted) Graphite.Live else Graphite.Muted) }) {
-                    if (!granted) GraphiteButton(needs.label(need), ButtonStyle.Secondary, true, compact = true, description = "${needs.label(need)}: ${need.title}") { needs.answer(need) }
+                ItemRow(need.title, if (granted) null else need.why, badge = { StatusBadge(if (granted) "On" else "Off", if (granted) Duet.colors.positive else Duet.colors.textMuted) }) {
+                    if (!granted) DuetButton(needs.label(need), ButtonStyle.Secondary, true, compact = true, description = "${needs.label(need)}: ${need.title}") { needs.answer(need) }
                 }
             }
         }
         val extras = homes.flatMap(FeatureHome::extras)
         if (extras.isNotEmpty()) {
-            Section("Hands-free extras") {
-                Text("Optional. Set up once from Duet on your PC.", style = Graphite.Small, color = Graphite.Muted)
+            Group("Hands-free extras") {
+                Text("Optional. Set up once from Duet on your PC.", style = TypeScale.small, color = Duet.colors.textMuted)
                 extras.forEach { extra ->
                     val (more, setMore) = rememberExpanded("extra.${extra.title}")
                     Expandable(
                         extra.title, more, { setMore(!more) },
                         badge = {
                             when (extra.state) {
-                                ExtraState.On -> StatusBadge("On", Graphite.Live)
-                                ExtraState.Off -> StatusBadge("Off", Graphite.Muted)
-                                ExtraState.Reset -> StatusBadge("Turned off", Graphite.Wip)
+                                ExtraState.On -> StatusBadge("On", Duet.colors.positive)
+                                ExtraState.Off -> StatusBadge("Off", Duet.colors.textMuted)
+                                ExtraState.Reset -> StatusBadge("Turned off", Duet.colors.warning)
                             }
                         },
                     ) {
-                        if (extra.state == ExtraState.Reset) Text("Turned off since setup. Duet on your PC can turn it back on.", style = Graphite.Small)
-                        Text(extra.detail, style = Graphite.Small, color = Graphite.Muted)
+                        if (extra.state == ExtraState.Reset) Text("Turned off since setup. Duet on your PC can turn it back on.", style = TypeScale.small)
+                        Text(extra.detail, style = TypeScale.small, color = Duet.colors.textMuted)
                         extra.action?.let { ActionButton(it, ButtonStyle.Secondary, compact = true) }
                     }
                 }
@@ -105,17 +110,17 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
         }
         val extensions = homes.mapNotNull(FeatureHome::extension)
         if (extensions.isNotEmpty()) {
-            Section("Extensions") {
+            Group("Extensions") {
                 extensions.forEach { extension ->
-                    Text(extension.title, style = Graphite.H3)
-                    Text(extension.warning, style = Graphite.Small, color = Graphite.Wip)
+                    Text(extension.title, style = TypeScale.headline)
+                    Text(extension.warning, style = TypeScale.small, color = Duet.colors.warning)
                     extension.toggles.forEach { LocalToggleRow(it) }
                 }
             }
         }
-        Section("About") {
+        Group("About") {
             update?.let { UpdateRow(it) { open(ABOUT) } }
-            NavRow("Licences, privacy and terms", null) { open(ABOUT) }
+            NavRow("About Duet", null, icon = DuetIcons.info) { open(ABOUT) }
         }
     }
 
@@ -128,21 +133,12 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val (expanded, setExpanded) = rememberExpanded(title)
-    Surface(color = Graphite.Surface, shape = Graphite.CardShape, border = BorderStroke(1.dp, Graphite.Line), modifier = Modifier.fillMaxWidth()) {
-        Box(Modifier.padding(horizontal = Graphite.Space6, vertical = Graphite.Space2)) {
-            Expandable(title, expanded, { setExpanded(!expanded) }, Graphite.H3, content = content)
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        SectionTitle(title)
+        Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.m), content = content)
         }
-    }
-}
-
-@Composable
-private fun SettingRow(setting: SharedSetting, value: JsonPrimitive?, enabled: Boolean, change: (JsonPrimitive) -> Unit) {
-    if (setting.choices.isEmpty()) {
-        ToggleRow(setting.label, null, value?.booleanOrNull == true, enabled) { change(JsonPrimitive(it)) }
-    } else {
-        ChoiceRow(setting.label, setting.choices.map { it.label }, setting.choices.indexOfFirst { it.value == value }, enabled) { change(setting.choices[it].value) }
     }
 }
 
@@ -150,18 +146,4 @@ private fun SettingRow(setting: SharedSetting, value: JsonPrimitive?, enabled: B
 private fun LocalToggleRow(toggle: LocalToggle) {
     val checked by toggle.preference.state.collectAsState()
     ToggleRow(toggle.label, null, checked) { toggle.preference.set(it) }
-}
-
-@Composable
-fun ConfirmDialog(title: String, detail: String, confirm: String, dismiss: () -> Unit, accept: () -> Unit) {
-    Dialog(onDismissRequest = dismiss) {
-        Card {
-            Text(title, style = Graphite.H2, fontWeight = FontWeight.SemiBold)
-            Text(detail, style = Graphite.Small, color = Graphite.Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
-                GraphiteButton("Cancel", ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = dismiss)
-                GraphiteButton(confirm, ButtonStyle.Primary, true, Modifier.weight(1f), onClick = accept)
-            }
-        }
-    }
 }

@@ -3,12 +3,11 @@ package com.projectgraphite.duet.ui
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.toArgb
+import com.projectgraphite.duet.ui.design.DuetTheme
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.LinkService
 import com.projectgraphite.duet.link
@@ -19,7 +18,7 @@ class MainActivity : ComponentActivity() {
     private var shortcut: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(SystemBarStyle.dark(Graphite.Paper.toArgb()), SystemBarStyle.dark(Graphite.Paper.toArgb()))
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         preferFastestRefresh()
         if (savedInstanceState == null) take(intent)

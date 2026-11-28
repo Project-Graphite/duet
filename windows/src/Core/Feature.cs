@@ -27,19 +27,41 @@ namespace Duet
         }
 
         public event Action Changed;
-        public event Action<string, string, string> Toast;
+        public event Action<PopupKind, string, string, string> Toast;
+        public event Action<Toast> RichToast;
+        public event Action OpenRequested;
 
         public virtual bool HoldsRoute => false;
 
         public virtual string Title => null;
 
+        public virtual string Id => GetType().Name.Replace("Feature", "");
+
+        public virtual string Glyph => "Dashboard";
+
+        public virtual System.Windows.FrameworkElement CreateWidget() => null;
+
+        public virtual string WidgetSize => "small";
+
+        public virtual bool WidgetShown => Link.IsConnected;
+
         public virtual string Status => null;
 
         public virtual bool Active => false;
 
+        public virtual int Unread => 0;
+
+        public string ResultLine { get; private set; }
+
+        public bool ResultFailed { get; private set; }
+
+        public int Attention => Unread + (ResultFailed ? 1 : 0);
+
         public virtual IEnumerable<FeatureAction> TrayItems() => Enumerable.Empty<FeatureAction>();
 
         public virtual FeatureAction MainAction => TrayItems().FirstOrDefault();
+
+        public virtual FeatureAction Quick => null;
 
         public virtual System.Windows.FrameworkElement CreateView() => null;
 
@@ -59,6 +81,30 @@ namespace Duet
 
         protected void Notify() => Changed?.Invoke();
 
-        protected void ShowToast(string title, string text, string path = null) => Toast?.Invoke(title, text, path);
+        protected void ShowToast(PopupKind kind, string title, string text, string path = null) => Toast?.Invoke(kind, title, text, path);
+
+        protected void ShowToast(Toast toast) => RichToast?.Invoke(toast);
+
+        protected void ReportError(string title, string text, PopupKind kind = PopupKind.Errors) => Report(kind, true, title, text, null);
+
+        protected void ReportDone(string title, string text, string path = null) => Report(PopupKind.Errors, false, title, text, path);
+
+        void Report(PopupKind kind, bool failed, string title, string text, string path)
+        {
+            ResultLine = title + (title.EndsWith("…") ? " " : ". ") + text;
+            ResultFailed = failed;
+            ShowToast(kind, title, text, path);
+            Notify();
+        }
+
+        public void ClearResult()
+        {
+            if (ResultLine == null) return;
+            ResultLine = null;
+            ResultFailed = false;
+            Notify();
+        }
+
+        public void RequestOpen() => OpenRequested?.Invoke();
     }
 }

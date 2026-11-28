@@ -16,6 +16,8 @@ import android.os.SystemClock
 import android.view.Display
 import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.DashWidget
+import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.Item
@@ -73,8 +75,9 @@ class InfoFeature(private val host: FeatureHost) : Feature {
 
     override val home: Flow<FeatureHome> = combine(host.status, host.connectedPc, pc) { link, paired, rows ->
         FeatureHome(
+            widgets = if (link.state == LinkState.Connected && paired != null) listOf(DashWidget("pc", "PC", false) { PcWidget(paired.name, rows, it) }) else emptyList(),
             pages = if (link.state == LinkState.Connected && paired != null) {
-                listOf(Page("pc", "PC", paired.name, if (rows.isEmpty()) listOf(Note("Waiting for your PC's details.")) else rows.map { (label, value) -> Item(label, value) }))
+                listOf(Page("pc", "PC", paired.name, DuetIcons.monitor, if (rows.isEmpty()) listOf(Note("Waiting for your PC's details.")) else rows.map { (label, value) -> Item(label, value) }))
             } else {
                 emptyList()
             },

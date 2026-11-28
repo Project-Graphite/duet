@@ -29,7 +29,7 @@ namespace Duet
             else if (Level <= 15 && !batteryWarned)
             {
                 batteryWarned = true;
-                ShowToast(Link.Phone.Name + " battery is low", Level + "% left.");
+                ShowToast(PopupKind.Phone, Link.Phone.Name + " battery is low", Level + "% left.");
             }
             Notify();
         }

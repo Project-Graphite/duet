@@ -65,7 +65,7 @@ class ProtocolTest {
     @Test
     fun notificationUsesPackageField() {
         val json = DuetJson.encodeToString(NotificationPosted("k", "com.whatsapp", "WhatsApp", "Sam", "On my way", 1795000000000))
-        assertEquals("""{"key":"k","package":"com.whatsapp","app":"WhatsApp","title":"Sam","text":"On my way","time":1795000000000,"t":"notification"}""", json)
+        assertEquals("""{"key":"k","package":"com.whatsapp","app":"WhatsApp","title":"Sam","text":"On my way","time":1795000000000,"actions":[],"icon":"com.whatsapp","conversation":false,"t":"notification"}""", json)
     }
 
     @Test

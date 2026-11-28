@@ -30,4 +30,12 @@ class LinkTest {
         assertEquals("disconnected", streamRefusal(bridged = false, disconnected = true, sessionPc = null, pcId = "7f3c"))
         assertEquals("needs-wifi", streamRefusal(bridged = true, disconnected = false, sessionPc = "7f3c", pcId = "7f3c"))
     }
+
+    @Test
+    fun transfersNeedTheLiveSessionButNotWiFi() {
+        assertEquals(null, transferRefusal(disconnected = false, sessionPc = "7f3c", pcId = "7f3c"))
+        assertEquals("disconnected", transferRefusal(disconnected = true, sessionPc = "7f3c", pcId = "7f3c"))
+        assertEquals("no-session", transferRefusal(disconnected = false, sessionPc = null, pcId = "7f3c"))
+        assertEquals("no-session", transferRefusal(disconnected = false, sessionPc = "a1b2", pcId = "7f3c"))
+    }
 }

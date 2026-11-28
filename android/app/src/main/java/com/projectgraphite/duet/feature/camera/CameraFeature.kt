@@ -13,7 +13,13 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.DuetNotifications
+import com.projectgraphite.duet.core.PopupKind
+import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.Quick
+import com.projectgraphite.duet.core.QuickState
+import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -64,15 +70,12 @@ class CameraFeature(private val host: FeatureHost) : Feature {
 
     override val streamTypes = setOf("camera")
     override val actions = setOf(STOP_CAMERA)
+    override val module = Module("camera", "Camera", DuetIcons.camera)
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it == CameraState.Streaming) Ongoing({ pcName -> "Camera on $pcName" }, "Stop camera", STOP_CAMERA) else null
     }
 
-    init {
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(REQUESTS_CHANNEL, "Camera requests", NotificationManager.IMPORTANCE_HIGH))
-    }
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
@@ -125,6 +128,18 @@ class CameraFeature(private val host: FeatureHost) : Feature {
                     detail = if (overBluetooth) "Needs Wi-Fi to stream." else null,
                 )
             },
+            quick = listOf(
+                Quick(
+                    "Camera", DuetIcons.camera,
+                    when {
+                        camera == CameraState.Streaming -> QuickState.On
+                        camera != CameraState.Idle -> QuickState.Busy
+                        offered -> QuickState.On
+                        else -> QuickState.Off
+                    },
+                    link.unavailable.takeIf { camera != CameraState.Streaming },
+                ) { if (camera == CameraState.Streaming) endStream() else host.settings.change(ENABLED, JsonPrimitive(!offered)) },
+            ),
             waiting = if (camera == CameraState.Tap) Waiting("Your PC wants to use the camera", HomeAction("Start camera") { context.startActivity(startCamera) }) else null,
             needs = listOf(Need("Camera", "Lets your PC use this phone as a webcam.", listOf(Manifest.permission.CAMERA), onFirstUse = true, wanted = camera == CameraState.Permission)),
         )
@@ -196,7 +211,7 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         stream.pending(reason)
         notifications.show(
             REQUEST_ID,
-            NotificationCompat.Builder(context, REQUESTS_CHANNEL)
+            NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
                 .setSmallIcon(R.drawable.ic_stat_duet)
                 .setContentTitle(title)
                 .setContentText(text)
@@ -221,7 +236,6 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         const val STOP_CAMERA = "com.projectgraphite.duet.STOP_CAMERA"
         const val ENABLED = "camera.enabled"
         const val FACING = "camera.facing"
-        const val REQUESTS_CHANNEL = "camera"
         const val REQUEST_ID = 1
         const val START_TIMEOUT_MILLIS = 60_000L
         const val TRAMPOLINE_MILLIS = 5_000L

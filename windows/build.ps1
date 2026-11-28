@@ -27,6 +27,7 @@ if (-not (Test-Path $scrcpyZip) -or (Get-FileHash $scrcpyZip -Algorithm SHA256).
     if ($actual -ne $scrcpySha256) { Remove-Item $scrcpyZip; throw "scrcpy download has SHA-256 $actual, expected $scrcpySha256" }
 }
 
+& (Join-Path (Split-Path $PSScriptRoot) "tools\generate-design.ps1") -Kotlin "" -CSharp (Join-Path $PSScriptRoot "src\Ui\Design\DesignTokens.g.cs") -Namespace Duet
 . (Join-Path $PSScriptRoot "compiler.ps1")
 
 $icon = Join-Path $PSScriptRoot "assets\app.ico"

@@ -6,13 +6,13 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <TextBlock Style='{StaticResource PageTitle}' Text='Clipboard'/>
-  <Border Style='{StaticResource Card}'>
+  <TextBlock Style='{DynamicResource PageTitle}' Text='Clipboard'/>
+  <Border Style='{DynamicResource Panel}'>
     <StackPanel>
-      <TextBlock Style='{StaticResource CardTitle}' Text='Clipboard sync'/>
-      <Border Style='{StaticResource Segments}'><StackPanel x:Name='ModeOptions' Orientation='Horizontal'/></Border>
-      <TextBlock x:Name='ModeNote' Style='{StaticResource Small}' Margin='0,8,0,0'/>
-      <Button x:Name='SendButton' Style='{StaticResource Secondary}' Margin='0,16,0,0' Content='Send clipboard now'/>
+      <TextBlock Style='{DynamicResource Headline}' Text='Clipboard sync'/>
+      <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='ModeOptions' Orientation='Horizontal'/></Border>
+      <TextBlock x:Name='ModeNote' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>
+      <Button x:Name='SendButton' Style='{DynamicResource Button}' Margin='0,16,0,0' Content='Send clipboard now'/>
     </StackPanel>
   </Border>
 </StackPanel>";

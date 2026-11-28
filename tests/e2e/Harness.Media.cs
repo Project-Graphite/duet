@@ -185,6 +185,14 @@ namespace Duet.E2E
             phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
             phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
             await Until("the screen to wait on a tap", () => screen.Waiting == "tap", 5);
+            Expect(toasts.Count == mark, "no tap pop-up while pop-ups are off");
+            PopupsOn(PopupKind.Errors);
+            phoneSide.Write(Json.Message("streamPending", "reason", "consent"));
+            await Until("the screen to wait on consent", () => screen.Waiting == "consent", 5);
+            Expect(toasts.Skip(mark).Count(t => t.Item1.StartsWith("Allow screen sharing on")) == 1, "one consent pop-up once Errors and transfers is on");
+            phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
+            phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
+            await Until("the screen to wait on a tap again", () => screen.Waiting == "tap", 5);
             await Task.Delay(500);
             Expect(toasts.Skip(mark).Count(t => t.Item1.StartsWith("Tap Duet on")) == 1, "one tap toast for repeated pending lines");
             Snapshot(shell, "40-screen-waiting");
@@ -251,6 +259,15 @@ namespace Duet.E2E
             await Until("portrait frames decoded after the rotation", () => screen.Latency?.Count >= decoded + 30, 5);
             Console.WriteLine("  mirror window: " + screen.Latency.Value.Count + " frames decoded, " + screen.Latency.Value.Dropped + " dropped, portrait client " + Client(window).Right + "x" + Client(window).Bottom);
 
+            var dropped = new List<string[]>();
+            Action<string[]> record = dropped.Add;
+            link.FilesDropped += record;
+            var droppedPaths = new[] { @"C:\duet-e2e\missing one.txt", @"C:\duet-e2e\two.png" };
+            Expect(PostMessage(window, 0x0233, DropHandle(droppedPaths), IntPtr.Zero), "to post WM_DROPFILES to the mirror window");
+            await Until("the files dropped on the mirror window to reach the link", () => dropped.Count == 1, 5);
+            link.FilesDropped -= record;
+            Expect(dropped[0].SequenceEqual(droppedPaths), "the dropped paths as given, got " + string.Join(" | ", dropped[0]));
+
             Post(window, WindowMessage.Close, 0, IntPtr.Zero);
             await Until("closing the window to stop the stream", () => screen.State == StreamState.Idle && phoneSide.EndReason != null, 5);
             await PcState("screenState", "idle");
@@ -263,6 +280,7 @@ namespace Duet.E2E
             phoneSide.Write(Json.Message("rejected", "reason", "declined"));
             await PcState("screenState", "idle", "declined");
             await Toasted("Showing the screen stopped", mark, 5);
+            Expect(screen.ResultLine == "Showing the screen stopped. Sharing was declined on the phone." && screen.ResultFailed && screen.Attention == 1 && Badge(shell, "Screen") == "1", "the stop reason kept as a line in the view and counted on the rail item, got " + screen.ResultLine);
             Snapshot(shell, "44-screen-declined");
             phoneSide.Dispose();
             await AcceptFakeReconnect();
@@ -316,6 +334,11 @@ namespace Duet.E2E
             audio.Start();
             var (phoneSide, _) = await AcceptFirstLine("audio");
             await PcState("audioState", "connecting");
+            phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
+            await Until("the audio to wait on a tap", () => audio.Waiting == "tap", 5);
+            await Task.Delay(300);
+            Expect(toasts.Count == mark, "no tap pop-up while pop-ups are off");
+            PopupsOn(PopupKind.Errors);
             phoneSide.Write(Json.Message("streamPending", "reason", "consent"));
             phoneSide.Write(Json.Message("streamPending", "reason", "consent"));
             await Until("the audio to wait on consent", () => audio.Waiting == "consent", 5);
@@ -388,6 +411,13 @@ namespace Duet.E2E
             var settings = link.Settings;
             var mark = toasts.Count;
             fakeSession.Write(Grants(true, true, true, false, false));
+            await Until("the phone remembered as set up", () => settings.HandsFreePhones.Contains(FakePhone.Id), 5);
+            fakeSession.Write(Grants(true, false, true, true, false));
+            await Until("the phone forgotten after the reset", () => !settings.HandsFreePhones.Contains(FakePhone.Id), 5);
+            await Task.Delay(300);
+            Expect(toasts.Count == mark, "no hands-free pop-ups while pop-ups are off");
+            PopupsOn(PopupKind.Phone);
+            fakeSession.Write(Grants(true, true, true, false, false));
             await Toasted("Hands-free extras are on", mark, 5);
             Expect(link.Grants.Complete && settings.HandsFreePhones.Contains(FakePhone.Id) && Settings.Load().HandsFreePhones.Contains(FakePhone.Id), "the phone remembered as set up, in memory and in settings.json");
             fakeSession.Write(Grants(true, true, true, true, false));
@@ -404,6 +434,14 @@ namespace Duet.E2E
                 Navigate(window, "Hands-free extras");
                 Func<string, string> badge = name => (string)OnPage<ContentControl>(window, name).Content;
                 Expect(badge("ProjectMediaBadge") == "On" && badge("OverlayBadge") == "Off" && badge("SecureSettingsBadge") == "On", "the page to show the reset grant as off and the others as on, got " + badge("ProjectMediaBadge") + " / " + badge("OverlayBadge") + " / " + badge("SecureSettingsBadge"));
+                Expect(OnPage<DockPanel>(window, "DndAccessRow").Visibility == Visibility.Collapsed && OnPage<DockPanel>(window, "AllFilesRow").Visibility == Visibility.Collapsed, "the Do Not Disturb and files rows to stay hidden while the phone does not report them");
+                var extras = Grants(true, true, true, true, false);
+                extras["dndAccess"] = true;
+                extras["allFiles"] = false;
+                fakeSession.Write(extras);
+                await Until("the two optional rows", () => OnPage<DockPanel>(window, "DndAccessRow").Visibility == Visibility.Visible && badge("DndAccessBadge") == "On" && badge("AllFilesBadge") == "Optional" && OnPage<DockPanel>(window, "AllFilesRow").Visibility == Visibility.Visible, 5);
+                fakeSession.Write(Grants(true, false, true, true, false));
+                await Until("the optional rows to hide again", () => OnPage<DockPanel>(window, "DndAccessRow").Visibility == Visibility.Collapsed, 5);
                 await Until("the USB check to report the missing setup tool", () => Of<SetupFeature>().Usb == UsbState.ToolMissing, 5);
                 Snapshot(window, "30-hands-free-partial");
                 Expect(OnPage<TextBlock>(window, "Step1Text").Text == "Duet's setup tool is missing. Reinstall Duet." && !OnPage<Button>(window, "RunButton").IsEnabled, "the missing adb to be reported in the first step, with Set up waiting for the steps, got " + OnPage<TextBlock>(window, "Step1Text").Text);

@@ -80,7 +80,7 @@ Type: filesandordirs; Name: "{app}\legal"
 Type: files; Name: "{autodesktop}\Duet.lnk"; Tasks: not desktopicon
 
 [Icons]
-Name: "{autoprograms}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android phone's audio, screen and notifications on this PC"
+Name: "{autoprograms}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android phone's audio, screen and notifications on this PC"; AppUserModelID: "ProjectGraphite.Duet"
 Name: "{autodesktop}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android phone's audio, screen and notifications on this PC"; Tasks: desktopicon
 
 [Run]

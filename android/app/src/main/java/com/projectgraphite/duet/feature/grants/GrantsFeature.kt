@@ -1,6 +1,9 @@
 package com.projectgraphite.duet.feature.grants
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
+import android.os.Build
+import android.os.Environment
 import android.content.Intent
 import android.provider.Settings
 import androidx.core.net.toUri
@@ -100,6 +103,8 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
         return Grants(
             projectMedia, overlay, secureSettings, host.control?.active?.value == true, secureSettings && !(projectMedia && overlay),
             context.packageManager.canRequestPackageInstalls(),
+            context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted,
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager(),
         )
     }
 }

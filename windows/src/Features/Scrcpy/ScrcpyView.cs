@@ -6,34 +6,34 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <TextBlock Style='{StaticResource PageTitle}' Text='USB mirroring'/>
-  <TextBlock Style='{StaticResource Lead}' Text='Needs USB debugging on the phone.'/>
-  <Border Style='{StaticResource Card}'>
+  <TextBlock Style='{DynamicResource PageTitle}' Text='USB mirroring'/>
+  <TextBlock Style='{DynamicResource Lead}' Text='Needs USB debugging on the phone.'/>
+  <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{StaticResource Badge}'/>
-        <TextBlock Style='{StaticResource CardTitle}' Text='Mirror over USB'/>
+        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
+        <TextBlock Style='{DynamicResource Headline}' Text='Mirror over USB'/>
       </DockPanel>
-      <TextBlock x:Name='StatusText' Style='{StaticResource Body}' Margin='0,8,0,0'/>
-      <Button x:Name='MainButton' Style='{StaticResource Primary}' Margin='0,16,0,0'/>
+      <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' Margin='0,8,0,0'/>
+      <Button x:Name='MainButton' Style='{DynamicResource AccentButton}' Margin='0,16,0,0'/>
     </StackPanel>
   </Border>
-  <Border Style='{StaticResource Card}'>
-    <Expander Style='{StaticResource Disclosure}' Header='Quality'>
+  <Border Style='{DynamicResource Panel}'>
+    <Expander Style='{DynamicResource Disclosure}' Header='Quality'>
       <StackPanel>
-        <TextBlock Style='{StaticResource Body}' Text='Picture quality'/>
-        <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='BitrateOptions' Orientation='Horizontal'/></Border>
-        <TextBlock Style='{StaticResource Body}' Text='Frame rate'/>
-        <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
-        <TextBlock Style='{StaticResource Body}' Text='Resolution'/>
-        <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='SizeOptions' Orientation='Horizontal'/></Border>
-        <TextBlock Style='{StaticResource Body}' Text='Audio delay'/>
-        <Border Style='{StaticResource Segments}' Margin='0,8,0,20'><StackPanel x:Name='BufferOptions' Orientation='Horizontal'/></Border>
-        <ToggleButton x:Name='ScreenOffSwitch' Style='{StaticResource ToggleRow}' Margin='0' Content='Turn the phone screen off while mirroring'/>
+        <TextBlock Style='{DynamicResource Body}' Text='Picture quality'/>
+        <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='BitrateOptions' Orientation='Horizontal'/></Border>
+        <TextBlock Style='{DynamicResource Body}' Text='Frame rate'/>
+        <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
+        <TextBlock Style='{DynamicResource Body}' Text='Resolution'/>
+        <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='SizeOptions' Orientation='Horizontal'/></Border>
+        <TextBlock Style='{DynamicResource Body}' Text='Audio delay'/>
+        <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,20'><StackPanel x:Name='BufferOptions' Orientation='Horizontal'/></Border>
+        <ToggleButton x:Name='ScreenOffSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Turn the phone screen off while mirroring'/>
       </StackPanel>
     </Expander>
   </Border>
-  <TextBlock x:Name='EngineText' Style='{StaticResource Small}'/>
+  <TextBlock x:Name='EngineText' Style='{DynamicResource Muted}'/>
 </StackPanel>";
 
         readonly ScrcpyFeature scrcpy;
@@ -59,7 +59,7 @@ namespace Duet
 
         public override void Render()
         {
-            Badge("StateBadge", scrcpy.Running ? "On" : scrcpy.Starting ? "Starting" : "Off", scrcpy.Running ? "Live" : scrcpy.Starting ? "Wip" : "Muted");
+            Badge("StateBadge", scrcpy.Running ? "On" : scrcpy.Starting ? "Starting" : "Off", scrcpy.Running ? "Positive" : scrcpy.Starting ? "Warning" : "TextMuted");
             Text("StatusText", scrcpy.Status ?? (Link.Phone == null ? "No phone paired" : "Ready"));
             ShowAction("MainButton", Link.Phone == null ? null : scrcpy.MainAction);
         }

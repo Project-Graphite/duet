@@ -6,7 +6,15 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.ActionReceiver
+import com.projectgraphite.duet.core.PopupKind
+import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.Quick
+import com.projectgraphite.duet.core.QuickState
+import com.projectgraphite.duet.ui.design.DuetIcons
+
+import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.post
@@ -33,13 +41,9 @@ class RingFeature(private val host: FeatureHost) : Feature {
     }
 
     override val messageTypes = setOf("ring", "stopRing", "pcRingState")
-    override val actions = setOf(STOP_RING)
-
-    init {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.deleteNotificationChannel("ring")
-        manager.createNotificationChannel(NotificationChannel(RING_CHANNEL, "Ringing", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) })
-    }
+    override val actions = setOf(STOP_RING, RING_PC)
+    override val module = Module("find", "Find my device", DuetIcons.locate)
+    override val quickActions = listOf(QuickAction("ring", "Ring PC") { ActionReceiver.intent(it, RING_PC) })
 
     override fun stop() = ringer.stop()
 
@@ -60,6 +64,8 @@ class RingFeature(private val host: FeatureHost) : Feature {
     }
 
     override val home: Flow<FeatureHome> = combine(host.status, phoneRinging, pcRinging) { link, phone, pc ->
+        val ring = { host.post(PcCommand(if (pc) "stopRingPc" else "ringPc")) }
+        val lock = { host.post(PcCommand("lockPc")) }
         FeatureHome(
             card = FeatureCard(
                 "Find my device",
@@ -72,18 +78,24 @@ class RingFeature(private val host: FeatureHost) : Feature {
                 if (phone || pc) Tone.Live else Tone.Calm,
                 listOfNotNull(
                     if (phone) HomeAction("Stop ringing") { ringer.stop() } else null,
-                    HomeAction(if (pc) "Stop ringing PC" else "Ring PC", link.unavailable, if (pc) null else "Ringing your PC") { host.post(PcCommand(if (pc) "stopRingPc" else "ringPc")) },
-                    HomeAction("Lock PC", link.unavailable, "PC locked") { host.post(PcCommand("lockPc")) },
+                    HomeAction(if (pc) "Stop ringing PC" else "Ring PC", link.unavailable, if (pc) null else "Ringing your PC") { ring() },
+                    HomeAction("Lock PC", link.unavailable, "PC locked") { lock() },
                 ),
+            ),
+            quick = listOf(
+                Quick("Ring PC", DuetIcons.locate, if (pc) QuickState.On else QuickState.Off, link.unavailable) { ring() },
+                Quick("Lock PC", DuetIcons.lock, unavailable = link.unavailable) { lock() },
             ),
         )
     }
 
-    override fun perform(intent: Intent) = ringer.stop()
+    override fun perform(intent: Intent) {
+        if (intent.action == RING_PC) host.post(PcCommand("ringPc")) else ringer.stop()
+    }
 
     private fun showRinging() = notifications.show(
         RING_ID,
-        NotificationCompat.Builder(context, RING_CHANNEL)
+        NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Ringing))
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle("Your PC is ringing this phone")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -98,6 +110,7 @@ class RingFeature(private val host: FeatureHost) : Feature {
 
     private companion object {
         const val STOP_RING = "com.projectgraphite.duet.STOP_RING"
+        const val RING_PC = "com.projectgraphite.duet.RING_PC"
         const val RING_ID = 3
         const val RING_CHANNEL = "ringing"
     }

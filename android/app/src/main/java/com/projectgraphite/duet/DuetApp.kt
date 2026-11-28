@@ -18,6 +18,12 @@ import com.projectgraphite.duet.feature.notifications.NotificationsFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
+import com.projectgraphite.duet.feature.media.MediaFeature
+import com.projectgraphite.duet.feature.status.StatusFeature
+import com.projectgraphite.duet.feature.photos.PhotosFeature
+import com.projectgraphite.duet.feature.messages.MessagesFeature
+import com.projectgraphite.duet.feature.calls.CallsFeature
+import com.projectgraphite.duet.feature.storage.StorageFeature
 
 class DuetApp : Application() {
     val link: Link by lazy {
@@ -36,6 +42,12 @@ class DuetApp : Application() {
                 InfoFeature(host),
                 BeaconFeature(host),
                 UpdatesFeature(host),
+                MediaFeature(host),
+                StatusFeature(host),
+                PhotosFeature(host),
+                MessagesFeature(host),
+                CallsFeature(host),
+                StorageFeature(host),
             )
         }
     }

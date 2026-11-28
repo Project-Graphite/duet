@@ -50,6 +50,26 @@ namespace Duet.E2E
             return new FakeSession(client, stream);
         }
 
+        public async Task<(FakeSession, Dictionary<string, object>)> AcceptHelloAsync(int seconds)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(seconds);
+            while (true)
+            {
+                FakeSession session;
+                try
+                {
+                    session = await AcceptAsync(Math.Max(1, (int)(deadline - DateTime.UtcNow).TotalSeconds));
+                }
+                catch (IOException) when (DateTime.UtcNow < deadline)
+                {
+                    continue;
+                }
+                var first = await session.ReadAsync(10);
+                if (first?.Str("t") == "hello") return (session, first);
+                session.Dispose();
+            }
+        }
+
         public async Task<(TcpClient, SslStream)> AcceptRawAsync(int seconds)
         {
             var accept = listener.AcceptTcpClientAsync();

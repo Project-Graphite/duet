@@ -20,22 +20,15 @@ object DuetNotifications {
     const val PAGE = "com.projectgraphite.duet.PAGE"
 
     private const val LINK_CHANNEL = "link"
-    private const val PAIRING_CHANNEL = "pairing"
-    private const val CAPTURE_CHANNEL = "capture"
 
     fun createChannels(context: Context) {
-        context.getSystemService(NotificationManager::class.java).createNotificationChannels(
-            listOf(
-                NotificationChannel(LINK_CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW),
-                NotificationChannel(PAIRING_CHANNEL, "Pairing requests", NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel(CAPTURE_CHANNEL, "Screen and audio requests", NotificationManager.IMPORTANCE_HIGH),
-            )
-        )
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(LINK_CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW))
+        Popups.create(context)
     }
 
     fun showCaptureRequest(context: Context, title: String, open: PendingIntent) = notify(
         context, CAPTURE_ID,
-        NotificationCompat.Builder(context, CAPTURE_CHANNEL)
+        NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle(title)
             .setContentText("Tap to allow")
@@ -74,7 +67,7 @@ object DuetNotifications {
 
     fun showDisclosure(context: Context) = notify(
         context, DISCLOSURE_ID,
-        NotificationCompat.Builder(context, CAPTURE_CHANNEL)
+        NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle("Your PC is asking to share")
             .setContentText("Open Duet to read what is shared and agree once")
@@ -95,7 +88,7 @@ object DuetNotifications {
 
     fun showPairing(context: Context, pairing: PendingPairing) = notify(
         context, PAIRING_ID,
-        NotificationCompat.Builder(context, PAIRING_CHANNEL)
+        NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Pairing))
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle("Pair with ${pairing.pcName}?")
             .setContentText("Check that your PC shows ${pairing.formattedCode}")
@@ -116,7 +109,7 @@ object DuetNotifications {
 
     fun showOutdatedPc(context: Context, pcName: String) = notify(
         context, OUTDATED_PC_ID,
-        NotificationCompat.Builder(context, PAIRING_CHANNEL)
+        NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Pairing))
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle("Update Duet on $pcName")
             .setContentText("That PC runs an older Duet that can't pair with this phone.")

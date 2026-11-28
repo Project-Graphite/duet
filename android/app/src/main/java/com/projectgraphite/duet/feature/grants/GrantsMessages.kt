@@ -10,6 +10,8 @@ data class Grants(
     val accessibility: Boolean,
     val legacyWireless: Boolean,
     val installUpdates: Boolean,
+    val dndAccess: Boolean,
+    val allFiles: Boolean,
     val t: String = "grants",
 )
 

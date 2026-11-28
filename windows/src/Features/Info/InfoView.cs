@@ -10,8 +10,8 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <TextBlock Style='{StaticResource PageTitle}' Text='Phone'/>
-  <ContentControl x:Name='NoInfo' Style='{StaticResource Empty}' Content='Connect your phone to see its details'/>
+  <TextBlock Style='{DynamicResource PageTitle}' Text='Phone'/>
+  <ContentControl x:Name='NoInfo' Style='{DynamicResource Empty}' Content='Connect your phone to see its details'/>
   <StackPanel x:Name='Groups'/>
 </StackPanel>";
 
@@ -66,17 +66,17 @@ namespace Duet
             var shown = rows.Where(row => !string.IsNullOrEmpty(row.Item2)).ToList();
             if (shown.Count == 0) return;
             var body = new StackPanel();
-            body.Children.Add(new TextBlock { Text = title, Style = Look("CardTitle"), Margin = new Thickness(0, 0, 0, 8) });
+            body.Children.Add(new TextBlock { Text = title, Style = Look("Headline"), Margin = new Thickness(0, 0, 0, 8) });
             foreach (var row in shown)
             {
                 var line = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
                 var value = new TextBlock { Text = row.Item2, Style = Look("Body"), TextAlignment = TextAlignment.Right };
                 DockPanel.SetDock(value, Dock.Right);
                 line.Children.Add(value);
-                line.Children.Add(new TextBlock { Text = row.Item1, Style = Look("Small"), VerticalAlignment = VerticalAlignment.Center });
+                line.Children.Add(new TextBlock { Text = row.Item1, Style = Look("Muted"), VerticalAlignment = VerticalAlignment.Center });
                 body.Children.Add(line);
             }
-            groups.Children.Add(new Border { Style = Look("Card"), Child = body });
+            groups.Children.Add(new Border { Style = Look("Panel"), Child = body });
         }
     }
 }

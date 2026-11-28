@@ -11,9 +11,14 @@ namespace Duet
         public FilesFeature(PhoneLink link) : base(link)
         {
             link.On("fileOffer", OnFileOffer);
+            link.FilesDropped += SendFiles;
+            Storage = new StorageBrowser(link, Notify);
         }
 
+        public StorageBrowser Storage { get; }
+
         public override string Title => "Files";
+        public override string Glyph => "Folder";
         public override string Status => Link.IsConnected ? "Ready" : null;
 
         public override IEnumerable<FeatureAction> TrayItems()
@@ -43,15 +48,15 @@ namespace Duet
             var name = message.Str("name") ?? "file";
             var size = message.TryGetValue("size", out var given) && (given is int || given is long) ? Convert.ToInt64(given) : -1;
             if (size < 0) return;
-            ShowToast("Receiving from " + phone.Name + "…", name);
+            ReportDone("Receiving from " + phone.Name + "…", name);
             Task.Run(() => FileTransfer.Fetch(phone, Link.PcId, route, message.Str("id"), name, size)).ContinueWith(fetched => Link.OnUi(() =>
             {
                 if (fetched.IsFaulted)
                 {
                     Log.Write("file fetch: " + Log.Describe(fetched.Exception));
-                    ShowToast("Could not receive " + name, fetched.Exception.GetBaseException().Message);
+                    ReportError("Could not receive " + name, fetched.Exception.GetBaseException().Message);
                 }
-                else ShowToast("Received from " + phone.Name, Path.GetFileName(fetched.Result) + " is in Downloads\\Duet.", fetched.Result);
+                else ReportDone("Received from " + phone.Name, Path.GetFileName(fetched.Result) + " is in Downloads\\Duet.", fetched.Result);
             }));
         }
 
@@ -59,14 +64,14 @@ namespace Duet
         {
             if (!Link.IsConnected)
             {
-                ShowToast("Could not send files", "Your phone isn't connected to Duet right now.");
+                ReportError("Could not send files", "Your phone isn't connected to Duet right now.");
                 return;
             }
             var phone = Link.Phone;
             var route = Link.Route;
             var files = paths.Where(File.Exists).ToList();
             if (files.Count == 0) return;
-            ShowToast(files.Count == 1 ? "Sending " + Path.GetFileName(files[0]) + " to " + phone.Name + "…" : "Sending " + files.Count + " files to " + phone.Name + "…",
+            ReportDone(files.Count == 1 ? "Sending " + Path.GetFileName(files[0]) + " to " + phone.Name + "…" : "Sending " + files.Count + " files to " + phone.Name + "…",
                 route.IsBluetooth ? "Files travel slowly over Bluetooth. Duet tells you when they're on your phone." : "Duet tells you when they're on your phone.");
             Task.Run(() =>
             {
@@ -76,9 +81,9 @@ namespace Duet
                 if (sent.IsFaulted)
                 {
                     Log.Write("file send: " + Log.Describe(sent.Exception));
-                    ShowToast("Could not send to " + phone.Name, sent.Exception.GetBaseException().Message);
+                    ReportError("Could not send to " + phone.Name, sent.Exception.GetBaseException().Message);
                 }
-                else ShowToast("Sent to " + phone.Name, files.Count == 1 ? Path.GetFileName(files[0]) + " is in Downloads/Duet on your phone." : files.Count + " files are in Downloads/Duet on your phone.");
+                else ReportDone("Sent to " + phone.Name, files.Count == 1 ? Path.GetFileName(files[0]) + " is in Downloads/Duet on your phone." : files.Count + " files are in Downloads/Duet on your phone.");
             }));
         }
     }

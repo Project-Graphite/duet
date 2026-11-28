@@ -29,8 +29,7 @@ namespace Duet.E2E
         async Task ReconnectFakeAs(string app)
         {
             fakeSession.Dispose();
-            fakeSession = await fake.AcceptAsync(25);
-            await fakeSession.ReadAsync(10);
+            (fakeSession, _) = await fake.AcceptHelloAsync(25);
             var welcome = FakePhone.Welcome;
             welcome["app"] = app;
             fakeSession.Write(welcome);
@@ -58,6 +57,7 @@ namespace Duet.E2E
                 Expect(File.ReadAllBytes(Path.Combine(folder, "1.3.2", "Duet-Setup-1.3.2.exe")).SequenceEqual(setup) && File.ReadAllBytes(Path.Combine(folder, "1.3.2", "Duet-1.3.2.apk")).SequenceEqual(apk), "both files verified in updates\\1.3.2");
                 Expect(updates.Notes.StartsWith("What's new\nFaster updates") && System.Text.Encoding.UTF8.GetByteCount(updates.Notes) <= 8192, "plain notes capped at 8 KiB");
                 Expect(updates.TrayItems().Single().Label == "Update to 1.3.2", "the tray item");
+                Expect(!toasts.Any(t => t.Item1.StartsWith("Duet 1.3.2")) && updates.Unread == 1, "no update pop-up while pop-ups are off, the update counted for the tray");
                 var window = new MainWindow(link, features);
                 try
                 {
@@ -101,6 +101,12 @@ namespace Duet.E2E
                 Expect(await CheckAgainst(server, "v1.3.3", Asset("Duet-Setup-1.3.3.exe", server.Url("127.0.0.1", "/files/Duet-Setup-1.3.3.exe"), setup, size: 65L * 1024 * 1024)) == UpdateState.Failed
                     && updates.Summary == "Couldn't check: Duet-Setup-1.3.3.exe is too large", "an oversized asset refused, got " + updates.Summary);
                 Expect(updates.Notice == null && !updates.TrayItems().Any(), "no update notice after a failure");
+
+                PopupsOn(PopupKind.Updates);
+                var mark = toasts.Count;
+                server.Files["/files/Duet-Setup-1.3.4.exe"] = setup;
+                Expect(await CheckAgainst(server, "v1.3.4", Asset("Duet-Setup-1.3.4.exe", server.Url("127.0.0.1", "/files/Duet-Setup-1.3.4.exe"), setup)) == UpdateState.Ready, "a newer release ready again");
+                await Toasted("Duet 1.3.4 is ready", mark, 5);
             }
         }
     }

@@ -1,5 +1,8 @@
 package com.projectgraphite.duet.core.link
 
+import android.util.Log
+import com.projectgraphite.duet.core.LOG_TAG
+
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -29,8 +32,12 @@ internal class Session(private val socket: SSLSocket, private val output: Output
         }
     }
 
-    fun enqueue(line: String) {
-        outbox.trySend(line)
+    fun enqueue(line: String): Boolean {
+        if (!fitsOnOneLine(line)) {
+            Log.i(LOG_TAG, "Dropped a message of ${line.length} characters that does not fit on one line")
+            return false
+        }
+        return outbox.trySend(line).isSuccess
     }
 
     fun record(cause: String) {

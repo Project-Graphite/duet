@@ -12,7 +12,7 @@ namespace Duet
         public static readonly TimeSpan PairingSilenceLimit = TimeSpan.FromSeconds(75);
 
         readonly TlsChannel channel;
-        readonly BlockingCollection<Dictionary<string, object>> outbox = new BlockingCollection<Dictionary<string, object>>();
+        readonly BlockingCollection<byte[]> outbox = new BlockingCollection<byte[]>();
         Timer pinger;
         int closed;
         string finishReason;
@@ -40,12 +40,23 @@ namespace Duet
             pinger = new Timer(_ => Ping(), null, PingEvery, PingEvery);
         }
 
-        public void Send(Dictionary<string, object> message)
+        public bool Send(Dictionary<string, object> message)
         {
+            byte[] frame;
+            try
+            {
+                frame = TlsChannel.Encode(message);
+            }
+            catch (InvalidDataException error)
+            {
+                Log.Write("session: refused to send, " + Log.Describe(error));
+                return false;
+            }
             lock (outbox)
             {
-                if (!outbox.IsAddingCompleted) outbox.Add(message);
+                if (!outbox.IsAddingCompleted) outbox.Add(frame);
             }
+            return true;
         }
 
         public void Finish(Dictionary<string, object> message, string reason)
@@ -54,7 +65,7 @@ namespace Duet
             {
                 if (outbox.IsAddingCompleted) return;
                 finishReason = reason;
-                outbox.Add(message);
+                outbox.Add(TlsChannel.Encode(message));
                 outbox.CompleteAdding();
             }
         }
@@ -73,7 +84,7 @@ namespace Duet
         {
             try
             {
-                foreach (var message in outbox.GetConsumingEnumerable()) channel.WriteLine(message);
+                foreach (var frame in outbox.GetConsumingEnumerable()) channel.WriteFrame(frame);
                 Close(finishReason);
             }
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidOperationException)

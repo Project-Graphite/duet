@@ -15,6 +15,7 @@ namespace Duet
     {
         const SslProtocols Tls12And13 = SslProtocols.Tls12 | (SslProtocols)12288;
         const int BluetoothHandshakeTimeoutMs = 20000;
+        public const int MaxLineBytes = 1024 * 1024;
 
         readonly Socket socket;
         public readonly SslStream Stream;
@@ -70,9 +71,17 @@ namespace Duet
             return channel;
         }
 
-        public void WriteLine(object message)
+        public static byte[] Encode(object message)
         {
             var bytes = Encoding.UTF8.GetBytes(Json.Write(message) + "\n");
+            if (bytes.Length > MaxLineBytes) throw new InvalidDataException("Line longer than 1 MiB");
+            return bytes;
+        }
+
+        public void WriteLine(object message) => WriteFrame(Encode(message));
+
+        public void WriteFrame(byte[] bytes)
+        {
             Stream.Write(bytes, 0, bytes.Length);
             Stream.Flush();
         }
@@ -86,7 +95,7 @@ namespace Duet
                 Interlocked.Exchange(ref LastReadTicks, DateTime.UtcNow.Ticks);
                 if (next < 0) return buffer.Length == 0 ? null : Encoding.UTF8.GetString(buffer.ToArray());
                 if (next == '\n') return Encoding.UTF8.GetString(buffer.ToArray());
-                if (buffer.Length >= 1024 * 1024) throw new InvalidDataException("Line longer than 1 MiB");
+                if (buffer.Length >= MaxLineBytes) throw new InvalidDataException("Line longer than 1 MiB");
                 buffer.WriteByte((byte)next);
             }
         }

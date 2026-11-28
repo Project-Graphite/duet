@@ -65,8 +65,8 @@ class ScreenMessagesTest {
     @Test
     fun grantsKeepTheirWireShape() {
         assertEquals(
-            """{"projectMedia":true,"overlay":true,"secureSettings":true,"accessibility":false,"legacyWireless":false,"installUpdates":true,"t":"grants"}""",
-            DuetJson.encodeToString(Grants(projectMedia = true, overlay = true, secureSettings = true, accessibility = false, legacyWireless = false, installUpdates = true)),
+            """{"projectMedia":true,"overlay":true,"secureSettings":true,"accessibility":false,"legacyWireless":false,"installUpdates":true,"dndAccess":false,"allFiles":true,"t":"grants"}""",
+            DuetJson.encodeToString(Grants(projectMedia = true, overlay = true, secureSettings = true, accessibility = false, legacyWireless = false, installUpdates = true, dndAccess = false, allFiles = true)),
         )
     }
 }

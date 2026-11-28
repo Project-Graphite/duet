@@ -3,11 +3,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
 using System.Windows;
+using System.Windows.Shell;
 
 namespace Duet
 {
@@ -16,6 +18,7 @@ namespace Duet
         const string AppMutexName = "Duet.App";
         const string QuitEventName = "Duet.Quit";
         const string ShowEventName = "Duet.Show";
+        const string QuickEventName = "Duet.Quick.";
 
         [STAThread]
         static void Main(string[] args)
@@ -33,7 +36,7 @@ namespace Duet
             }
             else if (args.Contains("--remove-per-user-install")) RemovePerUserInstall();
             else if (args.Contains("--start-at-sign-in")) StartupShortcut.Create();
-            else RunApp(args.Contains("--background"));
+            else RunApp(args.Contains("--background"), args.SkipWhile(arg => arg != "--quick").Skip(1).FirstOrDefault());
         }
 
         static void RemovePerUserInstall()
@@ -76,20 +79,22 @@ namespace Duet
 
         static void LogCrash(Exception error) => Log.Write("unhandled: " + (error == null ? "unknown" : Log.Describe(error) + " at " + (error.GetBaseException().StackTrace ?? "").Replace("\r", "").Replace("\n", " | ")));
 
-        static void RunApp(bool background)
+        static void RunApp(bool background, string quick)
         {
             using (var single = new Mutex(true, AppMutexName, out var first, ReachableByAdministrators(new MutexSecurity(), (int)MutexRights.Synchronize)))
             {
                 if (!first)
                 {
                     AllowSetForegroundWindow(-1);
-                    if (EventWaitHandle.TryOpenExisting(ShowEventName, out var show)) using (show) show.Set();
+                    if (EventWaitHandle.TryOpenExisting(quick == null ? ShowEventName : QuickEventName + quick, out var signal)) using (signal) signal.Set();
                     return;
                 }
+                Toasts.Identify();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.DispatcherUnhandledException += (s, e) => LogCrash(e.Exception);
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => LogCrash(e.ExceptionObject as Exception);
                 var link = new PhoneLink(app.Dispatcher);
+                Design.Use(link.Settings.Theme ?? "system");
                 var features = new Features(link);
                 MainWindow window = null;
                 Action open = () =>
@@ -114,6 +119,14 @@ namespace Duet
                     WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName), () => app.Dispatcher.BeginInvoke(open));
                     WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName, out _,
                         ReachableByAdministrators(new EventWaitHandleSecurity(), (int)(EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize))), () => app.Dispatcher.BeginInvoke(quit));
+                    var jumpList = new JumpList();
+                    foreach (var feature in features.All.Where(feature => feature.Quick != null))
+                    {
+                        WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuickEventName + feature.Id), () => app.Dispatcher.BeginInvoke(new Action(() => feature.Quick?.Run())));
+                        jumpList.JumpItems.Add(new JumpTask { Title = feature.Quick.Label, Arguments = "--quick " + feature.Id, ApplicationPath = Assembly.GetExecutingAssembly().Location, IconResourcePath = Assembly.GetExecutingAssembly().Location });
+                    }
+                    JumpList.SetJumpList(app, jumpList);
+                    jumpList.Apply();
                     link.Start();
                     if (!background) app.Dispatcher.BeginInvoke(open);
                     app.Run();

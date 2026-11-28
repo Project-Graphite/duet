@@ -11,7 +11,11 @@ import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.Extension
+import com.projectgraphite.duet.core.PopupKind
+import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.DashWidget
+import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
@@ -68,10 +72,6 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     override val messageTypes = setOf("beacon", "beaconResult")
     override val actions = setOf(DECIDE)
 
-    init {
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "Claude agents", NotificationManager.IMPORTANCE_HIGH))
-    }
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
@@ -124,8 +124,9 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
             } else {
                 null
             },
+            widgets = if (beacon.offered && page) listOf(DashWidget("agents", "Claude agents", true) { AgentsWidget(this, it) }) else emptyList(),
             pages = if (beacon.offered && page) {
-                listOf(Page(PAGE, "Claude agents", entry(beacon), badge = beacon.pending.size, screen = { AgentsScreen(this, it) }) { pageOpen.value = it })
+                listOf(Page(PAGE, "Agents", entry(beacon), DuetIcons.sparkle, badge = beacon.pending.size, screen = { AgentsScreen(this, it) }) { pageOpen.value = it })
             } else {
                 emptyList()
             },
@@ -228,7 +229,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
             val session = beacon.sessions.firstOrNull { it.id == request.sessionId }
             notifications.show(
                 request.id.hashCode(),
-                NotificationCompat.Builder(context, CHANNEL)
+                NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Agents))
                     .setSmallIcon(R.drawable.ic_stat_duet)
                     .setContentTitle("${session?.name ?: "An agent"}: ${ask(request).lowercase()}")
                     .setContentText(gist(request))
@@ -252,7 +253,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         } else {
             notifications.show(
                 SUMMARY_ID,
-                NotificationCompat.Builder(context, CHANNEL)
+                NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Agents))
                     .setSmallIcon(R.drawable.ic_stat_duet)
                     .setContentTitle("${current.size} need you")
                     .setGroup(CHANNEL)

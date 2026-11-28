@@ -2,29 +2,36 @@ package com.projectgraphite.duet.ui
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,17 +40,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -55,24 +65,49 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
+import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.link.Link
+import com.projectgraphite.duet.ui.design.ButtonStyle
+import com.projectgraphite.duet.ui.design.Duet
+import com.projectgraphite.duet.ui.design.DuetButton
+import com.projectgraphite.duet.ui.design.DuetIcon
+import com.projectgraphite.duet.ui.design.DuetIcons
+import com.projectgraphite.duet.ui.design.IconAction
+import com.projectgraphite.duet.ui.design.LocalConfirm
+import com.projectgraphite.duet.ui.design.Motion
+import com.projectgraphite.duet.ui.design.Shapes
+import com.projectgraphite.duet.ui.design.Size
+import com.projectgraphite.duet.ui.design.Space
+import com.projectgraphite.duet.ui.design.TypeScale
 import kotlinx.coroutines.delay
+
+class Tab(val route: String, val title: String, val icon: ImageVector, val badge: Int = 0)
 
 @Composable
 fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit) {
     val routes = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf(HOME) }
     var message by remember { mutableStateOf<String?>(null) }
     val pairing by link.pairing.pendingPairing.collectAsState()
+    val homes by link.homes.collectAsState(emptyList())
+    val tabs = remember(homes) {
+        listOf(Tab(HOME, "Home", DuetIcons.dashboard)) + homes.flatMap(FeatureHome::pages).map { Tab(it.id, it.title, it.icon, it.badge) } + Tab(SETTINGS, "Settings", DuetIcons.settings)
+    }
     val open: (String) -> Unit = { routes.add(it) }
     val back: () -> Unit = { if (routes.size > 1) routes.removeAt(routes.lastIndex) }
+    val select: (String) -> Unit = { tab ->
+        routes.clear()
+        routes.add(tab)
+    }
     LaunchedEffect(requested) {
         requested?.let {
             val parent = it.substringBefore('/')
-            if (parent != it && routes.last() != parent && routes.last() != it) routes.add(parent)
-            if (routes.last() != it) routes.add(it)
+            routes.clear()
+            if (parent != it || tabs.none { tab -> tab.route == it }) routes.add(if (tabs.any { tab -> tab.route == parent }) parent else HOME)
+            if (routes.lastOrNull() != it) routes.add(it)
             handled()
         }
     }
+    LaunchedEffect(link) { link.feedback.collect { message = it } }
     LaunchedEffect(message) {
         if (message != null) {
             delay(CONFIRM_MILLIS)
@@ -80,44 +115,86 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
         }
     }
     BackHandler(routes.size > 1, back)
+    val route = routes.last()
+    val atTab = routes.size == 1 && tabs.any { it.route == route }
     CompositionLocalProvider(LocalConfirm provides { message = it }) {
-        Box(Modifier.fillMaxSize().background(Graphite.Paper)) {
-            val route = routes.last()
-            when {
-                route == HOME -> HomeScreen(link, resumeCount, open)
-                route == SETTINGS -> SettingsScreen(link, resumeCount, open, back)
-                route == ABOUT -> AboutScreen(open, back)
-                route == DISCLOSURE -> DisclosureScreen(link, back)
-                route.startsWith(TEXT) -> TextScreen(route.removePrefix(TEXT), back)
-                else -> FeaturePageScreen(link, route, open, back)
-            }
-            message?.let {
-                Surface(
-                    color = Graphite.Ink,
-                    shape = Graphite.FieldShape,
-                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(Graphite.Space6).semantics { liveRegion = LiveRegionMode.Polite },
-                ) {
-                    Text(it, style = Graphite.Small, color = Graphite.Paper, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = Graphite.Space4, vertical = Graphite.Space3))
+        Column(Modifier.fillMaxSize().background(Duet.colors.background)) {
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (atTab) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
+                AnimatedContent(route, transitionSpec = { fadeIn(tween(Motion.normal)) togetherWith fadeOut(tween(Motion.fast)) }, label = "route") { shown ->
+                    when {
+                        shown == HOME -> HomeScreen(link, resumeCount, open)
+                        shown == SETTINGS -> SettingsScreen(link, resumeCount, open, if (routes.size > 1) back else null)
+                        shown == ABOUT -> AboutScreen(open, back)
+                        shown == DISCLOSURE -> DisclosureScreen(link, back)
+                        shown.startsWith(TEXT) -> TextScreen(shown.removePrefix(TEXT), back)
+                        shown.startsWith(MODULE) -> ModuleScreen(link, resumeCount, shown.removePrefix(MODULE), back)
+                        else -> FeaturePageScreen(link, shown, open, if (routes.size > 1) back else null)
+                    }
+                }
+                message?.let {
+                    Surface(
+                        color = Duet.colors.text,
+                        shape = Shapes.medium,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(Space.xl).semantics { liveRegion = LiveRegionMode.Polite },
+                    ) {
+                        Text(it, style = TypeScale.label, color = Duet.colors.background, modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m))
+                    }
                 }
             }
+            if (atTab) BottomBar(tabs, route, select)
         }
     }
     pairing?.let { request ->
         Dialog(onDismissRequest = { link.pairing.decide(false) }, properties = DialogProperties(dismissOnClickOutside = false)) {
-            Surface(color = Graphite.Surface, shape = Graphite.CardShape, border = BorderStroke(1.dp, Graphite.Line)) {
-                Column(Modifier.padding(Graphite.Space6), verticalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
-                    Text("Pair with ${request.pcName}?", style = Graphite.Title, modifier = Modifier.semantics { heading() })
-                    Text("Check that your PC shows this code.", style = Graphite.Body, color = Graphite.Muted)
+            Surface(color = Duet.colors.surface, shape = Shapes.large) {
+                Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    Text("Pair with ${request.pcName}?", style = TypeScale.title, modifier = Modifier.semantics { heading() })
+                    Text("Check that your PC shows this code.", style = TypeScale.body, color = Duet.colors.textMuted)
                     Text(
                         request.formattedCode,
-                        style = Graphite.Mono.copy(fontSize = 34.sp, lineHeight = 1.2.em, letterSpacing = 0.12.em),
+                        style = TypeScale.mono.copy(fontSize = 34.sp, lineHeight = 1.2.em, letterSpacing = 0.12.em),
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(vertical = Graphite.Space4),
+                        color = Duet.colors.accent,
+                        modifier = Modifier.padding(vertical = Space.l),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Graphite.Space2)) {
-                        GraphiteButton("Decline", ButtonStyle.Secondary, true, Modifier.weight(1f)) { link.pairing.decide(false) }
-                        GraphiteButton("Pair", ButtonStyle.Primary, true, Modifier.weight(1f)) { link.pairing.decide(true) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        DuetButton("Decline", ButtonStyle.Secondary, true, Modifier.weight(1f)) { link.pairing.decide(false) }
+                        DuetButton("Pair", ButtonStyle.Primary, true, Modifier.weight(1f)) { link.pairing.decide(true) }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(tabs: List<Tab>, selected: String, select: (String) -> Unit) {
+    Surface(color = Duet.colors.surface, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = Size.bar).padding(horizontal = Space.s).selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabs.forEach { tab ->
+                val chosen = tab.route == selected
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(Shapes.medium)
+                        .selectable(chosen, role = Role.Tab) { select(tab.route) }
+                        .padding(vertical = Space.s),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.xs),
+                ) {
+                    Box(
+                        Modifier.clip(CircleShape).background(if (chosen) Duet.colors.accentSoft else Duet.colors.surface).padding(horizontal = Space.l, vertical = Space.xs),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DuetIcon(tab.icon, tint = if (chosen) Duet.colors.accent else Duet.colors.textMuted)
+                        if (tab.badge > 0) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(start = Space.l).size(8.dp).background(Duet.colors.warning, CircleShape))
+                        }
+                    }
+                    Text(tab.title, style = TypeScale.caption, color = if (chosen) Duet.colors.text else Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -133,25 +210,24 @@ fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowSc
                 .fillMaxWidth()
                 .safeDrawingPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = Graphite.Space4, vertical = Graphite.Space4),
-            verticalArrangement = Arrangement.spacedBy(Graphite.Space6),
+                .padding(horizontal = Space.l, vertical = Space.l),
+            verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
             ScreenHeader(title, back, header)
             content()
+            Spacer(Modifier.height(Space.l))
         }
     }
 }
 
 @Composable
 fun ScreenHeader(title: String?, back: (() -> Unit)?, trailing: (@Composable RowScope.() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Size.touch), verticalAlignment = Alignment.CenterVertically) {
         back?.let {
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Back", onClick = it).semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-                Chevron(90f, size = 24.dp, color = Graphite.Ink)
-            }
-            Spacer(Modifier.width(Graphite.Space1))
+            IconAction(DuetIcons.back, "Back", onClick = it)
+            Spacer(Modifier.width(Space.xs))
         }
-        title?.let { Text(it, style = Graphite.Title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }) }
+        title?.let { Text(it, style = TypeScale.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }) }
         trailing?.invoke(this)
     }
 }
@@ -171,4 +247,5 @@ const val SETTINGS = "settings"
 const val ABOUT = "about"
 const val DISCLOSURE = "disclosure"
 const val TEXT = "text:"
+const val MODULE = "module:"
 private const val CONFIRM_MILLIS = 1_800L

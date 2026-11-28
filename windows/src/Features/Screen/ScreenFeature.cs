@@ -170,6 +170,7 @@ namespace Duet
         public override bool HoldsRoute => State != StreamState.Idle;
 
         public override string Title => "Screen";
+        public override string Glyph => "Screen";
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
@@ -202,22 +203,25 @@ namespace Duet
             Notify();
         }
 
+        public override FeatureAction Quick => new FeatureAction("Show phone screen", Start);
+
         public void Start()
         {
             if (!Link.IsConnected || State != StreamState.Idle) return;
             toasted = null;
+            ClearResult();
             if (Link.OverBluetooth)
             {
                 phoneAsked = false;
                 Set(StreamState.Idle, "needs-wifi");
-                ShowToast("Showing the screen needs Wi-Fi", Link.Phone.Name + " is connected over Bluetooth. Connect both to the same Wi-Fi, or mirror over a USB cable.");
+                ReportError("Showing the screen needs Wi-Fi", Link.Phone.Name + " is connected over Bluetooth. Connect both to the same Wi-Fi, or mirror over a USB cable.");
                 return;
             }
             if (!NativeMedia.Usable)
             {
                 phoneAsked = false;
                 Set(StreamState.Idle, "unavailable");
-                ShowToast("Could not show your phone's screen", NativeMedia.UnusableMessage);
+                ReportError("Could not show your phone's screen", NativeMedia.UnusableMessage);
                 return;
             }
             var opening = new ScreenStream(this, Link.Phone.Name, phoneAsked);
@@ -243,8 +247,8 @@ namespace Duet
             Notify();
             if (reason == toasted) return;
             toasted = reason;
-            if (reason == "tap") ShowToast("Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to show its screen here.");
-            else if (reason == "consent") ShowToast("Allow screen sharing on " + Link.Phone.Name, "Start sharing in the dialog on the phone.");
+            if (reason == "tap") ShowToast(PopupKind.Errors, "Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to show its screen here.");
+            else if (reason == "consent") ShowToast(PopupKind.Errors, "Allow screen sharing on " + Link.Phone.Name, "Start sharing in the dialog on the phone.");
         }
 
         void OnReady(ScreenStream from, string problem)
@@ -258,7 +262,7 @@ namespace Duet
             stream = null;
             from.Channel.Close("window-failed");
             Set(StreamState.Idle, "unavailable");
-            ShowToast("Could not show your phone's screen", problem);
+            ReportError("Could not show your phone's screen", problem);
         }
 
         void OnEnded(ScreenStream from, string reason)
@@ -272,7 +276,7 @@ namespace Duet
                 : reason == "connection-lost" || reason == "protocol-error" ? "The connection to the phone dropped."
                 : reason == "busy" || reason == "unavailable" ? "The phone can't share its screen right now."
                 : null);
-            if (explanation != null) ShowToast("Showing the screen stopped", explanation);
+            if (explanation != null) ReportError("Showing the screen stopped", explanation);
         }
 
         public override void Shutdown() => stream?.Channel?.Close("stopped-on-pc");
@@ -285,6 +289,7 @@ namespace Duet
             readonly object gate = new object();
             readonly NativeMedia.VideoCallback callback;
             IntPtr video;
+            MirrorDrop drop;
             bool pointerDown;
             bool controlExplained;
             char highSurrogate;
@@ -328,7 +333,14 @@ namespace Duet
                 control = parameters.Bool("control");
                 var flags = NativeMedia.Headless ? NativeMedia.VideoHidden : inactive ? NativeMedia.VideoShowInactive : 0;
                 var result = NativeMedia.DuetVideoCreate(Title, parameters.Int("width") ?? 0, parameters.Int("height") ?? 0, flags, callback, IntPtr.Zero, out var created);
-                if (result >= 0) lock (gate) video = created;
+                if (result >= 0)
+                {
+                    lock (gate)
+                    {
+                        video = created;
+                        drop = new MirrorDrop(NativeMedia.DuetVideoGetWindow(created), paths => feature.Link.OnUi(() => feature.Link.DropFiles(paths)));
+                    }
+                }
                 var refresh = parameters.Int("displayRefresh");
                 var fps = parameters.Int("fps");
                 feature.Link.OnUi(() =>
@@ -360,6 +372,8 @@ namespace Duet
                 {
                     closing = video;
                     video = IntPtr.Zero;
+                    drop?.Dispose();
+                    drop = null;
                 }
                 if (closing != IntPtr.Zero) NativeMedia.DuetVideoDestroy(closing);
                 feature.Link.OnUi(() => feature.OnEnded(this, reason));
@@ -382,7 +396,7 @@ namespace Duet
                     if (videoEvent.Kind == NativeMedia.VideoPointerDown && !controlExplained)
                     {
                         controlExplained = true;
-                        feature.Link.OnUi(() => feature.ShowToast("Control from this PC is off", "Open Hands-free extras in Duet and set it up once with a USB cable, or turn on Duet control in Accessibility settings on " + phoneName + "."));
+                        feature.Link.OnUi(() => feature.ReportError("Control from this PC is off", "Open Hands-free extras in Duet and set it up once with a USB cable, or turn on Duet control in Accessibility settings on " + phoneName + "."));
                     }
                     return;
                 }

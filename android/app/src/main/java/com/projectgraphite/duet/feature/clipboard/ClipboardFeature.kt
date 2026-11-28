@@ -2,6 +2,14 @@ package com.projectgraphite.duet.feature.clipboard
 
 import android.app.PendingIntent
 import android.content.ClipData
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.core.content.FileProvider
+import androidx.core.graphics.scale
+import java.io.ByteArrayOutputStream
+import java.io.File
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,8 +18,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.provider.Settings
-import android.widget.Toast
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.Quick
+import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -54,20 +64,22 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     @Volatile private var lastSeen: String? = null
     @Volatile private var asked = false
 
-    override val messageTypes = setOf("clipboard")
+    override val messageTypes = setOf("clipboard", "clipboardImage")
     override val actions = setOf(SEND_CLIPBOARD)
+    override val module = Module("clipboard", "Clipboard", DuetIcons.clipboard)
 
     override val settings = ClipboardMode.entries.map { choice(it.value, it.label) }.let { choices ->
         listOf(pick(MODE, "Clipboard sync", choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing(SYNC, ClipboardMode::fromSync))
     }
 
     override val quickActions = listOf(
-        QuickAction("Send clipboard") {
+        QuickAction("clipboard", "Send clipboard") {
             PendingIntent.getActivity(it, 0, Intent(it, ClipboardSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         },
     )
 
     override fun receive(type: String, body: JsonObject) {
+        if (type == "clipboardImage") return receiveImage(body.decode())
         val clipboard = body.decode<Clipboard>()
         if (!mode().takesFromPc(clipboard.manual)) return
         lastSeen = clipboard.text
@@ -96,7 +108,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     override fun perform(intent: Intent) {
-        sendClipboard(context, onlyIfChanged = false, manual = true).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        sendClipboard(context, onlyIfChanged = false, manual = true).message?.let(host::feedback)
     }
 
     override fun focused(context: Context) {
@@ -108,12 +120,46 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
 
     private fun sendClip(primary: ClipData?, context: Context, onlyIfChanged: Boolean, manual: Boolean): ClipboardSend {
         val clip = primary?.takeIf { it.itemCount > 0 }
-        val text = clip?.getItemAt(0)?.coerceToText(context)?.toString()
+        val image = clip?.getItemAt(0)?.uri?.takeIf { clip.description.hasMimeType("image/*") }
+        val text = if (image == null) clip?.getItemAt(0)?.coerceToText(context)?.toString() else null
         return when {
+            image != null && clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true -> ClipboardSend.Sensitive
+            image != null -> sendImage(image, onlyIfChanged, manual)
             text.isNullOrEmpty() -> ClipboardSend.Empty
-            clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true -> ClipboardSend.Sensitive
+            clip?.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true -> ClipboardSend.Sensitive
             onlyIfChanged && text == lastSeen -> ClipboardSend.Unchanged
             else -> send(text, manual).also { if (it == ClipboardSend.Sent) lastSeen = text }
+        }
+    }
+
+    private fun sendImage(image: Uri, onlyIfChanged: Boolean, manual: Boolean): ClipboardSend {
+        if (!mode().sendsToPc(manual)) return ClipboardSend.Off
+        val bytes = runCatching { context.contentResolver.openInputStream(image)?.use { it.readBytes() } }.getOrNull()?.takeIf { it.size <= MAX_IMAGE_SOURCE } ?: return ClipboardSend.Empty
+        val key = bytes.contentHashCode().toString()
+        if (onlyIfChanged && key == lastSeen) return ClipboardSend.Unchanged
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return ClipboardSend.Empty
+        val line = generateSequence(bitmap) { it.scale((it.width * 3 / 4).coerceAtLeast(1), (it.height * 3 / 4).coerceAtLeast(1)) }
+            .take(MAX_SHRINKS)
+            .map { scaled -> DuetJson.encodeToString(ClipboardImage(Base64.encodeToString(ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), Base64.NO_WRAP), manual)) }
+            .firstOrNull(::fitsOnOneLine) ?: return ClipboardSend.TooLarge
+        if (!host.send(line)) return ClipboardSend.NotConnected
+        lastSeen = key
+        return ClipboardSend.Sent
+    }
+
+    private fun receiveImage(image: ClipboardImage) {
+        if (!mode().takesFromPc(image.manual)) return
+        val bytes = runCatching { Base64.decode(image.png, Base64.NO_WRAP) }.getOrNull()?.takeIf { it.size <= MAX_IMAGE_BYTES } ?: return
+        val folder = File(context.cacheDir, "clipboard").apply { mkdirs() }
+        val file = File(folder, "clip-${System.currentTimeMillis()}.png")
+        folder.listFiles().orEmpty().forEach(File::delete)
+        file.writeBytes(bytes)
+        lastSeen = bytes.contentHashCode().toString()
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.clips", file)
+        mainHandler.post {
+            val clip = ClipData.newUri(context.contentResolver, "Duet", uri)
+            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true) }
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         }
     }
 
@@ -126,7 +172,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
 
     override fun share(context: Context, intent: Intent): Boolean {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return false
-        send(text, manual = true).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        send(text, manual = true).message?.let(host::feedback)
         return true
     }
 
@@ -139,15 +185,18 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
                     if (link.state == LinkState.Connected) mode.label else "Not connected",
                     if (mode != ClipboardMode.Off && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
                     listOfNotNull(
-                        HomeAction("Send clipboard now", link.unavailable) {
-                            sendClipboard(context, onlyIfChanged = false, manual = true).message?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
-                        },
+                        HomeAction("Send clipboard now", link.unavailable, run = ::sendNow),
                         if (needsControl) HomeAction("Accessibility settings") { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else null,
                     ),
                     if (needsControl) "Automatic phone to PC needs Duet control turned on in Accessibility settings." else null,
                 ),
+                quick = listOf(Quick("Clipboard now", DuetIcons.clipboard, unavailable = link.unavailable, run = ::sendNow)),
             )
         }
+
+    private fun sendNow() {
+        sendClipboard(context, onlyIfChanged = false, manual = true).message?.let(host::feedback)
+    }
 
     private fun mode() = ClipboardMode.of(host.settings.value(MODE))
 
@@ -156,5 +205,8 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         const val SYNC = "clipboard.sync"
         const val SETTLE_MILLIS = 300L
         const val SEND_CLIPBOARD = "com.projectgraphite.duet.SEND_CLIPBOARD"
+        const val MAX_IMAGE_SOURCE = 20 * 1024 * 1024
+        const val MAX_IMAGE_BYTES = 1024 * 1024
+        const val MAX_SHRINKS = 8
     }
 }

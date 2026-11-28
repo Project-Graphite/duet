@@ -28,8 +28,8 @@ class LinkService : Service() {
         foreground(0)
         link.start(::foreground)
         scope.launch {
-            combine(link.status, link.connectedPc, link.ongoing) { status, pc, ongoing ->
-                DuetNotifications.link(this@LinkService, status, pc?.name, ongoing, link.quickActions)
+            combine(link.status, link.connectedPc, link.ongoing, link.quickAction) { status, pc, ongoing, quick ->
+                DuetNotifications.link(this@LinkService, status, pc?.name, ongoing, listOfNotNull(quick?.takeIf { action -> ongoing.none { it.stopAction == action.shownBy } }))
             }.collect {
                 notification = it
                 getSystemService(NotificationManager::class.java).notify(DuetNotifications.LINK_ID, it)

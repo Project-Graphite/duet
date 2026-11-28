@@ -47,6 +47,7 @@ namespace Duet.E2E
                 await Task.Delay(12000);
                 Expect(!File.ReadAllLines(Path.Combine(Log.LogsDir, "duet.log")).Any(line => line.Contains("connect Wi-Fi " + own + ":")), "no direct connect to this PC's own address " + own);
             }
+            PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
             var stranger = new FakePhone();
             using (var strangerAnnouncing = Announcing(stranger.AnnounceAs("other-fake-phone", "Other fake phone", "Other")))

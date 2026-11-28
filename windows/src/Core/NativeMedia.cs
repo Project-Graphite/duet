@@ -102,6 +102,9 @@ namespace Duet
         public static extern int DuetVideoSetTitle(IntPtr video, string title);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern IntPtr DuetVideoGetWindow(IntPtr video);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int DuetVideoGetLatency(IntPtr video, out Latency latency);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

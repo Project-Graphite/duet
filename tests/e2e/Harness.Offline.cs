@@ -29,15 +29,24 @@ namespace Duet.E2E
         {
             using (var badFake = new FakePhone())
             {
-                var mark = toasts.Count;
-                link.StartPairing(badFake.Nearby);
-                using (var session = await badFake.AcceptAsync(10))
+                foreach (var popups in new[] { false, true })
                 {
-                    var pair = await session.ReadAsync(10);
-                    Expect(pair.Str("t") == "pair" && pair.Str("commit") != null, "a pair line with a commit, got " + Json.Write(pair));
-                    session.Write(Json.Message("pairNonce", "nonce", "not-a-nonce"));
-                    await Toasted("Pairing stopped", mark, 10);
-                    await Until("the PC to give up pairing", () => link.State == LinkState.NotPaired, 5);
+                    if (popups) PopupsOn(PopupKind.Connection);
+                    var mark = toasts.Count;
+                    link.StartPairing(badFake.Nearby);
+                    using (var session = await badFake.AcceptAsync(10))
+                    {
+                        var pair = await session.ReadAsync(10);
+                        Expect(pair.Str("t") == "pair" && pair.Str("commit") != null, "a pair line with a commit, got " + Json.Write(pair));
+                        session.Write(Json.Message("pairNonce", "nonce", "not-a-nonce"));
+                        if (popups) await Toasted("Pairing stopped", mark, 10);
+                        await Until("the PC to give up pairing", () => link.State == LinkState.NotPaired, 5);
+                        if (!popups)
+                        {
+                            await Task.Delay(300);
+                            Expect(toasts.Count == mark && link.ConnectionProblem != null && link.ConnectionProblem.StartsWith("Pairing stopped"), "no pairing pop-up while off, the problem kept for the pair page, got " + link.ConnectionProblem);
+                        }
+                    }
                 }
             }
         }
@@ -88,13 +97,13 @@ namespace Duet.E2E
                 await Until("the notification and ring state to render", () => Of<NotificationsFeature>().Items.Count == 1 && Descendants<Button>(CurrentPage(window)).Any(button => (string)button.Content == "Stop ringing" && button.Visibility == Visibility.Visible), 5);
                 Snapshot(window, "05-overview-ringing");
                 Navigate(window, "Notifications");
-                Expect(OnPage<StackPanel>(window, "NotificationList").Children.Count == 1, "the notification on the Notifications page");
+                Expect(OnPage<ListBox>(window, "NotificationList").Items.Count == 1, "the notification on the Notifications page");
                 Snapshot(window, "06-notifications");
                 var tray = string.Join(" | ", features.Groups.Select(group => string.Join(", ", group.SelectMany(feature => feature.TrayItems()).Select(item => item.Label))).Where(labels => labels.Length > 0));
                 Expect(tray == "Show screen, Play audio | Send files…, Send clipboard now, Stop ringing | Mirror over USB", "the tray items, got " + tray);
                 fakeSession.Write(Json.Message("notificationRemoved", "key", "e2e"));
                 fakeSession.Write(Json.Message("ringState", "ringing", false));
-                await Until("the notification to be removed", () => OnPage<StackPanel>(window, "NotificationList").Children.Count == 0 && !Of<RingFeature>().Ringing, 5);
+                await Until("the notification to be removed", () => OnPage<ListBox>(window, "NotificationList").Items.Count == 0 && !Of<RingFeature>().Ringing, 5);
                 Snapshot(window, "07-notifications-empty");
                 var number = 8;
                 foreach (var page in new[] { "Screen", "Audio", "Camera", "USB mirroring", "Files", "Hands-free extras", "Settings" })
@@ -134,13 +143,7 @@ namespace Duet.E2E
             foreach (var line in new[] { "{\"t\":\"zzz\"}", "[1,2]", "{\"x\":1}", "\"text\"", "null", "{\"t\":null}", "{\"t\":5}", "{\"t\":\"ringState\",\"ringing\":\"yes\"}", "{\"t\":\"streamRequest\",\"mode\":5}", "{\"t\":\"fileOffer\",\"id\":\"1\",\"name\":\"x\",\"size\":\"big\"}", "{\"t\":\"audioRequest\",\"on\":\"yes\"}", "{\"t\":\"screenRequest\"}", "{\"t\":\"grants\",\"projectMedia\":\"yes\",\"overlay\":3}", "{\"t\":\"adb\"}" })
                 await SendMalformed(line, problems);
             foreach (var line in new[] { "{\"t\":\"battery\",\"level\":\"abc\",\"charging\":false}", "{\"t\":\"notification\",\"key\":\"k\",\"title\":\"t\",\"time\":\"soon\"}", "{\"t\":\"notification\",\"key\":\"k\",\"title\":\"t\",\"time\":99999999999999999}", "{\"t\":\"adb\",\"tlsPort\":{}}", "{\"t\":\"battery\",\"level\":99999999999}" })
-            {
-                var unhandled = Unhandled.Count;
-                fakeSession.WriteRaw(line + "\n");
-                await Until("the PC to drop the session after " + line, () => fakeSession.EndReason != null && link.State != LinkState.Connected, 10);
-                if (Unhandled.Count > unhandled) problems.Add(line + " threw " + Unhandled.Last().GetBaseException().GetType().Name + " on the UI thread");
-                await AcceptFakeReconnect();
-            }
+                await SendMalformed(line, problems);
             await PairedWithoutTokenKeepsPairing(problems);
             fakeSession.WriteRaw(new string('a', 1024 * 1024 + 16) + "\n");
             await Until("the PC to drop a session that sent a line over 1 MiB", () => fakeSession.EndReason != null && link.State != LinkState.Connected, 10);
@@ -149,8 +152,7 @@ namespace Duet.E2E
             await Until("the PC to drop a session that sent broken JSON", () => fakeSession.EndReason != null && link.State != LinkState.Connected, 10);
             await AcceptFakeReconnect();
             fakeSession.Dispose();
-            fakeSession = await fake.AcceptAsync(25);
-            await fakeSession.ReadAsync(10);
+            (fakeSession, _) = await fake.AcceptHelloAsync(25);
             var welcome = FakePhone.Welcome;
             welcome["name"] = "Fake\u0007 phone " + new string('x', 5000) + "\\";
             fakeSession.Write(welcome);
@@ -165,6 +167,7 @@ namespace Duet.E2E
             var trustFile = Path.Combine(Log.DataDir, "trust.json");
             var trustBefore = File.ReadAllText(trustFile);
             var unhandled = Unhandled.Count;
+            PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
             using (var other = new FakePhone())
             {
@@ -197,8 +200,8 @@ namespace Duet.E2E
         async Task AcceptFakeReconnect()
         {
             fakeSession.Dispose();
-            fakeSession = await fake.AcceptAsync(25);
-            var hello = await fakeSession.ReadAsync(10);
+            var (session, hello) = await fake.AcceptHelloAsync(25);
+            fakeSession = session;
             Expect(hello.Str("t") == "hello" && hello.Str("token") == fake.Token && hello.Str("pcId") == link.PcId, "a hello with the stored token, got t=" + hello.Str("t"));
             fakeSession.Write(FakePhone.Welcome);
             await Until("the PC to reconnect", () => link.State == LinkState.Connected, 10);

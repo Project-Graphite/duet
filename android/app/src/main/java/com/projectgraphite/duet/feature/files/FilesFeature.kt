@@ -12,12 +12,23 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.IntentCompat
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.Connection
+import com.projectgraphite.duet.core.PopupKind
+import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.Page
+import com.projectgraphite.duet.core.protocol.DuetJson
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.Quick
+import com.projectgraphite.duet.core.DashWidget
+import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -26,6 +37,7 @@ import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LinkService
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Need
+import com.projectgraphite.duet.core.link.copyExactly
 import com.projectgraphite.duet.core.link.writeMessage
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.Rejected
@@ -47,14 +59,15 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     private val notifications = FeatureNotifications(context, this)
     private val offers = ConcurrentHashMap<String, Offer>()
     private var scope: CoroutineScope? = null
+    private val records = context.getSharedPreferences("files", Context.MODE_PRIVATE)
+    private val _history = MutableStateFlow(records.getString(HISTORY, null)?.let { runCatching { DuetJson.decodeFromString<List<Transfer>>(it) }.getOrNull() }.orEmpty())
+    val history: StateFlow<List<Transfer>> = _history.asStateFlow()
+    val status = host.status
 
     override val connectionTypes = setOf("fileGet", "filePut")
     override val actions = setOf(ACTION_OFFER_FILES)
+    override val module = Module("files", "Files", DuetIcons.folder)
 
-    init {
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(FILES_CHANNEL, "Received files", NotificationManager.IMPORTANCE_DEFAULT))
-    }
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
@@ -76,7 +89,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     override fun perform(intent: Intent) {
         val clip = intent.clipData
         val uris = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
-        Toast.makeText(context, if (offerFiles(uris)) "Sending to your PC" else LinkService.NOT_CONNECTED, Toast.LENGTH_SHORT).show()
+        host.feedback(if (offerFiles(uris)) "Sending to your PC" else LinkService.NOT_CONNECTED)
     }
 
     override fun share(context: Context, intent: Intent): Boolean {
@@ -87,7 +100,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         }.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
         if (uris.isEmpty()) return false
         if (host.connectedPc.value == null) {
-            Toast.makeText(context, LinkService.NOT_CONNECTED, Toast.LENGTH_SHORT).show()
+            host.feedback(LinkService.NOT_CONNECTED)
             return true
         }
         try {
@@ -95,7 +108,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             offer.clipData = uris.drop(1).fold(ClipData.newRawUri("files", uris.first())) { clip, uri -> clip.apply { addItem(ClipData.Item(uri)) } }
             context.startService(offer)
         } catch (denied: SecurityException) {
-            Toast.makeText(context, "Duet can't read that file", Toast.LENGTH_SHORT).show()
+            host.feedback("Duet can't read that file")
         }
         return true
     }
@@ -107,11 +120,14 @@ class FilesFeature(private val host: FeatureHost) : Feature {
                 if (link.state == LinkState.Connected) "Ready" else "Not connected",
                 actions = listOf(
                     HomeAction("Send a file", link.unavailable) {
-                        context.startActivity(Intent(context, FilePickActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        sendFiles(context)
                     },
                 ),
                 detail = "Saved to Downloads/Duet",
             ),
+            quick = listOf(Quick("Send file", DuetIcons.upload, unavailable = link.unavailable) { sendFiles(context) }),
+            widgets = listOf(DashWidget("files", "Recent files", false) { RecentFilesWidget(this, it) }),
+            pages = listOf(Page("files", "Files", "", DuetIcons.folder, screen = { FilesScreen(this, it) })),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 listOf(Need("Storage", "Saves files from your PC to Downloads/Duet.", listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))
             } else {
@@ -131,6 +147,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
                     return@forEach
                 }
                 offers[offer.id] = offer
+                record(Transfer(offer.name, true, System.currentTimeMillis(), null))
                 host.post(FileOffer(offer.id, offer.name, offer.size, offer.mime))
             }
         }
@@ -145,7 +162,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             null
         } ?: return
         socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
-        file.use { Downloads.copyExactly(it, output, offer.size) }
+        file.use { copyExactly(it, output, offer.size) }
         output.flush()
     }
 
@@ -154,18 +171,31 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
-            Downloads.copyExactly(input, Discard, request.size)
+            copyExactly(input, Discard, request.size)
             return output.writeMessage(Rejected("storage-permission"))
         }
         val body = CountingInputStream(input)
         val saved = try {
             Downloads.save(context, request.name, request.mime, request.size, body)
         } catch (failed: IOException) {
-            Downloads.copyExactly(input, Discard, request.size - body.count)
+            copyExactly(input, Discard, request.size - body.count)
             return output.writeMessage(Rejected("save-failed"))
         }
         output.writeMessage(FileSaved(saved.name))
+        record(Transfer(saved.name, false, System.currentTimeMillis(), saved.uri?.toString()))
         showReceived(saved)
+    }
+
+    fun sendFiles(context: Context) = context.startActivity(Intent(context, FilePickActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    fun openReceived(context: Context, transfer: Transfer) {
+        transfer.uri?.let { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    private fun record(transfer: Transfer) {
+        val next = (listOf(transfer) + _history.value).take(MAX_HISTORY)
+        _history.value = next
+        records.edit { putString(HISTORY, DuetJson.encodeToString(next)) }
     }
 
     private fun describe(uri: Uri): Offer {
@@ -190,7 +220,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
 
     private fun showReceived(file: SavedFile) = notifications.show(
         FILE_ID,
-        NotificationCompat.Builder(context, FILES_CHANNEL)
+        NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Files))
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle("Received ${file.name}")
             .setContentText("Saved to Downloads/Duet")
@@ -226,6 +256,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         private const val ACTION_OFFER_FILES = "com.projectgraphite.duet.OFFER_FILES"
         private const val TRANSFER_TIMEOUT_MILLIS = 30_000
         private const val FILE_ID = 4
-        private const val FILES_CHANNEL = "files"
+        private const val HISTORY = "history"
+        private const val MAX_HISTORY = 50
     }
 }

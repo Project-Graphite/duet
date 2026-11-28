@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.ui
 
+import com.projectgraphite.duet.ui.design.*
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,8 +26,8 @@ fun AboutScreen(open: (String) -> Unit, back: () -> Unit) {
     val bundled = remember { context.assets.list(LEGAL).orEmpty().toSet() }
     PageScaffold("About", back) {
         Card {
-            Text("Duet ${BuildConfig.VERSION_NAME}", style = Graphite.H3)
-            Text("Project Graphite", style = Graphite.Small, color = Graphite.Muted)
+            Text("Duet ${BuildConfig.VERSION_NAME}", style = TypeScale.headline)
+            Text("Project Graphite", style = TypeScale.small, color = Duet.colors.textMuted)
         }
         UpdateCard(remember { context.feature<UpdatesFeature>() })
         Card {
@@ -45,7 +47,7 @@ fun TextScreen(file: String, back: () -> Unit) {
         }
     }
     PageScaffold(LEGAL_TEXTS.toMap()[file] ?: file, back) {
-        SelectionContainer { Text(text, style = Graphite.Small) }
+        SelectionContainer { Text(text, style = TypeScale.small) }
     }
 }
 
@@ -56,29 +58,29 @@ fun DisclosureScreen(link: Link, back: () -> Unit) {
     val name = pc?.name ?: "your PC"
     PageScaffold("Before you share", back) {
         Card {
-            Text("When you agree, $name can:", style = Graphite.Body)
-            Column(verticalArrangement = Arrangement.spacedBy(Graphite.Space1)) {
+            Text("When you agree, $name can:", style = TypeScale.body)
+            Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 listOf("show this phone's screen and play its sound", "use this phone's camera", "tap and type on this phone, if Control from your PC is set up", "get what you copy on this phone while phone-to-PC clipboard sync is on; Duet reads the clipboard only when you copy and keeps nothing").forEach { line ->
                     Row {
-                        Text("•", style = Graphite.Body, modifier = Modifier.width(Graphite.Space4))
-                        Text(line, style = Graphite.Body, modifier = Modifier.weight(1f))
+                        Text("•", style = TypeScale.body, modifier = Modifier.width(Space.l))
+                        Text(line, style = TypeScale.body, modifier = Modifier.weight(1f))
                     }
                 }
             }
         }
         Card {
-            Text("It stays between this phone and $name. Nothing goes to the internet, to us or to anyone else.", style = Graphite.Body)
-            Text("Duet shows a notification while it shares. Stop any time from that notification, from Duet on this phone or from your PC.", style = Graphite.Body)
-            Text("You can unpair $name in Settings.", style = Graphite.Body)
+            Text("It stays between this phone and $name. Nothing goes to the internet, to us or to anyone else.", style = TypeScale.body)
+            Text("Duet shows a notification while it shares. Stop any time from that notification, from Duet on this phone or from your PC.", style = TypeScale.body)
+            Text("You can unpair $name in Settings.", style = TypeScale.body)
         }
         if (agreed) {
-            Text("You agreed.", style = Graphite.Small, color = Graphite.Muted)
+            Text("You agreed.", style = TypeScale.small, color = Duet.colors.textMuted)
         } else {
-            GraphiteButton("I agree", ButtonStyle.Primary, true) {
+            DuetButton("I agree", ButtonStyle.Primary, true) {
                 link.disclosure.agree()
                 back()
             }
-            GraphiteButton("Not now", ButtonStyle.Quiet, true, onClick = back)
+            DuetButton("Not now", ButtonStyle.Quiet, true, onClick = back)
         }
     }
 }

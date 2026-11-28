@@ -26,3 +26,14 @@ inline fun <reified T> OutputStream.writeMessage(message: T) {
     write((DuetJson.encodeToString(message) + "\n").toByteArray(Charsets.UTF_8))
     flush()
 }
+
+fun copyExactly(input: InputStream, output: OutputStream, size: Long) {
+    val buffer = ByteArray(64 * 1024)
+    var remaining = size
+    while (remaining > 0) {
+        val read = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+        if (read == -1) throw IOException("Connection closed with $remaining bytes left")
+        output.write(buffer, 0, read)
+        remaining -= read
+    }
+}

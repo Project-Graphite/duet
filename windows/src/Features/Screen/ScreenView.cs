@@ -8,39 +8,42 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <TextBlock Style='{StaticResource PageTitle}' Text='Screen'/>
-  <Border Style='{StaticResource Card}'>
+  <DockPanel Margin='0,0,0,16'>
+    <ToggleButton x:Name='SettingsButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Settings}' ToolTip='Screen settings' AutomationProperties.Name='Screen settings'/>
+    <TextBlock Style='{DynamicResource Title}' Text='Screen' VerticalAlignment='Center'/>
+  </DockPanel>
+  <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{StaticResource Badge}'/>
-        <TextBlock Style='{StaticResource CardTitle}' Text='Phone screen'/>
+        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
+        <TextBlock Style='{DynamicResource Headline}' Text='Phone screen'/>
       </DockPanel>
-      <TextBlock x:Name='StatusText' Style='{StaticResource Body}' Margin='0,8,0,0'/>
-      <Button x:Name='MainButton' Style='{StaticResource Primary}' Margin='0,16,0,0'/>
+      <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' Margin='0,8,0,0'/>
+      <Button x:Name='MainButton' Style='{DynamicResource AccentButton}' Margin='0,16,0,0'/>
     </StackPanel>
   </Border>
-  <Border Style='{StaticResource Card}'>
+  <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
-        <ContentControl x:Name='ControlBadge' DockPanel.Dock='Right' Style='{StaticResource Badge}'/>
-        <TextBlock Style='{StaticResource CardTitle}' Text='Control from this PC'/>
+        <ContentControl x:Name='ControlBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
+        <TextBlock Style='{DynamicResource Headline}' Text='Control from this PC'/>
       </DockPanel>
-      <TextBlock x:Name='ControlText' Style='{StaticResource Small}' Margin='0,8,0,0' Text='Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.'/>
+      <TextBlock x:Name='ControlText' Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.'/>
     </StackPanel>
   </Border>
-  <Border Style='{StaticResource Card}'>
+  <Border x:Name='SettingsPanel' Style='{DynamicResource Panel}' Visibility='Collapsed'>
     <StackPanel>
-      <TextBlock Style='{StaticResource CardTitle}' Text='Smoothness'/>
-      <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{StaticResource CardTitle}' Text='Sharpness'/>
-      <Border Style='{StaticResource Segments}' Margin='0,8,0,16'><StackPanel x:Name='SizeOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{StaticResource CardTitle}' Text='Quality'/>
-      <Border Style='{StaticResource Segments}'><StackPanel x:Name='QualityOptions' Orientation='Horizontal'/></Border>
-      <TextBlock x:Name='RateText' Style='{StaticResource Small}' Margin='0,12,0,0'/>
+      <TextBlock Style='{DynamicResource Headline}' Text='Smoothness'/>
+      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
+      <TextBlock Style='{DynamicResource Headline}' Text='Sharpness'/>
+      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='SizeOptions' Orientation='Horizontal'/></Border>
+      <TextBlock Style='{DynamicResource Headline}' Text='Quality'/>
+      <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='QualityOptions' Orientation='Horizontal'/></Border>
+      <TextBlock x:Name='RateText' Style='{DynamicResource Muted}' Margin='0,12,0,0'/>
     </StackPanel>
   </Border>
-  <Border Style='{StaticResource Card}'>
-    <Expander Style='{StaticResource Disclosure}' Header='Mouse and keyboard'>
+  <Border Style='{DynamicResource Panel}'>
+    <Expander Style='{DynamicResource Disclosure}' Header='Mouse and keyboard'>
       <Grid x:Name='ShortcutGrid'>
         <Grid.ColumnDefinitions><ColumnDefinition Width='Auto' MinWidth='120'/><ColumnDefinition/></Grid.ColumnDefinitions>
       </Grid>
@@ -61,8 +64,8 @@ namespace Duet
             foreach (var shortcut in ScreenFeature.ShortcutList)
             {
                 grid.RowDefinitions.Add(new RowDefinition());
-                var key = new TextBlock { Text = shortcut.Item1, Style = Look("Key"), Margin = new Thickness(0, 4, 16, 4) };
-                var meaning = new TextBlock { Text = shortcut.Item2, Style = Look("Small"), Margin = new Thickness(0, 4, 0, 4) };
+                var key = new TextBlock { Text = shortcut.Item1, Style = Look("Mono"), Margin = new Thickness(0, 4, 16, 4) };
+                var meaning = new TextBlock { Text = shortcut.Item2, Style = Look("Muted"), Margin = new Thickness(0, 4, 0, 4) };
                 Grid.SetRow(key, grid.RowDefinitions.Count - 1);
                 Grid.SetRow(meaning, grid.RowDefinitions.Count - 1);
                 Grid.SetColumn(meaning, 1);
@@ -74,11 +77,11 @@ namespace Duet
         public override void Render()
         {
             var on = screen.State == StreamState.On;
-            Badge("StateBadge", on ? "On" : screen.State == StreamState.Connecting ? "Starting" : "Off", on ? "Live" : screen.State == StreamState.Connecting ? "Wip" : "Muted");
+            Badge("StateBadge", on ? "On" : screen.State == StreamState.Connecting ? "Starting" : "Off", on ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             Text("StatusText", screen.Status ?? LinkText.State(Link));
             ShowAction("MainButton", screen.MainAction);
             var controllable = Link.Grants?.Accessibility == true || Link.Grants?.SecureSettings == true;
-            Badge("ControlBadge", on ? (screen.Control ? "On" : "Off") : controllable ? "Ready" : "Off", on && screen.Control ? "Live" : "Muted");
+            Badge("ControlBadge", on ? (screen.Control ? "On" : "Off") : controllable ? "Ready" : "Off", on && screen.Control ? "Positive" : "TextMuted");
             Show("ControlText", !(on && screen.Control || controllable));
             Text("RateText", screen.ActualFps + " fps" + (screen.DisplayRefresh != null ? " · phone display " + screen.DisplayRefresh + " Hz" : ""));
             Show("RateText", on && screen.ActualFps != null);
