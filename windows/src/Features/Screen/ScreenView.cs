@@ -6,12 +6,7 @@ namespace Duet
 {
     sealed class ScreenView : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <DockPanel Margin='0,0,0,16'>
-    <ToggleButton x:Name='SettingsButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Settings}' ToolTip='Screen settings' AutomationProperties.Name='Screen settings'/>
-    <TextBlock Style='{DynamicResource Title}' Text='Screen' VerticalAlignment='Center'/>
-  </DockPanel>
+        static readonly string Layout = ViewFrame.Xaml("Screen", @"
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
@@ -19,7 +14,6 @@ namespace Duet
         <TextBlock Style='{DynamicResource Headline}' Text='Phone screen'/>
       </DockPanel>
       <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' Margin='0,8,0,0'/>
-      <Button x:Name='MainButton' Style='{DynamicResource AccentButton}' Margin='0,16,0,0'/>
     </StackPanel>
   </Border>
   <Border Style='{DynamicResource Panel}'>
@@ -31,25 +25,16 @@ namespace Duet
       <TextBlock x:Name='ControlText' Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.'/>
     </StackPanel>
   </Border>
-  <Border x:Name='SettingsPanel' Style='{DynamicResource Panel}' Visibility='Collapsed'>
-    <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Smoothness'/>
-      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{DynamicResource Headline}' Text='Sharpness'/>
-      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='SizeOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{DynamicResource Headline}' Text='Quality'/>
-      <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='QualityOptions' Orientation='Horizontal'/></Border>
-      <TextBlock x:Name='RateText' Style='{DynamicResource Muted}' Margin='0,12,0,0'/>
-    </StackPanel>
-  </Border>
   <Border Style='{DynamicResource Panel}'>
     <Expander Style='{DynamicResource Disclosure}' Header='Mouse and keyboard'>
       <Grid x:Name='ShortcutGrid'>
         <Grid.ColumnDefinitions><ColumnDefinition Width='Auto' MinWidth='120'/><ColumnDefinition/></Grid.ColumnDefinitions>
       </Grid>
     </Expander>
-  </Border>
-</StackPanel>";
+  </Border>", "MainButton", ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
+            + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
+            + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true)
+            + "<TextBlock x:Name='RateText' Style='{DynamicResource Muted}' Margin='0,12,0,12'/>", "Screen settings");
 
         readonly ScreenFeature screen;
 

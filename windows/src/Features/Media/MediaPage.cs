@@ -51,7 +51,7 @@ namespace Duet
             {
                 shownArt = Media.Art;
                 var tile = Find<Border>("ArtTile");
-                if (shownArt == null) tile.SetResourceReference(Border.BackgroundProperty, "Accent2Soft");
+                if (shownArt == null) tile.SetResourceReference(Border.BackgroundProperty, "SurfaceRaised");
                 else tile.Background = new ImageBrush(shownArt) { Stretch = Stretch.UniformToFill };
                 Show("ArtFallback", shownArt == null);
             }

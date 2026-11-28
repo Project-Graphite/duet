@@ -10,8 +10,12 @@ namespace Duet
 {
     sealed class MessagesView : Page
     {
-        const string Layout = @"
-<Grid>
+        public static string Skeletons(string name, int rows) => "<StackPanel x:Name='" + name + "' Visibility='Collapsed'>"
+            + string.Concat(Enumerable.Range(0, rows).Select(i => "<StackPanel Margin='10,8,10,6'><Border Style='{DynamicResource Skeleton}' Width='" + (120 + i * 17 % 60) + "' HorizontalAlignment='Left'/><Border Style='{DynamicResource Skeleton}' Height='10' Width='" + (180 + i * 23 % 70) + "' HorizontalAlignment='Left'/></StackPanel>"))
+            + "</StackPanel>";
+
+        static readonly string Layout = ViewFrame.Xaml("Messages", @"
+<Grid x:Name='Panes' Height='520'>
   <Grid.Resources>
     <BooleanToVisibilityConverter x:Key='BoolVisible'/>
     <DataTemplate x:Key='ThreadRow'>
@@ -67,7 +71,14 @@ namespace Duet
             </TextBlock>
           </StackPanel>
         </Border>
-        <TextBlock Text='{Binding StateText}' Visibility='{Binding HasStateText, Converter={StaticResource BoolVisible}}' Style='{DynamicResource Caption}' HorizontalAlignment='Right' Margin='0,2,4,0'/>
+        <TextBlock Text='{Binding StateText}' Visibility='{Binding HasStateText, Converter={StaticResource BoolVisible}}' HorizontalAlignment='Right' Margin='0,2,4,0'>
+          <TextBlock.Style>
+            <Style TargetType='TextBlock'>
+              <Setter Property='FontSize' Value='12'/><Setter Property='Foreground' Value='{DynamicResource TextMuted}'/>
+              <Style.Triggers><DataTrigger Binding='{Binding Failed}' Value='True'><Setter Property='Foreground' Value='{DynamicResource Danger}'/></DataTrigger></Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
       </StackPanel>
     </DataTemplate>
     <Style x:Key='BubbleRow' TargetType='ListBoxItem'>
@@ -75,78 +86,72 @@ namespace Duet
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ListBoxItem'><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
     </Style>
   </Grid.Resources>
-  <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>
-  <StackPanel Margin='0,0,0,12'>
-    <DockPanel>
-      <Button x:Name='NewButton' DockPanel.Dock='Right' Style='{DynamicResource Chip}' Margin='0' duet:Design.Glyph='{DynamicResource Icon.Plus}' Content='New message'/>
-      <TextBlock Style='{DynamicResource Title}' Text='Messages' VerticalAlignment='Center'/>
-    </DockPanel>
-    <TextBlock Style='{DynamicResource Muted}' Margin='0,4,0,0' TextWrapping='Wrap' Text='SMS and MMS pictures only. RCS chats cannot be sent from here.'/>
-  </StackPanel>
-  <Grid Grid.Row='1'>
-    <Grid.ColumnDefinitions><ColumnDefinition x:Name='ListColumn' Width='300'/><ColumnDefinition x:Name='ThreadColumn' Width='*'/></Grid.ColumnDefinitions>
-    <Border x:Name='ListPane' Style='{DynamicResource Panel}' Padding='8' Margin='0,0,12,0'>
-      <Grid>
-        <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>
-        <DockPanel x:Name='NewPanel' Margin='4,4,4,8' Visibility='Collapsed'>
-          <Button x:Name='StartButton' DockPanel.Dock='Right' Style='{DynamicResource AccentButton}' Margin='8,0,0,0' Content='Start'/>
-          <TextBox x:Name='NewNumber' Style='{DynamicResource Field}' Tag='Number' AutomationProperties.Name='Number to message'/>
+  <Grid.ColumnDefinitions><ColumnDefinition x:Name='ListColumn' Width='320'/><ColumnDefinition x:Name='ThreadColumn' Width='*'/></Grid.ColumnDefinitions>
+  <Border x:Name='ListPane' Style='{DynamicResource Panel}' Padding='8' Margin='0,0,12,0'>
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='*'/></Grid.RowDefinitions>
+      <DockPanel x:Name='NewPanel' Margin='4,4,4,8' Visibility='Collapsed'>
+        <Button x:Name='StartButton' DockPanel.Dock='Right' Margin='8,0,0,0' Content='Start'/>
+        <TextBox x:Name='NewNumber' Style='{DynamicResource Field}' Tag='Number' AutomationProperties.Name='Number to message'/>
+      </DockPanel>
+      <ListBox x:Name='Conversations' Grid.Row='1' Style='{DynamicResource List}' ItemTemplate='{StaticResource ThreadRow}' AutomationProperties.Name='Conversations'/>"
+            + "<Grid Grid.Row='1'>" + Skeletons("ConversationSkeleton", 6) + @"</Grid>
+
+      <ContentControl x:Name='NoConversations' Grid.Row='1' Style='{DynamicResource Empty}' VerticalAlignment='Top'/>
+    </Grid>
+  </Border>
+  <Border x:Name='ThreadPane' Grid.Column='1' Style='{DynamicResource Panel}' Padding='12' Margin='0'>
+    <Grid>
+      <ContentControl x:Name='NoThread' Style='{DynamicResource Empty}' Content='Pick a conversation' Tag='Or start a new message with a number. Only SMS and MMS pictures can be sent from here.'/>
+      <Grid x:Name='ThreadBody'>
+        <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
+        <DockPanel Margin='0,0,0,8'>
+          <Button x:Name='BackButton' DockPanel.Dock='Left' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Back}' AutomationProperties.Name='Back to conversations'/>
+          <StackPanel VerticalAlignment='Center'>
+            <TextBlock x:Name='ThreadTitle' Style='{DynamicResource Headline}' TextTrimming='CharacterEllipsis'/>
+            <TextBlock x:Name='ThreadAddress' Style='{DynamicResource Caption}'/>
+          </StackPanel>
         </DockPanel>
-        <ListBox x:Name='Conversations' Grid.Row='1' Style='{DynamicResource List}' ItemTemplate='{StaticResource ThreadRow}' AutomationProperties.Name='Conversations'/>
-        <ContentControl x:Name='NoConversations' Grid.Row='1' Style='{DynamicResource Empty}' VerticalAlignment='Top'/>
+        <Button x:Name='OlderButton' Grid.Row='1' Style='{DynamicResource Chip}' HorizontalAlignment='Center' Margin='0,0,0,4' duet:Design.Glyph='{DynamicResource Icon.ArrowUp}' Content='Load earlier messages'/>
+        <ListBox x:Name='Thread' Grid.Row='2' Style='{DynamicResource List}' ItemTemplate='{StaticResource Bubble}' ItemContainerStyle='{StaticResource BubbleRow}' AutomationProperties.Name='Messages'/>
+        <DockPanel Grid.Row='3' Margin='0,8,0,0'>
+          <Button x:Name='SendButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' VerticalAlignment='Bottom' Margin='8,0,0,0' duet:Design.Glyph='{DynamicResource Icon.Send}' AutomationProperties.Name='Send'/>
+          <TextBox x:Name='Composer' Style='{DynamicResource Field}' Tag='Message' MaxLength='2000' AcceptsReturn='True' TextWrapping='Wrap' MaxHeight='110' VerticalScrollBarVisibility='Auto' AutomationProperties.Name='Message'/>
+        </DockPanel>
       </Grid>
-    </Border>
-    <Border x:Name='ThreadPane' Grid.Column='1' Style='{DynamicResource Panel}' Padding='12'>
-      <Grid>
-        <ContentControl x:Name='NoThread' Style='{DynamicResource Empty}' Content='Pick a conversation' Tag='Or start a new message with a number.'/>
-        <Grid x:Name='ThreadBody'>
-          <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
-          <DockPanel Margin='0,0,0,8'>
-            <Button x:Name='BackButton' DockPanel.Dock='Left' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Back}' AutomationProperties.Name='Back to conversations' ToolTip='Back'/>
-            <StackPanel VerticalAlignment='Center'>
-              <TextBlock x:Name='ThreadTitle' Style='{DynamicResource Headline}' TextTrimming='CharacterEllipsis'/>
-              <TextBlock x:Name='ThreadAddress' Style='{DynamicResource Caption}'/>
-            </StackPanel>
-          </DockPanel>
-          <Button x:Name='OlderButton' Grid.Row='1' Style='{DynamicResource Chip}' HorizontalAlignment='Center' Margin='0,0,0,4' duet:Design.Glyph='{DynamicResource Icon.ArrowUp}' Content='Load earlier messages'/>
-          <ListBox x:Name='Thread' Grid.Row='2' Style='{DynamicResource List}' ItemTemplate='{StaticResource Bubble}' ItemContainerStyle='{StaticResource BubbleRow}' AutomationProperties.Name='Messages'/>
-          <DockPanel Grid.Row='3' Margin='0,8,0,0'>
-            <Button x:Name='SendButton' DockPanel.Dock='Right' Style='{DynamicResource AccentButton}' VerticalAlignment='Bottom' Margin='8,0,0,0' duet:Design.Glyph='{DynamicResource Icon.Send}' Content='Send'/>
-            <TextBox x:Name='Composer' Style='{DynamicResource Field}' Tag='Message' MaxLength='2000' AcceptsReturn='True' TextWrapping='Wrap' MaxHeight='110' VerticalScrollBarVisibility='Auto' AutomationProperties.Name='Message'/>
-          </DockPanel>
-        </Grid>
-      </Grid>
-    </Border>
-  </Grid>
-</Grid>";
+    </Grid>
+  </Border>
+</Grid>", "NewButton");
 
         const double NarrowWidth = 640;
 
         readonly MessagesFeature messages;
         bool syncing;
+        bool narrow;
         SmsMessage lastShown;
         ScrollViewer scroller;
 
         public MessagesView(PhoneLink link, MessagesFeature messages) : base(link, new Feature[] { messages }, Layout)
         {
             this.messages = messages;
-            Height = 560;
             Find<ListBox>("Conversations").ItemsSource = messages.Threads;
             Find<ListBox>("Thread").ItemsSource = messages.Messages;
+            Find<Button>("NewButton").Content = "New message";
+            Find<Button>("NewButton").ToolTip = Design.Tip("New message", "Ctrl+N");
+            Design.SetGlyph(Find<Button>("NewButton"), (Geometry)Design.Shared["Icon.Plus"]);
+            Find<Button>("BackButton").ToolTip = Design.Tip("Back to conversations", "Alt+Left");
+            Find<Button>("SendButton").ToolTip = Design.Tip("Send", "Enter");
             Find<ListBox>("Conversations").SelectionChanged += (s, e) =>
             {
                 if (!syncing && Find<ListBox>("Conversations").SelectedItem is SmsThread thread) messages.OpenThread(thread);
             };
             On("BackButton", messages.CloseThread);
-            On("NewButton", () =>
-            {
-                Show("NewPanel", Find<UIElement>("NewPanel").Visibility != Visibility.Visible);
-                Find<TextBox>("NewNumber").Focus();
-            });
+            On("NewButton", OpenNew);
             On("StartButton", StartNew);
             Find<TextBox>("NewNumber").KeyDown += (s, e) =>
             {
                 if (e.Key == Key.Enter) StartNew();
+                else if (e.Key == Key.Escape) Show("NewPanel", false);
             };
             On("SendButton", SendComposed);
             Find<TextBox>("Composer").PreviewKeyDown += (s, e) =>
@@ -156,6 +161,7 @@ namespace Duet
                 SendComposed();
             };
             On("OlderButton", LoadOlder);
+            PreviewKeyDown += Keys;
             SizeChanged += (s, e) => Refresh();
             Loaded += (s, e) =>
             {
@@ -176,7 +182,23 @@ namespace Duet
             for (var parent = VisualTreeHelper.GetParent(this); parent != null; parent = VisualTreeHelper.GetParent(parent)) yield return parent;
         }
 
-        void Fit(object sender, SizeChangedEventArgs e) => Height = Math.Max(420, scroller.ViewportHeight);
+        void Fit(object sender, SizeChangedEventArgs e) => Find<FrameworkElement>("Panes").Height = Math.Max(360, scroller.ViewportHeight - 64);
+
+        void Keys(object sender, KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.N && Keyboard.Modifiers == ModifierKeys.Control && Link.IsConnected) OpenNew();
+            else if (narrow && messages.OpenAddress != null && (key == Key.Escape || key == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt)) messages.CloseThread();
+            else return;
+            e.Handled = true;
+        }
+
+        void OpenNew()
+        {
+            if (narrow && messages.OpenAddress != null) messages.CloseThread();
+            Show("NewPanel", true);
+            Find<TextBox>("NewNumber").Focus();
+        }
 
         void StartNew()
         {
@@ -210,10 +232,10 @@ namespace Duet
         {
             var connected = Link.IsConnected;
             var open = messages.OpenAddress != null;
-            var narrow = ActualWidth > 0 && ActualWidth < NarrowWidth;
+            narrow = ActualWidth > 0 && ActualWidth < NarrowWidth;
             var listShown = !narrow || !open;
             var threadShown = !narrow || open;
-            Find<ColumnDefinition>("ListColumn").Width = narrow ? (listShown ? new GridLength(1, GridUnitType.Star) : new GridLength(0)) : new GridLength(300);
+            Find<ColumnDefinition>("ListColumn").Width = narrow ? (listShown ? new GridLength(1, GridUnitType.Star) : new GridLength(0)) : new GridLength(320);
             Find<ColumnDefinition>("ThreadColumn").Width = threadShown ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             Show("ListPane", listShown);
             Show("ThreadPane", threadShown);
@@ -230,8 +252,12 @@ namespace Duet
             Find<Button>("NewButton").IsEnabled = connected;
 
             var empty = messages.Threads.Count == 0;
-            Show("NoConversations", empty);
-            Find<ContentControl>("NoConversations").Content = !connected ? LinkText.State(Link) : messages.LoadingThreads ? "Loading…" : "No conversations";
+            var loading = empty && connected && messages.LoadingThreads;
+            if (empty && !connected && !open) ShowEmpty(LinkText.State(Link), "Your text conversations appear here once your phone is connected.", "Message");
+            else ShowEmpty(null);
+            Show("ConversationSkeleton", loading);
+            Show("NoConversations", empty && connected && !loading);
+            Find<ContentControl>("NoConversations").Content = "No conversations";
             var conversations = Find<ListBox>("Conversations");
             var current = messages.Threads.FirstOrDefault(thread => thread.ThreadId != null && thread.ThreadId == messages.OpenThreadId);
             if (conversations.SelectedItem != current)

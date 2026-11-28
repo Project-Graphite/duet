@@ -54,16 +54,29 @@ namespace Duet.E2E
         static IEnumerable<T> Descendants<T>(DependencyObject parent) where T : DependencyObject =>
             LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>().SelectMany(child => (child is T match ? new[] { match } : new T[0]).Concat(Descendants<T>(child)));
 
-        void Snapshot(MainWindow window, string name, double width = 920)
+        void ShowRail(MainWindow window, double width)
+        {
+            window.ShowRailLabels(width);
+            Remeasure((DependencyObject)Root(window).FindName("Rail"));
+        }
+
+        static void Remeasure(DependencyObject node)
+        {
+            (node as UIElement)?.InvalidateMeasure();
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) Remeasure(VisualTreeHelper.GetChild(node, i));
+        }
+
+        void Snapshot(MainWindow window, string name, double width = 920, double minHeight = 680)
         {
             var root = Root(window);
-            root.Measure(new Size(width, 680));
-            root.Arrange(new Rect(0, 0, width, 680));
+            ShowRail(window, width);
+            root.Measure(new Size(width, minHeight));
+            root.Arrange(new Rect(0, 0, width, minHeight));
             root.UpdateLayout();
             var host = (FrameworkElement)root.FindName("PageHost");
             var page = CurrentPage(window);
             page.Measure(new Size(host.ActualWidth, double.PositiveInfinity));
-            var height = Math.Max(680, Math.Ceiling(host.TranslatePoint(new Point(0, 0), root).Y + page.DesiredSize.Height + 32));
+            var height = Math.Max(minHeight, Math.Ceiling(host.TranslatePoint(new Point(0, 0), root).Y + page.DesiredSize.Height + 32));
             root.Measure(new Size(width, height));
             root.Arrange(new Rect(0, 0, width, height));
             root.UpdateLayout();

@@ -34,8 +34,10 @@ import com.projectgraphite.duet.ui.design.ChoiceRow
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetIcon
 import com.projectgraphite.duet.ui.design.DuetIcons
+import com.projectgraphite.duet.ui.design.EmptyState
 import com.projectgraphite.duet.ui.design.IconAction
 import com.projectgraphite.duet.ui.design.NeedRow
+import com.projectgraphite.duet.ui.design.PageScaffold
 import com.projectgraphite.duet.ui.design.SectionTitle
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Sheet
@@ -58,11 +60,11 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
     val needs = rememberNeeds(link, resumeCount, homes)
     var settingsOpen by remember { mutableStateOf(false) }
     val module = feature?.module
-    PageScaffold(module?.title ?: "", back, header = {
+    PageScaffold(module?.title, back, header = {
         if (feature != null && feature.settings.isNotEmpty()) IconAction(DuetIcons.settings, "${module?.title} settings") { settingsOpen = true }
     }) {
         if (module == null || card == null) {
-            Text("Not available right now.", style = TypeScale.body, color = Duet.colors.textMuted)
+            EmptyState(DuetIcons.link, "Not available right now", "This module is back once your PC is connected.")
             return@PageScaffold
         }
         val live = card.tone == Tone.Live

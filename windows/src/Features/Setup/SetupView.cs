@@ -4,9 +4,7 @@ namespace Duet
 {
     sealed class SetupView : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <TextBlock Style='{DynamicResource PageTitle}' Text='Hands-free extras'/>
+        static readonly string Layout = ViewFrame.Xaml("Hands-free extras", @"
   <TextBlock Style='{DynamicResource Lead}' Text='Optional. A one-time setup with a USB cable.'/>
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
@@ -68,14 +66,14 @@ namespace Duet
         <StackPanel>
           <TextBlock Style='{DynamicResource Body}' Text='Run the setup'/>
           <TextBlock x:Name='Step3Text' Style='{DynamicResource Muted}'/>
-          <Button x:Name='RunButton' Style='{DynamicResource AccentButton}' Margin='0,12,0,0'/>
           <TextBlock x:Name='ProblemText' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Margin='0,12,0,0'/>
         </StackPanel>
       </DockPanel>
       <TextBlock Style='{DynamicResource Muted}' Margin='38,20,0,0' Text='Afterwards you can turn USB debugging off.'/>
     </StackPanel>
   </Border>
-</StackPanel>";
+", "RunButton");
+
         readonly SetupFeature setup;
 
         public SetupView(PhoneLink link, SetupFeature setup) : base(link, new Feature[] { setup }, Layout)
@@ -116,6 +114,7 @@ namespace Duet
             var run = Find<Button>("RunButton");
             run.Content = setup.Running ? "Setting up…" : "Set up";
             run.IsEnabled = setup.Usb == UsbState.Ready && !setup.Running;
+            Show("RunButton", !complete);
             Text("ProblemText", setup.Problem ?? "");
             Show("ProblemText", setup.Problem != null);
         }

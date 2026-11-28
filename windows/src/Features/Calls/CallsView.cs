@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Duet
@@ -14,14 +15,12 @@ namespace Duet
         static string Digit(string label) => @"
 <Button Style='{DynamicResource Chip}' Tag='" + label + @"' HorizontalAlignment='Center' AutomationProperties.Name='" + label + @"'><TextBlock Text='" + label + @"' Width='28' TextAlignment='Center' FontSize='16'/></Button>";
 
-        static readonly string Layout = @"
-<StackPanel>
+        static readonly string Layout = ViewFrame.Xaml("Calls", @"
   <StackPanel.Resources>
     <DataTemplate x:Key='CallRow'>
-      <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition Width='*'/></Grid.ColumnDefinitions>
-        <Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Call}' Stroke='{DynamicResource Accent}' Margin='0,0,12,0' VerticalAlignment='Center'/>
-        <StackPanel Grid.Column='1'>
+      <DockPanel>
+        <Path DockPanel.Dock='Right' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Call}' Margin='12,0,0,0' VerticalAlignment='Center'/>
+        <StackPanel>
           <TextBlock Text='{Binding Title}' Style='{DynamicResource BodyStrong}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
           <TextBlock Text='{Binding Detail}' FontSize='13' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'>
             <TextBlock.Style>
@@ -32,7 +31,7 @@ namespace Duet
             </TextBlock.Style>
           </TextBlock>
         </StackPanel>
-      </Grid>
+      </DockPanel>
     </DataTemplate>
     <DataTemplate x:Key='ContactRow'>
       <DockPanel>
@@ -41,11 +40,10 @@ namespace Duet
       </DockPanel>
     </DataTemplate>
   </StackPanel.Resources>
-  <TextBlock Style='{DynamicResource PageTitle}' Text='Calls'/>
-  <Border x:Name='CurrentCall' Style='{DynamicResource Panel}' Background='{DynamicResource AccentSoft}' Visibility='Collapsed'>
+  <Border x:Name='CurrentCall' Style='{DynamicResource Panel}' Background='{DynamicResource SurfaceRaised}' Visibility='Collapsed'>
     <DockPanel>
       <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center' Margin='16,0,0,0'>
-        <Button x:Name='AnswerButton' Style='{DynamicResource AccentButton}' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Answer'/>
+        <Button x:Name='AnswerButton' Style='{DynamicResource Button}' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Answer'/>
         <Button x:Name='DeclineButton' Style='{DynamicResource DangerButton}' Margin='8,0,0,0' duet:Design.Glyph='{DynamicResource Icon.HangUp}' Content='Decline'/>
         <Button x:Name='EndButton' Style='{DynamicResource DangerButton}' duet:Design.Glyph='{DynamicResource Icon.HangUp}' Content='End'/>
       </StackPanel>
@@ -55,48 +53,57 @@ namespace Duet
       </StackPanel>
     </DockPanel>
   </Border>
-  <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Dial'/>
-      <DockPanel Margin='0,12,0,0'>
-        <Button x:Name='CallButton' DockPanel.Dock='Right' Style='{DynamicResource AccentButton}' Margin='8,0,0,0' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Call'/>
+  <TextBlock x:Name='DialError' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Margin='0,0,0,12' TextWrapping='Wrap' Visibility='Collapsed'/>
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name='DialColumn' Width='300'/><ColumnDefinition x:Name='RecentColumn' Width='*'/></Grid.ColumnDefinitions>
+    <Border x:Name='DialPane' Style='{DynamicResource Panel}' Margin='0,0,12,0' VerticalAlignment='Top'>
+      <StackPanel>
+        <DockPanel x:Name='DialHeader' Margin='0,0,0,12' Visibility='Collapsed'>
+          <Button x:Name='BackButton' DockPanel.Dock='Left' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Back}' AutomationProperties.Name='Back to recent calls'/>
+          <TextBlock Style='{DynamicResource Headline}' Text='Dial' VerticalAlignment='Center' Margin='4,0,0,0'/>
+        </DockPanel>
         <TextBox x:Name='NumberField' Style='{DynamicResource Field}' Tag='Number' MaxLength='40' AutomationProperties.Name='Number'/>
-      </DockPanel>
-      <TextBlock x:Name='DialError' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Margin='0,8,0,0' TextWrapping='Wrap' Visibility='Collapsed'/>
-      <UniformGrid x:Name='Keypad' Columns='3' MaxWidth='240' HorizontalAlignment='Left' Margin='0,14,0,0'>"
+        <UniformGrid x:Name='Keypad' Columns='3' MaxWidth='240' HorizontalAlignment='Left' Margin='0,12,0,0'>"
             + string.Concat("123456789+0".Select(key => Digit(key.ToString()))) + @"
-      </UniformGrid>
-    </StackPanel>
-  </Border>
-  <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Contacts'/>
-      <TextBox x:Name='SearchField' Style='{DynamicResource Field}' Tag='Search contacts' Margin='0,12,0,0' AutomationProperties.Name='Search contacts'/>
-      <ListBox x:Name='Results' Style='{DynamicResource List}' ItemTemplate='{StaticResource ContactRow}' MaxHeight='190' Margin='0,8,0,0' Visibility='Collapsed' AutomationProperties.Name='Contacts'/>
-      <TextBlock x:Name='NoResults' Style='{DynamicResource Muted}' Margin='2,10,0,0' Text='No matches' Visibility='Collapsed'/>
-    </StackPanel>
-  </Border>
-  <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Recent'/>
-      <ContentControl x:Name='NoHistory' Style='{DynamicResource Empty}'/>
-      <ListBox x:Name='HistoryList' Style='{DynamicResource List}' ItemTemplate='{StaticResource CallRow}' Height='320' Margin='0,8,0,0' AutomationProperties.Name='Recent calls'/>
-    </StackPanel>
-  </Border>
-  <TextBlock Style='{DynamicResource Muted}' Text='The call&apos;s audio stays on the phone.'/>
-</StackPanel>";
+        </UniformGrid>
+        <Button x:Name='CallButton' Style='{DynamicResource AccentButton}' HorizontalAlignment='Stretch' Margin='0,4,0,0' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Call'/>
+        <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Margin='0,12,0,0' TextWrapping='Wrap' Text='The call&apos;s audio stays on the phone.'/>
+      </StackPanel>
+    </Border>
+    <Border x:Name='RecentPane' Grid.Column='1' Style='{DynamicResource Panel}' VerticalAlignment='Top'>
+      <StackPanel>
+        <TextBox x:Name='SearchField' Style='{DynamicResource Field}' Tag='Search contacts' AutomationProperties.Name='Search contacts'/>
+        <ListBox x:Name='Results' Style='{DynamicResource List}' ItemTemplate='{StaticResource ContactRow}' MaxHeight='190' Margin='0,8,0,0' Visibility='Collapsed' AutomationProperties.Name='Contacts'/>
+        <TextBlock x:Name='NoResults' Style='{DynamicResource Muted}' Margin='2,10,0,0' Text='No matches' Visibility='Collapsed'/>
+        <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Text='Recent' Margin='2,16,0,6'/>"
+            + MessagesView.Skeletons("HistorySkeleton", 5) + @"
+        <ContentControl x:Name='NoHistory' Style='{DynamicResource Empty}'/>
+        <ListBox x:Name='HistoryList' Style='{DynamicResource List}' ItemTemplate='{StaticResource CallRow}' MaxHeight='360' AutomationProperties.Name='Recent calls'/>
+      </StackPanel>
+    </Border>
+  </Grid>", "DialButton");
+
+        const double NarrowWidth = 640;
 
         readonly CallsFeature calls;
         readonly ObservableCollection<ContactNumber> results = new ObservableCollection<ContactNumber>();
         readonly DispatcherTimer debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         string searched = "";
+        bool narrow;
+        bool dialing;
 
         public CallsView(PhoneLink link, CallsFeature calls) : base(link, new Feature[] { calls }, Layout)
         {
             this.calls = calls;
             Find<ListBox>("HistoryList").ItemsSource = calls.History;
             Find<ListBox>("Results").ItemsSource = results;
+            Find<Button>("DialButton").Content = "Dial";
+            Design.SetGlyph(Find<Button>("DialButton"), (Geometry)Design.Shared["Icon.Dialpad"]);
+            Find<Button>("BackButton").ToolTip = Design.Tip("Back to recent calls", "Alt+Left");
+            Find<TextBox>("SearchField").ToolTip = Design.Tip("Search contacts", "Ctrl+F");
             foreach (Button key in Find<Panel>("Keypad").Children) key.Click += (s, e) => Find<TextBox>("NumberField").Text += (string)key.Tag;
+            On("DialButton", () => Dialing(true));
+            On("BackButton", () => Dialing(false));
             On("CallButton", Dial);
             Find<TextBox>("NumberField").KeyDown += (s, e) =>
             {
@@ -127,7 +134,7 @@ namespace Duet
                 if (!(list.SelectedItem is ContactNumber contact)) return;
                 list.SelectedItem = null;
                 Find<TextBox>("NumberField").Text = contact.Number;
-                Find<TextBox>("NumberField").Focus();
+                Dialing(true);
             };
             Find<TextBox>("SearchField").TextChanged += (s, e) =>
             {
@@ -139,6 +146,28 @@ namespace Duet
                 debounce.Stop();
                 Search();
             };
+            PreviewKeyDown += Keys;
+            SizeChanged += (s, e) => Refresh();
+        }
+
+        void Keys(object sender, KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                Dialing(false);
+                Find<TextBox>("SearchField").Focus();
+            }
+            else if (narrow && dialing && (key == Key.Escape || key == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt)) Dialing(false);
+            else return;
+            e.Handled = true;
+        }
+
+        void Dialing(bool on)
+        {
+            dialing = on;
+            Refresh();
+            if (on) Find<TextBox>("NumberField").Focus();
         }
 
         void Dial() => calls.Dial(Find<TextBox>("NumberField").Text);
@@ -147,7 +176,7 @@ namespace Duet
         {
             var query = Find<TextBox>("SearchField").Text.Trim();
             searched = query;
-            var found = query.Length == 0 ? new System.Collections.Generic.List<ContactNumber>() : await calls.Search(query);
+            var found = query.Length == 0 ? new System.Collections.Generic.List<ContactNumber>() : await calls.FindContacts(query);
             if (searched != query) return;
             results.Clear();
             foreach (var contact in found) results.Add(contact);
@@ -164,6 +193,21 @@ namespace Duet
             var connected = Link.IsConnected;
             var busy = calls.State != "idle";
             var ringing = calls.State == "ringing";
+            if (calls.TakePendingNumber() is string pending)
+            {
+                Find<TextBox>("NumberField").Text = pending;
+                dialing = true;
+            }
+            narrow = ActualWidth > 0 && ActualWidth < NarrowWidth;
+            var dialShown = !narrow || dialing;
+            var recentShown = !narrow || !dialing;
+            Find<ColumnDefinition>("DialColumn").Width = narrow ? (dialShown ? new GridLength(1, GridUnitType.Star) : new GridLength(0)) : new GridLength(300);
+            Find<ColumnDefinition>("RecentColumn").Width = recentShown ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            Show("DialPane", dialShown);
+            Show("RecentPane", recentShown);
+            Find<FrameworkElement>("DialPane").Margin = new Thickness(0, 0, narrow ? 0 : 12, 0);
+            Show("DialHeader", narrow);
+            Show("DialButton", narrow && !dialing);
             Show("CurrentCall", busy || calls.Placing != null);
             Text("CallTitle", busy ? calls.Caller : calls.Placing ?? "");
             Text("CallText", ringing ? "Incoming call" : busy ? "On a call" : "Calling…");
@@ -171,11 +215,17 @@ namespace Duet
             Show("DeclineButton", ringing);
             Show("EndButton", calls.State == "active");
             Find<Button>("CallButton").IsEnabled = connected && !busy;
+            Find<Button>("DialButton").IsEnabled = connected;
             Text("DialError", calls.DialError ?? "");
             Show("DialError", calls.DialError != null);
-            Show("NoHistory", calls.History.Count == 0);
-            Find<ContentControl>("NoHistory").Content = !connected ? LinkText.State(Link) : "No recent calls";
-            Show("HistoryList", calls.History.Count > 0);
+            var empty = calls.History.Count == 0;
+            var loading = empty && connected && calls.LoadingLog;
+            if (empty && !connected) ShowEmpty(LinkText.State(Link), "Your calls and the dial pad appear here once your phone is connected.", "Call");
+            else ShowEmpty(null);
+            Show("HistorySkeleton", loading);
+            Show("NoHistory", empty && connected && !loading);
+            Find<ContentControl>("NoHistory").Content = "No recent calls";
+            Show("HistoryList", !empty);
         }
     }
 }

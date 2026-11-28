@@ -4,9 +4,8 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <TextBlock x:Name='RingText' Style='{DynamicResource Headline}'/>
-  <TextBlock Style='{DynamicResource Muted}' Text='Stop it here, in the tray, or on the phone.'/>
-  <Button x:Name='StopChip' Style='{DynamicResource Chip}' Margin='0,12,0,0' duet:Design.Glyph='{DynamicResource Icon.Locate}' Content='Stop ringing this PC'/>
+  <TextBlock x:Name='RingText' Style='{DynamicResource BodyStrong}'/>
+  <Button x:Name='StopChip' Style='{DynamicResource Chip}' HorizontalAlignment='Left' Margin='0,12,0,0' duet:Design.Glyph='{DynamicResource Icon.Locate}' Content='Stop ringing'/>
 </StackPanel>";
 
         public RingWidget(PhoneLink link, RingFeature ring) : base(link, new Feature[] { ring }, Layout)

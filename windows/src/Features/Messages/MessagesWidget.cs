@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Input;
 
@@ -52,11 +53,13 @@ namespace Duet
     </Style>
   </StackPanel.Resources>
   <ContentControl x:Name='Nothing' Style='{DynamicResource Empty}'/>"
+            + MessagesView.Skeletons("Loading", Rows)
             + string.Concat(Enumerable.Range(0, Rows).Select(Row)) + @"
   <TextBlock x:Name='Problem' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Margin='0,6,0,0' TextWrapping='Wrap' Visibility='Collapsed'/>
 </StackPanel>";
 
         readonly MessagesFeature messages;
+        string replyError;
 
         public MessagesWidget(PhoneLink link, MessagesFeature messages) : base(link, new Feature[] { messages }, Layout)
         {
@@ -70,23 +73,25 @@ namespace Duet
                     messages.OpenThread(messages.Threads[index]);
                     messages.RequestOpen();
                 });
-                On("Send" + i, () => Reply(index));
+                On("Send" + i, () => _ = Reply(index));
                 Find<TextBox>("Box" + i).PreviewKeyDown += (s, e) =>
                 {
                     if (e.Key != Key.Enter) return;
                     e.Handled = true;
-                    Reply(index);
+                    _ = Reply(index);
                 };
             }
         }
 
-        void Reply(int index)
+        async Task Reply(int index)
         {
             var box = Find<TextBox>("Box" + index);
             if (index >= messages.Threads.Count || string.IsNullOrWhiteSpace(box.Text)) return;
             var text = box.Text;
             box.Clear();
-            _ = messages.Send(messages.Threads[index].Address, text);
+            await messages.Send(messages.Threads[index].Address, text);
+            replyError = messages.SendError;
+            Render();
         }
 
         protected override void Shown() => _ = messages.LoadThreads();
@@ -104,10 +109,12 @@ namespace Duet
                 Text("UnreadText" + i, shown[i].Unread.ToString());
                 Show("Unread" + i, shown[i].HasUnread);
             }
-            Show("Nothing", shown.Count == 0);
-            Find<ContentControl>("Nothing").Content = !Link.IsConnected ? LinkText.State(Link) : messages.LoadingThreads ? "Loading…" : "No conversations";
-            Show("Problem", messages.SendError != null);
-            Text("Problem", "Not sent: " + messages.SendError);
+            var loading = shown.Count == 0 && Link.IsConnected && messages.LoadingThreads;
+            Show("Loading", loading);
+            Show("Nothing", shown.Count == 0 && !loading);
+            Find<ContentControl>("Nothing").Content = !Link.IsConnected ? LinkText.State(Link) : "No conversations";
+            Show("Problem", replyError != null);
+            Text("Problem", "Not sent: " + replyError);
         }
     }
 }

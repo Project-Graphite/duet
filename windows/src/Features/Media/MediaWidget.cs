@@ -8,8 +8,8 @@ namespace Duet
         const string Layout = @"
 <Grid>
   <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>
-  <Border x:Name='ArtTile' Width='84' Height='84' CornerRadius='12' Background='{DynamicResource Accent2Soft}' VerticalAlignment='Top' Cursor='Hand' ToolTip='Open now playing' AutomationProperties.Name='Open now playing'>
-    <Path x:Name='ArtFallback' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Music}' Stroke='{DynamicResource Accent2}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+  <Border x:Name='ArtTile' Width='84' Height='84' CornerRadius='12' Background='{DynamicResource SurfaceRaised}' VerticalAlignment='Top' Cursor='Hand' ToolTip='Open now playing' AutomationProperties.Name='Open now playing'>
+    <Path x:Name='ArtFallback' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Music}' Stroke='{DynamicResource TextMuted}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
   </Border>
   <StackPanel Grid.Column='1' Margin='16,0,0,0'>
     <TextBlock x:Name='TrackTitle' Style='{DynamicResource BodyStrong}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>

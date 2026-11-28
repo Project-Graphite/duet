@@ -28,66 +28,44 @@ namespace Duet
   <ItemsControl.ItemTemplate><DataTemplate><Button Style='{DynamicResource Chip}' Content='{Binding Title}' AutomationProperties.Name='{Binding Title}'/></DataTemplate></ItemsControl.ItemTemplate>
 </ItemsControl>";
 
-        const string Layout = @"
-<StackPanel>
-  <DockPanel Margin='0,0,0,16'>
-    <ToggleButton x:Name='SettingsButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Settings}' ToolTip='Notifications settings' AutomationProperties.Name='Notifications settings'/>
-    <TextBlock Style='{DynamicResource Title}' Text='Notifications' VerticalAlignment='Center'/>
+        static readonly string Layout = ViewFrame.Xaml("Notifications", @"
+  <DockPanel Margin='0,0,0,8'>
+    <Button x:Name='ClearButton' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='Clear all'/>
+    <TextBlock x:Name='CountText' Style='{DynamicResource Muted}' VerticalAlignment='Center'/>
   </DockPanel>
-  <Border x:Name='SettingsPanel' Style='{DynamicResource Panel}' Visibility='Collapsed'>
+  <ListBox x:Name='NotificationList' Style='{DynamicResource List}' MaxHeight='560' AutomationProperties.Name='Notifications'>
+    <ListBox.ItemTemplate>
+      <DataTemplate>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>" + Tile + @"
+          <StackPanel Grid.Column='1'>
+            <DockPanel>
+              <Button Tag='dismiss' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' Width='28' Height='28' Margin='4,-4,-6,-4' duet:Design.Glyph='{DynamicResource Icon.Close}' ToolTip='Dismiss' AutomationProperties.Name='Dismiss'/>
+              <TextBlock DockPanel.Dock='Right' Style='{DynamicResource Caption}' Text='{Binding TimeText}' VerticalAlignment='Center'/>
+              <TextBlock Text='{Binding App}' Style='{DynamicResource Caption}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap' VerticalAlignment='Center'/>
+            </DockPanel>
+            <TextBlock Text='{Binding Title}' Style='{DynamicResource BodyStrong}' Margin='0,2,0,0' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
+            <TextBlock Text='{Binding Text}' Style='{DynamicResource Muted}' MaxHeight='60' TextTrimming='CharacterEllipsis'/>" + Chips + @"
+            <Grid x:Name='ReplyRow' Margin='0,8,0,0' Visibility='Collapsed'>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
+              <TextBox Style='{DynamicResource Field}' Tag='{Binding ReplyAction.Title}' MaxLength='2000' Text='{Binding ReplyText, UpdateSourceTrigger=PropertyChanged}' AutomationProperties.Name='Reply'/>
+              <Button Grid.Column='1' Tag='reply' Style='{DynamicResource IconButton}' Margin='6,0,0,0' duet:Design.Glyph='{DynamicResource Icon.Send}' ToolTip='Send reply' AutomationProperties.Name='Send reply'/>
+            </Grid>
+          </StackPanel>
+        </Grid>
+        <DataTemplate.Triggers>" + IconFallback + @"
+          <DataTrigger Binding='{Binding HasReply}' Value='True'><Setter TargetName='ReplyRow' Property='Visibility' Value='Visible'/></DataTrigger>
+        </DataTemplate.Triggers>
+      </DataTemplate>
+    </ListBox.ItemTemplate>
+  </ListBox>", null,
+            @"<Border Style='{DynamicResource SettingRow}'><ToggleButton x:Name='NotificationsSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Show the phone&apos;s notifications on this PC'/></Border>
+  <Expander Style='{DynamicResource Disclosure}' Header='Per app' Margin='0,8,0,8'>
     <StackPanel>
-      <ToggleButton x:Name='NotificationsSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Show the phone&apos;s notifications on the PC'/>
-      <TextBlock Style='{DynamicResource BodyStrong}' Margin='0,20,0,0' Text='Per app'/>
       <TextBlock Style='{DynamicResource Muted}' Text='Off hides an app. Feed lists it here. Banner also shows a Windows pop-up, but only while Notification banners are on in Settings. An app appears here once it sends one.'/>
       <StackPanel x:Name='AppFilters' Margin='0,6,0,0'/>
     </StackPanel>
-  </Border>
-  <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <DockPanel>
-        <Button x:Name='ClearButton' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='Clear all' Margin='0,-8,-12,0'/>
-        <TextBlock Style='{DynamicResource Headline}' Text='Recent'/>
-      </DockPanel>
-      <ContentControl x:Name='NoNotifications' Style='{DynamicResource Empty}'/>
-      <ListBox x:Name='NotificationList' Background='Transparent' BorderThickness='0' MaxHeight='560' Margin='0,8,0,0' AutomationProperties.Name='Notifications'
-               VirtualizingPanel.IsVirtualizing='True' VirtualizingPanel.VirtualizationMode='Recycling' ScrollViewer.HorizontalScrollBarVisibility='Disabled'>
-        <ListBox.Template>
-          <ControlTemplate TargetType='ListBox'><ScrollViewer Style='{DynamicResource Scroller}' Focusable='False'><ItemsPresenter/></ScrollViewer></ControlTemplate>
-        </ListBox.Template>
-        <ListBox.ItemContainerStyle>
-          <Style TargetType='ListBoxItem'>
-            <Setter Property='Focusable' Value='False'/>
-            <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ListBoxItem'><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
-          </Style>
-        </ListBox.ItemContainerStyle>
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <Grid Margin='0,8'>
-              <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>" + Tile + @"
-              <StackPanel Grid.Column='1'>
-                <DockPanel>
-                  <Button Tag='dismiss' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' Width='28' Height='28' Margin='4,-4,-6,-4' duet:Design.Glyph='{DynamicResource Icon.Close}' ToolTip='Dismiss' AutomationProperties.Name='Dismiss'/>
-                  <TextBlock DockPanel.Dock='Right' Style='{DynamicResource Caption}' Text='{Binding TimeText}' VerticalAlignment='Center'/>
-                  <TextBlock Text='{Binding App}' FontSize='12' FontWeight='SemiBold' Foreground='{DynamicResource TextMuted}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap' VerticalAlignment='Center'/>
-                </DockPanel>
-                <TextBlock Text='{Binding Title}' Style='{DynamicResource Headline}' Margin='0,2,0,0'/>
-                <TextBlock Text='{Binding Text}' Style='{DynamicResource Muted}' MaxHeight='60' TextTrimming='CharacterEllipsis'/>" + Chips + @"
-                <Grid x:Name='ReplyRow' Margin='0,8,0,0' Visibility='Collapsed'>
-                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
-                  <TextBox Style='{DynamicResource Field}' Tag='{Binding ReplyAction.Title}' MaxLength='2000' Text='{Binding ReplyText, UpdateSourceTrigger=PropertyChanged}' AutomationProperties.Name='Reply'/>
-                  <Button Grid.Column='1' Tag='reply' Style='{DynamicResource IconButton}' Margin='6,0,0,0' duet:Design.Glyph='{DynamicResource Icon.Send}' ToolTip='Send reply' AutomationProperties.Name='Send reply'/>
-                </Grid>
-              </StackPanel>
-            </Grid>
-            <DataTemplate.Triggers>" + IconFallback + @"
-              <DataTrigger Binding='{Binding HasReply}' Value='True'><Setter TargetName='ReplyRow' Property='Visibility' Value='Visible'/></DataTrigger>
-            </DataTemplate.Triggers>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
-    </StackPanel>
-  </Border>
-</StackPanel>";
+  </Expander>", "Notifications settings");
 
         readonly NotificationsFeature notifications;
         readonly Dictionary<string, Action> filterRows = new Dictionary<string, Action>();
@@ -109,10 +87,9 @@ namespace Duet
         public override void Render()
         {
             var empty = notifications.Items.Count == 0;
-            Show("NoNotifications", empty);
-            Show("NotificationList", !empty);
-            Show("ClearButton", !empty);
-            Find<ContentControl>("NoNotifications").Content = Link.Settings.MirrorNotifications ? "Nothing new" : "Off";
+            if (empty) ShowEmpty(Link.Settings.MirrorNotifications ? "Nothing new" : "Off", Link.Settings.MirrorNotifications ? "Notifications from your phone show up here." : "Turn on notifications in the settings above.", "Bell");
+            else ShowEmpty(null);
+            Text("CountText", notifications.Items.Count + " new");
             foreach (var app in notifications.Apps)
                 if (!filterRows.ContainsKey(app.Key)) filterRows[app.Key] = AddFilterRow(app.Key, app.Value);
             foreach (var sync in filterRows.Values) sync();

@@ -5,38 +5,40 @@ namespace Duet
     sealed class StatusWidget : Page
     {
         const string Layout = @"
-<DockPanel>
-  <Button x:Name='ScreenButton' DockPanel.Dock='Bottom' Style='{DynamicResource AccentButton}' HorizontalAlignment='Stretch' Margin='0,14,0,0' duet:Design.Glyph='{DynamicResource Icon.Screen}' Content='Show screen'/>
-  <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>
-    <Border Width='96' Height='168' CornerRadius='20' Background='{DynamicResource AccentSoft}' BorderBrush='{DynamicResource Accent}' BorderThickness='2' VerticalAlignment='Top'>
-      <Grid>
-        <Border Width='28' Height='4' CornerRadius='2' Background='{DynamicResource Accent}' VerticalAlignment='Top' Margin='0,10,0,0'/>
-        <Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Phone}' Stroke='{DynamicResource Accent}' HorizontalAlignment='Center' VerticalAlignment='Center'>
-          <Path.LayoutTransform><ScaleTransform ScaleX='1.6' ScaleY='1.6'/></Path.LayoutTransform>
-        </Path>
-      </Grid>
-    </Border>
-    <StackPanel Grid.Column='1' Margin='20,0,0,0'>
-      <TextBlock x:Name='HeroName' Style='{DynamicResource Title}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
-      <ContentControl x:Name='HeroState' Style='{DynamicResource Pill}' Margin='0,8,0,0'/>
-      <WrapPanel Margin='0,16,0,0'>
-        <StackPanel Orientation='Horizontal' Margin='0,0,18,8'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Battery}'/><TextBlock x:Name='BatteryText' Style='{DynamicResource Label}' Margin='6,0,0,0' VerticalAlignment='Center'/></StackPanel>
-        <StackPanel Orientation='Horizontal' Margin='0,0,18,8'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Wifi}'/><TextBlock x:Name='WifiText' Style='{DynamicResource Label}' Margin='6,0,0,0' VerticalAlignment='Center'/></StackPanel>
-        <StackPanel Orientation='Horizontal' Margin='0,0,18,8'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Bluetooth}'/><TextBlock x:Name='BluetoothText' Style='{DynamicResource Label}' Margin='6,0,0,0' VerticalAlignment='Center'/></StackPanel>
-      </WrapPanel>
-      <TextBlock Style='{DynamicResource Label}' Foreground='{DynamicResource TextMuted}' Margin='0,10,0,0' Text='Do not disturb'/>
-      <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='DndOptions' Orientation='Horizontal'/></Border>
-    </StackPanel>
-  </Grid>
-</DockPanel>";
+<WrapPanel>
+  <StackPanel x:Name='Facts' Margin='0,0,32,8'>
+    <WrapPanel x:Name='Stats'>
+      <StackPanel x:Name='BatteryStat' Margin='0,0,28,8'>
+        <StackPanel Orientation='Horizontal'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Battery}'/><TextBlock Style='{DynamicResource Muted}' Margin='6,0,0,0' VerticalAlignment='Center' Text='Battery'/></StackPanel>
+        <TextBlock x:Name='BatteryText' Style='{DynamicResource Title}' Margin='0,6,0,0'/>
+        <TextBlock x:Name='BatteryNote' Style='{DynamicResource Muted}'/>
+      </StackPanel>
+      <StackPanel x:Name='NetworkStat' Margin='0,0,28,8'>
+        <StackPanel Orientation='Horizontal'><Path x:Name='NetworkGlyph' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Wifi}'/><TextBlock x:Name='NetworkLabel' Style='{DynamicResource Muted}' Margin='6,0,0,0' VerticalAlignment='Center'/></StackPanel>
+        <TextBlock x:Name='NetworkText' Style='{DynamicResource Title}' Margin='0,6,0,0'/>
+      </StackPanel>
+      <StackPanel x:Name='BluetoothStat' Margin='0,0,0,8'>
+        <StackPanel Orientation='Horizontal'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Bluetooth}'/><TextBlock Style='{DynamicResource Muted}' Margin='6,0,0,0' VerticalAlignment='Center' Text='Bluetooth'/></StackPanel>
+        <TextBlock x:Name='BluetoothText' Style='{DynamicResource Title}' Margin='0,6,0,0'/>
+      </StackPanel>
+    </WrapPanel>
+    <WrapPanel x:Name='StatsSkeleton' Visibility='Collapsed'>
+      <StackPanel Margin='0,0,28,8'><Border Style='{DynamicResource Skeleton}' Width='72' Height='12'/><Border Style='{DynamicResource Skeleton}' Width='64' Height='28'/></StackPanel>
+      <StackPanel Margin='0,0,28,8'><Border Style='{DynamicResource Skeleton}' Width='72' Height='12'/><Border Style='{DynamicResource Skeleton}' Width='84' Height='28'/></StackPanel>
+      <StackPanel Margin='0,0,0,8'><Border Style='{DynamicResource Skeleton}' Width='72' Height='12'/><Border Style='{DynamicResource Skeleton}' Width='48' Height='28'/></StackPanel>
+    </WrapPanel>
+  </StackPanel>
+  <StackPanel Margin='0,0,0,8'>
+    <TextBlock Style='{DynamicResource Muted}' Text='Do not disturb'/>
+    <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='DndOptions' Orientation='Horizontal'/></Border>
+  </StackPanel>
+</WrapPanel>";
 
         readonly StatusFeature status;
 
         public StatusWidget(PhoneLink link, StatusFeature status) : base(link, new Feature[] { status }, Layout)
         {
             this.status = status;
-            On("ScreenButton", () => link.QuickOf("Screen")?.Run());
             Options("DndOptions", "Do not disturb", new[] { Tuple.Create("Off", "off"), Tuple.Create("Priority", "priority"), Tuple.Create("Alarms", "alarms"), Tuple.Create("Silent", "silent") }, status.Dnd);
         }
 
@@ -44,13 +46,22 @@ namespace Duet
 
         public override void Render()
         {
-            Text("HeroName", Link.Phone?.Name ?? "Your phone");
-            Badge("HeroState", LinkText.State(Link), LinkText.Tone(Link));
-            var known = Link.IsConnected && status.Network != null;
-            Text("BatteryText", status.Battery is int battery ? battery + "%" + (status.Charging ? " charging" : "") : "Battery");
-            Text("WifiText", !known ? "Wi-Fi" : status.Network == "wifi" ? "Wi-Fi " + Bars(status.Wifi) : status.Network == "cellular" ? "Mobile " + Bars(status.Signal) : "No network");
-            Text("BluetoothText", !known ? "Bluetooth" : status.Bluetooth ? "Bluetooth on" : "Bluetooth off");
-            Find<System.Windows.Controls.Button>("ScreenButton").IsEnabled = Link.IsConnected && !Link.OverBluetooth;
+            var reported = Link.IsConnected && status.Reported;
+            var network = reported && status.Network != null;
+            Show("StatsSkeleton", status.AwaitingStatus);
+            Show("Stats", reported);
+            Show("Facts", status.AwaitingStatus || reported);
+            Show("BatteryStat", reported && status.Battery != null);
+            Show("NetworkStat", network);
+            Show("BluetoothStat", reported);
+            Text("BatteryText", status.Battery + "%");
+            Text("BatteryNote", status.Charging ? "Charging" : "");
+            Show("BatteryNote", status.Charging);
+            var cellular = network && status.Network == "cellular";
+            Text("NetworkLabel", cellular ? "Mobile data" : "Wi-Fi");
+            Find<System.Windows.Shapes.Path>("NetworkGlyph").SetResourceReference(System.Windows.Shapes.Path.DataProperty, cellular ? "Icon.Signal" : "Icon.Wifi");
+            Text("NetworkText", status.Network == "wifi" ? Bars(status.Wifi) : cellular ? Bars(status.Signal) : "None");
+            Text("BluetoothText", status.Bluetooth ? "On" : "Off");
         }
     }
 }

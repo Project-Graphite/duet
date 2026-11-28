@@ -82,6 +82,7 @@ namespace Duet
         public bool HasBody => !string.IsNullOrEmpty(Body);
         public bool HasSeparator => separator != null;
         public bool HasStateText => StateText != null;
+        public bool Failed => state == "failed";
 
         public string StateText => state == "pending" ? "Sending…" : state == "failed" ? "Not sent: " + (error ?? "the phone could not send it") : null;
 
@@ -103,6 +104,7 @@ namespace Duet
             error = reason;
             Changed("StateText");
             Changed("HasStateText");
+            Changed("Failed");
         }
 
         void Changed(string property) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
@@ -143,6 +145,8 @@ namespace Duet
         public override string Glyph => "Message";
         public override string WidgetSize => "tall";
 
+        public override string WidgetEmpty => Threads.Count == 0 && !LoadingThreads ? "No conversations" : null;
+
         public override int Unread => Link.IsConnected ? Threads.Sum(thread => thread.Unread) : 0;
 
         public override string Status => Unread > 0 ? Unread + " unread" : null;
@@ -150,6 +154,18 @@ namespace Duet
         public override System.Windows.FrameworkElement CreateView() => new MessagesView(Link, this);
 
         public override System.Windows.FrameworkElement CreateWidget() => new MessagesWidget(Link, this);
+
+        public override IEnumerable<PaletteEntry> Search(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query)) return Enumerable.Empty<PaletteEntry>();
+            var glyph = (Geometry)Design.Shared["Icon.Message"];
+            return Threads.Where(thread => thread.Title.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0).Take(8)
+                .Select(thread => new PaletteEntry(thread.Title, thread.Snippet, glyph, () =>
+                {
+                    OpenThread(thread);
+                    RequestOpen();
+                })).ToList();
+        }
 
         static string Explain(string error) =>
             error == "invalid" ? "that number can't be texted"

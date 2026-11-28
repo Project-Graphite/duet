@@ -45,6 +45,12 @@ namespace Duet
 
         public virtual bool WidgetShown => Link.IsConnected;
 
+        public virtual bool WidgetLoading => false;
+
+        public virtual string WidgetTitle => Title;
+
+        public virtual string WidgetEmpty => null;
+
         public virtual string Status => null;
 
         public virtual bool Active => false;
@@ -72,6 +78,8 @@ namespace Duet
         public virtual System.Windows.FrameworkElement CreateAboutSection() => null;
 
         public virtual string Notice => null;
+
+        public virtual IEnumerable<PaletteEntry> Search(string query) => Enumerable.Empty<PaletteEntry>();
 
         public virtual bool TakeFiles(string[] paths) => false;
 

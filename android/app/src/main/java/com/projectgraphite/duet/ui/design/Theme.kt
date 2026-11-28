@@ -1,6 +1,5 @@
 package com.projectgraphite.duet.ui.design
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
@@ -14,10 +13,14 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
 object Duet {
     val colors: Palette
         @Composable @ReadOnlyComposable get() = LocalPalette.current
+
+    val reducedMotion: Boolean
+        @Composable @ReadOnlyComposable get() = LocalReducedMotion.current
 }
 
 object Shapes {
@@ -29,7 +32,7 @@ object Shapes {
 }
 
 @Composable
-fun DuetTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+fun DuetTheme(dark: Boolean, reducedMotion: Boolean, content: @Composable () -> Unit) {
     val palette = if (dark) DarkPalette else LightPalette
     val scheme = if (dark) {
         darkColorScheme(
@@ -48,6 +51,6 @@ fun DuetTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> 
         colorScheme = scheme,
         typography = Typography(bodyLarge = TypeScale.body, bodyMedium = TypeScale.small, bodySmall = TypeScale.caption, labelLarge = TypeScale.label),
     ) {
-        CompositionLocalProvider(LocalPalette provides palette, LocalContentColor provides palette.text, content = content)
+        CompositionLocalProvider(LocalPalette provides palette, LocalReducedMotion provides reducedMotion, LocalContentColor provides palette.text, content = content)
     }
 }

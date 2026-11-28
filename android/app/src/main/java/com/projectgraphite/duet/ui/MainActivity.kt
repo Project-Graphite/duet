@@ -1,20 +1,29 @@
 package com.projectgraphite.duet.ui
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.SystemBarStyle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import com.projectgraphite.duet.ui.design.DuetTheme
+import com.projectgraphite.duet.core.Appearance
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.LinkService
 import com.projectgraphite.duet.link
+import com.projectgraphite.duet.ui.design.DuetTheme
 
 class MainActivity : ComponentActivity() {
     private val resumeCount = mutableIntStateOf(0)
     private val requested = mutableStateOf<String?>(null)
+    private val reducedMotion = mutableStateOf(false)
     private var shortcut: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,7 +31,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         preferFastestRefresh()
         if (savedInstanceState == null) take(intent)
-        setContent { DuetTheme { DuetUi(link, resumeCount.intValue, requested.value) { requested.value = null } } }
+        setContent {
+            val appearance by link.preferences.appearance.state.collectAsState()
+            val dark = when (appearance) {
+                Appearance.Dark -> true
+                Appearance.Light -> false
+                Appearance.System -> isSystemInDarkTheme()
+            }
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
+            }
+            DuetTheme(dark, reducedMotion.value) { DuetUi(link, resumeCount.intValue, requested.value) { requested.value = null } }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -38,6 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         link.refresh()
+        reducedMotion.value = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         resumeCount.intValue++
     }
 

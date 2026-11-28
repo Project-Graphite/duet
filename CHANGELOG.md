@@ -3,6 +3,26 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.0.1 - 2026-11-28
+
+### Changed
+
+- **The monochrome Graphite look is back** on both apps: ink on paper, colour only for status.
+  Dark is the default; Light and System stay available under Appearance.
+- **A cleaner layout everywhere.** Nothing overlaps or gets cut off at any window size, scaling or
+  text size; repeated labels, extra buttons and decorative borders are gone; every view and widget
+  shares one frame with one main action, and rarely used options sit behind More.
+- **Dashboards that fit their content:** empty widgets shrink to one line, widgets pack without
+  gaps, and loading placeholders give way to what the phone has reported.
+- **On Windows:** a Ctrl+K command palette, keyboard shortcuts shown in tooltips, and Messages,
+  Calls and Files that show one pane at a time in a narrow window.
+- **On the phone:** a side rail and side-by-side views on landscape, tablets and foldables, titles
+  that collapse as you scroll, predictive back, and one compact "things to finish" row.
+
+### Fixed
+
+- The menu on Windows can be collapsed again, by its button and in narrow windows.
+
 ## 2.0.0 - 2026-11-28
 
 ### Added
@@ -13,7 +33,7 @@ made for each other.
   status, the phone's storage, picture clipboard both ways, and dropping files on the phone's screen
   window.
 - A dashboard of widgets you arrange and resize, a collapsible menu, quick actions in the tray and the
-  taskbar jump list, light and dark themes that follow Windows, and Mica on Windows 11.
+  taskbar jump list, light and dark themes, and Mica on Windows 11.
 - The phone app's own new design: the PC at the top, one set of quick actions, live widgets, a view
   per feature and permissions asked per feature.
 - The phone's notification button plays audio by default and can be set to show the screen, send

@@ -5,48 +5,48 @@ namespace Duet
     {
         public static class Dark
         {
-            public const string Background = "#FF0F1115";
-            public const string Surface = "#FF171A21";
-            public const string SurfaceRaised = "#FF20242D";
-            public const string SurfaceOverlay = "#FF282D38";
-            public const string Outline = "#FF2E3440";
-            public const string OutlineStrong = "#FF454D5C";
-            public const string Text = "#FFECEFF4";
-            public const string TextMuted = "#FFA3ABB9";
-            public const string TextFaint = "#FF7B8494";
-            public const string Accent = "#FF8C93FF";
-            public const string OnAccent = "#FF0D0F1A";
-            public const string AccentSoft = "#298C93FF";
-            public const string Accent2 = "#FF3FD0B4";
-            public const string OnAccent2 = "#FF04211C";
-            public const string Accent2Soft = "#243FD0B4";
-            public const string Positive = "#FF4ADE9A";
-            public const string Warning = "#FFF2B84B";
-            public const string Danger = "#FFFF8A8A";
-            public const string Scrim = "#A3000000";
+            public const string Background = "#FF0C0C0E";
+            public const string Surface = "#FF131316";
+            public const string SurfaceRaised = "#FF18181C";
+            public const string SurfaceOverlay = "#FF1C1C21";
+            public const string Outline = "#FF1C1C21";
+            public const string OutlineStrong = "#FF26262C";
+            public const string Text = "#FFE8E8EA";
+            public const string TextMuted = "#FF8B8B95";
+            public const string TextFaint = "#FF81818B";
+            public const string Accent = "#FFE8E8EA";
+            public const string OnAccent = "#FF0C0C0E";
+            public const string AccentSoft = "#14E8E8EA";
+            public const string Accent2 = "#FF8B8B95";
+            public const string OnAccent2 = "#FF0C0C0E";
+            public const string Accent2Soft = "#1F8B8B95";
+            public const string Positive = "#FF46B97A";
+            public const string Warning = "#FFD7A54A";
+            public const string Danger = "#FFF2A09A";
+            public const string Scrim = "#B3000000";
         }
 
         public static class Light
         {
-            public const string Background = "#FFF5F6FA";
+            public const string Background = "#FFF4F4F6";
             public const string Surface = "#FFFFFFFF";
-            public const string SurfaceRaised = "#FFEEF0F5";
-            public const string SurfaceOverlay = "#FFE4E7EE";
-            public const string Outline = "#FFDDE1E8";
-            public const string OutlineStrong = "#FFB9C0CC";
-            public const string Text = "#FF141821";
-            public const string TextMuted = "#FF565E70";
-            public const string TextFaint = "#FF6E7686";
-            public const string Accent = "#FF4148D6";
+            public const string SurfaceRaised = "#FFEDEDF0";
+            public const string SurfaceOverlay = "#FFE4E4E8";
+            public const string Outline = "#FFE4E4E8";
+            public const string OutlineStrong = "#FFD0D0D6";
+            public const string Text = "#FF131316";
+            public const string TextMuted = "#FF5C5C66";
+            public const string TextFaint = "#FF64646E";
+            public const string Accent = "#FF131316";
             public const string OnAccent = "#FFFFFFFF";
-            public const string AccentSoft = "#1F4148D6";
-            public const string Accent2 = "#FF0B7A68";
+            public const string AccentSoft = "#12131316";
+            public const string Accent2 = "#FF5C5C66";
             public const string OnAccent2 = "#FFFFFFFF";
-            public const string Accent2Soft = "#1C0B7A68";
-            public const string Positive = "#FF167A4A";
+            public const string Accent2Soft = "#1A5C5C66";
+            public const string Positive = "#FF1F7A4C";
             public const string Warning = "#FF8A5A00";
-            public const string Danger = "#FFC0353A";
-            public const string Scrim = "#660F1115";
+            public const string Danger = "#FFB3261E";
+            public const string Scrim = "#660C0C0E";
         }
 
         public static class Space

@@ -5,7 +5,7 @@ namespace Duet
         const string Layout = @"
 <StackPanel>
   <TextBlock x:Name='CameraState' Style='{DynamicResource BodyStrong}'/>
-  <Button x:Name='FlipButton' Style='{DynamicResource Chip}' Margin='0,12,0,0' duet:Design.Glyph='{DynamicResource Icon.Refresh}' Content='Switch camera'/>
+  <Button x:Name='FlipButton' Style='{DynamicResource Chip}' HorizontalAlignment='Left' Margin='0,12,0,0' duet:Design.Glyph='{DynamicResource Icon.Refresh}' Content='Switch camera'/>
 </StackPanel>";
 
         readonly CameraFeature camera;

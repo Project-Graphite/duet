@@ -51,6 +51,7 @@ namespace Duet.E2E
             ["fake-bad-nonce"] = FakeBadNonce,
             ["fake-pair"] = FakePair,
             ["ui-bindings"] = UiBindings,
+            ["ui-palette"] = UiPalette,
             ["fake-malformed"] = FakeMalformed,
             ["fake-stream"] = FakeStream,
             ["fake-camera"] = FakeCamera,

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,6 +10,11 @@ namespace Duet.E2E
     {
         async Task UiGallery()
         {
+            var only = (Environment.GetEnvironmentVariable("DUET_GALLERY_ONLY") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(page => page.Trim()).ToList();
+            layoutFailures.Clear();
+            layoutSkipped.Clear();
+            layoutElements = 0;
+            layoutTexts = 0;
             try
             {
                 foreach (var theme in new[] { "dark", "light" })
@@ -17,20 +23,33 @@ namespace Duet.E2E
                     var window = new MainWindow(link, features);
                     try
                     {
-                        foreach (var page in NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).ToList())
+                        var pages = NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).Concat(new[] { "About" }).Where(page => only.Count == 0 || only.Contains(page, StringComparer.OrdinalIgnoreCase)).ToList();
+                        foreach (var page in pages)
                         {
-                            Navigate(window, page);
+                            if (page == "About") ((ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
+                            else Navigate(window, page);
                             await Task.Yield();
-                            var name = "g-" + theme + "-" + page.ToLowerInvariant().Replace(' ', '-');
-                            Snapshot(window, name);
+                            var name = page.ToLowerInvariant().Replace(' ', '-');
+                            Snapshot(window, name + "-" + theme + "-1024", 1024, 768);
+                            Snapshot(window, name + "-" + theme + "-760", 760, 768);
+                            CheckLayout(window, page, theme);
                             if (!(OnPage<ToggleButton>(window, "SettingsButton") is ToggleButton settings)) continue;
                             settings.IsChecked = true;
                             Click(settings);
-                            Snapshot(window, name + "-settings");
+                            Snapshot(window, name + "-settings-" + theme + "-1024", 1024, 768);
+                            CheckLayout(window, page + " (settings panel)", theme);
+                            settings.IsChecked = false;
+                            Click(settings);
                         }
-                        ((ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
-                        Snapshot(window, "g-" + theme + "-about");
-                        Snapshot(window, "g-" + theme + "-narrow", 620);
+                        if (only.Count == 0 || only.Contains("Palette", StringComparer.OrdinalIgnoreCase))
+                        {
+                            var palette = (CommandPalette)Root(window).FindName("OverlayPalette");
+                            palette.Open();
+                            Snapshot(window, "palette-" + theme + "-1024", 1024, 768);
+                            Snapshot(window, "palette-" + theme + "-760", 760, 768);
+                            CheckLayout(window, "Command palette", theme);
+                            palette.Close();
+                        }
                     }
                     finally
                     {
@@ -40,8 +59,9 @@ namespace Duet.E2E
             }
             finally
             {
-                Design.Use("system");
+                Design.Use("dark");
             }
+            ReportLayout();
         }
     }
 }

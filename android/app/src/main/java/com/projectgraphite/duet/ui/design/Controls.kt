@@ -46,6 +46,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +76,7 @@ import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.Dialog
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.Tone
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class ButtonStyle { Primary, Secondary, Quiet, Danger }
@@ -154,11 +156,19 @@ val LocalConfirm = staticCompositionLocalOf<(String) -> Unit> { { } }
 
 @Composable
 fun ActionButton(action: HomeAction, style: ButtonStyle, modifier: Modifier = Modifier, compact: Boolean = false, showReason: Boolean = true) {
-    val confirm = LocalConfirm.current
+    var confirmed by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(confirmed) {
+        if (confirmed != null) {
+            delay(CONFIRM_MILLIS)
+            confirmed = null
+        }
+    }
     Column(modifier) {
-        DuetButton(action.label, style, action.unavailable == null, Modifier.fillMaxWidth(), compact = compact) {
-            action.run()
-            action.done?.let(confirm)
+        DuetButton(confirmed ?: action.label, style, action.unavailable == null, Modifier.fillMaxWidth(), compact = compact, icon = if (confirmed != null) DuetIcons.check else null) {
+            if (confirmed == null) {
+                action.run()
+                confirmed = action.done
+            }
         }
         if (showReason) action.unavailable?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(top = Space.xs)) }
     }
@@ -467,7 +477,7 @@ fun WidgetFrame(title: String, icon: ImageVector, modifier: Modifier = Modifier,
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DuetIcon(icon, tint = Duet.colors.textMuted, size = Size.iconSmall)
                 Spacer(Modifier.width(Space.s))
-                Text(title, style = TypeScale.label, color = Duet.colors.textMuted, modifier = Modifier.weight(1f).semantics { heading() })
+                Text(title, style = TypeScale.label, color = Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
                 if (onOpen != null) Chevron(-90f, size = 18.dp)
             }
             content()
@@ -491,6 +501,7 @@ fun ConfirmDialog(title: String, detail: String, confirm: String, dismiss: () ->
     }
 }
 
+const val CONFIRM_MILLIS = 1_600L
 private val TRACK_INSET = 3.dp
 private val SEGMENT_SHAPE = RoundedCornerShape(10.dp)
 private const val MAX_SEGMENTS = 4

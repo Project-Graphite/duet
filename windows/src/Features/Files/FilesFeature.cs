@@ -29,6 +29,17 @@ namespace Duet
 
         public override System.Windows.FrameworkElement CreateView() => new FilesView(Link, this);
 
+        public override IEnumerable<PaletteEntry> Search(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query)) return Enumerable.Empty<PaletteEntry>();
+            return Storage.Items.Where(item => item.DisplayName.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0).Take(8)
+                .Select(item => new PaletteEntry(item.DisplayName, item.IsFolder ? "Folder" : item.SizeText, item.Glyph, () =>
+                {
+                    if (item.IsFolder) _ = Storage.Navigate(item.Path);
+                    RequestOpen();
+                })).ToList();
+        }
+
         public override bool TakeFiles(string[] paths)
         {
             SendFiles(paths);

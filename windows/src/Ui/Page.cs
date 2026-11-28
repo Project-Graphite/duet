@@ -70,6 +70,22 @@ namespace Duet
 
         protected void Show(string name, bool visible) => Find<UIElement>(name).Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 
+        protected void ShowError(string text)
+        {
+            Text("ErrorLine", text ?? "");
+            Show("ErrorLine", text != null);
+        }
+
+        protected void ShowEmpty(string title, string hint = null, string glyph = null)
+        {
+            var empty = Find<ContentControl>("EmptyState");
+            empty.Content = title;
+            empty.Tag = hint;
+            Design.SetGlyph(empty, glyph == null ? null : (Geometry)Design.Shared["Icon." + glyph]);
+            empty.Visibility = title == null ? Visibility.Collapsed : Visibility.Visible;
+            Show("Body", title == null);
+        }
+
         protected void Badge(string name, string text, string tone)
         {
             var badge = Find<ContentControl>(name);

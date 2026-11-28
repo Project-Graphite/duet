@@ -4,32 +4,15 @@ namespace Duet
 {
     sealed class AudioView : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <DockPanel Margin='0,0,0,16'>
-    <ToggleButton x:Name='SettingsButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Settings}' ToolTip='Audio settings' AutomationProperties.Name='Audio settings'/>
-    <TextBlock Style='{DynamicResource Title}' Text='Audio' VerticalAlignment='Center'/>
-  </DockPanel>
+        static readonly string Layout = ViewFrame.Xaml("Audio", @"
   <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Headline}' Text='Phone audio'/>
-      </DockPanel>
-      <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' Margin='0,8,0,0'/>
-      <Button x:Name='MainButton' Style='{DynamicResource AccentButton}' Margin='0,16,0,0'/>
-    </StackPanel>
-  </Border>
-  <Border x:Name='SettingsPanel' Style='{DynamicResource Panel}' Visibility='Collapsed'>
-    <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Play audio over'/>
-      <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='AudioOverOptions' Orientation='Horizontal'/></Border>
-      <TextBlock x:Name='AudioNote' Style='{DynamicResource Muted}' Margin='0,12,0,24'/>
-      <ToggleButton x:Name='SilenceSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Silence the phone while the PC plays'
-                    Tag='The phone&apos;s media volume goes to zero while audio plays here, and comes back when it stops.'/>
-    </StackPanel>
-  </Border>
-</StackPanel>";
+    <DockPanel>
+      <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}' Margin='12,0,0,0'/>
+      <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' VerticalAlignment='Center'/>
+    </DockPanel>
+  </Border>", "MainButton", ViewFrame.SettingRow("Play audio over", ViewFrame.Segments("AudioOverOptions"), true)
+            + "<TextBlock x:Name='AudioNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
+            + "<Border Style='{DynamicResource SettingRow}' BorderThickness='0,1,0,0'><ToggleButton x:Name='SilenceSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Silence the phone while the PC plays' Tag='The phone&apos;s media volume goes to zero while audio plays here, and comes back when it stops.'/></Border>", "Audio settings");
 
         readonly AudioFeature audio;
 

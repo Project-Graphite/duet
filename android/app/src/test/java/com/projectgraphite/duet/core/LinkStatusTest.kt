@@ -32,8 +32,26 @@ class LinkStatusTest {
     }
 
     @Test
-    fun actionsSayWhyTheyAreUnavailable() {
-        assertEquals(null, LinkStatus(LinkState.Connected, "Wi-Fi").unavailable)
+    fun statusLineNamesTheStateOnce() {
+        listOf(
+            waiting to "Waiting for your PC",
+            waiting.copy(connected = true) to "Connected · Wi-Fi",
+            waiting.copy(connected = true, overBluetooth = true) to "Connected · Bluetooth",
+            waiting.copy(connecting = true) to "Connecting…",
+            waiting.copy(reconnecting = true) to "Reconnecting…",
+            waiting.copy(paired = false) to "Not paired",
+            waiting.copy(paired = false, pairing = true) to "Pairing…",
+            waiting.copy(disconnectedOn = DisconnectedOn.Phone) to "Disconnected on this phone",
+            waiting.copy(disconnectedOn = DisconnectedOn.Pc) to "Disconnected on the PC",
+            waiting.copy(running = false, stayAvailable = false) to "Stopped",
+            waiting.copy(running = false) to "Couldn't connect",
+            waiting.copy(nearbyAllowed = false) to "Couldn't connect",
+            waiting.copy(localNetwork = false) to "Couldn't connect",
+        ).forEach { (facts, line) -> assertEquals(line, linkStatus(facts).label) }
+    }
+
+    @Test
+    fun actionsSayWhyTheyAreUnavailable() {        assertEquals(null, LinkStatus(LinkState.Connected, "Wi-Fi").unavailable)
         assertEquals("Waiting for your PC", LinkStatus(LinkState.Waiting).unavailable)
         assertEquals("Couldn't connect: Wi-Fi is off", LinkStatus(LinkState.CouldNotConnect, "Wi-Fi is off").unavailable)
     }

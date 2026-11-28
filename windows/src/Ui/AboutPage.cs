@@ -9,9 +9,7 @@ namespace Duet
 {
     sealed class AboutPage : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <TextBlock Style='{DynamicResource PageTitle}' Text='About'/>
+        static readonly string Layout = ViewFrame.Xaml("About", @"
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <TextBlock x:Name='VersionText' Style='{DynamicResource Headline}'/>
@@ -23,8 +21,7 @@ namespace Duet
     </StackPanel>
   </Border>
   <StackPanel x:Name='SectionsHost'/>
-  <StackPanel x:Name='Documents'/>
-</StackPanel>";
+  <Border Style='{DynamicResource Panel}'><StackPanel x:Name='Documents'/></Border>");
 
         static readonly string Folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "legal");
 
@@ -47,12 +44,13 @@ namespace Duet
             var others = Directory.Exists(Folder) ? Directory.GetFiles(Folder).Select(Path.GetFileName).Where(file => named.All(document => document.Item2 != file)).OrderBy(file => file) : Enumerable.Empty<string>();
             foreach (var document in named.Concat(others.Select(file => Tuple.Create(Path.GetFileNameWithoutExtension(file), file))))
                 documents.Children.Add(Document(document.Item1, document.Item2));
+            ((Expander)documents.Children[documents.Children.Count - 1]).Margin = new Thickness(0);
         }
 
-        UIElement Document(string title, string file)
+        Expander Document(string title, string file)
         {
             var path = Path.Combine(Folder, file);
-            var expander = new Expander { Header = title, Style = Look("Disclosure") };
+            var expander = new Expander { Header = title, Style = Look("Disclosure"), Margin = new Thickness(0, 0, 0, 14) };
             if (File.Exists(path))
                 expander.Content = new TextBlock { Text = File.ReadAllText(path), Style = Look("Muted"), FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas") };
             else
@@ -61,7 +59,7 @@ namespace Duet
                 online.Click += (s, e) => Process.Start("https://github.com/Project-Graphite/duet/blob/main/" + file);
                 expander.Content = online;
             }
-            return new Border { Style = Look("Panel"), Child = expander };
+            return expander;
         }
 
         public override void Render()

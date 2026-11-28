@@ -8,7 +8,7 @@ namespace Duet
 <Border Style='{DynamicResource Panel}'>
   <StackPanel>
     <TextBlock x:Name='UpdateState' Style='{DynamicResource Headline}'/>
-    <TextBlock x:Name='UpdateResult' Style='{DynamicResource Body}' Foreground='{DynamicResource Warning}' TextWrapping='Wrap' Margin='0,4,0,0'/>
+    <TextBlock x:Name='UpdateResult' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
     <Expander x:Name='NotesDisclosure' Style='{DynamicResource Disclosure}' Header='Release notes' Margin='0,12,0,0'>
       <TextBlock x:Name='UpdateNotes' Style='{DynamicResource Muted}'/>
     </Expander>
@@ -34,6 +34,7 @@ namespace Duet
             Text("UpdateState", updates.Summary);
             Text("UpdateResult", updates.ResultLine ?? "");
             Show("UpdateResult", updates.ResultLine != null);
+            Find<TextBlock>("UpdateResult").SetResourceReference(TextBlock.ForegroundProperty, updates.ResultFailed ? "Danger" : "TextMuted");
             Text("UpdateNotes", ready ? updates.Notes : "");
             Show("NotesDisclosure", ready && !string.IsNullOrEmpty(updates.Notes));
             Show("InstallButton", ready);
@@ -45,8 +46,8 @@ namespace Duet
     sealed class UpdateSettings : Page
     {
         const string Layout = @"
-<Border Style='{DynamicResource Panel}'>
-  <ToggleButton x:Name='AutomaticSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Check for updates automatically'/>
+<Border Style='{DynamicResource SettingsSheet}' Margin='0,0,0,12'>
+  <Border Style='{DynamicResource SettingRow}' BorderThickness='0'><ToggleButton x:Name='AutomaticSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Check for updates automatically'/></Border>
 </Border>";
 
         public UpdateSettings(PhoneLink link) : base(link, new Feature[0], Layout)

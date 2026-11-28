@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.projectgraphite.duet.core.Appearance
 import com.projectgraphite.duet.core.ExtraState
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.LinkState
@@ -31,6 +32,7 @@ import com.projectgraphite.duet.feature.updates.UpdateRow
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.ui.design.ActionButton
 import com.projectgraphite.duet.ui.design.ButtonStyle
+import com.projectgraphite.duet.ui.design.ChoiceRow
 import com.projectgraphite.duet.ui.design.ConfirmDialog
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetButton
@@ -38,6 +40,7 @@ import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.ui.design.Expandable
 import com.projectgraphite.duet.ui.design.ItemRow
 import com.projectgraphite.duet.ui.design.NavRow
+import com.projectgraphite.duet.ui.design.PageScaffold
 import com.projectgraphite.duet.ui.design.SectionTitle
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Space
@@ -51,6 +54,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
     val values by link.settings.values.collectAsState()
     val pcs by link.trust.pcs.collectAsState()
     val stayAvailable by link.preferences.stayAvailable.state.collectAsState()
+    val appearance by link.preferences.appearance.state.collectAsState()
     val homes by link.homes.collectAsState(emptyList())
     val context = LocalContext.current
     val update by remember { context.feature<UpdatesFeature>() }.state.collectAsState()
@@ -59,6 +63,9 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
 
     PageScaffold("Settings", back) {
+        Group("Appearance") {
+            ChoiceRow("Theme", Appearance.entries.map(Appearance::label), appearance.ordinal, true) { link.preferences.appearance.set(Appearance.entries[it]) }
+        }
         Group("Connection") {
             ToggleRow("Stay available", "Keeps Duet reachable in the background.", stayAvailable) { link.preferences.stayAvailable.set(it) }
             link.settings.declared("link.stopOnLock")?.let { SettingRow(it, values[it.id], connected) { value -> link.settings.change(it.id, value) } }
@@ -80,7 +87,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
         Group("Permissions") {
             needs.all.forEach { need ->
                 val granted = need !in needs.missing
-                ItemRow(need.title, if (granted) null else need.why, badge = { StatusBadge(if (granted) "On" else "Off", if (granted) Duet.colors.positive else Duet.colors.textMuted) }) {
+                ItemRow(need.title, if (granted) null else need.why, badge = { StatusBadge(if (granted) "On" else "Off", Duet.colors.textMuted) }) {
                     if (!granted) DuetButton(needs.label(need), ButtonStyle.Secondary, true, compact = true, description = "${needs.label(need)}: ${need.title}") { needs.answer(need) }
                 }
             }
@@ -95,7 +102,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                         extra.title, more, { setMore(!more) },
                         badge = {
                             when (extra.state) {
-                                ExtraState.On -> StatusBadge("On", Duet.colors.positive)
+                                ExtraState.On -> StatusBadge("On", Duet.colors.textMuted)
                                 ExtraState.Off -> StatusBadge("Off", Duet.colors.textMuted)
                                 ExtraState.Reset -> StatusBadge("Turned off", Duet.colors.warning)
                             }

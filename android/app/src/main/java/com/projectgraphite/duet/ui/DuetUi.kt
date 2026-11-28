@@ -3,36 +3,39 @@ package com.projectgraphite.duet.ui
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -58,7 +62,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -68,11 +71,11 @@ import androidx.core.content.edit
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.ui.design.ButtonStyle
+import com.projectgraphite.duet.ui.design.CONFIRM_MILLIS
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetButton
 import com.projectgraphite.duet.ui.design.DuetIcon
 import com.projectgraphite.duet.ui.design.DuetIcons
-import com.projectgraphite.duet.ui.design.IconAction
 import com.projectgraphite.duet.ui.design.LocalConfirm
 import com.projectgraphite.duet.ui.design.Motion
 import com.projectgraphite.duet.ui.design.Shapes
@@ -117,31 +120,50 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
     BackHandler(routes.size > 1, back)
     val route = routes.last()
     val atTab = routes.size == 1 && tabs.any { it.route == route }
+    val rail = atTab && LocalConfiguration.current.screenWidthDp >= RAIL_FROM_DP
+    val reducedMotion = Duet.reducedMotion
     CompositionLocalProvider(LocalConfirm provides { message = it }) {
-        Column(Modifier.fillMaxSize().background(Duet.colors.background)) {
-            Box(Modifier.weight(1f).fillMaxWidth().then(if (atTab) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)) {
-                AnimatedContent(route, transitionSpec = { fadeIn(tween(Motion.normal)) togetherWith fadeOut(tween(Motion.fast)) }, label = "route") { shown ->
-                    when {
-                        shown == HOME -> HomeScreen(link, resumeCount, open)
-                        shown == SETTINGS -> SettingsScreen(link, resumeCount, open, if (routes.size > 1) back else null)
-                        shown == ABOUT -> AboutScreen(open, back)
-                        shown == DISCLOSURE -> DisclosureScreen(link, back)
-                        shown.startsWith(TEXT) -> TextScreen(shown.removePrefix(TEXT), back)
-                        shown.startsWith(MODULE) -> ModuleScreen(link, resumeCount, shown.removePrefix(MODULE), back)
-                        else -> FeaturePageScreen(link, shown, open, if (routes.size > 1) back else null)
+        Row(Modifier.fillMaxSize().background(Duet.colors.background)) {
+            if (rail) NavRail(tabs, route, select)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().then(
+                        when {
+                            rail -> Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                            atTab -> Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+                            else -> Modifier
+                        },
+                    ),
+                ) {
+                    AnimatedContent(
+                        route,
+                        transitionSpec = {
+                            if (reducedMotion) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(Motion.normal)) togetherWith fadeOut(tween(Motion.fast))
+                        },
+                        label = "route",
+                    ) { shown ->
+                        when {
+                            shown == HOME -> HomeScreen(link, resumeCount, open)
+                            shown == SETTINGS -> SettingsScreen(link, resumeCount, open, if (routes.size > 1) back else null)
+                            shown == ABOUT -> AboutScreen(open, back)
+                            shown == DISCLOSURE -> DisclosureScreen(link, back)
+                            shown.startsWith(TEXT) -> TextScreen(shown.removePrefix(TEXT), back)
+                            shown.startsWith(MODULE) -> ModuleScreen(link, resumeCount, shown.removePrefix(MODULE), back)
+                            else -> FeaturePageScreen(link, shown, open, if (routes.size > 1) back else null)
+                        }
+                    }
+                    message?.let {
+                        Surface(
+                            color = Duet.colors.text,
+                            shape = Shapes.medium,
+                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Space.l).semantics { liveRegion = LiveRegionMode.Polite },
+                        ) {
+                            Text(it, style = TypeScale.label, color = Duet.colors.background, modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m))
+                        }
                     }
                 }
-                message?.let {
-                    Surface(
-                        color = Duet.colors.text,
-                        shape = Shapes.medium,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(Space.xl).semantics { liveRegion = LiveRegionMode.Polite },
-                    ) {
-                        Text(it, style = TypeScale.label, color = Duet.colors.background, modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m))
-                    }
-                }
+                if (atTab && !rail) BottomBar(tabs, route, select)
             }
-            if (atTab) BottomBar(tabs, route, select)
         }
     }
     pairing?.let { request ->
@@ -154,7 +176,6 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                         request.formattedCode,
                         style = TypeScale.mono.copy(fontSize = 34.sp, lineHeight = 1.2.em, letterSpacing = 0.12.em),
                         fontWeight = FontWeight.SemiBold,
-                        color = Duet.colors.accent,
                         modifier = Modifier.padding(vertical = Space.l),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -171,64 +192,55 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
 private fun BottomBar(tabs: List<Tab>, selected: String, select: (String) -> Unit) {
     Surface(color = Duet.colors.surface, modifier = Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = Size.bar).padding(horizontal = Space.s).selectableGroup(),
+            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = Size.bar).padding(horizontal = Space.xs).selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEach { tab ->
-                val chosen = tab.route == selected
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(Shapes.medium)
-                        .selectable(chosen, role = Role.Tab) { select(tab.route) }
-                        .padding(vertical = Space.s),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(Space.xs),
-                ) {
-                    Box(
-                        Modifier.clip(CircleShape).background(if (chosen) Duet.colors.accentSoft else Duet.colors.surface).padding(horizontal = Space.l, vertical = Space.xs),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        DuetIcon(tab.icon, tint = if (chosen) Duet.colors.accent else Duet.colors.textMuted)
-                        if (tab.badge > 0) {
-                            Box(Modifier.align(Alignment.TopEnd).padding(start = Space.l).size(8.dp).background(Duet.colors.warning, CircleShape))
-                        }
-                    }
-                    Text(tab.title, style = TypeScale.caption, color = if (chosen) Duet.colors.text else Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            tabs.forEach { tab -> TabItem(tab, tab.route == selected, select, Modifier.weight(1f)) }
         }
     }
 }
 
 @Composable
-fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+private fun NavRail(tabs: List<Tab>, selected: String, select: (String) -> Unit) {
+    Surface(color = Duet.colors.surface, modifier = Modifier.fillMaxHeight()) {
         Column(
             Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-                .safeDrawingPadding()
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                .width(RAIL_WIDTH)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = Space.l, vertical = Space.l),
-            verticalArrangement = Arrangement.spacedBy(Space.l),
+                .padding(vertical = Space.xs)
+                .selectableGroup(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            ScreenHeader(title, back, header)
-            content()
-            Spacer(Modifier.height(Space.l))
+            tabs.forEach { tab -> TabItem(tab, tab.route == selected, select, Modifier.fillMaxWidth()) }
         }
     }
 }
 
 @Composable
-fun ScreenHeader(title: String?, back: (() -> Unit)?, trailing: (@Composable RowScope.() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = Size.touch), verticalAlignment = Alignment.CenterVertically) {
-        back?.let {
-            IconAction(DuetIcons.back, "Back", onClick = it)
-            Spacer(Modifier.width(Space.xs))
+private fun TabItem(tab: Tab, chosen: Boolean, select: (String) -> Unit, modifier: Modifier) {
+    Column(
+        modifier
+            .clip(Shapes.medium)
+            .selectable(chosen, role = Role.Tab) { select(tab.route) }
+            .padding(horizontal = Space.xs, vertical = Space.s),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        Box(
+            Modifier.clip(CircleShape).background(if (chosen) Duet.colors.accentSoft else Duet.colors.surface).padding(horizontal = Space.l, vertical = Space.xs),
+            contentAlignment = Alignment.Center,
+        ) {
+            DuetIcon(tab.icon, tint = if (chosen) Duet.colors.text else Duet.colors.textMuted)
+            if (tab.badge > 0) Box(Modifier.align(Alignment.TopEnd).padding(end = Space.xs).size(8.dp).background(Duet.colors.warning, CircleShape))
         }
-        title?.let { Text(it, style = TypeScale.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() }) }
-        trailing?.invoke(this)
+        BasicText(
+            tab.title,
+            style = TypeScale.caption.copy(color = if (chosen) Duet.colors.text else Duet.colors.textMuted, fontWeight = if (chosen) FontWeight.Medium else FontWeight.Normal),
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = TypeScale.caption.fontSize),
+        )
     }
 }
 
@@ -248,4 +260,5 @@ const val ABOUT = "about"
 const val DISCLOSURE = "disclosure"
 const val TEXT = "text:"
 const val MODULE = "module:"
-private const val CONFIRM_MILLIS = 1_800L
+private const val RAIL_FROM_DP = 600
+private val RAIL_WIDTH = 88.dp

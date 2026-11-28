@@ -5,37 +5,20 @@ namespace Duet
 {
     sealed class CameraView : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <DockPanel Margin='0,0,0,16'>
-    <ToggleButton x:Name='SettingsButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Settings}' ToolTip='Camera settings' AutomationProperties.Name='Camera settings'/>
-    <TextBlock Style='{DynamicResource Title}' Text='Camera' VerticalAlignment='Center'/>
-  </DockPanel>
+        static readonly string Layout = ViewFrame.Xaml("Camera", @"
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Headline}' Text='Duet camera'/>
+        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}' Margin='12,0,0,0'/>
+        <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' VerticalAlignment='Center'/>
       </DockPanel>
-      <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' Margin='0,8,0,0'/>
-      <TextBlock Style='{DynamicResource Muted}' Margin='0,4,0,16' Text='Pick “Duet” as the camera in any app.'/>
-      <ToggleButton x:Name='CameraSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Offer the phone as a camera'/>
+      <ToggleButton x:Name='CameraSwitch' Style='{DynamicResource Switch}' Margin='0,16,0,0' Content='Offer the phone as a camera' Tag='Pick “Duet” as the camera in any app.'/>
     </StackPanel>
-  </Border>
-  <Border x:Name='SettingsPanel' Style='{DynamicResource Panel}' Visibility='Collapsed'>
-    <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Which camera'/>
-      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='FacingOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{DynamicResource Headline}' Text='Orientation'/>
-      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='OrientationOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{DynamicResource Headline}' Text='Quality'/>
-      <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='QualityOptions' Orientation='Horizontal'/></Border>
-      <TextBlock Style='{DynamicResource Headline}' Text='Frame rate'/>
-      <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
-      <TextBlock x:Name='CameraNote' Style='{DynamicResource Muted}' Margin='0,12,0,0'/>
-    </StackPanel>
-  </Border>
-</StackPanel>";
+  </Border>", null, ViewFrame.SettingRow("Which camera", ViewFrame.Segments("FacingOptions"))
+            + ViewFrame.SettingRow("Orientation", ViewFrame.Segments("OrientationOptions"))
+            + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"))
+            + ViewFrame.SettingRow("Frame rate", ViewFrame.Segments("FpsOptions"), true)
+            + "<TextBlock x:Name='CameraNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>", "Camera settings");
 
         readonly CameraFeature camera;
 

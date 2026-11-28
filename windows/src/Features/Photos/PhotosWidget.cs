@@ -10,6 +10,9 @@ namespace Duet
         static readonly string Layout = @"
 <Grid>
   <TextBlock x:Name='EmptyText' Style='{DynamicResource Muted}' VerticalAlignment='Center'/>
+  <StackPanel x:Name='StripSkeleton' Orientation='Horizontal' Visibility='Collapsed' VerticalAlignment='Top'>"
+            + string.Concat(Enumerable.Repeat("<Border Style='{DynamicResource Skeleton}' Width='92' Height='92' CornerRadius='9' Margin='0,0,6,6'/>", 4)) + @"
+  </StackPanel>
   <ItemsControl x:Name='Strip'>
     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation='Horizontal'/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     <ItemsControl.ItemTemplate>" + PhotoTile.Template + @"</ItemsControl.ItemTemplate>
@@ -53,8 +56,10 @@ namespace Duet
                 }).ToList();
                 strip.ItemsSource = shown;
             }
-            Show("EmptyText", shown.Count == 0);
-            Text("EmptyText", !Link.IsConnected ? LinkText.State(Link) : photos.Loading ? "Loading photos…" : "No photos yet");
+            var loading = shown.Count == 0 && Link.IsConnected && photos.Loading;
+            Show("StripSkeleton", loading);
+            Show("EmptyText", shown.Count == 0 && !loading);
+            Text("EmptyText", !Link.IsConnected ? LinkText.State(Link) : "No photos yet");
         }
     }
 }

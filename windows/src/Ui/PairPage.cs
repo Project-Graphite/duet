@@ -8,9 +8,7 @@ namespace Duet
 {
     sealed class PairPage : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <TextBlock Style='{DynamicResource PageTitle}' Text='Add your phone'/>
+        static readonly string Layout = ViewFrame.Xaml("Add your phone", @"
   <TextBlock x:Name='PairIntro' Style='{DynamicResource Lead}'/>
   <TextBlock x:Name='PairProblem' Style='{DynamicResource Body}' Foreground='{DynamicResource Warning}' TextWrapping='Wrap' Margin='0,0,0,12'/>
   <Border x:Name='FoundCard' Style='{DynamicResource Panel}'>
@@ -29,16 +27,16 @@ namespace Duet
     </StackPanel>
   </Border>
   <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Don&apos;t see your phone?'/>
-      <TextBlock x:Name='HelpText' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
-      <WrapPanel Margin='0,16,0,0'>
-        <Button x:Name='GetAppButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Get Duet for Android'/>
-        <Button x:Name='BluetoothSettingsButton' Style='{DynamicResource SubtleButton}' Content='Bluetooth settings'/>
-      </WrapPanel>
-    </StackPanel>
-  </Border>
-</StackPanel>";
+    <Expander x:Name='HelpDisclosure' Style='{DynamicResource Disclosure}' Header='Don&apos;t see your phone?'>
+      <StackPanel>
+        <TextBlock x:Name='HelpText' Style='{DynamicResource Muted}'/>
+        <WrapPanel Margin='0,16,0,0'>
+          <Button x:Name='GetAppButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Get Duet for Android'/>
+          <Button x:Name='BluetoothSettingsButton' Style='{DynamicResource SubtleButton}' Content='Bluetooth settings'/>
+        </WrapPanel>
+      </StackPanel>
+    </Expander>
+  </Border>");
 
         public PairPage(PhoneLink link) : base(link, new Feature[0], Layout)
         {

@@ -7,7 +7,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace Duet
 {
@@ -26,7 +25,7 @@ namespace Duet
     <ToggleButton x:Name='ArrangeButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Dashboard}' ToolTip='Arrange the dashboard' AutomationProperties.Name='Arrange'/>
     <TextBlock Style='{DynamicResource Title}' Text='Overview' VerticalAlignment='Center'/>
   </DockPanel>
-  <Border x:Name='LinkCard' Style='{DynamicResource Panel}' Background='{DynamicResource AccentSoft}'>
+  <Border x:Name='LinkCard' Style='{DynamicResource Panel}'>
     <DockPanel>
       <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center' Margin='16,0,0,0'>
         <Button x:Name='ConnectButton' Style='{DynamicResource AccentButton}' Content='Connect'/>
@@ -50,9 +49,10 @@ namespace Duet
             public string Title;
             public string DefaultSize;
             public Func<bool> Shown;
-            public Border Frame;
+            public Func<bool> Loading;
+            public Func<string> Empty;
+            public WidgetFrame Frame;
             public Page Body;
-            public StackPanel Arrange;
             public ToggleButton Visible;
         }
 
@@ -79,7 +79,7 @@ namespace Duet
             {
                 if (!(feature.CreateWidget() is Page body)) continue;
                 var opener = hasPage(feature) ? () => open(feature) : (Action)null;
-                widgets.Add(Build(new Widget { Id = feature.Id, Title = feature.Title, DefaultSize = feature.WidgetSize, Shown = () => feature.WidgetShown, Body = body }, feature.Glyph, opener));
+                widgets.Add(Build(new Widget { Id = feature.Id, Title = feature.WidgetTitle, DefaultSize = feature.WidgetSize, Shown = () => feature.WidgetShown, Loading = () => feature.WidgetLoading, Empty = () => feature.WidgetEmpty, Body = body }, feature.Glyph, opener));
             }
             widgets.Insert(Math.Min(1, widgets.Count), Build(new Widget { Id = "QuickActions", Title = "Quick actions", DefaultSize = "wide", Shown = () => link.IsConnected, Body = QuickActions(features) }, "Sparkle", null));
             Order();
@@ -113,7 +113,7 @@ namespace Duet
 
         Widget Build(Widget widget, string glyph, Action open)
         {
-            var head = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 10) };
+            widget.Frame = new WidgetFrame(widget.Title, glyph, open, widget.Body);
             widget.Visible = new ToggleButton { Style = Look("IconButton"), ToolTip = "Show on the dashboard" };
             AutomationProperties.SetName(widget.Visible, "Show " + widget.Title);
             widget.Visible.Click += (s, e) =>
@@ -132,28 +132,7 @@ namespace Duet
                 settings.Save();
                 DashboardPanel.SetSpan(widget.Frame, SizeOf(widget));
             };
-            widget.Arrange = new StackPanel { Orientation = Orientation.Horizontal, Children = { Mover("Icon.ArrowUp", "Move earlier", widget, -1), Mover("Icon.ArrowDown", "Move later", widget, 1), resize, widget.Visible } };
-            DockPanel.SetDock(widget.Arrange, Dock.Right);
-            head.Children.Add(widget.Arrange);
-            if (widget.Title != null)
-            {
-                var icon = new Path { Style = Look("Icon"), Data = (Geometry)Design.Shared["Icon." + glyph], Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-                icon.SetResourceReference(Shape.StrokeProperty, "Accent");
-                head.Children.Add(icon);
-                if (open != null)
-                {
-                    var opener = new Button { Content = widget.Title, Style = Look("LinkHeading") };
-                    AutomationProperties.SetName(opener, "Open " + widget.Title);
-                    opener.Click += (s, e) => open();
-                    head.Children.Add(opener);
-                }
-                else head.Children.Add(new TextBlock { Text = widget.Title, Style = Look("Headline"), VerticalAlignment = VerticalAlignment.Center });
-            }
-            var content = new DockPanel();
-            DockPanel.SetDock(head, Dock.Top);
-            content.Children.Add(head);
-            content.Children.Add(widget.Body);
-            widget.Frame = new Border { Style = Look("Panel"), Margin = new Thickness(0), Padding = new Thickness(18, 14, 18, 16), Child = content, AllowDrop = true, ClipToBounds = true };
+            foreach (var tool in new UIElement[] { Mover("Icon.ArrowUp", "Move earlier", widget, -1), Mover("Icon.ArrowDown", "Move later", widget, 1), resize, widget.Visible }) widget.Frame.Tools.Children.Add(tool);
             DashboardPanel.SetSpan(widget.Frame, SizeOf(widget));
             widget.Frame.MouseMove += (s, e) =>
             {
@@ -234,7 +213,8 @@ namespace Duet
                 var hidden = settings.DashboardHidden.Contains(widget.Id);
                 widget.Frame.Visibility = arranging || (!hidden && widget.Shown()) ? Visibility.Visible : Visibility.Collapsed;
                 widget.Frame.Opacity = arranging && (hidden || !widget.Shown()) ? 0.5 : 1;
-                widget.Arrange.Visibility = arranging ? Visibility.Visible : Visibility.Collapsed;
+                widget.Frame.Arranging(arranging);
+                widget.Frame.Present(connected && widget.Loading?.Invoke() == true, connected ? widget.Empty?.Invoke() : null);
                 widget.Visible.IsChecked = !hidden;
                 Design.SetGlyph(widget.Visible, (Geometry)Design.Shared[hidden ? "Icon.EyeOff" : "Icon.Eye"]);
             }

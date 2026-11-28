@@ -5,23 +5,15 @@ namespace Duet
 {
     sealed class RingView : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <TextBlock Style='{DynamicResource PageTitle}' Text='Find my device'/>
+        static readonly string Layout = ViewFrame.Xaml("Find my device", @"
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
-      <TextBlock x:Name='RingState' Style='{DynamicResource Headline}'/>
-      <WrapPanel Margin='0,16,0,0'>
-        <Button x:Name='RingButton' Style='{DynamicResource AccentButton}' Margin='0,0,8,0'/>
-        <Button x:Name='StopPcButton' Style='{DynamicResource Button}' Content='Stop ringing this PC'/>
-      </WrapPanel>
+      <TextBlock x:Name='RingState' Style='{DynamicResource Body}'/>
+      <Button x:Name='StopPcButton' Style='{DynamicResource Button}' Margin='0,16,0,0' Content='Stop ringing this PC'/>
     </StackPanel>
   </Border>
-  <WrapPanel Margin='4,0,0,0'>
-    <Button x:Name='DynamicLockChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Lock}' Content='Lock this PC when I walk away'/>
-  </WrapPanel>
-  <TextBlock Style='{DynamicResource Muted}' Margin='4,0,0,0' Text='Windows does it with a Bluetooth-paired phone.'/>
-</StackPanel>";
+  <Button x:Name='DynamicLockChip' Style='{DynamicResource Chip}' HorizontalAlignment='Left' duet:Design.Glyph='{DynamicResource Icon.Lock}' Content='Lock this PC when I walk away'/>
+  <TextBlock Style='{DynamicResource Muted}' Text='Windows does it with a Bluetooth-paired phone.'/>", "RingButton");
 
         public static Action<string> OpenUri { get; set; } = uri => Process.Start(uri);
 

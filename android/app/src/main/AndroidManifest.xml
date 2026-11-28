@@ -74,6 +74,7 @@
         android:description="@string/app_description"
         android:label="Duet"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Duet">
 
         <activity

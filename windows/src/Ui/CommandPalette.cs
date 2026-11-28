@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Duet
+{
+    sealed class PaletteRow
+    {
+        public string Title { get; set; }
+
+        public string Detail { get; set; }
+
+        public Geometry Glyph { get; set; }
+
+        public bool Heading { get; set; }
+
+        public PaletteEntry Entry { get; set; }
+    }
+
+    sealed class CommandPalette : ContentControl
+    {
+        const string Layout = @"
+<Grid x:Name='Scrim' Background='{DynamicResource Scrim}'>
+  <Border MaxWidth='560' VerticalAlignment='Top' Margin='16,72,16,16' Padding='8' Background='{DynamicResource SurfaceRaised}' BorderBrush='{DynamicResource OutlineStrong}' BorderThickness='1' CornerRadius='12'>
+    <DockPanel>
+      <TextBox x:Name='Query' DockPanel.Dock='Top' Style='{DynamicResource Field}' Tag='Search pages, actions and your phone' Margin='0,0,0,8' AutomationProperties.Name='Search'/>
+      <ContentControl x:Name='Nothing' DockPanel.Dock='Top' Style='{DynamicResource Empty}' Content='Nothing matches' Tag='Try a page, an action or part of a name.' Visibility='Collapsed'/>
+      <ListBox x:Name='Results' Style='{DynamicResource List}' MaxHeight='380' AutomationProperties.Name='Results'>
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <DockPanel>
+              <Path x:Name='icon' DockPanel.Dock='Left' Style='{DynamicResource Icon}' Data='{Binding Glyph}' Margin='0,0,12,0' VerticalAlignment='Center'/>
+              <TextBlock x:Name='detail' DockPanel.Dock='Right' Style='{DynamicResource Muted}' Text='{Binding Detail}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap' VerticalAlignment='Center' Margin='12,0,0,0'/>
+              <TextBlock x:Name='title' Style='{DynamicResource Body}' Text='{Binding Title}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap' VerticalAlignment='Center'/>
+            </DockPanel>
+            <DataTemplate.Triggers>
+              <DataTrigger Binding='{Binding Heading}' Value='True'>
+                <Setter TargetName='icon' Property='Visibility' Value='Collapsed'/>
+                <Setter TargetName='detail' Property='Visibility' Value='Collapsed'/>
+                <Setter TargetName='title' Property='Style' Value='{DynamicResource Muted}'/>
+                <Setter TargetName='title' Property='Margin' Value='0,6,0,0'/>
+              </DataTrigger>
+            </DataTemplate.Triggers>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+  </Border>
+</Grid>";
+
+        readonly FrameworkElement root;
+        readonly Func<string, IEnumerable<Tuple<string, PaletteEntry>>> search;
+        IInputElement previousFocus;
+
+        public CommandPalette(Func<string, IEnumerable<Tuple<string, PaletteEntry>>> search)
+        {
+            this.search = search;
+            root = Design.Parse(Layout);
+            Content = root;
+            Visibility = Visibility.Collapsed;
+            Focusable = false;
+            ((Grid)root.FindName("Scrim")).MouseLeftButtonDown += (s, e) =>
+            {
+                if (e.OriginalSource == s) Close();
+            };
+            var heading = new DataTrigger { Binding = new Binding("Heading"), Value = true };
+            heading.Setters.Add(new Setter(IsHitTestVisibleProperty, false));
+            heading.Setters.Add(new Setter(FocusableProperty, false));
+            var container = new Style(typeof(ListBoxItem), (Style)root.FindResource("Row"));
+            container.Triggers.Add(heading);
+            Results.ItemContainerStyle = container;
+            Query.TextChanged += (s, e) => Fill();
+            Query.PreviewKeyDown += (s, e) => e.Handled = Press(e.Key);
+            Results.PreviewMouseLeftButtonUp += (s, e) =>
+            {
+                if ((e.OriginalSource as FrameworkElement)?.DataContext is PaletteRow row && row.Entry != null) Accept(row);
+            };
+        }
+
+        TextBox Query => (TextBox)root.FindName("Query");
+
+        ListBox Results => (ListBox)root.FindName("Results");
+
+        public bool IsOpen => Visibility == Visibility.Visible;
+
+        public void Open()
+        {
+            if (IsOpen) return;
+            previousFocus = Keyboard.FocusedElement;
+            Query.Text = "";
+            Visibility = Visibility.Visible;
+            Fill();
+            Query.Focus();
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            Visibility = Visibility.Collapsed;
+            previousFocus?.Focus();
+        }
+
+        public bool Press(Key key)
+        {
+            if (key == Key.Escape) Close();
+            else if (key == Key.Down || key == Key.Up) Move(key == Key.Down ? 1 : -1);
+            else if (key == Key.Enter && Results.SelectedItem is PaletteRow row) Accept(row);
+            else return false;
+            return true;
+        }
+
+        void Move(int step)
+        {
+            var entries = Results.Items.OfType<PaletteRow>().Where(row => row.Entry != null).ToList();
+            if (entries.Count == 0) return;
+            var next = entries[(Math.Max(0, entries.IndexOf(Results.SelectedItem as PaletteRow)) + step + entries.Count) % entries.Count];
+            Results.SelectedItem = next;
+            Results.ScrollIntoView(next);
+        }
+
+        void Accept(PaletteRow row)
+        {
+            Close();
+            row.Entry.Open();
+        }
+
+        void Fill()
+        {
+            var list = Results;
+            list.Items.Clear();
+            var group = (string)null;
+            foreach (var found in search(Query.Text.Trim()))
+            {
+                if (found.Item1 != group)
+                {
+                    group = found.Item1;
+                    list.Items.Add(new PaletteRow { Title = group, Heading = true });
+                }
+                list.Items.Add(new PaletteRow { Title = found.Item2.Title, Detail = found.Item2.Detail, Glyph = found.Item2.Glyph, Entry = found.Item2 });
+            }
+            var empty = list.Items.Count == 0;
+            ((UIElement)root.FindName("Nothing")).Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+            list.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+            list.SelectedItem = list.Items.OfType<PaletteRow>().FirstOrDefault(row => row.Entry != null);
+        }
+    }
+}

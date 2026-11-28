@@ -4,37 +4,28 @@ namespace Duet
 {
     sealed class ScrcpyView : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <TextBlock Style='{DynamicResource PageTitle}' Text='USB mirroring'/>
-  <TextBlock Style='{DynamicResource Lead}' Text='Needs USB debugging on the phone.'/>
+        static readonly string Layout = ViewFrame.Xaml("USB mirroring", @"
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Headline}' Text='Mirror over USB'/>
+        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}' Margin='12,0,0,0'/>
+        <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' VerticalAlignment='Center'/>
       </DockPanel>
-      <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' Margin='0,8,0,0'/>
-      <Button x:Name='MainButton' Style='{DynamicResource AccentButton}' Margin='0,16,0,0'/>
+      <TextBlock Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Needs USB debugging on the phone.'/>
     </StackPanel>
   </Border>
   <Border Style='{DynamicResource Panel}'>
     <Expander Style='{DynamicResource Disclosure}' Header='Quality'>
-      <StackPanel>
-        <TextBlock Style='{DynamicResource Body}' Text='Picture quality'/>
-        <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='BitrateOptions' Orientation='Horizontal'/></Border>
-        <TextBlock Style='{DynamicResource Body}' Text='Frame rate'/>
-        <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='FpsOptions' Orientation='Horizontal'/></Border>
-        <TextBlock Style='{DynamicResource Body}' Text='Resolution'/>
-        <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,16'><StackPanel x:Name='SizeOptions' Orientation='Horizontal'/></Border>
-        <TextBlock Style='{DynamicResource Body}' Text='Audio delay'/>
-        <Border Style='{DynamicResource SegmentGroup}' Margin='0,8,0,20'><StackPanel x:Name='BufferOptions' Orientation='Horizontal'/></Border>
-        <ToggleButton x:Name='ScreenOffSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Turn the phone screen off while mirroring'/>
-      </StackPanel>
+      <StackPanel>"
+            + ViewFrame.SettingRow("Picture quality", ViewFrame.Segments("BitrateOptions"))
+            + ViewFrame.SettingRow("Frame rate", ViewFrame.Segments("FpsOptions"))
+            + ViewFrame.SettingRow("Resolution", ViewFrame.Segments("SizeOptions"))
+            + ViewFrame.SettingRow("Audio delay", ViewFrame.Segments("BufferOptions"))
+            + "<Border Style='{DynamicResource SettingRow}' BorderThickness='0'><ToggleButton x:Name='ScreenOffSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Turn the phone screen off while mirroring'/></Border>"
+            + @"</StackPanel>
     </Expander>
   </Border>
-  <TextBlock x:Name='EngineText' Style='{DynamicResource Muted}'/>
-</StackPanel>";
+  <TextBlock x:Name='EngineText' Style='{DynamicResource Muted}'/>", "MainButton");
 
         readonly ScrcpyFeature scrcpy;
 

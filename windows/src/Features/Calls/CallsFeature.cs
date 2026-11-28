@@ -37,6 +37,7 @@ namespace Duet
     sealed class CallsFeature : Feature
     {
         readonly PhoneRequests requests;
+        readonly Dictionary<string, ContactNumber> known = new Dictionary<string, ContactNumber>();
         bool wanted;
 
         public CallsFeature(PhoneLink link) : base(link)
@@ -54,7 +55,11 @@ namespace Duet
                 Placing = null;
                 Notify();
             };
-            link.Forgotten += () => History.Clear();
+            link.Forgotten += () =>
+            {
+                History.Clear();
+                known.Clear();
+            };
         }
 
         public ObservableCollection<CallEntry> History { get; } = new ObservableCollection<CallEntry>();
@@ -84,11 +89,43 @@ namespace Duet
 
         public override System.Windows.FrameworkElement CreateWidget() => new CallsWidget(Link, this);
 
+        public bool LoadingLog { get; private set; }
+        public string PendingNumber { get; private set; }
+
+        public string TakePendingNumber()
+        {
+            var number = PendingNumber;
+            PendingNumber = null;
+            return number;
+        }
+
+        public override IEnumerable<PaletteEntry> Search(string query)
+        {
+            if (string.IsNullOrWhiteSpace(query)) return Enumerable.Empty<PaletteEntry>();
+            var glyph = (System.Windows.Media.Geometry)Design.Shared["Icon.Call"];
+            return History.Select(entry => new ContactNumber { Name = entry.Name, Number = entry.Number }).Concat(known.Values)
+                .Where(contact => !string.IsNullOrEmpty(contact.Name) && contact.Name.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)
+                .GroupBy(contact => contact.Number).Select(group => group.First()).Take(8)
+                .Select(contact => new PaletteEntry(contact.Name, contact.Number, glyph, () =>
+                {
+                    PendingNumber = contact.Number;
+                    Notify();
+                    RequestOpen();
+                })).ToList();
+        }
+
         public async Task LoadLog()
         {
             wanted = true;
+            LoadingLog = true;
+            Notify();
             var reply = await requests.Ask(Json.Message("callLog"));
-            if (reply == null || !(reply.TryGetValue("items", out var items) && items is object[] entries)) return;
+            LoadingLog = false;
+            if (reply == null || !(reply.TryGetValue("items", out var items) && items is object[] entries))
+            {
+                Notify();
+                return;
+            }
             var loaded = entries.OfType<Dictionary<string, object>>().Where(item => PhoneTimes.Parse(item, "date") != null).Select(item => new CallEntry
             {
                 Number = item.Str("number", 100) ?? "",
@@ -102,12 +139,14 @@ namespace Duet
             Notify();
         }
 
-        public async Task<List<ContactNumber>> Search(string query)
+        public async Task<List<ContactNumber>> FindContacts(string query)
         {
             var reply = await requests.Ask(Json.Message("contacts", "query", query));
             if (reply == null || !(reply.TryGetValue("items", out var items) && items is object[] contacts)) return new List<ContactNumber>();
-            return contacts.OfType<Dictionary<string, object>>().SelectMany(contact =>
+            var found = contacts.OfType<Dictionary<string, object>>().SelectMany(contact =>
                 (contact.TryGetValue("numbers", out var numbers) && numbers is object[] list ? list : new object[0]).Select(number => new ContactNumber { Name = contact.Str("name") ?? "", Number = Convert.ToString(number) })).ToList();
+            foreach (var contact in found.Where(contact => known.Count < 500 || known.ContainsKey(contact.Number))) known[contact.Number] = contact;
+            return found;
         }
 
         public void Dial(string number)

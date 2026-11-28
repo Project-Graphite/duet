@@ -49,8 +49,6 @@ class Item(
     val tone: Tone = Tone.Calm,
 ) : Block
 
-class Note(val text: String) : Block
-
 class PageNavigation(val argument: String?, val open: (String) -> Unit, val back: (() -> Unit)?)
 
 class Module(val id: String, val title: String, val icon: ImageVector)

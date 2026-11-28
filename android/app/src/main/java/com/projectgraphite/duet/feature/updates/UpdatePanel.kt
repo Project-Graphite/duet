@@ -44,7 +44,7 @@ fun UpdateCard(feature: UpdatesFeature) {
         if (update.phase != UpdatePhase.Offered && update.phase != UpdatePhase.Updated) Text("Duet ${update.version}", style = TypeScale.small, color = Duet.colors.textMuted)
         if (update.phase == UpdatePhase.Downloading) {
             Box(Modifier.fillMaxWidth().height(4.dp).background(Duet.colors.surfaceRaised, CircleShape)) {
-                Box(Modifier.fillMaxWidth(update.percent / 100f).fillMaxHeight().background(Duet.colors.positive, CircleShape))
+                Box(Modifier.fillMaxWidth(update.percent / 100f).fillMaxHeight().background(Duet.colors.text, CircleShape))
             }
         }
         update.reason?.takeIf { update.phase == UpdatePhase.Failed }?.let { Text(it, style = TypeScale.small, color = Duet.colors.danger) }

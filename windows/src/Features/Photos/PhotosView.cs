@@ -10,11 +10,11 @@ namespace Duet
 {
     sealed class PhotosView : Page
     {
-        static readonly string Layout = @"
-<DockPanel x:Name='Body' VerticalAlignment='Top'>
-  <DockPanel DockPanel.Dock='Top' Margin='0,0,0,12'>
-    <TextBlock x:Name='CountText' DockPanel.Dock='Right' Style='{DynamicResource Muted}' VerticalAlignment='Center'/>
-    <TextBlock Style='{DynamicResource Title}' Text='Photos' VerticalAlignment='Center'/>
+        static readonly string Layout = ViewFrame.Xaml("Photos", @"
+<DockPanel x:Name='Gallery' Height='520'>
+  <DockPanel DockPanel.Dock='Top' Margin='0,0,0,8'>
+    <TextBlock x:Name='LoadingText' DockPanel.Dock='Right' Style='{DynamicResource Muted}' Text='Loading…'/>
+    <TextBlock x:Name='CountText' Style='{DynamicResource Muted}'/>
   </DockPanel>
   <StackPanel x:Name='Actions' DockPanel.Dock='Top' Margin='0,0,0,4'>
     <WrapPanel x:Name='ActionChips'>
@@ -31,8 +31,7 @@ namespace Duet
       <Button x:Name='CancelButton' Style='{DynamicResource SubtleButton}' Margin='0,0,8,8' Content='Cancel'/>
     </WrapPanel>
   </StackPanel>
-  <TextBlock x:Name='LoadingText' DockPanel.Dock='Bottom' Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Loading…'/>
-  <Grid>
+  <Grid ClipToBounds='True'>
     <ListBox x:Name='Grid' Background='Transparent' BorderThickness='0' VirtualizingPanel.IsVirtualizing='True' VirtualizingPanel.VirtualizationMode='Recycling' ScrollViewer.HorizontalScrollBarVisibility='Disabled'>
       <ListBox.Template>
         <ControlTemplate TargetType='ListBox'><ScrollViewer Style='{DynamicResource Scroller}' Focusable='False'><ItemsPresenter/></ScrollViewer></ControlTemplate>
@@ -52,9 +51,11 @@ namespace Duet
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <ContentControl x:Name='EmptyState' Style='{DynamicResource Empty}' VerticalAlignment='Top'/>
+    <WrapPanel x:Name='GridSkeleton' Visibility='Collapsed' VerticalAlignment='Top'>"
+            + string.Concat(Enumerable.Repeat("<Border Style='{DynamicResource Skeleton}' Width='140' Height='140' CornerRadius='9' Margin='0,0,6,6'/>", 12)) + @"
+    </WrapPanel>
   </Grid>
-</DockPanel>";
+</DockPanel>");
 
         const double Gap = 6;
         const double MinimumTile = 150;
@@ -110,7 +111,7 @@ namespace Duet
                 for (DependencyObject up = VisualTreeHelper.GetParent(this); up != null && scroller == null; up = VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
                 if (scroller != null) scroller.SizeChanged += ScrollerResized;
             }
-            if (scroller != null) Find<DockPanel>("Body").Height = Math.Max(360, scroller.ViewportHeight);
+            if (scroller != null) Find<DockPanel>("Gallery").Height = Math.Max(360, scroller.ViewportHeight - 64);
         }
 
         void ScrollerResized(object sender, SizeChangedEventArgs e) => Fit();
@@ -176,10 +177,10 @@ namespace Duet
             Show("LoadingText", photos.Loading && photos.Items.Count > 0);
             Text("CountText", photos.Items.Count == 0 ? "" : photos.Items.Count + (photos.HasMore ? "+" : "") + " photos");
             var empty = photos.Items.Count == 0;
-            var placeholder = Find<ContentControl>("EmptyState");
-            Show("EmptyState", empty);
-            placeholder.Content = !Link.IsConnected ? LinkText.State(Link) : photos.Loading ? "Loading photos…" : "No photos";
-            placeholder.Tag = Link.IsConnected && !photos.Loading ? "Photos and screenshots on your phone appear here." : "";
+            var loading = empty && Link.IsConnected && photos.Loading;
+            if (empty && !loading) ShowEmpty(Link.IsConnected ? "No photos" : LinkText.State(Link), Link.IsConnected ? "Photos and screenshots on your phone appear here." : null, "Image");
+            else ShowEmpty(null);
+            Show("GridSkeleton", loading);
         }
     }
 }

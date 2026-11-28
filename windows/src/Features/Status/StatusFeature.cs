@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Windows.Threading;
 
 namespace Duet
 {
     sealed class StatusFeature : Feature
     {
         public static readonly string[] DndModes = { "off", "priority", "alarms", "silent" };
+
+        readonly DispatcherTimer patience = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
 
         public StatusFeature(PhoneLink link) : base(link)
         {
@@ -17,10 +20,22 @@ namespace Duet
                 Signal = message.Int("signal", 0, 4) ?? 0;
                 Network = message.Str("network", 20);
                 Bluetooth = message.Bool("bluetooth");
+                Reported = true;
                 Notify();
             });
+            link.Connected += () =>
+            {
+                patience.Stop();
+                patience.Start();
+            };
+            patience.Tick += (s, e) =>
+            {
+                patience.Stop();
+                Notify();
+            };
             link.SessionClosed += () =>
             {
+                Reported = false;
                 Network = null;
                 Notify();
             };
@@ -34,8 +49,15 @@ namespace Duet
         public int Signal { get; private set; }
         public string Network { get; private set; }
         public bool Bluetooth { get; private set; }
+        public bool Reported { get; private set; }
 
-        public override string WidgetSize => "large";
+        public bool AwaitingStatus => Link.IsConnected && !Reported && patience.IsEnabled;
+
+        public override string Glyph => "Phone";
+
+        public override string WidgetTitle => "Phone";
+
+        public override string WidgetSize => "wide";
 
         public override bool WidgetShown => Link.Phone != null;
 

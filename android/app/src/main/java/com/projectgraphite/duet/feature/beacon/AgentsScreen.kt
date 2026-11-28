@@ -9,22 +9,27 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -40,6 +45,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,44 +84,61 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.PageNavigation
-import com.projectgraphite.duet.ui.ScreenHeader
 import kotlinx.coroutines.delay
 
 @Composable
 fun AgentsScreen(feature: BeaconFeature, navigation: PageNavigation) {
-    val sessionId = navigation.argument
-    Box(Modifier.fillMaxSize().background(Duet.colors.background), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().safeDrawingPadding().imePadding().padding(start = Space.l, top = Space.l, end = Space.l)) {
-            if (sessionId == null) AgentList(feature, navigation) else AgentSession(feature, sessionId, navigation.back)
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Duet.colors.background)) {
+        if (maxWidth < SPLIT_FROM) {
+            val sessionId = navigation.argument
+            if (sessionId == null) AgentList(feature, navigation.back, null) { navigation.open("$AGENTS/$it") } else AgentSession(feature, sessionId, navigation.back)
+            return@BoxWithConstraints
+        }
+        val selected = picked ?: navigation.argument
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.width(LIST_WIDTH).fillMaxHeight().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))) {
+                AgentList(feature, navigation.back, selected) { picked = it }
+            }
+            VerticalDivider(color = Duet.colors.outline)
+            Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) {
+                if (selected == null) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+                        EmptyState(DuetIcons.sparkle, "Pick a session", "Its activity and your replies show here.")
+                    }
+                } else {
+                    AgentSession(feature, selected, null)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.AgentList(feature: BeaconFeature, navigation: PageNavigation) {
+private fun AgentList(feature: BeaconFeature, back: (() -> Unit)?, selected: String?, open: (String) -> Unit) {
     val beacon by feature.view.collectAsState()
     val outcomes by feature.outcomes.collectAsState()
     val link by feature.status.collectAsState()
     val now by rememberNow()
-    ScreenHeader("Claude agents", navigation.back)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Space.xxl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    val motion = !Duet.reducedMotion
+    ListScaffold("Claude agents", back) {
         when {
-            link.state != LinkState.Connected -> item("offline") { Message("Not connected", "Connect to your PC to see its agents.") }
+            link.state != LinkState.Connected -> item("offline") { EmptyState(DuetIcons.link, "Not connected", "Connect to your PC to see its agents.") }
             !beacon.available -> item("off") {
-                if (beacon.reason == "not-installed") Message("Beacon isn't installed on your PC", "Install Beacon on your PC to see its agents here.")
-                else Message("Beacon isn't running on your PC", "Start Beacon on your PC and its agents appear here.")
+                if (beacon.reason == "not-installed") EmptyState(DuetIcons.download, "Beacon isn't installed on your PC", "Install Beacon on your PC to see its agents here.")
+                else EmptyState(DuetIcons.power, "Beacon isn't running on your PC", "Start Beacon on your PC and its agents appear here.")
             }
-            beacon.sessions.isEmpty() && beacon.pending.isEmpty() -> item("empty") { Message("No agents running", "Sessions appear here when Claude Code starts on your PC.") }
+            beacon.sessions.isEmpty() && beacon.pending.isEmpty() -> item("empty") { EmptyState(DuetIcons.sparkle, "No agents running", "Sessions appear here when Claude Code starts on your PC.") }
             else -> {
-                if (beacon.pending.isNotEmpty()) item("needs") { Section("Needs you") }
+                if (beacon.pending.isNotEmpty()) item("needs") { SectionTitle("Needs you") }
                 items(beacon.pending, key = { "request" + it.id }) { request ->
-                    RequestCard(feature, request, beacon.sessions.firstOrNull { it.id == request.sessionId }, outcomes[request.id], Modifier.animateItem()) {
-                        request.sessionId?.let { navigation.open("$AGENTS/$it") }
+                    RequestCard(feature, request, beacon.sessions.firstOrNull { it.id == request.sessionId }, outcomes[request.id], if (motion) Modifier.animateItem() else Modifier) {
+                        request.sessionId?.let(open)
                     }
                 }
-                item("sessions") { Section("Sessions") }
+                item("sessions") { SectionTitle("Sessions") }
                 items(beacon.sessions, key = { "session" + it.id }) { session ->
-                    SessionRow(session, now, Modifier.animateItem()) { navigation.open("$AGENTS/${session.id}") }
+                    SessionRow(session, now, session.id == selected, if (motion) Modifier.animateItem() else Modifier) { open(session.id) }
                 }
             }
         }
@@ -123,7 +146,7 @@ private fun ColumnScope.AgentList(feature: BeaconFeature, navigation: PageNaviga
 }
 
 @Composable
-private fun ColumnScope.AgentSession(feature: BeaconFeature, sessionId: String, back: (() -> Unit)?) {
+private fun AgentSession(feature: BeaconFeature, sessionId: String, back: (() -> Unit)?) {
     val beacon by feature.view.collectAsState()
     val outcomes by feature.outcomes.collectAsState()
     val details by feature.details.collectAsState()
@@ -135,43 +158,44 @@ private fun ColumnScope.AgentSession(feature: BeaconFeature, sessionId: String, 
         feature.open(sessionId)
         onDispose { feature.open(null) }
     }
-    ScreenHeader(session?.name ?: "Session", back) {
-        if (session != null && canAcknowledge(session.state)) {
-            DuetButton("Acknowledge", ButtonStyle.Quiet, true, compact = true) {
-                feature.acknowledge(sessionId)
-                confirm("Acknowledged")
-            }
-        }
-    }
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-        if (session == null) {
-            item("gone") { Message("This session has ended", "It is no longer on your PC's list.") }
-            return@LazyColumn
-        }
-        item("facts") { Facts(session, Modifier.padding(start = Space.s)) }
-        items(beacon.pending.filter { it.sessionId == sessionId }, key = { "request" + it.id }) { request ->
-            RequestCard(feature, request, null, outcomes[request.id], Modifier.animateItem())
-        }
-        val message = detail?.lastMessage?.ifEmpty { null } ?: session.lastMessage.ifEmpty { null }
-        message?.let {
-            item("message") {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Section("Last message")
-                    SelectionContainer { Text(it, style = TypeScale.body) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        TopBar(session?.name ?: "Session", back, true) {
+            if (session != null && canAcknowledge(session.state)) {
+                DuetButton("Acknowledge", ButtonStyle.Quiet, true, compact = true) {
+                    feature.acknowledge(sessionId)
+                    confirm("Acknowledged")
                 }
             }
         }
-        item("activity") { Section("Activity") }
-        val steps = detail?.steps.orEmpty()
-        when {
-            detail == null -> item("loading") { Text("Loading activity…", style = TypeScale.small, color = Duet.colors.textMuted) }
-            steps.isEmpty() -> item("quiet") { Text("No steps yet.", style = TypeScale.small, color = Duet.colors.textMuted) }
-            else -> stepRows(steps, earlier) { earlier = true }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            if (session == null) {
+                item("gone") { EmptyState(DuetIcons.sparkle, "This session has ended", "It is no longer on your PC's list.") }
+                return@LazyColumn
+            }
+            item("facts") { Facts(session, Modifier) }
+            items(beacon.pending.filter { it.sessionId == sessionId }, key = { "request" + it.id }) { request ->
+                RequestCard(feature, request, null, outcomes[request.id], if (Duet.reducedMotion) Modifier else Modifier.animateItem())
+            }
+            val message = detail?.lastMessage?.ifEmpty { null } ?: session.lastMessage.ifEmpty { null }
+            message?.let {
+                item("message") {
+                    Column {
+                        SectionTitle("Last message")
+                        SelectionContainer { Text(it, style = TypeScale.body) }
+                    }
+                }
+            }
+            item("activity") { SectionTitle("Activity") }
+            val steps = detail?.steps.orEmpty()
+            when {
+                detail == null -> item("loading") { Skeleton(listOf(0.9f, 0.7f, 0.8f)) }
+                steps.isEmpty() -> item("quiet") { Text("No steps yet.", style = TypeScale.small, color = Duet.colors.textMuted) }
+                else -> stepRows(steps, earlier) { earlier = true }
+            }
         }
+        if (session != null) Composer(feature, session, feature.promptOutcome(outcomes, sessionId))
     }
-    if (session != null) Composer(feature, session, feature.promptOutcome(outcomes, sessionId))
 }
-
 private fun LazyListScope.stepRows(steps: List<AgentStep>, earlier: Boolean, showEarlier: () -> Unit) {
     val hidden = if (earlier) 0 else (steps.size - RECENT_STEPS).coerceAtLeast(0)
     if (hidden > 0) item("earlier") { DuetButton("Show earlier ($hidden)", ButtonStyle.Quiet, true, compact = true, onClick = showEarlier) }
@@ -194,16 +218,17 @@ private fun StepRow(step: AgentStep) {
 }
 
 @Composable
-private fun SessionRow(session: AgentSession, now: Long, modifier: Modifier, open: () -> Unit) {
+private fun SessionRow(session: AgentSession, now: Long, selected: Boolean, modifier: Modifier, open: () -> Unit) {
     val tone = toneColour(stateTone(session.state))
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clip(Shapes.small)
-            .background(if (stateTone(session.state) == AgentTone.Attention) Duet.colors.warning.copy(alpha = 0.07f) else Color.Transparent)
+            .clip(Shapes.large)
+            .background(if (selected) Duet.colors.surfaceRaised else Duet.colors.surface)
+            .border(1.dp, if (selected) Duet.colors.outlineStrong else Duet.colors.surface, Shapes.large)
             .clickable(role = Role.Button, onClickLabel = "Open", onClick = open)
-            .padding(horizontal = Space.m, vertical = Space.m),
+            .padding(Space.l),
         verticalAlignment = Alignment.Top,
     ) {
         StateDot(stateTone(session.state), Modifier.padding(top = 7.dp))
@@ -299,10 +324,7 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
                         haptics.performHapticFeedback(HapticFeedbackType.Reject)
                         feature.decide(request.id, "deny", if (request.kind == "plan") "Rejected" else "Denied")
                     }
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = !settled, role = Role.Button, onClickLabel = "More actions") { menu = true }.semantics { contentDescription = "More actions for $subject" },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("⋯", style = TypeScale.headline, color = if (settled) Duet.colors.textFaint else Duet.colors.textMuted) }
+                    IconAction(DuetIcons.more, "More actions for $subject", enabled = !settled, tint = Duet.colors.textMuted) { menu = true }
                 }
             }
         }
@@ -408,13 +430,13 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
 private fun PlanDialog(plan: String, open: Boolean, approve: () -> Unit, reject: () -> Unit, close: () -> Unit) {
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = Duet.colors.background, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.safeDrawingPadding().padding(horizontal = Space.l)) {
-                ScreenHeader("Plan", close)
-                SelectionContainer(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.safeDrawingPadding()) {
+                TopBar("Plan", close, true)
+                SelectionContainer(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.m)) {
                     Text(plan, style = TypeScale.body, modifier = Modifier.padding(bottom = Space.xl))
                 }
                 if (open) {
-                    Row(Modifier.fillMaxWidth().padding(vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         DuetButton("Approve plan", ButtonStyle.Primary, true, Modifier.weight(1f), onClick = approve)
                         DuetButton("Reject", ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = reject)
                     }
@@ -432,7 +454,7 @@ private fun Composer(feature: BeaconFeature, session: AgentSession, outcome: Out
     LaunchedEffect(outcome?.done) { if (outcome?.done != null) text.clearText() }
     val length = text.text.length
     HorizontalDivider(color = Duet.colors.surfaceRaised, thickness = 1.dp)
-    Column(Modifier.fillMaxWidth().padding(vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Surface(color = Duet.colors.surface, shape = Shapes.small, border = BorderStroke(1.dp, Duet.colors.outline), modifier = Modifier.weight(1f)) {
                 BasicTextField(
@@ -468,19 +490,6 @@ private fun Composer(feature: BeaconFeature, session: AgentSession, outcome: Out
 }
 
 @Composable
-private fun Section(title: String) {
-    Text(title, style = TypeScale.headline, color = Duet.colors.textMuted, modifier = Modifier.padding(top = Space.m, bottom = Space.xs).semantics { heading() })
-}
-
-@Composable
-private fun Message(title: String, detail: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = Space.xxl), verticalArrangement = Arrangement.spacedBy(Space.s), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, style = TypeScale.headline)
-        Text(detail, style = TypeScale.small, color = Duet.colors.textMuted)
-    }
-}
-
-@Composable
 private fun StateDot(tone: AgentTone, modifier: Modifier = Modifier) {
     val colour = toneColour(tone)
     Box(modifier.size(14.dp), contentAlignment = Alignment.Center) {
@@ -507,6 +516,8 @@ private fun rememberNow() = produceState(System.currentTimeMillis()) {
 }
 
 private const val AGENTS = "agents"
+private val SPLIT_FROM = 720.dp
+private val LIST_WIDTH = 360.dp
 private const val PREVIEW_LINES = 4
 private const val PREVIEW_CHARACTERS = 240
 private const val RECENT_STEPS = 12
@@ -524,6 +535,7 @@ fun AgentsWidget(feature: BeaconFeature, open: (String) -> Unit) {
             when {
                 !beacon.available -> "Beacon isn't running"
                 beacon.pending.isNotEmpty() -> "${beacon.pending.size} need you"
+                beacon.sessions.size == 1 -> "1 session"
                 else -> "${beacon.sessions.size} sessions"
             },
             style = TypeScale.headline,

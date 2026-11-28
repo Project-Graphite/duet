@@ -24,6 +24,8 @@ class AppPreferences(context: Context) {
 
     val disconnected = flag("disconnected", false)
 
+    val appearance = AppearancePreference(prefs)
+
     fun flag(key: String, default: Boolean) = BooleanPreference(prefs, key, default)
 
     fun takeLegacy(key: String): Boolean? {
@@ -44,6 +46,22 @@ class BooleanPreference(private val prefs: SharedPreferences, private val key: S
     fun commit(value: Boolean) {
         prefs.edit(commit = true) { putBoolean(key, value) }
         _state.value = value
+    }
+}
+
+enum class Appearance(val label: String) { Dark("Dark"), System("System"), Light("Light") }
+
+class AppearancePreference(private val prefs: SharedPreferences) {
+    private val _state = MutableStateFlow(Appearance.entries.firstOrNull { it.name == prefs.getString(KEY, null) } ?: Appearance.Dark)
+    val state: StateFlow<Appearance> = _state.asStateFlow()
+
+    fun set(value: Appearance) {
+        prefs.edit { putString(KEY, value.name) }
+        _state.value = value
+    }
+
+    private companion object {
+        const val KEY = "appearance"
     }
 }
 

@@ -94,7 +94,7 @@ namespace Duet
                 app.DispatcherUnhandledException += (s, e) => LogCrash(e.Exception);
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => LogCrash(e.ExceptionObject as Exception);
                 var link = new PhoneLink(app.Dispatcher);
-                Design.Use(link.Settings.Theme ?? "system");
+                Design.Use(link.Settings.Theme ?? "dark");
                 var features = new Features(link);
                 MainWindow window = null;
                 Action open = () =>

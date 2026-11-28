@@ -8,12 +8,20 @@ namespace Duet
 {
     sealed class InfoView : Page
     {
-        const string Layout = @"
-<StackPanel>
-  <TextBlock Style='{DynamicResource PageTitle}' Text='Phone'/>
-  <ContentControl x:Name='NoInfo' Style='{DynamicResource Empty}' Content='Connect your phone to see its details'/>
-  <StackPanel x:Name='Groups'/>
-</StackPanel>";
+        static readonly string Layout = ViewFrame.Xaml("Phone", @"
+  <StackPanel x:Name='Loading'>
+    <Border Style='{DynamicResource Panel}'><StackPanel>
+      <Border Style='{DynamicResource Skeleton}' Width='120' HorizontalAlignment='Left'/>
+      <Border Style='{DynamicResource Skeleton}'/>
+      <Border Style='{DynamicResource Skeleton}' Margin='0'/>
+    </StackPanel></Border>
+    <Border Style='{DynamicResource Panel}'><StackPanel>
+      <Border Style='{DynamicResource Skeleton}' Width='160' HorizontalAlignment='Left'/>
+      <Border Style='{DynamicResource Skeleton}'/>
+      <Border Style='{DynamicResource Skeleton}' Margin='0'/>
+    </StackPanel></Border>
+  </StackPanel>
+  <StackPanel x:Name='Groups'/>");
 
         readonly InfoFeature info;
 
@@ -44,7 +52,8 @@ namespace Duet
         public override void Render()
         {
             var phone = info.Phone;
-            Show("NoInfo", phone == null);
+            ShowEmpty(phone == null && !Link.IsConnected ? "Connect your phone to see its details" : null, null, "Phone");
+            Show("Loading", phone == null);
             var groups = Find<StackPanel>("Groups");
             groups.Children.Clear();
             if (phone == null) return;
@@ -66,7 +75,7 @@ namespace Duet
             var shown = rows.Where(row => !string.IsNullOrEmpty(row.Item2)).ToList();
             if (shown.Count == 0) return;
             var body = new StackPanel();
-            body.Children.Add(new TextBlock { Text = title, Style = Look("Headline"), Margin = new Thickness(0, 0, 0, 8) });
+            body.Children.Add(new TextBlock { Text = title, Style = Look("BodyStrong"), Margin = new Thickness(0, 0, 0, 8) });
             foreach (var row in shown)
             {
                 var line = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };

@@ -102,6 +102,8 @@ namespace Duet
         public override string Title => "Photos";
         public override string Glyph => "Image";
         public override string WidgetSize => "wide";
+
+        public override string WidgetEmpty => Items.Count == 0 && !Loading ? "No photos yet" : null;
         public override int Unread => Link.IsConnected ? NewScreenshots : 0;
 
         public override string Status => !Link.IsConnected ? null : Items.Count == 0 ? "Ready" : Items.Count + (HasMore ? "+" : "") + " photos";
