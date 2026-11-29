@@ -1,20 +1,24 @@
 # Duet privacy policy
 
-Last updated: 27 November 2026
+Last updated: 29 November 2026
 
 This policy covers Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>.
 
 ## In short
 
-Duet connects your Android phone to your Windows PC. Everything it does happens between those two
-devices. Duet has no account, no server, no analytics, no advertising and no tracking. Project
-Graphite never receives anything that passes through Duet or anything Duet stores.
+Duet connects your Android phone to your Windows PC. By default, everything it does happens directly
+between those two devices on your local network or over Bluetooth. Duet has no account, no
+analytics, no advertising and no tracking. If you switch on Away mode (off by default), the two apps
+pass their encrypted connection through a relay server over the internet; the relay sees only
+encrypted bytes and stores nothing. Project Graphite cannot read anything that passes through Duet
+and never receives anything Duet stores.
 
 ## How the two devices talk
 
 Duet for Windows (the PC) finds Duet for Android (the phone) on your local network or over
-Bluetooth and connects to it directly. Nothing goes through the internet or through a server.
+Bluetooth and connects to it directly. Unless you switch on Away mode (see below), nothing goes
+through the internet or through a server.
 
 The first time, you pair the two by checking that both screens show the same six-digit code. From
 then on every connection is encrypted with TLS, and the PC accepts only the phone whose certificate
@@ -28,6 +32,34 @@ To find each other before a connection, the devices exchange a few details that 
   listens for Duet, and to phones paired with Windows over Bluetooth.
 - The phone answers any device on the local network that asks with its device name, model,
   manufacturer and a random Duet id. It only answers addresses on private or link-local networks.
+
+## Away mode
+
+Away mode is off by default. It needs the address of a relay server, which you enter in Duet for
+Windows; until you do, Away mode cannot be switched on. Duet does not come with a relay address and
+Project Graphite does not run one. Once an address is set, Away mode can be switched on or off from
+either app. While it is on and the phone and PC cannot reach each other on the local network or
+over Bluetooth, each app connects out to that relay over the internet (a WebSocket over TLS), and
+the relay passes the connection between them.
+
+The existing end-to-end encrypted, certificate-pinned connection between the two apps runs through
+the relay unchanged. The relay sees only encrypted bytes, cannot read or change them, and cannot
+pretend to be either device. What the relay can see is the IP addresses of both devices, the time
+and size of the traffic, and a random-looking room name derived from the pairing secret (plus a
+random room name for a PC screen stream) that identifies neither device nor user. The relay in this
+repository stores nothing and keeps no logs of room names or content.
+
+Only these features work over the relay: clipboard text, notifications, text messages, calls (the
+call's sound stays on the phone), now playing, Do Not Disturb, ring, lock PC, phone status and
+information, Claude agents through Beacon, and PC screen at lower quality. Audio, the phone's
+screen, camera, files, photos, pictures in messages and in the clipboard, phone storage, updates
+and hands-free setup need the same local network. Pairing is never possible through the relay.
+
+The relay's source code is in the repository under `relay\`, written to run on Cloudflare Workers.
+Whoever runs the relay you use, and the service it runs on, can see what is listed above; a relay
+on Cloudflare is processed by Cloudflare under its own privacy policy. Use a relay you run yourself
+or one run by someone you trust. To stop using the relay, turn Away mode off in Duet's settings or
+clear the relay address.
 
 ## What travels between the PC and the phone
 
@@ -45,6 +77,17 @@ Only what a feature needs, and only while you use it:
   camera to use.
 - Screen: a video of the phone's whole screen, while you show it on the PC. If you use the phone
   from the PC, the PC sends your taps, scrolls, keys and typed text to the phone.
+- PC screen: a video of the PC monitor you chose, while you view it on the phone, and the taps,
+  clicks, drags, scrolls, keys and typed text the phone sends back. This is off by default and can
+  only be switched on at the PC ("Allow this phone to view and control this PC"); the phone cannot
+  switch it on. Before every session the phone asks for its screen lock or fingerprint (a phone
+  without a screen lock cannot use it). While it is viewed, the PC shows an always-visible
+  indicator with a Stop button. Sharing stops when either side stops it, when the PC switch is
+  turned off, when the connection drops, when the pairing is removed, and when the PC locks, sleeps
+  or shows an administrator prompt; it does not work while the PC is locked or shows an
+  administrator prompt. The picture is sent only to the paired phone over the same encrypted
+  connection (at lower quality through the relay when away), is not recorded or stored by Duet, and
+  is hidden from the phone's screenshots and recent-apps previews.
 - Audio: the sound that apps on the phone play as media, games or unknown use, while you play it
   on the PC. Duet does not use the phone's microphone. Audio over Bluetooth is ordinary Bluetooth
   audio from the phone to the PC.
@@ -78,17 +121,20 @@ Only what a feature needs, and only while you use it:
 - Clipboard: "Clipboard sync" chooses what goes across by itself: Off, PC to phone, Phone to PC or
   Both ways (the default). PC to phone, text you copy on the PC goes to the phone at once; the PC
   skips text that apps mark to stay out of clipboard history, cloud clipboard or clipboard
-  monitoring, as password managers do. Phone to PC, text goes to the PC when you copy while Duet
-  control or the hands-free extras are on, otherwise when you open Duet; clips Android marks as
-  sensitive are never sent. In every mode, what you send on purpose (Send clipboard now, sharing
-  text to Duet, Ctrl+V or copy in the mirror window) goes across. Copied pictures follow the same
-  rules as text, scaled down to fit 1 MB.
+  monitoring, as password managers do. Phone to PC, automatic copying is off while "Safe for
+  banking apps" is on (the default); when it is off, text goes to the PC when you copy while Duet
+  control or the hands-free extras are on, otherwise when you open Duet. Clips Android marks as
+  sensitive are never sent. In every mode, what you send on purpose ("Copy to PC" in the text
+  selection menu of other apps, Send clipboard, sharing text to Duet, Ctrl+V or copy in the mirror
+  window) goes across. Copied pictures follow the same rules as text, scaled down to fit 1 MB, and
+  need the same local network.
 - Files: the files you choose to send, with their names, sizes and types.
 - Find my device: requests to ring the phone or the PC and to lock the PC, and whether each is
   ringing.
 - Claude agents (only with the Beacon extension on; see below).
-- State: whether the screen, audio, camera and ringing are running, the phone's Bluetooth state,
-  and which of the optional one-time grants the phone holds.
+- State: whether the phone screen, PC screen, audio, camera and ringing are running (and the PC's
+  list of monitors while PC screen is allowed), the phone's Bluetooth state, and which of the
+  optional one-time grants the phone holds.
 
 ## The Beacon extension
 
@@ -99,8 +145,9 @@ about its agent sessions: titles, projects, states, activities, the last message
 and pending requests with the tool name, a preview of what the agent wants to do, the working
 folder, questions and their options, and plans. The phone can send back decisions, answers and
 prompts, which the PC passes to Beacon. Duet reads Beacon's local access token on the PC to do this,
-and never sends or logs it. None of this leaves your two devices through Duet; what the agents
-themselves send to Anthropic is between you, Beacon and Claude.
+and never sends or logs it. None of this leaves your two devices through Duet unless Away mode is
+on, in which case it travels through the relay encrypted like the rest of the session; what the
+agents themselves send to Anthropic is between you, Beacon and Claude.
 
 ## What each device stores
 
@@ -108,8 +155,8 @@ On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
 
 - settings.json: your Duet settings, and the ids of phones on which the optional extras were set up.
 - trust.json: the paired phone's id, name, model, manufacturer, certificate fingerprint, its last
-  network address and Bluetooth address, and the pairing token, encrypted for your Windows account
-  with Windows Data Protection (DPAPI).
+  network address and Bluetooth address, whether it is allowed to view and control this PC, and the
+  pairing token, encrypted for your Windows account with Windows Data Protection (DPAPI).
 - logs\duet.log: a technical log, kept to about 1 MB plus one older file (duet.log.old). It records
   operations and their outcome: when connections, streams and transfers start and end and why, the
   network address and port used, error types and codes, the phone's name, and the adb commands
@@ -169,6 +216,9 @@ Duet for Android asks only for what its features use:
 - Storage (Android 9 and older only): to save received files to Downloads/Duet.
 - Display over other apps (optional): so the PC can start the screen, audio or camera without a
   tap on the phone.
+- Biometric authentication: declared so Android can ask for your screen lock or fingerprint before
+  every PC screen session. Android handles the check; Duet never sees fingerprint or other
+  biometric data.
 - Foreground services for the connection, the camera and screen sharing, starting after the phone
   restarts, keeping Wi-Fi and the phone awake while Duet works, network state and Wi-Fi multicast:
   granted at install, used to keep the connection alive.
@@ -177,13 +227,20 @@ The accessibility service, called Duet control, is optional. It lets you use the
 while the PC shows the phone's screen: it can tap, swipe and scroll, press Back, Home, Recent apps
 and the notifications, lock and wake the screen, and type, copy, cut and paste in the field you
 tapped. To do that it can see what is on the screen and the field that has focus. It acts only on
-input the paired PC sends during a screen session with control. While clipboard sync includes
-phone to PC, it also notices when something is copied on the phone and then reads the clipboard
-once, so that it can be sent to the PC. It stores nothing, and sends nothing else of what it
-sees. If you
-turn it on yourself in Android's accessibility settings, it stays on until you turn it off there.
-If you set up the hands-free extras, Duet turns it on when a screen session with control starts
-and off when it ends.
+input the paired PC sends during a screen session with control. It stores nothing, and sends nothing
+else of what it sees.
+
+By default, "Safe for banking apps" is on in Duet's phone settings. While it is on, Duet keeps Duet
+control off unless the PC is controlling the phone at that moment, because some banking apps (such
+as InstaPay) refuse to open while any accessibility service is on. In that mode, controlling the
+phone from the PC needs the hands-free extras below, and copying from the phone to the PC is manual
+("Copy to PC" in the text selection menu, or "Send clipboard"). The setting also offers to turn off
+USB debugging. If you turn "Safe for banking apps" off, Duet control also watches for copies while
+phone-to-PC clipboard sync is on: it looks at the label of a button you tap for the words Copy or
+Cut, and at the fact that an app showed a short pop-up message (not at what the message says), and
+then reads the clipboard once to send it to the PC if it changed. It keeps none of this. If you turn
+Duet control on yourself in Android's accessibility settings, it stays on until you turn it off
+there, and with the hands-free extras Duet turns it on when needed and off when done.
 
 The optional hands-free extras are three permissions Android does not offer to normal apps. Duet
 for Windows grants them once, with your consent, over a USB cable with USB debugging on, using
@@ -194,8 +251,9 @@ these adb commands:
 - appops set com.projectgraphite.duet SYSTEM_ALERT_WINDOW allow: Duet may start from the
   background, as with Display over other apps.
 - pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS: lets an app change
-  secure system settings. Duet uses it only to turn its own accessibility service on and off, and,
-  once, to turn wireless debugging on and off for phones set up with Duet 1.0 or 1.1.
+  secure system settings. Duet uses it only to turn its own accessibility service on and off, to
+  turn off USB debugging when you ask it to under "Safe for banking apps", and, once, to turn
+  wireless debugging on and off for phones set up with Duet 1.0 or 1.1.
 - appops set com.projectgraphite.duet REQUEST_INSTALL_PACKAGES allow (optional): Duet may install
   its own updates from the PC without a trip to "Install unknown apps".
 - cmd notification allow_dnd com.projectgraphite.duet (optional): Do Not Disturb access without a
@@ -206,30 +264,36 @@ these adb commands:
 ## What the PC app accesses
 
 Duet for Windows watches your clipboard while clipboard sync includes PC to phone, reads it when you
-send it, and puts text on it when the phone sends some. It reads only the files you drop on its window or choose
-to send, and saves received files to Downloads\Duet. It uses the local network, Bluetooth and paired
-Bluetooth devices, plays audio (including an alarm sound when the phone rings the PC), opens its
-own window for the phone's screen, offers the Duet camera to apps on Windows 11, locks the PC when
-the phone asks, reads basic facts about the PC (name, Windows version, battery, uptime), watches
-whether the PC locks or sleeps, and can add a shortcut to your Startup folder. With the Beacon
-extension on, it connects to Beacon's local control pipe on this PC. For USB
-mirroring and the hands-free extras it runs its own copy of adb, which lists the Android devices
-connected by USB.
+send it, and puts text on it when the phone sends some. It reads only the files you drop on its
+window or choose to send, and saves received files to Downloads\Duet. It uses the local network,
+Bluetooth and paired Bluetooth devices (and the configured relay over the internet while Away mode
+is on), plays audio (including an alarm sound when the phone rings the PC), opens its own window
+for the phone's screen, offers the Duet camera to apps on Windows 11, locks the PC when the phone
+asks, reads basic facts about the PC (name, Windows version, battery, uptime), watches whether the
+PC locks or sleeps, and can add a shortcut to your Startup folder. While "Allow this phone to view
+and control this PC" is on and the phone starts a PC screen session, it captures the chosen monitor
+and sends the phone's mouse, scroll and keyboard input to your Windows session. With the Beacon
+extension on, it connects to Beacon's local control pipe on this PC. For USB mirroring and the
+hands-free extras it runs its own copy of adb, which lists the Android devices connected by USB.
 
 ## Connections to anything else
 
-Duet itself connects to nothing but the paired device:
+By default, Duet connects to nothing but the paired device:
 
-- The two apps talk only to each other, over the local network or Bluetooth. With the Beacon
-  extension on, Duet for Windows also talks to Beacon on the same PC, never over the network.
+- The two apps talk directly to each other over the local network or Bluetooth. Only when Away mode
+  is on and no local connection is available do both apps connect to the configured relay server
+  over the internet (see Away mode).
+- With the Beacon extension on, Duet for Windows also talks to Beacon on the same PC, never over
+  the network.
 - Duet's copy of adb runs a local server on this PC (port 5038) and talks to the phone over USB,
   or once over the local network for phones set up with Duet 1.0 or 1.1.
 - The buttons that open the releases page, or a legal document missing from the install, open
   <https://github.com/Project-Graphite/duet> in your web browser, and the setup shows the releases
-  address as a QR code to scan with the phone. Those
-  connections are your browser's, under GitHub's privacy policy, not Duet's.
+  address as a QR code to scan with the phone. Those connections are your browser's, under GitHub's
+  privacy policy, not Duet's.
 
-Apart from updates (below), neither app sends anything over the internet.
+Apart from updates (below) and Away mode when you switch it on, neither app sends anything over the
+internet.
 
 ## Updates
 

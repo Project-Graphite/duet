@@ -3,6 +3,65 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.5.0 - 2026-11-30
+
+### Added
+
+- **PC screen on the phone.** See and control the PC from the phone with touch and a keyboard:
+  tap, long press for right-click, drag, two-finger scroll, pinch to zoom, a key strip and a monitor
+  chooser. It is off until you switch on "Allow this phone to view and control this PC" on the PC.
+  The phone asks for its screen lock or fingerprint before every session, and the PC shows a small
+  "is viewing this PC" window with Stop. It stops when the PC locks or sleeps, and works only while
+  the PC is unlocked.
+- **Away mode.** Stay linked over the internet when the phone and PC are on different networks,
+  through a relay you run yourself from the new `relay` folder (it fits Cloudflare's free plan).
+  The connection stays end-to-end encrypted, so the relay cannot read it. Clipboard text,
+  notifications, text messages, calls, now playing, Do Not Disturb, ring, lock PC, phone status,
+  Claude agents and PC screen at lower quality work away. Audio, the phone's screen, camera, files,
+  photos and updates say "Needs the same network". Off by default.
+- **Safe for banking apps.** On by default on the phone. Duet's accessibility service now stays off
+  unless the PC is controlling the phone at that moment, so apps that refuse to open while an
+  accessibility service is on, such as InstaPay, are not blocked by Duet. While it is on, phone to
+  PC clipboard is manual and controlling the phone from the PC needs Hands-free extras. The setting
+  also offers to turn off USB debugging.
+- **Copy to PC** in the phone's text selection menu: select text in most apps and send it straight
+  to the PC's clipboard. It needs no accessibility service.
+
+### Changed
+
+- **Screens reworked on both apps.** On Windows: the Overview is one row of actions with the rest
+  under More, plus Status, Messages, Calls and Photos; the empty "Ready" cards are gone; Settings is
+  grouped into This PC, Paired phone and Away; Hands-free extras is one list of steps; Messages,
+  Files and Photos fill the window. On the phone: the PC's name is a normal header instead of a
+  giant title; unpaired Home shows the pairing steps; Settings is grouped into General, Connection,
+  Permissions and Banking apps with one row style; "Finish setting up" is one row per item.
+- **Phone to PC clipboard notices more copies** when Safe for banking apps is off: any button whose
+  label contains Copy or Cut, and apps that confirm a copy with a short pop-up message, as Samsung
+  phones do.
+- The same words for the same things on both apps: Show screen, Play audio, Camera, Send files,
+  Send clipboard.
+
+### Fixed
+
+- The phone no longer keeps its accessibility service on while idle when Hands-free extras are set
+  up and clipboard sync includes Phone to PC. Turn Safe for banking apps off to get that back.
+- A replaced connection could keep controlling the phone after the PC reconnected.
+- "5 things to finish" could open a list of four, and Settings could show a missing permission as
+  allowed.
+- The phone could not stop its connection attempts while waiting for the PC.
+- The PC kept looking for a phone that had forgotten it; the phone now tells the PC.
+- A loading placeholder in the Messages widget overflowed at 150% scaling.
+
+### Security and privacy
+
+- The PC screen permission lives on the PC only and the phone cannot change it. Input is accepted
+  only from the live session, inside the chosen monitor, from a fixed list of keys, and every held
+  button and key is released when a session ends.
+- The relay address can be set only on the PC. Pairing is never possible through a relay, and a
+  relay sees only encrypted bytes, the two IP addresses and a room name that identifies nobody.
+- The privacy policy, terms and security policy cover Away mode, PC screen and Safe for banking
+  apps.
+
 ## 2.0.2 - 2026-11-29
 
 ### Changed
