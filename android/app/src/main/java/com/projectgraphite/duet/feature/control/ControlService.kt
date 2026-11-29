@@ -31,6 +31,7 @@ class ControlService : AccessibilityService(), GestureSink {
     private var stroke: GestureDescription.StrokeDescription? = null
     private var chipShown = false
     private var probing = false
+    private var lastHint = 0L
     private val copyWords by lazy { listOf(android.R.string.copy, android.R.string.cut).map { Resources.getSystem().getString(it) }.toSet() }
 
     override fun onServiceConnected() {
@@ -49,7 +50,8 @@ class ControlService : AccessibilityService(), GestureSink {
             return
         }
         when (event?.eventType) {
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> if (copyAction(event)) noticed("a text toolbar's Copy or Cut")
+            AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED ->
+                if (copyAction(event)) noticed(if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) "a Copy or Cut click" else "a toast")
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
                 val shown = windows.any { window ->
                     window.type == AccessibilityWindowInfo.TYPE_SYSTEM && window.root?.findAccessibilityNodeInfosByViewId(CLIPBOARD_CHIP)?.isNotEmpty() == true
@@ -61,13 +63,19 @@ class ControlService : AccessibilityService(), GestureSink {
     }
 
     private fun noticed(trigger: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastHint < HINT_INTERVAL_MILLIS) return
+        lastHint = now
         Log.i(LOG_TAG, "A copy was noticed from $trigger")
         control.copiedOnPhone(false)
     }
 
     private fun copyAction(event: AccessibilityEvent): Boolean {
-        if (event.source?.viewIdResourceName in COPY_IDS) return true
-        return (event.text + event.contentDescription).any { it?.toString()?.trim() in copyWords }
+        val source = event.source
+        if (source?.viewIdResourceName in COPY_IDS) return true
+        val children = (0 until (source?.childCount ?: 0)).mapNotNull { source?.getChild(it) }
+        val labels = event.text + event.contentDescription + listOf(source?.text, source?.contentDescription) + children.flatMap { listOf(it.text, it.contentDescription) }
+        return isCopyHint(event.eventType, event.className, labels, copyWords)
     }
 
     fun readClipboard(allowed: () -> Boolean, result: (ClipData?) -> Unit) {
@@ -231,6 +239,7 @@ class ControlService : AccessibilityService(), GestureSink {
     private companion object {
         const val SCROLL_STEP = 0.1f
         const val SCROLL_MILLIS = 200L
+        const val HINT_INTERVAL_MILLIS = 1_000L
         const val CLIPBOARD_CHIP = "com.android.systemui:id/clipboard_ui"
         val COPY_IDS = setOf("android:id/copy", "android:id/cut")
     }

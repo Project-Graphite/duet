@@ -170,6 +170,10 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         return if (host.send(line)) ClipboardSend.Sent else ClipboardSend.NotConnected
     }
 
+    fun copyToPc(text: String) {
+        send(text, manual = true).takeIf { it != ClipboardSend.Sent }?.message?.let(host::feedback)
+    }
+
     override fun share(context: Context, intent: Intent): Boolean {
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return false
         send(text, manual = true).message?.let(host::feedback)

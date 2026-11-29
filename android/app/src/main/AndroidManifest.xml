@@ -190,6 +190,21 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
+            android:name=".feature.clipboard.CopyToPcActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Copy to PC"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Duet.Invisible">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".feature.files.FilePickActivity"
             android:excludeFromRecents="true"
             android:exported="false"
