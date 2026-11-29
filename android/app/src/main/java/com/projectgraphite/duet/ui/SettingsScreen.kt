@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -24,12 +26,17 @@ import com.projectgraphite.duet.core.ExtraState
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LocalToggle
+import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.clipboard.MANUAL_CLIPBOARD_NOTE
+import com.projectgraphite.duet.feature.clipboard.phoneToPcIsManual
+import com.projectgraphite.duet.feature.control.BANKING_SAFE
+import com.projectgraphite.duet.feature.control.ControlFeature
 import com.projectgraphite.duet.feature.updates.UpdateRow
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.ui.design.ActionButton
@@ -97,6 +104,33 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                 ItemRow(need.title, if (granted) null else need.why, badge = { if (granted) DuetIcon(DuetIcons.check, Modifier.semantics { contentDescription = "On" }, Duet.colors.textMuted, Size.iconSmall) else StatusBadge("Off", Duet.colors.warning) }) {
                     if (!granted) DuetButton(needs.label(need), ButtonStyle.Secondary, true, compact = true, description = "${needs.label(need)}: ${need.title}") { needs.answer(need) }
                 }
+            }
+        }
+        Group("Banking apps") {
+            val resolver = context.contentResolver
+            var usbDebugging by remember(resumeCount) { mutableStateOf(Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0) }
+            link.settings.declared(BANKING_SAFE)?.let { setting ->
+                SettingRow(setting, values[BANKING_SAFE], true, "Keeps Duet's accessibility service off unless your PC is controlling this phone. For apps like InstaPay.") {
+                    link.settings.change(BANKING_SAFE, it)
+                    context.feature<ControlFeature>().refresh()
+                }
+            }
+            if (usbDebugging) {
+                val granted = OneTimeGrants.secureSettings(context)
+                ItemRow("USB debugging is on. Some banking apps refuse it.", null) {
+                    DuetButton(if (granted) "Turn off" else "Open Developer options", ButtonStyle.Secondary, true, compact = true) {
+                        if (OneTimeGrants.secureSettings(context)) {
+                            Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
+                            usbDebugging = Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0
+                            if (usbDebugging) link.feedback("Couldn't turn off USB debugging.")
+                        } else {
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                        }
+                    }
+                }
+            }
+            if (values.phoneToPcIsManual()) {
+                Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
             }
         }
         val extras = homes.flatMap(FeatureHome::extras)

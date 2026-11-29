@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace Duet.E2E
@@ -86,7 +87,7 @@ namespace Duet.E2E
             var info = seen["pcInfo"];
             Expect(info.Str("name") == Environment.MachineName && info.Str("windows").StartsWith("Windows") && info.Long("uptimeSeconds") > 0 && info.Str("app") == AppInfo.Version, "pcInfo with name, Windows version, uptime and app version, got " + Json.Write(info));
             var values = Values(seen["settings"]);
-            Expect(new[] { "link.stopOnLock", "audio.over", "camera.enabled", "camera.facing", "camera.orientation", "camera.quality", "camera.fps", "clipboard.mode", "notifications.mirror", "screen.fps", "screen.quality", "screen.size" }.All(values.ContainsKey) && !values.ContainsKey("audio.silencePhone"),
+            Expect(new[] { "link.stopOnLock", "audio.over", "camera.enabled", "camera.facing", "camera.orientation", "camera.quality", "camera.fps", "clipboard.mode", "notifications.mirror", "screen.fps", "screen.quality", "screen.size" }.All(values.ContainsKey) && !values.ContainsKey("audio.silencePhone") && !values.ContainsKey("phone.bankingSafe"),
                 "every PC-owned setting and no phone-owned one in settings, got " + Json.Write(values));
             Expect(!seen["pcRingState"].Bool("ringing"), "pcRingState not ringing after the welcome");
 
@@ -162,10 +163,53 @@ namespace Duet.E2E
                     Snapshot(window, "82-" + page.ToLowerInvariant().Replace(' ', '-'));
                     link.Settings.ClipboardMode = "off";
                 }
+                await BankingSafe(window);
             }
             finally
             {
                 window.Close();
+            }
+        }
+
+        async Task BankingSafe(MainWindow window)
+        {
+            fakeSession.Write(Json.Message("settings", "values", new Dictionary<string, object> { ["phone.bankingSafe"] = true }));
+            fakeSession.Write(Json.Message("grants", "secureSettings", false, "accessibility", false));
+            await Until("Safe for banking apps on and control blocked", () => link.BankingControlBlocked, 5);
+            Expect(!link.BankingSafe.Changeable && !link.BankingSafe.Set(false), "the PC cannot turn off Safe for banking apps");
+            link.Send(Json.Message("checkGrants"));
+            await PcSent("checkGrants after the refused setting change", message =>
+            {
+                Expect(message.Str("t") != "setSetting" || message.Str("id") != "phone.bankingSafe", "no request to change Safe for banking apps went to the phone");
+                return message.Str("t") == "checkGrants";
+            });
+
+            Navigate(window, "Phone");
+            Expect(Descendants<DockPanel>(CurrentPage(window)).Any(row =>
+                row.Children.OfType<TextBlock>().Select(text => text.Text).SequenceEqual(new[] { "On", "Safe for banking apps" })), "the Phone page lists Safe for banking apps as On");
+
+            link.Settings.ClipboardMode = "both";
+            try
+            {
+                Navigate(window, "Clipboard");
+                Expect(OnPage<TextBlock>(window, "ModeNote").Text.Contains("Phone to PC is manual while Safe for banking apps is on on the phone."), "the Clipboard view explains manual phone-to-PC copying");
+
+                Navigate(window, "Screen");
+                Expect(OnPage<TextBlock>(window, "ControlText").Visibility == Visibility.Visible &&
+                    OnPage<TextBlock>(window, "ControlText").Text == "Needs Hands-free extras while Safe for banking apps is on.", "the Screen view explains why control needs Hands-free extras");
+
+                fakeSession.Write(Json.Message("settings", "values", new Dictionary<string, object> { ["phone.bankingSafe"] = false }));
+                await Until("Safe for banking apps off and the Screen note updated", () => link.BankingSafe.Value as bool? == false &&
+                    OnPage<TextBlock>(window, "ControlText").Text.StartsWith("Turn on Duet control"), 5);
+                Navigate(window, "Clipboard");
+                Expect(!OnPage<TextBlock>(window, "ModeNote").Text.Contains("Safe for banking apps"), "the Clipboard view restores its usual explanation");
+                Navigate(window, "Phone");
+                Expect(Descendants<DockPanel>(CurrentPage(window)).Any(row =>
+                    row.Children.OfType<TextBlock>().Select(text => text.Text).SequenceEqual(new[] { "Off", "Safe for banking apps" })), "the Phone page lists Safe for banking apps as Off");
+            }
+            finally
+            {
+                link.Settings.ClipboardMode = "off";
             }
         }
 

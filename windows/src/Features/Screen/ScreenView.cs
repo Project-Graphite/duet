@@ -14,7 +14,7 @@ namespace Duet
         <ContentControl x:Name='ControlBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
         <TextBlock Style='{DynamicResource Headline}' Text='Control from this PC'/>
       </DockPanel>
-      <TextBlock x:Name='ControlText' Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.'/>
+      <TextBlock x:Name='ControlText' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>
     </StackPanel>
   </Border>
   <Border Style='{DynamicResource Panel}'>
@@ -56,9 +56,13 @@ namespace Duet
             var on = screen.State == StreamState.On;
             Status(screen.Status ?? LinkText.State(Link), on ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             ShowAction("MainButton", screen.MainAction);
-            var controllable = Link.Grants?.Accessibility == true || Link.Grants?.SecureSettings == true;
-            Badge("ControlBadge", on ? (screen.Control ? "On" : "Off") : controllable ? "Ready" : "Off", on && screen.Control ? "Positive" : "TextMuted");
-            Show("ControlText", !(on && screen.Control || controllable));
+            var blocked = Link.BankingControlBlocked;
+            var controllable = !blocked && (Link.Grants?.Accessibility == true || Link.Grants?.SecureSettings == true);
+            var controlling = on && screen.Control && !blocked;
+            Badge("ControlBadge", on ? (controlling ? "On" : "Off") : controllable ? "Ready" : "Off", controlling ? "Positive" : "TextMuted");
+            Text("ControlText", blocked ? "Needs Hands-free extras while Safe for banking apps is on."
+                : "Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.");
+            Show("ControlText", !(controlling || controllable));
             Text("RateText", screen.ActualFps + " fps" + (screen.DisplayRefresh != null ? " · phone display " + screen.DisplayRefresh + " Hz" : ""));
             Show("RateText", on && screen.ActualFps != null);
         }

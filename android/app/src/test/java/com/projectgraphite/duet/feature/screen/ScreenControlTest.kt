@@ -16,6 +16,7 @@ import org.junit.Test
 class ScreenControlTest {
     private class FakeControl(private val starts: Boolean, running: Boolean = false) : Control {
         override val active = MutableStateFlow(running)
+        override val unavailable = MutableStateFlow<String?>(null)
         override val copied = emptyFlow<Copied>()
         val received = mutableListOf<String>()
         var begun = 0
@@ -31,9 +32,7 @@ class ScreenControlTest {
             ended++
         }
 
-        override fun readClipboard(result: (ClipData?) -> Unit) = result(null)
-
-        override fun watchCopies(on: Boolean) = Unit
+        override fun readClipboard(manual: Boolean, result: (ClipData?) -> Unit) = result(null)
 
         override fun pointer(action: String, x: Float, y: Float) {
             received += "pointer"

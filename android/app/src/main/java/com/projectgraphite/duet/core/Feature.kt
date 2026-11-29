@@ -48,11 +48,10 @@ class Copied(val manual: Boolean)
 
 interface Control {
     val active: StateFlow<Boolean>
+    val unavailable: StateFlow<String?>
     val copied: Flow<Copied>
 
-    fun readClipboard(result: (ClipData?) -> Unit)
-
-    fun watchCopies(on: Boolean)
+    fun readClipboard(manual: Boolean, result: (ClipData?) -> Unit)
 
     suspend fun begin(): Boolean
 

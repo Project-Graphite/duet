@@ -136,7 +136,7 @@ namespace Duet
             link.GrantsChanged += () =>
             {
                 if (stream == null || link.Grants == null) return;
-                stream.SetControl(link.Grants.Accessibility);
+                stream.SetControl(link.Grants.Accessibility && !link.BankingControlBlocked);
                 Notify();
             };
             Fps = link.Share("screen.fps", value => (value is string auto && auto == "auto") || (value is int fps && (fps == 30 || fps == 60 || fps == 90 || fps == 120)), () => Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
@@ -396,7 +396,9 @@ namespace Duet
                     if (videoEvent.Kind == NativeMedia.VideoPointerDown && !controlExplained)
                     {
                         controlExplained = true;
-                        feature.Link.OnUi(() => feature.ReportError("Control from this PC is off", "Open Hands-free extras in Duet and set it up once with a USB cable, or turn on Duet control in Accessibility settings on " + phoneName + "."));
+                        feature.Link.OnUi(() => feature.ReportError("Control from this PC is off", feature.Link.BankingControlBlocked
+                            ? "Set up Hands-free extras, or turn Safe for banking apps off."
+                            : "Open Hands-free extras in Duet and set it up once with a USB cable, or turn on Duet control in Accessibility settings on " + phoneName + "."));
                     }
                     return;
                 }

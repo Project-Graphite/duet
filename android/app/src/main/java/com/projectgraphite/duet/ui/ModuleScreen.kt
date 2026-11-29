@@ -21,6 +21,9 @@ import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.SharedSetting
 import com.projectgraphite.duet.core.link.Link
+import com.projectgraphite.duet.feature.clipboard.CLIPBOARD_MODE
+import com.projectgraphite.duet.feature.clipboard.MANUAL_CLIPBOARD_NOTE
+import com.projectgraphite.duet.feature.clipboard.phoneToPcIsManual
 import com.projectgraphite.duet.ui.design.ActionButton
 import com.projectgraphite.duet.ui.design.ButtonStyle
 import com.projectgraphite.duet.ui.design.Card
@@ -89,7 +92,12 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
         val connected = status.state == LinkState.Connected
         Sheet("${module?.title} settings", { settingsOpen = false }) {
             if (!connected && feature.settings.any { it.owner == Owner.Pc }) Text("Connect to your PC to change these.", style = TypeScale.small, color = Duet.colors.textMuted)
-            feature.settings.forEach { setting -> SettingRow(setting, values[setting.id], setting.owner == Owner.Phone || connected) { link.settings.change(setting.id, it) } }
+            feature.settings.forEach { setting ->
+                SettingRow(setting, values[setting.id], setting.owner == Owner.Phone || connected) { link.settings.change(setting.id, it) }
+                if (setting.id == CLIPBOARD_MODE && values.phoneToPcIsManual()) {
+                    Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
+                }
+            }
         }
     }
 }

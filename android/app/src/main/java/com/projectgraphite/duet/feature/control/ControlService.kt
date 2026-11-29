@@ -26,6 +26,7 @@ import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.feature
 
 class ControlService : AccessibilityService(), GestureSink {
+    private val control by lazy { feature<ControlFeature>() }
     private val gestures = PointerGestures(this, SystemClock::uptimeMillis)
     private var stroke: GestureDescription.StrokeDescription? = null
     private var chipShown = false
@@ -34,15 +35,19 @@ class ControlService : AccessibilityService(), GestureSink {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        feature<ControlFeature>().attached(this)
+        control.attached(this)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        feature<ControlFeature>().detached(this)
+        control.detached(this)
         return super.onUnbind(intent)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!control.copyWatching) {
+            chipShown = false
+            return
+        }
         when (event?.eventType) {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> if (copyAction(event)) noticed("a text toolbar's Copy or Cut")
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
@@ -57,7 +62,7 @@ class ControlService : AccessibilityService(), GestureSink {
 
     private fun noticed(trigger: String) {
         Log.i(LOG_TAG, "A copy was noticed from $trigger")
-        feature<ControlFeature>().copiedOnPhone(false)
+        control.copiedOnPhone(false)
     }
 
     private fun copyAction(event: AccessibilityEvent): Boolean {
@@ -65,7 +70,7 @@ class ControlService : AccessibilityService(), GestureSink {
         return (event.text + event.contentDescription).any { it?.toString()?.trim() in copyWords }
     }
 
-    fun readClipboard(result: (ClipData?) -> Unit) {
+    fun readClipboard(allowed: () -> Boolean, result: (ClipData?) -> Unit) {
         if (probing || getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         probing = true
         val windows = getSystemService(WindowManager::class.java)
@@ -79,12 +84,12 @@ class ControlService : AccessibilityService(), GestureSink {
         )
         probe.post {
             val clip = try {
-                getSystemService(ClipboardManager::class.java).primaryClip
+                if (allowed()) getSystemService(ClipboardManager::class.java).primaryClip else null
             } finally {
                 windows.removeViewImmediate(probe)
                 probing = false
             }
-            result(clip)
+            if (allowed()) result(clip)
         }
     }
 

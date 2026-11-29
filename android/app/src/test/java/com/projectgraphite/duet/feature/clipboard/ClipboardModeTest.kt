@@ -27,6 +27,12 @@ class ClipboardModeTest {
     }
 
     @Test
+    fun bankingSafeKeepsExplicitSendsInEveryMode() {
+        assertTrue(ClipboardMode.entries.none { it.sendsToPc(manual = false, bankingSafe = true) })
+        assertTrue(ClipboardMode.entries.all { it.sendsToPc(manual = true, bankingSafe = true) })
+    }
+
+    @Test
     fun valuesReadBackAndUnknownOnesMeanBothWays() {
         assertEquals(ClipboardMode.PcToPhone, ClipboardMode.of(JsonPrimitive("pcToPhone")))
         assertEquals(ClipboardMode.Off, ClipboardMode.of(JsonPrimitive("off")))

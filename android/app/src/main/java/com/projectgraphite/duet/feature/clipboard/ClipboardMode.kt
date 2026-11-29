@@ -1,8 +1,14 @@
 package com.projectgraphite.duet.feature.clipboard
 
+import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+
+const val CLIPBOARD_MODE = "clipboard.mode"
+const val MANUAL_CLIPBOARD_NOTE = "Phone to PC clipboard is manual while this is on."
+
+fun Map<String, JsonPrimitive>.phoneToPcIsManual() = this[BANKING_SAFE]?.booleanOrNull == true && this[CLIPBOARD_MODE]?.let(ClipboardMode::of)?.toPc == true
 
 enum class ClipboardMode(val value: String, val label: String) {
     Off("off", "Off"),
@@ -15,7 +21,7 @@ enum class ClipboardMode(val value: String, val label: String) {
 
     fun takesFromPc(manual: Boolean) = manual || toPhone
 
-    fun sendsToPc(manual: Boolean) = manual || toPc
+    fun sendsToPc(manual: Boolean, bankingSafe: Boolean = false) = manual || toPc && !bankingSafe
 
     companion object {
         fun of(value: JsonPrimitive): ClipboardMode = entries.firstOrNull { it.value == value.contentOrNull } ?: Both

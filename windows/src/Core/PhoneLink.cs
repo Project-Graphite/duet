@@ -59,6 +59,8 @@ namespace Duet
         public PhoneGrants Grants { get; private set; }
         public bool PhoneReinstalled { get; private set; }
         public SharedSetting StopOnLock { get; }
+        public SharedSetting BankingSafe { get; }
+        public bool BankingControlBlocked => BankingSafe.Value as bool? == true && Grants?.SecureSettings == false;
         public string Failure { get; private set; }
         public string ConnectionProblem { get; private set; }
         public bool HadSession { get; private set; }
@@ -130,8 +132,10 @@ namespace Duet
             On("settings", message =>
             {
                 if (!(message.TryGetValue("values", out var sent) && sent is Dictionary<string, object> values)) return;
+                var blocked = BankingControlBlocked;
                 foreach (var value in values)
                     if (shared.TryGetValue(value.Key, out var setting) && setting.OnPhone) setting.Report(value.Value);
+                if (blocked != BankingControlBlocked) GrantsChanged?.Invoke();
                 Notify();
             });
             On("setSetting", message =>
@@ -145,6 +149,7 @@ namespace Duet
                 Settings.StopOnLock = (bool)value;
                 Settings.Save();
             });
+            BankingSafe = SharePhone("phone.bankingSafe", value => value is bool, readOnly: true);
             State = IdleState;
         }
 
@@ -154,14 +159,14 @@ namespace Duet
 
         public FeatureAction QuickOf(string id) => features.FirstOrDefault(feature => feature.Id == id)?.Quick;
 
-        public SharedSetting Share(string id, Func<object, bool> accepts, Func<object> read, Action<object> write)
+        public SharedSetting Share(string id, Func<object, bool> accepts, Func<object> read, Action<object> write, bool readOnly = false)
         {
-            var setting = new SharedSetting(this, id, accepts, read, write);
+            var setting = new SharedSetting(this, id, accepts, read, write, readOnly);
             shared.Add(id, setting);
             return setting;
         }
 
-        public SharedSetting SharePhone(string id, Func<object, bool> accepts) => Share(id, accepts, null, null);
+        public SharedSetting SharePhone(string id, Func<object, bool> accepts, bool readOnly = false) => Share(id, accepts, null, null, readOnly);
 
         void PublishSettings() => Send(Json.Message("settings", "values", shared.Values.Where(setting => !setting.OnPhone).ToDictionary(setting => setting.Id, setting => setting.Value)));
 
@@ -262,6 +267,7 @@ namespace Duet
             Failure = null;
             HadSession = false;
             trust.Forget(phoneId);
+            BankingSafe.ClearReport();
             DiskCache.Clear(phoneId);
             CloseStreams("forgotten");
             Forgotten?.Invoke();
