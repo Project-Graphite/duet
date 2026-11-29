@@ -35,6 +35,7 @@ import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.replacing
+import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -62,14 +63,14 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var lastSeen: String? = null
-    @Volatile private var asked = false
+    private val bankingSafe get() = host.settings.isOn(BANKING_SAFE)
 
     override val messageTypes = setOf("clipboard", "clipboardImage")
     override val actions = setOf(SEND_CLIPBOARD)
     override val module = Module("clipboard", "Clipboard", DuetIcons.clipboard)
 
     override val settings = ClipboardMode.entries.map { choice(it.value, it.label) }.let { choices ->
-        listOf(pick(MODE, "Clipboard sync", choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing(SYNC, ClipboardMode::fromSync))
+        listOf(pick(CLIPBOARD_MODE, "Clipboard sync", choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing(SYNC, ClipboardMode::fromSync))
     }
 
     override val quickActions = listOf(
@@ -92,16 +93,15 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
 
     override fun start(scope: CoroutineScope) {
         val control = host.control ?: return
-        control.watchCopies(mode().toPc)
-        scope.launch { host.settings.values.map { mode().toPc }.distinctUntilChanged().collect(control::watchCopies) }
         scope.launch {
+            var asked = false
             control.copied.collectLatest { copy ->
                 if (copy.manual) asked = true
                 delay(SETTLE_MILLIS)
                 val manual = asked
                 asked = false
-                if (host.status.value.state == LinkState.Connected && mode().sendsToPc(manual)) {
-                    control.readClipboard { clip -> sendClip(clip, context, onlyIfChanged = !manual, manual = manual) }
+                if (host.status.value.state == LinkState.Connected && sendsToPc(manual)) {
+                    control.readClipboard(manual) { clip -> sendClip(clip, context, onlyIfChanged = !manual, manual = manual) }
                 }
             }
         }
@@ -112,7 +112,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     override fun focused(context: Context) {
-        if (mode().toPc && host.status.value.state == LinkState.Connected) sendClipboard(context, onlyIfChanged = true, manual = false)
+        if (sendsToPc(manual = false) && host.status.value.state == LinkState.Connected) sendClipboard(context, onlyIfChanged = true, manual = false)
     }
 
     fun sendClipboard(context: Context, onlyIfChanged: Boolean, manual: Boolean) =
@@ -133,7 +133,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun sendImage(image: Uri, onlyIfChanged: Boolean, manual: Boolean): ClipboardSend {
-        if (!mode().sendsToPc(manual)) return ClipboardSend.Off
+        if (!sendsToPc(manual)) return ClipboardSend.Off
         val bytes = runCatching { context.contentResolver.openInputStream(image)?.use { it.readBytes() } }.getOrNull()?.takeIf { it.size <= MAX_IMAGE_SOURCE } ?: return ClipboardSend.Empty
         val key = bytes.contentHashCode().toString()
         if (onlyIfChanged && key == lastSeen) return ClipboardSend.Unchanged
@@ -164,7 +164,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun send(text: String, manual: Boolean): ClipboardSend {
-        if (!mode().sendsToPc(manual)) return ClipboardSend.Off
+        if (!sendsToPc(manual)) return ClipboardSend.Off
         val line = DuetJson.encodeToString(Clipboard(text, manual))
         if (!fitsOnOneLine(line)) return ClipboardSend.TooLarge
         return if (host.send(line)) ClipboardSend.Sent else ClipboardSend.NotConnected
@@ -177,8 +177,8 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     override val home: Flow<FeatureHome> =
-        combine(host.status, host.settings.values.map { mode() }.distinctUntilChanged(), flow { emitAll(host.control?.active ?: flowOf(false)) }) { link, mode, watching ->
-            val needsControl = mode.toPc && !watching
+        combine(host.status, host.settings.values.map { mode() }.distinctUntilChanged(), host.settings.on(BANKING_SAFE), flow { emitAll(host.control?.active ?: flowOf(false)) }) { link, mode, safe, watching ->
+            val needsControl = mode.toPc && !safe && !watching
             FeatureHome(
                 card = FeatureCard(
                     "Clipboard",
@@ -198,10 +198,11 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         sendClipboard(context, onlyIfChanged = false, manual = true).message?.let(host::feedback)
     }
 
-    private fun mode() = ClipboardMode.of(host.settings.value(MODE))
+    private fun mode() = ClipboardMode.of(host.settings.value(CLIPBOARD_MODE))
+
+    private fun sendsToPc(manual: Boolean) = mode().sendsToPc(manual, bankingSafe)
 
     private companion object {
-        const val MODE = "clipboard.mode"
         const val SYNC = "clipboard.sync"
         const val SETTLE_MILLIS = 300L
         const val SEND_CLIPBOARD = "com.projectgraphite.duet.SEND_CLIPBOARD"

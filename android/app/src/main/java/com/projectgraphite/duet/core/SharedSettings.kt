@@ -20,14 +20,14 @@ class Choice(val value: JsonPrimitive, val label: String)
 
 class Replaced(val id: String, val convert: (JsonPrimitive) -> JsonPrimitive?)
 
-class SharedSetting(val id: String, val label: String, val owner: Owner, val default: JsonPrimitive, val choices: List<Choice> = emptyList(), val replaces: Replaced? = null) {
+class SharedSetting(val id: String, val label: String, val owner: Owner, val default: JsonPrimitive, val choices: List<Choice> = emptyList(), val replaces: Replaced? = null, val phoneOnly: Boolean = false) {
     fun accepts(value: JsonElement): Boolean =
         value is JsonPrimitive && if (choices.isEmpty()) !value.isString && value.booleanOrNull != null else choices.any { it.value == value }
 }
 
-fun SharedSetting.replacing(old: String, convert: (JsonPrimitive) -> JsonPrimitive?) = SharedSetting(id, label, owner, default, choices, Replaced(old, convert))
+fun SharedSetting.replacing(old: String, convert: (JsonPrimitive) -> JsonPrimitive?) = SharedSetting(id, label, owner, default, choices, Replaced(old, convert), phoneOnly)
 
-fun toggle(id: String, label: String, owner: Owner, default: Boolean) = SharedSetting(id, label, owner, JsonPrimitive(default))
+fun toggle(id: String, label: String, owner: Owner, default: Boolean, phoneOnly: Boolean = false) = SharedSetting(id, label, owner, JsonPrimitive(default), phoneOnly = phoneOnly)
 
 fun pick(id: String, label: String, default: Choice, vararg choices: Choice, owner: Owner = Owner.Pc) = SharedSetting(id, label, owner, default.value, choices.toList())
 
@@ -75,7 +75,7 @@ class SharedSettings(private val read: (id: String) -> String?, private val writ
                 byId[id]?.takeIf { it.owner == Owner.Pc && it.accepts(value) }?.let { apply(it, value as JsonPrimitive) }
             }
             "setSetting" -> {
-                val setting = byId[(body["id"] as? JsonPrimitive)?.content]?.takeIf { it.owner == Owner.Phone } ?: return
+                val setting = byId[(body["id"] as? JsonPrimitive)?.content]?.takeIf { it.owner == Owner.Phone && !it.phoneOnly } ?: return
                 val value = body["value"]?.takeIf(setting::accepts) as? JsonPrimitive ?: return
                 apply(setting, value)
                 announce()

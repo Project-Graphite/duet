@@ -20,9 +20,11 @@ namespace Duet
         public override void Render()
         {
             var mode = Link.Settings.ClipboardMode;
-            Text("ModeNote", mode == "both" ? "Copies on this PC go to the phone. " + FromPhone
+            var fromPhone = Link.BankingSafe.Value as bool? == true
+                ? "Phone to PC is manual while Safe for banking apps is on on the phone." : FromPhone;
+            Text("ModeNote", mode == "both" ? "Copies on this PC go to the phone. " + fromPhone
                 : mode == "pcToPhone" ? "Copies on this PC go to the phone."
-                : mode == "phoneToPc" ? FromPhone
+                : mode == "phoneToPc" ? fromPhone
                 : "Nothing syncs by itself. Send your clipboard to the phone once with the button above.");
             Find<System.Windows.Controls.Button>("SendButton").IsEnabled = Link.IsConnected;
         }

@@ -119,10 +119,16 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         pick("screen.size", "Sharpness", choice(1920, "1920"), choice(1280, "1280"), choice(1920, "1920"), choice(2560, "2560"), choice("native", "Native")),
     )
 
-    override val home: Flow<FeatureHome> = combine(state, host.status, host.connectedOverBluetooth, controlAsked, flow { emitAll(host.control?.active ?: flowOf(false)) }) { screen, link, overBluetooth, asked, controlling ->
+    override val home: Flow<FeatureHome> = combine(
+        state, host.status, host.connectedOverBluetooth, controlAsked,
+        flow<Pair<Boolean, String?>> {
+            val control = host.control
+            emitAll(if (control == null) flowOf(false to null) else combine(control.active, control.unavailable) { active, unavailable -> active to unavailable })
+        },
+    ) { screen, link, overBluetooth, asked, (controlling, unavailable) ->
         FeatureHome(
             card = when {
-                screen.state == "on" -> FeatureCard("Screen", if (asked && !controlling) "On · control off" else "On", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { request(false) }))
+                screen.state == "on" -> FeatureCard("Screen", if (asked && !controlling) "On · control off" else "On", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { request(false) }), unavailable?.takeIf { asked })
                 screen.state == "connecting" -> FeatureCard("Screen", "Starting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
                 else -> FeatureCard(
                     "Screen",
@@ -135,7 +141,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                     if (screen.error != null) Tone.Trouble else Tone.Calm,
                     listOf(HomeAction("Show screen", link.unavailable ?: if (overBluetooth) "Needs Wi-Fi" else null, "Starting…") { request(true) }),
                     when (screen.error) {
-                        null -> null
+                        null -> unavailable?.takeIf { link.state == LinkState.Connected && !overBluetooth }
                         "needs-wifi" -> "Needs Wi-Fi on both devices."
                         "declined" -> "Not confirmed on the phone."
                         "timeout" -> "Nobody confirmed in time."

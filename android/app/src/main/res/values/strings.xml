@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="control_service_label">Duet control</string>
-    <string name="control_service_description">Lets Duet on your PC tap, scroll and type on this phone while the PC shows this phone\'s screen. It acts only on what your PC sends during a screen session and keeps nothing. While clipboard sync from phone to PC is on, it also notices when you copy and reads the clipboard only then, and keeps nothing. If you ran Duet\'s one-time setup, Duet switches this on for a screen session with control or while phone-to-PC clipboard sync is on, and off otherwise.</string>
+    <string name="control_service_description">Lets Duet on your PC tap, scroll and type on this phone while the PC shows this phone\'s screen. It acts only on what your PC sends during a screen session and keeps nothing. If you ran Duet\'s one-time setup, Duet switches this on only for a screen session with control, and off otherwise. With Safe for banking apps off, it also notices when you copy and reads the clipboard only then, and Duet switches it on while phone-to-PC clipboard sync is on.</string>
     <string name="app_description">Use your Android phone with your Windows PC: show its screen, play its audio, use its camera, share files and the clipboard, and see its notifications. Everything stays between your two devices.</string>
     <string name="shortcut_screen">Show screen</string>
     <string name="shortcut_audio">Play audio</string>

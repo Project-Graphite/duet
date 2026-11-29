@@ -8,14 +8,16 @@ namespace Duet
         readonly Func<object, bool> accepts;
         readonly Func<object> read;
         readonly Action<object> write;
+        readonly bool readOnly;
         object reported;
 
-        public SharedSetting(PhoneLink link, string id, Func<object, bool> accepts, Func<object> read, Action<object> write)
+        public SharedSetting(PhoneLink link, string id, Func<object, bool> accepts, Func<object> read, Action<object> write, bool readOnly)
         {
             this.link = link;
             this.accepts = accepts;
             this.read = read;
             this.write = write;
+            this.readOnly = readOnly;
             Id = id;
         }
 
@@ -27,11 +29,11 @@ namespace Duet
 
         public bool Valid => accepts(Value);
 
-        public bool Changeable => !OnPhone || (link.IsConnected && reported != null);
+        public bool Changeable => !readOnly && (!OnPhone || (link.IsConnected && reported != null));
 
         public bool Set(object value)
         {
-            if (!accepts(value) || Equals(value, Value)) return false;
+            if (readOnly || !accepts(value) || Equals(value, Value)) return false;
             if (OnPhone) link.Send(Json.Message("setSetting", "id", Id, "value", value));
             else
             {
@@ -45,5 +47,7 @@ namespace Duet
         {
             if (accepts(value)) reported = value;
         }
+
+        public void ClearReport() => reported = null;
     }
 }

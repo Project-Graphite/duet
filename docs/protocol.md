@@ -190,8 +190,8 @@ Both directions also carry `settings` and `setSetting` (see Shared settings).
 
 ## Shared settings
 
-Each shared setting has one owner, the device that stores and applies it. Both apps show it with
-the same label, and either side can change it:
+Each shared setting has one owner, the device that stores and applies it. Either side can change
+it unless the setting is marked phone-only:
 
 ```json
 {"t":"settings","values":{"clipboard.mode":"both","screen.fps":"auto"}}
@@ -220,7 +220,11 @@ ignored.
 | `clipboard.sync` | PC | `true` when `clipboard.mode` is not `"off"`; setting `true` or `false` sets `"both"` or `"off"` | `true` |
 | `notifications.mirror` | PC | `true`, `false` | `true` |
 | `link.stopOnLock` | PC | `true`, `false` | `true` |
+| `phone.bankingSafe` | phone only | `true`, `false` | `true` |
 | `notification.quickAction` | phone | `"audio"`, `"screen"`, `"clipboard"`, `"ring"`, `"none"` | `"audio"` |
+
+`phone.bankingSafe` is announced in the phone's `settings` and is read-only on the PC. The phone
+ignores PC `setSetting` requests for this id.
 
 `notification.quickAction` is the button on the phone's own ongoing notification ("Notification
 button" in its Settings): Play audio, Show screen, Send clipboard or Ring PC. It is hidden while the
@@ -263,12 +267,10 @@ it in `setSetting`; both are kept for phones on Duet 1.4.2 and older.
   skips text it has just received or sent, text that apps marked to stay out of clipboard history,
   cloud clipboard or clipboard monitors (as password managers do), and text whose line would reach
   1 MiB.
-- Phone to PC, in `phoneToPc` and `both`: Android lets an app read the clipboard only in some moments, so the phone sends its
-  clipboard when Duet comes to the front, when the person taps Send clipboard in the Duet
-  notification, the app or its shortcut, or shares text to Duet, and, during a screen session with
-  control, after a `copy` or `cut` key or when Android shows its "copied" chip. It never sends a
-  clip Android marks as sensitive, and the automatic routes skip text it has just received or
-  sent.
+- Phone to PC, in `phoneToPc` and `both`: when `phone.bankingSafe` is false, the phone sends its
+  clipboard automatically when Duet comes to the front or the control service notices a copy.
+  When `phone.bankingSafe` is true, only manual sends are allowed from the phone. The phone never
+  sends a clip Android marks as sensitive, and automatic routes skip text it has just received or sent.
 
 A send the person asked for carries `"manual": true`: Send clipboard now on either side, the
 phone's notification action, share sheet and shortcut, `copy` or `cut` from the mirror window, and
@@ -604,10 +606,13 @@ of the encoder's size alignment, and at least 2, so both are even. The frame rat
 `fps` and the display's highest refresh rate at its current resolution. When the encoder does not
 support the size, the phone answers `rejected` / `unavailable`.
 
-When `control` is true and Duet's control service is not on yet, the phone switches it on if it
-holds the `WRITE_SECURE_SETTINGS` grant and waits up to 3 seconds for it to start; without the
-grant it leaves the service off. A service the phone switched on is switched off again when the
-stream ends, or at once when it did not start in time. Then the phone answers:
+With `phone.bankingSafe` set to true, the phone enables its accessibility service only for a
+screen session whose request has `control: true`, and only with the `WRITE_SECURE_SETTINGS` grant.
+Without that grant the stream can still show the screen. When the setting is false, a person can
+also enable the service in Android Accessibility settings, and the phone can keep it on for
+automatic clipboard sync. When the phone enables the service for a stream, it waits up to
+3 seconds for it to start. The phone disables a service it enabled when the link stops or the
+service is no longer needed. Then the phone answers:
 
 ```json
 {"t":"streamReady","codec":"h264","width":886,"height":1920,"fps":60,"control":true,"displayRefresh":120}
@@ -615,10 +620,11 @@ stream ends, or at once when it did not start in time. Then the phone answers:
 
 `displayRefresh` is the display's highest refresh rate at its current resolution, so the PC can
 show what the phone could deliver. `control` is true when the first line asked for control and
-the control service is on at that moment. The phone acts on control lines only on a stream whose
-`streamReady` said `control: true`, and only while the service stays on; a stream that started
-without control does not gain it later. Changes to the service show up as `accessibility` in `grants` on the session. When the
-stream ends, the phone lifts a finger that is still down.
+the control service is on at that moment. The phone acts on control lines only when the stream
+asked for control and the service is active. When banking safety is off, an existing stream that
+asked for control can gain it if the service comes up later. Changes to the service show up as
+`accessibility` in `grants` on the session. When the stream ends, the phone lifts a finger that is
+still down.
 
 The packets are H.264 as for the camera: the codec configuration first with bit 0 set, key frames
 with bit 1, a key frame at the start and on `keyframe` and no others, constant bitrate and

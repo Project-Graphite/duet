@@ -1,6 +1,8 @@
 package com.projectgraphite.duet.core
 
 import com.projectgraphite.duet.core.protocol.parseMessage
+import com.projectgraphite.duet.feature.control.BANKING_SAFE
+import com.projectgraphite.duet.feature.control.bankingSafeSetting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,5 +67,24 @@ class SharedSettingsTest {
         settings.change("audio.silencePhone", JsonPrimitive(false))
         val again = SharedSettings({ stored[it] }, { _, _ -> }, { true }).apply { declare(listOf(toggle("audio.silencePhone", "x", Owner.Phone, true))) }
         assertFalse(again.isOn("audio.silencePhone"))
+    }
+
+    @Test
+    fun thePhoneAloneCanChangeBankingSafeAndReportsItToThePc() {
+        settings.declare(listOf(bankingSafeSetting))
+        assertTrue(settings.isOn(BANKING_SAFE))
+        receive("""{"t":"setSetting","id":"phone.bankingSafe","value":false}""")
+        receive("""{"t":"settings","values":{"phone.bankingSafe":false}}""")
+        assertTrue(settings.isOn(BANKING_SAFE))
+        assertFalse(stored.containsKey(BANKING_SAFE))
+        assertTrue(sent.isEmpty())
+
+        assertTrue(settings.change(BANKING_SAFE, JsonPrimitive(false)))
+        assertFalse(settings.isOn(BANKING_SAFE))
+        assertEquals("false", stored[BANKING_SAFE])
+        assertEquals("""{"values":{"audio.silencePhone":true,"phone.bankingSafe":false},"t":"settings"}""", sent.single())
+        receive("""{"t":"setSetting","id":"phone.bankingSafe","value":true}""")
+        assertFalse(settings.isOn(BANKING_SAFE))
+        assertEquals(1, sent.size)
     }
 }
