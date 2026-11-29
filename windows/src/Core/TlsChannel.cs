@@ -17,18 +17,16 @@ namespace Duet
         const int BluetoothHandshakeTimeoutMs = 20000;
         public const int MaxLineBytes = 1024 * 1024;
 
-        readonly Socket socket;
         public readonly SslStream Stream;
         public readonly Route Route;
         public long LastReadTicks = DateTime.UtcNow.Ticks;
         public byte[] Certificate { get; private set; }
         public string Fingerprint => Certificate == null ? null : Hex(SHA256Hash(Certificate));
 
-        TlsChannel(Socket socket, Route route, string pinnedFingerprint)
+        TlsChannel(Stream transport, Route route, string pinnedFingerprint)
         {
-            this.socket = socket;
             Route = route;
-            Stream = new SslStream(new NetworkStream(socket, true), false, (sender, certificate, chain, errors) =>
+            Stream = new SslStream(transport, false, (sender, certificate, chain, errors) =>
             {
                 if (certificate == null) return false;
                 Certificate = certificate.GetRawCertData();
@@ -36,20 +34,23 @@ namespace Duet
             });
         }
 
-        public static TlsChannel Open(Route route, Guid bluetoothService, string pinnedFingerprint, int timeoutMs)
+        public static TlsChannel Open(Route route, Guid bluetoothService, string pinnedFingerprint, int timeoutMs,
+            CancellationToken stop = default(CancellationToken), int readyTimeoutMs = 610000)
         {
-            var socket = route.IsBluetooth
+            if (route.Kind == RouteKind.Relay)
+            {
+                if (pinnedFingerprint == null) throw new IOException("Pairing and discovery need a local connection");
+                var transport = WebSocketStream.Open(route.RelayUrl, route.Room, "pc", timeoutMs, readyTimeoutMs, stop);
+                using (stop.Register(transport.Dispose)) return Authenticate(transport, route, pinnedFingerprint, timeoutMs);
+            }
+            var bluetooth = route.Kind == RouteKind.Bluetooth;
+            var socket = bluetooth
                 ? new Socket(BluetoothEndPoint.Bluetooth, SocketType.Stream, BluetoothEndPoint.Rfcomm)
                 : new Socket(route.Host.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try
             {
-                if (!Task.Factory.FromAsync(socket.BeginConnect, socket.EndConnect, route.EndPoint(bluetoothService), null).Wait(route.IsBluetooth ? 8000 : timeoutMs)) throw new IOException("Timed out connecting to " + route);
-                socket.ReceiveTimeout = route.IsBluetooth ? BluetoothHandshakeTimeoutMs : timeoutMs;
-                socket.SendTimeout = route.IsBluetooth ? BluetoothHandshakeTimeoutMs : timeoutMs;
-                var channel = new TlsChannel(socket, route, pinnedFingerprint);
-                channel.Stream.AuthenticateAsClient("duet", null, Tls12And13, false);
-                socket.ReceiveTimeout = 0;
-                return channel;
+                if (!Task.Factory.FromAsync(socket.BeginConnect, socket.EndConnect, route.EndPoint(bluetoothService), null).Wait(bluetooth ? 8000 : timeoutMs)) throw new IOException("Timed out connecting to " + route);
+                return Authenticate(new NetworkStream(socket, true), route, pinnedFingerprint, bluetooth ? BluetoothHandshakeTimeoutMs : timeoutMs);
             }
             catch (AggregateException error)
             {
@@ -63,8 +64,27 @@ namespace Duet
             }
         }
 
+        static TlsChannel Authenticate(Stream transport, Route route, string pinnedFingerprint, int timeoutMs)
+        {
+            var channel = new TlsChannel(transport, route, pinnedFingerprint);
+            try
+            {
+                transport.ReadTimeout = timeoutMs;
+                transport.WriteTimeout = timeoutMs;
+                channel.Stream.AuthenticateAsClient("duet", null, Tls12And13, false);
+                transport.ReadTimeout = Timeout.Infinite;
+                return channel;
+            }
+            catch
+            {
+                channel.Dispose();
+                throw;
+            }
+        }
+
         public static TlsChannel OpenTransfer(PairedPhone phone, Route route)
         {
+            if (route.Kind == RouteKind.Relay) throw new TransferRefused("needs-local");
             var channel = Open(route, Route.TransferService, phone.Fingerprint, 10000);
             channel.Stream.ReadTimeout = 30000;
             channel.Stream.WriteTimeout = 30000;
@@ -100,11 +120,7 @@ namespace Duet
             }
         }
 
-        public void Dispose()
-        {
-            Stream.Dispose();
-            socket.Dispose();
-        }
+        public void Dispose() => Stream.Dispose();
 
         public static byte[] SHA256Hash(byte[] data)
         {

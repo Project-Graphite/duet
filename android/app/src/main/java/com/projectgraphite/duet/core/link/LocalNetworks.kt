@@ -16,8 +16,22 @@ class LocalNetworks(context: Context) {
     private val _available = MutableStateFlow(false)
     val available: StateFlow<Boolean> = _available.asStateFlow()
 
+    private val _defaultNetwork = MutableStateFlow<Network?>(null)
+    val defaultNetwork: StateFlow<Network?> = _defaultNetwork.asStateFlow()
+
+    private val defaultCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            _defaultNetwork.value = network
+        }
+
+        override fun onLost(network: Network) {
+            _defaultNetwork.compareAndSet(network, null)
+        }
+    }
+
     @Synchronized
     fun hold() {
+        connectivity.registerDefaultNetworkCallback(defaultCallback)
         callbacks = listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_ETHERNET).map { transport ->
             object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) = changed { up += network }
@@ -34,6 +48,8 @@ class LocalNetworks(context: Context) {
 
     @Synchronized
     fun release() {
+        connectivity.unregisterNetworkCallback(defaultCallback)
+        _defaultNetwork.value = null
         callbacks.forEach(connectivity::unregisterNetworkCallback)
         callbacks = emptyList()
         up.clear()

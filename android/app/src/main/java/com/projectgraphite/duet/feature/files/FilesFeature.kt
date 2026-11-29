@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.files
 
+import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -89,7 +91,11 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     override fun perform(intent: Intent) {
         val clip = intent.clipData
         val uris = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
-        host.feedback(if (offerFiles(uris)) "Sending to your PC" else LinkService.NOT_CONNECTED)
+        host.feedback(when {
+            host.connectedRoute.value == RouteKind.Relay -> NEEDS_LOCAL
+            offerFiles(uris) -> "Sending to your PC"
+            else -> LinkService.NOT_CONNECTED
+        })
     }
 
     override fun share(context: Context, intent: Intent): Boolean {
@@ -99,8 +105,8 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             else -> emptyList()
         }.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
         if (uris.isEmpty()) return false
-        if (host.connectedPc.value == null) {
-            host.feedback(LinkService.NOT_CONNECTED)
+        if (host.connectedPc.value == null || host.connectedRoute.value == RouteKind.Relay) {
+            host.feedback(host.status.value.localUnavailable ?: LinkService.NOT_CONNECTED)
             return true
         }
         try {
@@ -117,15 +123,19 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         FeatureHome(
             card = FeatureCard(
                 "Files",
-                if (link.state == LinkState.Connected) "Ready" else "Not connected",
+                when {
+                    link.away -> NEEDS_LOCAL
+                    link.state == LinkState.Connected -> "Ready"
+                    else -> "Not connected"
+                },
                 actions = listOf(
-                    HomeAction("Send a file", link.unavailable) {
+                    HomeAction("Send a file", link.localUnavailable) {
                         sendFiles(context)
                     },
                 ),
-                detail = "Saved to Downloads/Duet",
+                detail = "Saved to Downloads/Duet".takeUnless { link.away },
             ),
-            quick = listOf(Quick("Send file", DuetIcons.upload, unavailable = link.unavailable) { sendFiles(context) }),
+            quick = listOf(Quick("Send file", DuetIcons.upload, unavailable = link.localUnavailable) { sendFiles(context) }),
             widgets = listOf(DashWidget("files", "Recent files", false) { RecentFilesWidget(this, it) }),
             pages = listOf(Page("files", "Files", "", DuetIcons.folder, screen = { FilesScreen(this, it) })),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -137,10 +147,11 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun offerFiles(uris: List<Uri>): Boolean {
-        if (host.connectedPc.value == null) return false
+        if (host.connectedPc.value == null || host.connectedRoute.value == RouteKind.Relay) return false
         val linkScope = scope ?: return false
         linkScope.launch {
             uris.forEach { uri ->
+                if (host.connectedRoute.value == RouteKind.Relay) return@launch host.feedback(NEEDS_LOCAL)
                 val offer = try {
                     describe(uri)
                 } catch (denied: SecurityException) {
@@ -186,7 +197,10 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         showReceived(saved)
     }
 
-    fun sendFiles(context: Context) = context.startActivity(Intent(context, FilePickActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun sendFiles(context: Context) {
+        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
+        context.startActivity(Intent(context, FilePickActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     fun openReceived(context: Context, transfer: Transfer) {
         transfer.uri?.let { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) }

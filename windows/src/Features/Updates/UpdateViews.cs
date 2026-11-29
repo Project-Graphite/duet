@@ -30,23 +30,28 @@ namespace Duet
 
         public override void Render()
         {
-            var ready = updates.State == UpdateState.Ready;
+            var ready = !Link.OverRelay && updates.State == UpdateState.Ready;
             Text("UpdateState", updates.Summary);
             Text("UpdateResult", updates.ResultLine ?? "");
-            Show("UpdateResult", updates.ResultLine != null);
+            Show("UpdateResult", !Link.OverRelay && updates.ResultLine != null);
             Find<TextBlock>("UpdateResult").SetResourceReference(TextBlock.ForegroundProperty, updates.ResultFailed ? "Danger" : "TextMuted");
             Text("UpdateNotes", ready ? updates.Notes : "");
             Show("NotesDisclosure", ready && !string.IsNullOrEmpty(updates.Notes));
             Show("InstallButton", ready);
             Find<Button>("CheckButton").IsEnabled = updates.State != UpdateState.Checking && updates.State != UpdateState.Downloading && updates.State != UpdateState.Development;
-            Show("CheckButton", !ready);
+            Show("CheckButton", !Link.OverRelay && !ready);
         }
     }
 
     sealed class UpdateSettings : Page
     {
         const string Layout = @"
-<Border Style='{DynamicResource SettingRow}' BorderThickness='0'><ToggleButton x:Name='AutomaticSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Check for updates automatically'/></Border>";
+<Border Style='{DynamicResource SettingRow}' BorderThickness='0'>
+  <StackPanel>
+    <ToggleButton x:Name='AutomaticSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Check for updates automatically'/>
+    <TextBlock x:Name='UpdateAvailability' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
+  </StackPanel>
+</Border>";
 
         public UpdateSettings(PhoneLink link) : base(link, new Feature[0], Layout)
         {
@@ -55,10 +60,13 @@ namespace Duet
                 link.Settings.CheckForUpdates = on;
                 link.Settings.Save();
             });
+            Text("UpdateAvailability", LinkText.NeedsLocal);
         }
 
         public override void Render()
         {
+            Find<System.Windows.Controls.Primitives.ToggleButton>("AutomaticSwitch").IsEnabled = !Link.OverRelay;
+            Show("UpdateAvailability", Link.OverRelay);
         }
     }
 }

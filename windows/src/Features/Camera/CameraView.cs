@@ -31,6 +31,7 @@ namespace Duet
 
         public override void Render()
         {
+            if (!RequireLocal()) return;
             var streaming = camera.State == CameraState.Streaming;
             Show("StatusRow", camera.State != CameraState.Off);
             Status(camera.Status, streaming ? "Positive" : "TextMuted");

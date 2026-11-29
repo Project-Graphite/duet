@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.ring
 
+import com.projectgraphite.duet.core.RouteKind
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
@@ -47,7 +48,7 @@ class RingFeature(private val host: FeatureHost) : Feature {
 
     override fun stop() = ringer.stop()
 
-    override fun connected(overBluetooth: Boolean) {
+    override fun connected(route: RouteKind) {
         host.post(RingState(ringer.ringing))
     }
 

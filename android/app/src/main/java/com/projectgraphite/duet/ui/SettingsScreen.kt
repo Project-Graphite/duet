@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.ui
 
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,6 +28,10 @@ import com.projectgraphite.duet.core.LocalToggle
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
+import com.projectgraphite.duet.BuildConfig
+import com.projectgraphite.duet.core.link.AWAY_MODE
+import com.projectgraphite.duet.core.link.RELAY_URL
+import com.projectgraphite.duet.core.link.relayAddress
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
@@ -74,6 +79,18 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
         Group("Connection") {
             ToggleRow("Stay available", "Keeps Duet reachable in the background.", stayAvailable) { link.preferences.stayAvailable.set(it) }
             link.settings.declared("link.stopOnLock")?.let { SettingRow(it, values[it.id], connected, "Connect to your PC to change this.".takeIf { !connected }) { value -> link.settings.change(it.id, value) } }
+            link.settings.declared(AWAY_MODE)?.let { setting ->
+                val address = values[RELAY_URL]?.content.orEmpty()
+                val valid = relayAddress(address, BuildConfig.DEBUG) != null
+                val detail = when {
+                    address.isEmpty() -> "No relay address yet."
+                    !valid -> "Invalid relay address."
+                    !connected -> "Connect to your PC to change this."
+                    else -> "Stay connected over the internet when the phone and PC are on different networks."
+                }
+                SettingRow(setting, values[setting.id], connected && valid, detail) { link.settings.change(setting.id, it) }
+                if (valid) ItemRow("Relay address", address)
+            }
             pcs.forEach { paired ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -115,7 +132,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                             }
                         },
                     ) {
-                        if (extra.state == ExtraState.Reset) Text("Turned off since setup. Duet on your PC can turn it back on.", style = TypeScale.small)
+                        if (extra.state == ExtraState.Reset && !status.away) Text("Turned off since setup. Duet on your PC can turn it back on.", style = TypeScale.small)
                         Text(extra.detail, style = TypeScale.small, color = Duet.colors.textMuted)
                         extra.action?.let { ActionButton(it, ButtonStyle.Secondary, compact = true) }
                     }
@@ -133,7 +150,8 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             }
         }
         Group("About") {
-            update?.let { UpdateRow(it) { open(ABOUT) } }
+            if (status.away) ItemRow("Updates", NEEDS_LOCAL)
+            else update?.let { UpdateRow(it) { open(ABOUT) } }
             NavRow("About Duet", null, icon = DuetIcons.info) { open(ABOUT) }
         }
     }

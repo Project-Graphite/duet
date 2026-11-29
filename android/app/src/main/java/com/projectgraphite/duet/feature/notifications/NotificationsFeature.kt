@@ -30,6 +30,7 @@ import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.Tone
+import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.toggle
 import kotlinx.coroutines.flow.Flow
@@ -56,7 +57,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
         access.value = hasAccess()
     }
 
-    override fun connected(overBluetooth: Boolean) {
+    override fun connected(route: RouteKind) {
         host.preferences.takeLegacy("mirrorNotifications")?.let { if (!it) host.settings.change(MIRROR, JsonPrimitive(false)) }
         iconsSent.clear()
     }

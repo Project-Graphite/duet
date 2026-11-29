@@ -2,9 +2,11 @@ namespace Duet
 {
     static class LinkText
     {
+        public const string NeedsLocal = "Needs the same network";
+
         public static string State(PhoneLink link) =>
             link.Phone == null ? (link.State == LinkState.Pairing ? "Pairing…" : "No phone paired")
-            : link.State == LinkState.Connected ? "Connected · " + (link.OverBluetooth ? "Bluetooth" : "Wi-Fi")
+            : link.State == LinkState.Connected ? "Connected · " + (link.OverRelay ? "Away" : link.OverBluetooth ? "Bluetooth" : "Wi-Fi")
             : link.State == LinkState.Pairing ? "Pairing…"
             : link.PhoneReinstalled ? "Reinstalled on the phone"
             : link.State == LinkState.Disconnected ? (link.DisconnectedHere == true ? "Disconnected on this PC" : link.DisconnectedHere == false ? "Disconnected on the phone" : "Disconnected")
@@ -22,7 +24,7 @@ namespace Duet
         public static string Detail(PhoneLink link)
         {
             var name = link.Phone?.Name ?? "your phone";
-            return link.State == LinkState.Connected ? (link.OverBluetooth ? "Some features need Wi-Fi." : null)
+            return link.State == LinkState.Connected ? (link.OverRelay ? "Over the internet. Streaming and files need the same network." : link.OverBluetooth ? "Some features need Wi-Fi." : null)
                 : link.PhoneReinstalled ? "Duet on " + name + " was reinstalled or reset, so it no longer knows this PC."
                 : link.State == LinkState.Disconnected ? "Connect again here or on the phone."
                 : link.Failure == "refused" ? name + " refused the connection. Open Duet on it."

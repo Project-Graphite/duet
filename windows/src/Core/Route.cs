@@ -5,6 +5,8 @@ using System.Net.Sockets;
 
 namespace Duet
 {
+    enum RouteKind { WiFi, Bluetooth, Relay }
+
     sealed class Route
     {
         public static readonly Guid SessionService = new Guid("6104c8e9-42e7-47b0-a275-6fc77d30f7b7");
@@ -13,27 +15,34 @@ namespace Duet
         public readonly IPAddress Host;
         public readonly int Port;
         public readonly ulong BluetoothAddress;
+        public readonly RouteKind Kind;
+        public readonly Uri RelayUrl;
+        public readonly string Room;
 
-        Route(IPAddress host, int port, ulong bluetoothAddress)
+        Route(RouteKind kind, IPAddress host, int port, ulong bluetoothAddress, Uri relayUrl, string room)
         {
+            Kind = kind;
             Host = host;
             Port = port;
             BluetoothAddress = bluetoothAddress;
+            RelayUrl = relayUrl;
+            Room = room;
         }
 
-        public static Route WiFi(IPAddress host, int port) => new Route(host, port, 0);
+        public static Route WiFi(IPAddress host, int port) => new Route(RouteKind.WiFi, host, port, 0, null, null);
 
-        public static Route Bluetooth(ulong address) => new Route(null, 0, address);
+        public static Route Bluetooth(ulong address) => new Route(RouteKind.Bluetooth, null, 0, address, null, null);
 
-        public bool IsBluetooth => Host == null;
+        public static Route Relay(Uri url, string room) => new Route(RouteKind.Relay, null, 0, 0, url, room);
 
-        public EndPoint EndPoint(Guid bluetoothService) => IsBluetooth ? new BluetoothEndPoint(BluetoothAddress, bluetoothService) : (EndPoint)new IPEndPoint(Host, Port);
+        public EndPoint EndPoint(Guid bluetoothService) => Kind == RouteKind.Bluetooth ? new BluetoothEndPoint(BluetoothAddress, bluetoothService) : (EndPoint)new IPEndPoint(Host, Port);
 
-        public override bool Equals(object other) => other is Route route && ToString() == route.ToString();
+        public override bool Equals(object other) => other is Route route && Kind == route.Kind && Equals(Host, route.Host)
+            && Port == route.Port && BluetoothAddress == route.BluetoothAddress && Equals(RelayUrl, route.RelayUrl) && Room == route.Room;
 
-        public override int GetHashCode() => ToString().GetHashCode();
+        public override int GetHashCode() => Kind == RouteKind.Relay ? Room.GetHashCode() : ToString().GetHashCode();
 
-        public override string ToString() => IsBluetooth
+        public override string ToString() => Kind == RouteKind.Relay ? "relay" : Kind == RouteKind.Bluetooth
             ? "Bluetooth " + string.Join(":", Enumerable.Range(0, 6).Select(i => ((BluetoothAddress >> (8 * (5 - i))) & 0xFF).ToString("X2")))
             : "Wi-Fi " + Host + ":" + Port;
     }

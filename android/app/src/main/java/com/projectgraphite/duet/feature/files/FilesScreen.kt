@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.files
 
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,8 +41,8 @@ fun FilesScreen(feature: FilesFeature, navigation: PageNavigation) {
     ListScaffold("Files", navigation.back) {
         item("send") {
             Column(Modifier.padding(bottom = Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                DuetButton("Send a file", ButtonStyle.Primary, link.state == LinkState.Connected, Modifier.fillMaxWidth(), icon = DuetIcons.upload) { feature.sendFiles(context) }
-                Text("Files from your PC are saved to Downloads/Duet.", style = TypeScale.small, color = Duet.colors.textMuted)
+                DuetButton("Send a file", ButtonStyle.Primary, link.state == LinkState.Connected && !link.away, Modifier.fillMaxWidth(), icon = DuetIcons.upload) { feature.sendFiles(context) }
+                Text(if (link.away) NEEDS_LOCAL else "Files from your PC are saved to Downloads/Duet.", style = TypeScale.small, color = Duet.colors.textMuted)
             }
         }
         if (history.isEmpty()) item("empty") { EmptyState(DuetIcons.folder, "No files yet", "Files you send or receive show up here.") }

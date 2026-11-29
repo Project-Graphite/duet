@@ -3,6 +3,10 @@ package com.projectgraphite.duet.core
 import android.Manifest
 import android.os.Build
 
+const val NEEDS_LOCAL = "Needs the same network"
+
+private const val AWAY_DETAIL = "Over the internet. Streaming and files need the same network."
+
 enum class LinkState(val label: String) {
     NotPaired("Not paired"),
     Waiting("Waiting for your PC"),
@@ -21,7 +25,15 @@ data class LinkStatus(val state: LinkState, val reason: String? = null) {
         else -> state.label
     }
 
-    val detail: String? get() = reason.takeIf { state == LinkState.CouldNotConnect }
+    val away: Boolean get() = state == LinkState.Connected && reason == RouteKind.Relay.label
+
+    val detail: String? get() = when {
+        away -> AWAY_DETAIL
+        state == LinkState.CouldNotConnect -> reason
+        else -> null
+    }
+
+    val localUnavailable: String? get() = if (away) NEEDS_LOCAL else unavailable
 
     val unavailable: String? get() = if (state == LinkState.Connected) null else listOfNotNull(label, detail).joinToString(": ")
 }
@@ -34,25 +46,25 @@ data class LinkFacts(
     val paired: Boolean,
     val pairing: Boolean,
     val connecting: Boolean,
-    val connected: Boolean,
-    val overBluetooth: Boolean,
+    val route: RouteKind?,
     val reconnecting: Boolean,
     val disconnectedOn: DisconnectedOn?,
     val localNetwork: Boolean,
     val bluetoothReady: Boolean,
     val nearbyAllowed: Boolean,
+    val awayEnabled: Boolean = false,
 )
 
 fun linkStatus(facts: LinkFacts): LinkStatus = when {
     facts.pairing -> LinkStatus(LinkState.Pairing)
     !facts.paired -> LinkStatus(LinkState.NotPaired)
-    facts.connected -> LinkStatus(LinkState.Connected, if (facts.overBluetooth) "Bluetooth" else "Wi-Fi")
+    facts.route != null -> LinkStatus(LinkState.Connected, facts.route.label)
     facts.disconnectedOn == DisconnectedOn.Phone -> LinkStatus(LinkState.Disconnected, "on this phone")
     facts.disconnectedOn == DisconnectedOn.Pc -> LinkStatus(LinkState.Disconnected, "on the PC")
     !facts.running && !facts.stayAvailable -> LinkStatus(LinkState.Stopped)
     !facts.running -> LinkStatus(LinkState.CouldNotConnect, "Duet's service stopped")
-    !facts.nearbyAllowed -> LinkStatus(LinkState.CouldNotConnect, "Nearby devices is off")
-    !facts.localNetwork && !facts.bluetoothReady -> LinkStatus(LinkState.CouldNotConnect, "Wi-Fi is off")
+    !facts.nearbyAllowed && !facts.awayEnabled -> LinkStatus(LinkState.CouldNotConnect, "Nearby devices is off")
+    !facts.localNetwork && !facts.bluetoothReady && !facts.awayEnabled -> LinkStatus(LinkState.CouldNotConnect, "Wi-Fi is off")
     facts.connecting -> LinkStatus(LinkState.Connecting)
     facts.reconnecting -> LinkStatus(LinkState.Reconnecting)
     else -> LinkStatus(LinkState.Waiting)

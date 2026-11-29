@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.ui
 
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,8 +55,9 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
     val needs = rememberNeeds(link, resumeCount, homes)
     var settingsOpen by remember { mutableStateOf(false) }
     val module = feature?.module
+    val needsLocal = status.away && card?.state == NEEDS_LOCAL
     PageScaffold(module?.title, back, header = {
-        if (feature != null && feature.settings.isNotEmpty()) IconAction(DuetIcons.settings, "${module?.title} settings") { settingsOpen = true }
+        if (feature != null && feature.settings.isNotEmpty() && !needsLocal) IconAction(DuetIcons.settings, "${module?.title} settings") { settingsOpen = true }
     }) {
         if (module == null || card == null) {
             EmptyState(DuetIcons.link, "Not available right now", "This module is back once your PC is connected.")
@@ -73,7 +75,7 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
             }
         }
         val missing = home.needs.filter { it in needs.missing }
-        if (missing.isNotEmpty()) {
+        if (!needsLocal && missing.isNotEmpty()) {
             Column {
                 SectionTitle("Before you start")
                 Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = Modifier.fillMaxWidth()) {
@@ -84,7 +86,7 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
             }
         }
     }
-    if (settingsOpen && feature != null) {
+    if (settingsOpen && feature != null && !needsLocal) {
         val values by link.settings.values.collectAsState()
         val connected = status.state == LinkState.Connected
         Sheet("${module?.title} settings", { settingsOpen = false }) {

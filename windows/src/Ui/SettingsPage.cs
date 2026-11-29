@@ -21,6 +21,14 @@ namespace Duet
     <StackPanel>"
             + ViewFrame.SettingRow("Connect over", ViewFrame.Segments("ConnectOptions")) + @"
       <TextBlock x:Name='ConnectNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
+            + ViewFrame.SettingRow("Relay address", "<Button x:Name='SaveRelayAddress' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='Save' Margin='8,0,0,0'/><TextBox x:Name='RelayAddress' Style='{DynamicResource Field}' AutomationProperties.Name='Relay address'/>") + @"
+      <TextBlock x:Name='RelayNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>
+      <Border Style='{DynamicResource SettingRow}'>
+        <StackPanel>
+          <ToggleButton x:Name='AwaySwitch' Style='{DynamicResource Switch}' Margin='0' Content='Away mode'/>
+          <TextBlock Style='{DynamicResource Muted}' Text='Stay connected over the internet when the phone and PC are on different networks.' Margin='0,4,0,0'/>
+        </StackPanel>
+      </Border>"
             + ViewFrame.SettingRow("Appearance", ViewFrame.Segments("ThemeOptions")) + @"
       <Border Style='{DynamicResource SettingRow}'><ToggleButton x:Name='LockSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Stop when the PC locks or sleeps'/></Border>
       <Border Style='{DynamicResource SettingRow}'><ToggleButton x:Name='StartupSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Start Duet when I sign in'/></Border>
@@ -84,6 +92,15 @@ namespace Duet
                 Design.Use(settings.Theme);
             });
             Toggle("LockSwitch", link.StopOnLock);
+            var address = Find<TextBox>("RelayAddress");
+            address.Text = settings.RelayUrl ?? "";
+            address.TextChanged += (s, e) => RenderRelaySettings();
+            On("SaveRelayAddress", () =>
+            {
+                link.RelayAddress.Set(address.Text.Trim());
+                address.Text = settings.RelayUrl;
+            });
+            Toggle("AwaySwitch", settings.Away, on => link.Away.Set(on));
             Toggle("StartupSwitch", StartupShortcut.Exists, on =>
             {
                 if (on) StartupShortcut.Create();
@@ -153,6 +170,20 @@ namespace Duet
                 : radio == BluetoothRadio.Off && settings.ConnectOver != ConnectOver.WiFi ? "Bluetooth is off on this PC."
                 : "");
             Show("ConnectNote", radio == BluetoothRadio.Missing || (radio == BluetoothRadio.Off && settings.ConnectOver != ConnectOver.WiFi));
+            RenderRelaySettings();
+        }
+
+        void RenderRelaySettings()
+        {
+            var saved = Link.Settings.RelayUrl ?? "";
+            var draft = Find<TextBox>("RelayAddress").Text.Trim();
+            var valid = draft.Length == 0 || RelayRoom.TryUrl(draft, out _);
+            var switchControl = Find<ToggleButton>("AwaySwitch");
+            switchControl.IsEnabled = RelayRoom.TryUrl(saved, out _);
+            switchControl.IsChecked = switchControl.IsEnabled && Link.Settings.Away;
+            Find<Button>("SaveRelayAddress").IsEnabled = valid && draft != saved;
+            Text("RelayNote", !valid ? "Invalid relay address." : saved.Length == 0 ? "No relay address yet." : "");
+            Show("RelayNote", !valid || saved.Length == 0);
         }
     }
 }

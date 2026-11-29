@@ -202,7 +202,7 @@ namespace Duet
         {
             var connected = Link.IsConnected;
             var reinstalled = Link.PhoneReinstalled && !connected;
-            Show("LinkCard", !connected || Link.OverBluetooth);
+            Show("LinkCard", !connected || Link.OverBluetooth || Link.OverRelay);
             Show("ConnectButton", Link.State == LinkState.Disconnected && !reinstalled);
             Show("PairAgainButton", reinstalled);
             Show("ArrangeHint", arranging);

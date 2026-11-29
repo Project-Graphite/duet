@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.camera
 
+import com.projectgraphite.duet.core.NEEDS_LOCAL
+import com.projectgraphite.duet.core.RouteKind
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -109,12 +111,13 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         pick("camera.fps", "Frame rate", choice(30, "30"), choice(30, "30"), choice(60, "60")),
     )
 
-    override val home: Flow<FeatureHome> = combine(state, host.status, host.connectedOverBluetooth, host.settings.values) { camera, link, overBluetooth, values ->
+    override val home: Flow<FeatureHome> = combine(state, host.status, host.connectedRoute, host.settings.values) { camera, link, route, values ->
         val front = values[FACING]?.content == "front"
         val flip = HomeAction(if (front) "Use back" else "Use front", link.unavailable) { host.settings.change(FACING, JsonPrimitive(if (front) "back" else "front")) }
         val offered = values[ENABLED]?.booleanOrNull != false
         FeatureHome(
             card = when {
+                link.away -> FeatureCard("Camera", NEEDS_LOCAL)
                 camera == CameraState.Streaming -> FeatureCard("Camera", if (front) "In use · front camera" else "In use · back camera", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { endStream() }, flip))
                 camera != CameraState.Idle -> FeatureCard("Camera", "Starting…", Tone.Waiting)
                 !offered -> FeatureCard("Camera", "Off", actions = listOf(HomeAction("Turn on", link.unavailable, "Turned on") { host.settings.change(ENABLED, JsonPrimitive(true)) }))
@@ -125,22 +128,29 @@ class CameraFeature(private val host: FeatureHost) : Feature {
                         else -> "Ready"
                     },
                     actions = listOf(HomeAction("Turn off", link.unavailable, "Turned off") { host.settings.change(ENABLED, JsonPrimitive(false)) }, flip),
-                    detail = if (overBluetooth) "Needs Wi-Fi to stream." else null,
+                    detail = if (route == RouteKind.Bluetooth) "Needs Wi-Fi to stream." else null,
                 )
             },
             quick = listOf(
                 Quick(
                     "Camera", DuetIcons.camera,
                     when {
+                        link.away -> QuickState.Off
                         camera == CameraState.Streaming -> QuickState.On
                         camera != CameraState.Idle -> QuickState.Busy
                         offered -> QuickState.On
                         else -> QuickState.Off
                     },
-                    link.unavailable.takeIf { camera != CameraState.Streaming },
-                ) { if (camera == CameraState.Streaming) endStream() else host.settings.change(ENABLED, JsonPrimitive(!offered)) },
+                    link.localUnavailable.takeIf { link.away || camera != CameraState.Streaming },
+                ) {
+                    when {
+                        host.connectedRoute.value == RouteKind.Relay -> host.feedback(NEEDS_LOCAL)
+                        camera == CameraState.Streaming -> endStream()
+                        else -> host.settings.change(ENABLED, JsonPrimitive(!offered))
+                    }
+                },
             ),
-            waiting = if (camera == CameraState.Tap) Waiting("Your PC wants to use the camera", HomeAction("Start camera") { context.startActivity(startCamera) }) else null,
+            waiting = if (!link.away && camera == CameraState.Tap) Waiting("Your PC wants to use the camera", HomeAction("Start camera") { context.startActivity(startCamera) }) else null,
             needs = listOf(Need("Camera", "Lets your PC use this phone as a webcam.", listOf(Manifest.permission.CAMERA), onFirstUse = true, wanted = camera == CameraState.Permission)),
         )
     }

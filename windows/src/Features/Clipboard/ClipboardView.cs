@@ -10,6 +10,10 @@ namespace Duet
       <TextBlock Style='{DynamicResource BodyStrong}' Text='Sync'/>
       <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='ModeOptions' Orientation='Horizontal'/></Border>
       <TextBlock x:Name='ModeNote' Style='{DynamicResource Muted}' Margin='0,12,0,0'/>
+      <StackPanel x:Name='PictureNotice' Margin='0,12,0,0'>
+        <TextBlock Style='{DynamicResource Body}' Text='Clipboard pictures'/>
+        <TextBlock x:Name='PictureStatus' Style='{DynamicResource Muted}'/>
+      </StackPanel>
     </StackPanel>
   </Border>", "SendButton");
 
@@ -20,6 +24,7 @@ namespace Duet
             Options("ModeOptions", "Clipboard sync", new[] { Tuple.Create("Off", "off"), Tuple.Create("PC to phone", "pcToPhone"), Tuple.Create("Phone to PC", "phoneToPc"), Tuple.Create("Both ways", "both") }, clipboard.Mode);
             Find<System.Windows.Controls.Button>("SendButton").Content = "Send clipboard now";
             On("SendButton", clipboard.SendClipboard);
+            Text("PictureStatus", LinkText.NeedsLocal);
         }
 
         public override void Render()
@@ -30,6 +35,7 @@ namespace Duet
                 : mode == "phoneToPc" ? FromPhone
                 : "Nothing syncs by itself. Send clipboard now works either way.");
             Find<System.Windows.Controls.Button>("SendButton").IsEnabled = Link.IsConnected;
+            Show("PictureNotice", Link.OverRelay);
         }
     }
 }

@@ -13,7 +13,8 @@ namespace Duet
 
     sealed class TransferRefused : IOException
     {
-        public TransferRefused(string reason) : base(reason == "disconnected" || reason == "no-session" ? "The phone has not finished connecting to this PC. Try again in a moment." : "The phone refused the transfer: " + reason)
+        public TransferRefused(string reason) : base(reason == "needs-local" ? LinkText.NeedsLocal
+            : reason == "disconnected" || reason == "no-session" ? "The phone has not finished connecting to this PC. Try again in a moment." : "The phone refused the transfer: " + reason)
         {
             Reason = reason;
         }

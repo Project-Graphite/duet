@@ -88,6 +88,11 @@ namespace Duet
 
         public override void Render()
         {
+            if (!RequireLocal())
+            {
+                Show("RunButton", false);
+                return;
+            }
             var grants = Link.Grants;
             Grant("ProjectMediaBadge", grants?.ProjectMedia);
             Grant("OverlayBadge", grants?.Overlay);

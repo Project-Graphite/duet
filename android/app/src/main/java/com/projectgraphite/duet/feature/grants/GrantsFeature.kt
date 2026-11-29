@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.grants
 
+import com.projectgraphite.duet.core.NEEDS_LOCAL
+import com.projectgraphite.duet.core.RouteKind
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.os.Build
@@ -21,7 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
@@ -55,7 +57,12 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
         _grants.value = read()
     }
 
-    override fun connected(overBluetooth: Boolean) {
+    override fun connected(route: RouteKind) {
+        if (route == RouteKind.Relay) legacy.disable()
+        sendGrants()
+    }
+
+    private fun sendGrants() {
         refresh()
         host.post(grants.value)
     }
@@ -64,24 +71,24 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
 
     override fun receive(type: String, body: JsonObject) {
         when (type) {
-            "checkGrants" -> connected(false)
+            "checkGrants" -> sendGrants()
             "enableWirelessDebugging" -> scope?.let { linkScope ->
                 refresh()
-                linkScope.launch { host.post(AdbPort(if (grants.value.legacyWireless && !host.connectedOverBluetooth.value) legacy.enable(linkScope) else null)) }
+                linkScope.launch { host.post(AdbPort(if (grants.value.legacyWireless && host.connectedRoute.value == RouteKind.WiFi) legacy.enable(linkScope) else null)) }
             }
-            "disableWirelessDebugging" -> legacy.disable()
+            "disableWirelessDebugging" -> if (host.connectedRoute.value != RouteKind.Relay) legacy.disable()
         }
     }
 
     override val home: Flow<FeatureHome> by lazy {
-        grants.map { granted ->
+        combine(grants, host.connectedRoute) { granted, route ->
             FeatureHome(
                 extras = listOf(
-                    Extra("No prompt on the phone", extraState(granted.projectMedia, granted.secureSettings), "Your PC starts the screen and audio without Android asking each time."),
+                    Extra("No prompt on the phone", extraState(granted.projectMedia, granted.secureSettings), if (route == RouteKind.Relay) NEEDS_LOCAL else "Your PC starts the screen and audio without Android asking each time."),
                     Extra(
                         "Start from your PC anytime",
                         extraState(granted.overlay, granted.secureSettings),
-                        "Your PC starts the screen, audio or camera while the phone is locked or in your pocket.", if (granted.overlay) null else HomeAction("Allow in settings") {
+                        if (route == RouteKind.Relay) NEEDS_LOCAL else "Your PC starts the screen, audio or camera while the phone is locked or in your pocket.", if (granted.overlay || route == RouteKind.Relay) null else HomeAction("Allow in settings") {
                             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                     ),

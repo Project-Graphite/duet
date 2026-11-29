@@ -1,7 +1,7 @@
 # Duet protocol, version 1
 
-Duet for Windows (the PC) and Duet for Android (the phone) talk over Wi-Fi or over Bluetooth. The
-phone listens; the PC finds it and connects. Every message is one UTF-8 JSON object on one line,
+Duet for Windows (the PC) and Duet for Android (the phone) talk over Wi-Fi, Bluetooth or an internet
+relay. The phone is the TLS server on every route. Every message inside TLS is one UTF-8 JSON object on one line,
 ended by `\n`, at most 1 MiB. Every object has a `t` field naming its type. Unknown types are
 ignored and unknown fields are ignored, so either side can add messages later without breaking the
 other. The one exception to JSON lines is a stream, which switches to binary packets once it is
@@ -15,12 +15,13 @@ ready (see Streams).
 | TCP port 47821 | TLS: sessions, file transfers and streams (another port if 47821 is taken; the `announce` says which) | phone |
 | Bluetooth RFCOMM service `6104c8e9-42e7-47b0-a275-6fc77d30f7b7` ("Duet") | TLS: sessions and discovery | phone |
 | Bluetooth RFCOMM service `e9d451b0-46f1-4b20-a9a5-316f9f554f27` ("Duet transfer") | TLS: file transfers | phone |
+| `<relayUrl>/v1/room/<room>?role=<phone|pc>` | WebSocket: pinned TLS for an Away session or a permitted stream | relay |
 
 A Bluetooth connection carries exactly the bytes a TCP connection would: the TLS handshake first,
 then JSON lines. The phone pipes every RFCOMM connection it accepts into its own TLS server on
 `127.0.0.1`, so the certificate, the pairing and the token are the same on both transports, and a
 phone paired over one works over the other. The phone accepts a loopback peer only when it is one
-of its own Bluetooth pipes, and treats that session as a Bluetooth session. When the phone's side
+of its own Bluetooth or relay pipes, and records the route accordingly. When the phone's side
 of a pipe ends first, the phone keeps the Bluetooth connection open until the PC closes it, for up
 to 10 seconds, so the last bytes are not lost.
 
@@ -31,13 +32,54 @@ transfers have their own service and run one at a time.
 
 The phone ignores TCP and UDP peers whose address is not private IPv4 or link-local. It takes at
 most eight connections that have not identified themselves yet, two per network address, and pipes
-at most four Bluetooth connections per service.
+at most four Bluetooth connections per service. The phone recognizes its own loopback pipes by their originating ports.
+
+### Away relay
+
+The PC prefers Wi-Fi, then Bluetooth, then relay. It dials the relay only for a paired phone when
+`link.away` is enabled, the pair is not disconnected, and there is no local session. It waits 12
+seconds after it starts searching, or 6 seconds with Bluetooth disabled or unavailable. Failed
+attempts back off for 15, 30, 60 and 120 seconds, with resets on network change, resume or manual
+reconnect. While connected over the relay, the PC keeps looking for local routes and switches when
+a local session answers `welcome`.
+
+The phone dials immediately without a local network and waits 20 seconds without a local session
+on Wi-Fi. It retries after 5, 15, 30, 60 and 300 seconds, resetting on a default network change.
+The relay uses neither a wake lock nor a Wi-Fi lock on the phone.
+
+For the control session, both devices compute the room as the lowercase hexadecimal encoding of
+`HMAC-SHA256(SHA-256(token), ASCII("duet-relay-room-v1"))`, using the raw 32 pairing token bytes.
+The phone already stores the Base64 encoding of `SHA-256(token)`. The relay sees the room name and
+the encrypted frames. It stores nothing and logs neither room names nor payloads.
+
+The relay returns HTTP 400 for a room outside `[0-9a-f]{64}` or a role other than `phone` or `pc`,
+before creating a room. It keeps one socket for each role. A new socket for the same role closes
+the old one with code 4001. Once both roles have joined, the relay sends the text frame
+`{"ready":true}` to both. Only then do the clients start TLS: the phone joins the pipe to its local
+TLS server and the PC authenticates the phone as usual. The clients send TLS bytes in binary
+frames of at most 32 KiB. The relay forwards binary frames in order and preserves their bytes.
+
+Client text closes the sender with 1003, and binary data before ready closes it with 1002. The
+relay closes a sender whose frame exceeds 64 KiB with 1009, or whose traffic exceeds 600 frames
+or 2 MiB in any two-second window with 4029. A lone socket expires after 10 minutes and an idle
+pair expires after 150 seconds, both with 4008. When a socket in a pair closes, the relay closes
+its peer with 1001. A second TLS session in the same room requires two new sockets.
+
+Away supports clipboard text, notifications, text messages, calls, now playing, Do Not Disturb,
+ringing, locking the PC, phone status and information, and Beacon agents. Audio, phone screen,
+camera, files, photos, MMS pictures, clipboard pictures, phone storage, updates and Hands-free
+setup need a local route. The relay route refuses `pair`, `discover` and all transfers with
+`needs-local`. Only the `pcScreen` stream is permitted on this route when that feature is available.
+Both apps show the status "Connected · Away" with the detail "Over the internet. Streaming and files need the
+same network.", and the single line "Needs the same network" on each feature that is unavailable, with its actions
+disabled. The setting is called "Away mode": "Stay connected over the internet when the phone and PC are on different
+networks."
 
 ## Discovery
 
 On Wi-Fi the PC sends `discover` to the broadcast address of every IPv4 interface that is up, every
 3 seconds, from an ephemeral port. It does so while it has no session, while its pairing view is
-open, and while its session runs over Bluetooth and it is allowed to move to Wi-Fi; never when it
+open, and while its session runs over the relay or over Bluetooth and it is allowed to move to Wi-Fi. It does not probe when it
 is set to connect over Bluetooth only:
 
 ```json
@@ -147,7 +189,8 @@ Wi-Fi: it opens the Wi-Fi session first and lets go of the Bluetooth one when th
 
 The PC sends `{"t":"ping"}` every 5 seconds and the phone answers `{"t":"pong"}`. The PC closes the
 session after 15 seconds without receiving anything (30 seconds over Bluetooth), and the phone
-after 15 seconds.
+after 15 seconds. On the relay route the PC pings every 45 seconds and both sides close after 105
+seconds without receiving anything.
 
 ## Phone to PC
 
@@ -220,7 +263,13 @@ ignored.
 | `clipboard.sync` | PC | `true` when `clipboard.mode` is not `"off"`; setting `true` or `false` sets `"both"` or `"off"` | `true` |
 | `notifications.mirror` | PC | `true`, `false` | `true` |
 | `link.stopOnLock` | PC | `true`, `false` | `true` |
+| `link.away` | PC | `true`, `false` | `false` |
+| `link.relayUrl` | PC | Relay base URL or an empty string | `""` |
 | `notification.quickAction` | phone | `"audio"`, `"screen"`, `"clipboard"`, `"ring"`, `"none"` | `"audio"` |
+
+The phone learns these Away settings during a local session and remembers them for the next
+connection. Without a relay address the Away switch is disabled. Relay URLs use `wss://`, with
+`ws://` accepted for loopback addresses and for `10.0.2.2` in debug builds of the phone app.
 
 `notification.quickAction` is the button on the phone's own ongoing notification ("Notification
 button" in its Settings): Play audio, Show screen, Send clipboard or Ring PC. It is hidden while the
@@ -337,12 +386,26 @@ installing.
 
 ## Streams
 
-A stream is its own TLS connection that carries live media from the phone. There are three kinds:
+A stream is its own TLS connection for live media. The kinds implemented here are
 `camera`, `screen` and `audio` (see Camera stream, Screen stream and Audio stream), and the phone
 runs at most one stream of each kind at a time. The PC opens a stream to the session port, at the
 address of its current session, and only while that session runs over Wi-Fi: there are no streams
 over Bluetooth. Both sides set TCP no-delay on the connection, the phone holds a Wi-Fi lock while a
 stream runs, and neither side sends `ping` on it.
+
+On Away, the PC refuses these three streams locally with `needs-wifi`. When opening an allowed
+stream, the PC generates a fresh room from 32 cryptographically random bytes encoded as lowercase
+hexadecimal, sends the request on the control session and joins the room as `pc`:
+
+```json
+{"t":"relayPipe","room":"<64 hex>","stream":"pcScreen"}
+{"t":"relayPipeRefused","room":"<64 hex>","reason":"needs-local"}
+```
+
+The phone joins as `phone` for an allowed stream, splices the pipe to its local TLS server and
+checks the stream's normal authenticated first line against the request. It sends
+`relayPipeRefused` on the control session for an unsupported stream. Both sides wait for the
+relay's ready frame before starting TLS in the new room. Extra pipes close with the control route.
 
 The first line authenticates like a file transfer, and its type names the kind of stream:
 
@@ -826,7 +889,7 @@ repeats. The phone checks and caps everything the PC sends and answers an empty 
 when Android's permission for that module is missing; the first such request shows the
 permission prompt on the phone, with one sentence of why.
 
-Every transfer connection (`fileGet`, `filePut`, `appUpdateGet`, `mediaGet`, `fsGet`, `fsPut`) is refused with `{"t":"rejected","reason":"disconnected"}` or `"no-session"` unless that PC has the current session, as for streams. Over Bluetooth they are allowed. The phone drops, and logs, any message of its own that would not fit on one line.
+Every transfer connection (`fileGet`, `filePut`, `appUpdateGet`, `mediaGet`, `fsGet`, `fsPut`) is refused with `{"t":"rejected","reason":"disconnected"}` or `"no-session"` unless that PC has the current session, as for streams. Transfers can use Bluetooth. On Away, the PC refuses them locally with `needs-local` before opening a connection. The phone drops, and logs, any message of its own that would not fit on one line.
 
 Transfers that return bytes (`mediaGet`, `fsGet`) answer with one JSON line `{"size":N,"mime":"…"}`
 or `{"error":"…"}`, then exactly `size` bytes. Caps: thumbnails 256 KiB (JPEG, 256 px), full images

@@ -19,11 +19,11 @@ namespace Duet
 
         public override string Title => "Files";
         public override string Glyph => "Folder";
-        public override string Status => Link.IsConnected ? "Ready" : null;
+        public override string Status => Link.OverRelay ? LinkText.NeedsLocal : Link.IsConnected ? "Ready" : null;
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
-            if (!Link.IsConnected) yield break;
+            if (!Link.IsConnected || Link.OverRelay) yield break;
             yield return new FeatureAction("Send files…", ChooseFiles);
         }
 
@@ -31,7 +31,7 @@ namespace Duet
 
         public override IEnumerable<PaletteEntry> Search(string query)
         {
-            if (string.IsNullOrWhiteSpace(query)) return Enumerable.Empty<PaletteEntry>();
+            if (Link.OverRelay || string.IsNullOrWhiteSpace(query)) return Enumerable.Empty<PaletteEntry>();
             return Storage.Items.Where(item => item.DisplayName.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0).Take(8)
                 .Select(item => new PaletteEntry(item.DisplayName, item.IsFolder ? "Folder" : item.SizeText, item.Glyph, () =>
                 {
@@ -48,12 +48,14 @@ namespace Duet
 
         public void ChooseFiles()
         {
+            if (Link.OverRelay) return;
             var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Send files to " + Link.Phone?.Name };
             if (dialog.ShowDialog() == true) SendFiles(dialog.FileNames);
         }
 
         void OnFileOffer(Dictionary<string, object> message)
         {
+            if (Link.OverRelay) return;
             var phone = Link.Phone;
             var route = Link.Route;
             var name = message.Str("name") ?? "file";
@@ -73,6 +75,11 @@ namespace Duet
 
         public void SendFiles(IEnumerable<string> paths)
         {
+            if (Link.OverRelay)
+            {
+                ReportError("Could not send files", LinkText.NeedsLocal);
+                return;
+            }
             if (!Link.IsConnected)
             {
                 ReportError("Could not send files", "Your phone isn't connected to Duet right now.");
@@ -83,7 +90,7 @@ namespace Duet
             var files = paths.Where(File.Exists).ToList();
             if (files.Count == 0) return;
             ReportDone(files.Count == 1 ? "Sending " + Path.GetFileName(files[0]) + " to " + phone.Name + "…" : "Sending " + files.Count + " files to " + phone.Name + "…",
-                route.IsBluetooth ? "Files travel slowly over Bluetooth. Duet tells you when they're on your phone." : "Duet tells you when they're on your phone.");
+                route.Kind == RouteKind.Bluetooth ? "Files travel slowly over Bluetooth. Duet tells you when they're on your phone." : "Duet tells you when they're on your phone.");
             Task.Run(() =>
             {
                 foreach (var file in files) FileTransfer.Send(phone, Link.PcId, route, file);

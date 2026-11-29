@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.screen
 
+import com.projectgraphite.duet.core.NEEDS_LOCAL
+import com.projectgraphite.duet.core.RouteKind
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
@@ -57,7 +59,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     override val messageTypes = setOf("screenState")
     override val actions = setOf(STOP_SCREEN, START_SCREEN)
     override val module = Module("screen", "Screen", DuetIcons.screen)
-    override val quickActions = listOf(QuickAction("screen", "Show screen", STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
+    override val quickActions = listOf(QuickAction("screen", "Show screen", STOP_SCREEN, needsLocal = true) { ActionReceiver.intent(it, START_SCREEN) })
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it.state == "on") Ongoing({ pcName -> "Showing screen on $pcName" }, "Stop screen", STOP_SCREEN) else null
@@ -76,16 +78,18 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     }
 
     fun showOn(tile: Tile) {
-        val connected = host.status.value.state == LinkState.Connected
+        val link = host.status.value
+        val connected = link.state == LinkState.Connected
         val screen = state.value.state
         tile.state = when {
-            !connected -> Tile.STATE_UNAVAILABLE
+            !connected || link.away -> Tile.STATE_UNAVAILABLE
             screen == "idle" -> Tile.STATE_INACTIVE
             else -> Tile.STATE_ACTIVE
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                !connected -> host.status.value.label
+                link.away -> NEEDS_LOCAL
+                !connected -> link.label
                 screen == "on" -> "On"
                 screen == "connecting" -> "Starting…"
                 else -> "Ready"
@@ -98,12 +102,16 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         scope = null
     }
 
+    override fun connected(route: RouteKind) {
+        if (route == RouteKind.Relay) disconnected()
+    }
+
     override fun disconnected() {
         _state.value = ScreenState("idle")
     }
 
     override fun receive(type: String, body: JsonObject) {
-        _state.value = body.decode()
+        if (host.connectedRoute.value != RouteKind.Relay) _state.value = body.decode()
     }
 
     override fun perform(intent: Intent) = request(intent.action == START_SCREEN)
@@ -119,9 +127,10 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         pick("screen.size", "Sharpness", choice(1920, "1920"), choice(1280, "1280"), choice(1920, "1920"), choice(2560, "2560"), choice("native", "Native")),
     )
 
-    override val home: Flow<FeatureHome> = combine(state, host.status, host.connectedOverBluetooth, controlAsked, flow { emitAll(host.control?.active ?: flowOf(false)) }) { screen, link, overBluetooth, asked, controlling ->
+    override val home: Flow<FeatureHome> = combine(state, host.status, host.connectedRoute, controlAsked, flow { emitAll(host.control?.active ?: flowOf(false)) }) { screen, link, route, asked, controlling ->
         FeatureHome(
             card = when {
+                link.away -> FeatureCard("Screen", NEEDS_LOCAL)
                 screen.state == "on" -> FeatureCard("Screen", if (asked && !controlling) "On · control off" else "On", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { request(false) }))
                 screen.state == "connecting" -> FeatureCard("Screen", "Starting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
                 else -> FeatureCard(
@@ -129,11 +138,11 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                     when {
                         screen.error != null -> "Didn't start"
                         link.state != LinkState.Connected -> "Not connected"
-                        overBluetooth -> "Needs Wi-Fi"
+                        route == RouteKind.Bluetooth -> "Needs Wi-Fi"
                         else -> "Ready"
                     },
                     if (screen.error != null) Tone.Trouble else Tone.Calm,
-                    listOf(HomeAction("Show screen", link.unavailable ?: if (overBluetooth) "Needs Wi-Fi" else null, "Starting…") { request(true) }),
+                    listOf(HomeAction("Show screen", link.unavailable ?: if (route == RouteKind.Bluetooth) "Needs Wi-Fi" else null, "Starting…") { request(true) }),
                     when (screen.error) {
                         null -> null
                         "needs-wifi" -> "Needs Wi-Fi on both devices."
@@ -146,18 +155,24 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
             quick = listOf(
                 Quick(
                     "Show screen", DuetIcons.screen,
-                    when (screen.state) {
+                    when (screen.state.takeUnless { link.away }) {
                         "on" -> QuickState.On
                         "connecting" -> QuickState.Busy
                         else -> QuickState.Off
                     },
-                    if (screen.state == "on") null else link.unavailable ?: if (overBluetooth) "Needs Wi-Fi" else null,
+                    when {
+                        link.away -> NEEDS_LOCAL
+                        screen.state == "on" -> null
+                        route == RouteKind.Bluetooth -> "Needs Wi-Fi"
+                        else -> link.unavailable
+                    },
                 ) { request(screen.state != "on" && screen.state != "connecting") },
             ),
         )
     }
 
     fun request(on: Boolean) {
+        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
         if (!on) current?.let { stream -> scope?.launch { stream.stop("Stop screen on the phone") } }
         host.post(ScreenRequest(on))
     }

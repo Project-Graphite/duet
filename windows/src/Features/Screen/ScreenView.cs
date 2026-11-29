@@ -53,6 +53,12 @@ namespace Duet
 
         public override void Render()
         {
+            if (!RequireLocal())
+            {
+                ShowAction("MainButton", null);
+                ShowError(null);
+                return;
+            }
             var on = screen.State == StreamState.On;
             Status(screen.Status ?? LinkText.State(Link), on ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             ShowAction("MainButton", screen.MainAction);

@@ -70,7 +70,7 @@ fun DisclosureScreen(link: Link, back: () -> Unit) {
             }
         }
         Card {
-            Text("It stays between this phone and $name. Nothing goes to the internet, to us or to anyone else.", style = TypeScale.body)
+            Text("It stays encrypted between this phone and $name, including over the internet in Away mode.", style = TypeScale.body)
             Text("Duet shows a notification while it shares. Stop any time from that notification, from Duet on this phone or from your PC.", style = TypeScale.body)
             Text("You can unpair $name in Settings.", style = TypeScale.body)
         }
