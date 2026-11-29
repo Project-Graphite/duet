@@ -60,11 +60,16 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
 
     override val messageTypes = setOf("pcScreenState")
     override val streamTypes = setOf("pcScreen")
-    override val module = Module("pcScreen", "PC screen", DuetIcons.screen)
+    override val module = Module("pcScreen", "PC screen", DuetIcons.monitor)
     override val settings = screenQualitySettings("pcScreen")
 
     override val home = state.map { view ->
         val pc = view.advertisement ?: return@map FeatureHome()
+        val unavailable = when {
+            !pc.enabled -> pcScreenReason("disabled")
+            pc.monitors.isEmpty() -> pcScreenReason("unavailable")
+            else -> null
+        }
         FeatureHome(
             card = FeatureCard(
                 "PC screen",
@@ -76,14 +81,14 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
                     else -> "Ready"
                 },
                 if (view.showing) Tone.Live else if (view.requested) Tone.Waiting else Tone.Calm,
-                listOf(HomeAction("Open PC screen", run = ::open)),
+                listOf(HomeAction("Open PC screen", unavailable, run = ::open)),
                 detail = PC_SCREEN_AWAY_NOTE.takeIf { view.away },
             ),
-            quick = listOf(Quick("PC screen", DuetIcons.screen, when {
+            quick = listOf(Quick("PC screen", DuetIcons.monitor, when {
                 view.showing -> QuickState.On
                 view.requested -> QuickState.Busy
                 else -> QuickState.Off
-            }, run = ::open)),
+            }, unavailable, ::open)),
         )
     }
 

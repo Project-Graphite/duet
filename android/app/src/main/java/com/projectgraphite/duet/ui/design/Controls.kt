@@ -257,7 +257,7 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
     val colors = Duet.colors
     val slot = (width - TRACK_INSET * (options.size + 1)) / options.size
     val position by animateFloatAsState(selected.toFloat(), motion(), label = "segment")
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Column {
             Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
             detail?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
@@ -289,16 +289,16 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
 private fun PickerRow(title: String, detail: String?, options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val colors = Duet.colors
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = "Choose") { open = true }),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
-            detail?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = "Choose") { open = true }),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint, modifier = Modifier.weight(1f))
+            options.getOrNull(selected)?.let { Text(it, style = TypeScale.small, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Space.s)) }
+            Chevron(0f, color = if (enabled) colors.textMuted else colors.textFaint)
         }
-        options.getOrNull(selected)?.let { Text(it, style = TypeScale.small, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Space.s)) }
-        Chevron(0f, color = if (enabled) colors.textMuted else colors.textFaint)
+        detail?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
     }
     if (open) {
         Sheet(title, { open = false }) { close ->

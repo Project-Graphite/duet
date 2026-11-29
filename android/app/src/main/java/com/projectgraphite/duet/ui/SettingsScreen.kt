@@ -6,6 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.projectgraphite.duet.core.NEEDS_LOCAL
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import com.projectgraphite.duet.ui.design.Space
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -124,7 +127,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                 if (usbDebugging) {
                     val granted = OneTimeGrants.secureSettings(context)
                     add {
-                        NeedRow("USB debugging is on. Some banking apps refuse it.", null, false, false, if (granted) "Turn off" else "Open Developer options") {
+                        NeedRow("USB debugging is on", "Some banking apps refuse it.", false, false, if (granted) "Turn off" else "Developer options") {
                             if (OneTimeGrants.secureSettings(context)) {
                                 Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
                                 usbDebugging = Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0
@@ -135,7 +138,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                         }
                     }
                 }
-                if (values.phoneToPcIsManual()) add { Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted) }
+                if (values.phoneToPcIsManual()) add { Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(vertical = Space.xs)) }
             })
         }
         val extras = homes.flatMap(FeatureHome::extras)

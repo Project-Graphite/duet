@@ -63,7 +63,7 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 DuetIcon(module.icon, tint = tone)
-                StatusText(card.actions.firstOrNull()?.unavailable ?: card.state, TypeScale.bodyStrong, tone, Modifier.weight(1f))
+                StatusText(card.actions.firstOrNull()?.unavailable ?: card.state, if (needsLocal) TypeScale.small else TypeScale.bodyStrong, if (needsLocal) Duet.colors.textMuted else tone, Modifier.weight(1f))
             }
             card.detail?.let { Text(it, style = TypeScale.body, color = Duet.colors.textMuted) }
             card.actions.filter { it.unavailable == null }.forEachIndexed { position, action ->
