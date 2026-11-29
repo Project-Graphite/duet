@@ -81,6 +81,7 @@ namespace Duet
             };
             link.On("appUpdateFetch", message =>
             {
+                if (Link.OverRelay) return;
                 requested = message.Str("version");
                 if (apk == null) Check();
                 else ServeRequested();
@@ -91,7 +92,7 @@ namespace Duet
         {
             var version = requested;
             requested = null;
-            if (apk == null || version != apk.Version || !Older(Link.PhoneAppVersion, latest)) return;
+            if (Link.OverRelay || apk == null || version != apk.Version || !Older(Link.PhoneAppVersion, latest)) return;
             var file = apk;
             var phone = Link.Phone;
             var pcId = Link.PcId;
@@ -109,7 +110,8 @@ namespace Duet
         public string Release => Text(latest);
 
         public string Summary =>
-            State == UpdateState.Development ? "Development build"
+            Link.OverRelay ? LinkText.NeedsLocal
+            : State == UpdateState.Development ? "Development build"
             : State == UpdateState.Checking ? "Checking…"
             : State == UpdateState.UpToDate ? "Up to date"
             : State == UpdateState.Downloading ? "Downloading " + Release + "…"
@@ -117,13 +119,13 @@ namespace Duet
             : State == UpdateState.Failed ? "Couldn't check: " + Problem
             : "Not checked yet";
 
-        public override string Notice => State == UpdateState.Ready ? "Update to " + Release : null;
+        public override string Notice => !Link.OverRelay && State == UpdateState.Ready ? "Update to " + Release : null;
 
-        public override int Unread => State == UpdateState.Ready ? 1 : 0;
+        public override int Unread => !Link.OverRelay && State == UpdateState.Ready ? 1 : 0;
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
-            if (State == UpdateState.Ready) yield return new FeatureAction("Update to " + Release, Install);
+            if (!Link.OverRelay && State == UpdateState.Ready) yield return new FeatureAction("Update to " + Release, Install);
         }
 
         public override System.Windows.FrameworkElement CreateAboutSection() => new UpdateAbout(Link, this);
@@ -140,7 +142,7 @@ namespace Duet
 
         public async void Check()
         {
-            if (State == UpdateState.Checking || State == UpdateState.Downloading) return;
+            if (Link.OverRelay || State == UpdateState.Checking || State == UpdateState.Downloading) return;
             var running = Parse(Source.Installed);
             if (Development(running))
             {
@@ -360,7 +362,7 @@ namespace Duet
 
         void Offer()
         {
-            if (apk == null || !Link.IsConnected || !Older(Link.PhoneAppVersion, latest)) return;
+            if (apk == null || !Link.IsConnected || Link.OverRelay || !Older(Link.PhoneAppVersion, latest)) return;
             Link.Send(Json.Message("appUpdate", "version", apk.Version, "size", apk.Size, "sha256", apk.Sha256, "notes", Notes));
         }
 
@@ -381,7 +383,7 @@ namespace Duet
 
         public void Install()
         {
-            if (Setup == null) return;
+            if (Setup == null || Link.OverRelay) return;
             ClearResult();
             try
             {

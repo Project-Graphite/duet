@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.beacon
 
+import com.projectgraphite.duet.core.RouteKind
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -82,7 +83,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         scope = null
     }
 
-    override fun connected(overBluetooth: Boolean) {
+    override fun connected(route: RouteKind) {
         watching = false
         watch(pageOpen.value || notify.state.value)
     }

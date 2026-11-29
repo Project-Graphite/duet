@@ -73,6 +73,7 @@ namespace Duet.E2E
             ["fake-popups"] = FakePopups,
             ["settings-compat"] = SettingsCompat,
             ["fake-reinstalled"] = FakeReinstalled,
+            ["fake-relay"] = FakeRelayRoute,
             ["phone-pair-decline"] = PhonePairDecline,
             ["phone-pair-busy"] = PhonePairBusy,
             ["phone-pair-cancel"] = PhonePairCancel,

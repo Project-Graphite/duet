@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.core.link
 
+import com.projectgraphite.duet.core.RouteKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,7 +14,7 @@ import javax.net.ssl.SSLSocketFactory
 
 class SessionTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val session = Session(SSLSocketFactory.getDefault().createSocket() as SSLSocket, ByteArrayOutputStream(), "7f3c", scope)
+    private val session = Session(SSLSocketFactory.getDefault().createSocket() as SSLSocket, ByteArrayOutputStream(), "7f3c", RouteKind.WiFi, scope)
 
     @After
     fun stop() = scope.cancel()

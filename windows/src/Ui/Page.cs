@@ -109,6 +109,22 @@ namespace Duet
             Show("Body", title == null);
         }
 
+        protected bool RequireLocal()
+        {
+            if (Link.OverRelay) ShowEmpty(LinkText.NeedsLocal);
+            else if (Equals(Find<ContentControl>("EmptyState").Content, LinkText.NeedsLocal)) ShowEmpty(null);
+            if (Find<ToggleButton>("SettingsButton") is ToggleButton settings)
+            {
+                settings.IsEnabled = !Link.OverRelay;
+                if (Link.OverRelay)
+                {
+                    settings.IsChecked = false;
+                    Show("SettingsPanel", false);
+                }
+            }
+            return !Link.OverRelay;
+        }
+
         protected void Badge(string name, string text, string tone)
         {
             var badge = Find<ContentControl>(name);

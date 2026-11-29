@@ -61,6 +61,7 @@ namespace Duet
 
         public override string Title => "Hands-free extras";
         public override string Glyph => "Sparkle";
+        public override string Status => Link.OverRelay ? LinkText.NeedsLocal : null;
 
         public override System.Windows.FrameworkElement CreateView() => new SetupView(Link, this);
 
@@ -77,7 +78,7 @@ namespace Duet
 
         async void CheckUsb()
         {
-            if (checkingUsb || Link.Phone == null) return;
+            if (checkingUsb || Link.Phone == null || Link.OverRelay) return;
             checkingUsb = true;
             var model = Link.Phone.Model;
             UsbState state;
@@ -108,6 +109,7 @@ namespace Duet
 
         void OnGrants()
         {
+            if (Link.OverRelay) return;
             var grants = Link.Grants;
             var phone = Link.Phone;
             var remembered = Link.Settings.HandsFreePhones;
@@ -123,7 +125,7 @@ namespace Duet
                 Link.Settings.Save();
                 ShowToast(PopupKind.Phone, "An update reset " + Missing(grants) + " on " + phone.Name, "Connect the phone with a USB cable and run Hands-free extras again in Duet's settings.");
             }
-            if (grants.LegacyWireless && !(grants.ProjectMedia && grants.Overlay) && !migrationTried && !Link.OverBluetooth) Migrate();
+            if (grants.LegacyWireless && !(grants.ProjectMedia && grants.Overlay) && !migrationTried && Link.Route?.Kind == RouteKind.WiFi) Migrate();
             Notify();
         }
 
@@ -154,7 +156,7 @@ namespace Duet
             }
             finally
             {
-                if (Link.IsConnected)
+                if (Link.IsConnected && !Link.OverRelay)
                 {
                     Link.Send(Json.Message("disableWirelessDebugging"));
                     Link.Send(Json.Message("checkGrants"));
@@ -164,7 +166,7 @@ namespace Duet
 
         public async void Run()
         {
-            if (Running || Link.Phone == null) return;
+            if (Running || Link.Phone == null || Link.OverRelay) return;
             var phone = Link.Phone;
             Running = true;
             Problem = null;
@@ -174,6 +176,7 @@ namespace Duet
                 var serials = await Task.Run(() => Adb.PhoneSerials(Adb.UsbDevices(), phone.Model));
                 if (serials.Length == 0) Problem = "Connect " + phone.Name + " to this PC with a USB cable, turn on USB debugging in Developer options and allow this PC on the phone, then try again.";
                 else if (serials.Length > 1) Problem = "More than one " + phone.Model + " is connected. Unplug the others so Duet sets up " + phone.Name + ", then try again.";
+                else if (Link.OverRelay) Problem = LinkText.NeedsLocal;
                 else if (!Link.IsConnected) Problem = "Open Duet on " + phone.Name + " so it's connected to this PC, then try again. Duet needs it to confirm the setup.";
                 else if (!await Task.Run(() =>
                 {

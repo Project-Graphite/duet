@@ -3,17 +3,30 @@ package com.projectgraphite.duet.core.link
 import android.util.Log
 import com.projectgraphite.duet.core.LOG_TAG
 
+import com.projectgraphite.duet.core.RouteKind
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
 
-internal class Session(private val socket: SSLSocket, private val output: OutputStream, val pcId: String, scope: CoroutineScope) {
+internal class Session(private val socket: SSLSocket, private val output: OutputStream, val pcId: String, val route: RouteKind, scope: CoroutineScope) {
     private val outbox = Channel<String>(Channel.UNLIMITED)
     private val cause = AtomicReference<String?>(null)
+
+    private val pipesJob = Job(scope.coroutineContext[Job])
+    private val pipes = CoroutineScope(scope.coroutineContext + pipesJob)
+
+    private val pipeRooms = ConcurrentHashMap.newKeySet<String>()
+
+    fun openPipe(room: String, bridge: suspend () -> Unit) {
+        if (!pipeRooms.add(room)) return
+        pipes.launch { bridge() }.invokeOnCompletion { pipeRooms -= room }
+    }
 
     val endedBy: String? get() = cause.get()
 
@@ -45,12 +58,13 @@ internal class Session(private val socket: SSLSocket, private val output: Output
     }
 
     fun finish() {
+        pipesJob.cancel()
         outbox.close()
     }
 
     fun close(cause: String) {
         record(cause)
-        outbox.close()
+        finish()
         socket.close()
     }
 }

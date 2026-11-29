@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.messages
 
+import com.projectgraphite.duet.core.NEEDS_LOCAL
+import com.projectgraphite.duet.core.RouteKind
 import android.Manifest
 import android.app.Activity
 import android.app.PendingIntent
@@ -76,7 +78,7 @@ class MessagesFeature(private val host: FeatureHost) : Feature {
         access.value = readable()
     }
 
-    override fun connected(overBluetooth: Boolean) = limit.reset()
+    override fun connected(route: RouteKind) = limit.reset()
 
     override fun receive(type: String, body: JsonObject) {
         val linkScope = scope ?: return
@@ -122,7 +124,7 @@ class MessagesFeature(private val host: FeatureHost) : Feature {
                     else -> "Shared with your PC"
                 },
                 if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
-                detail = "Your PC shows your text messages and sends replies through this phone. Duet keeps no copy. Sending pictures and RCS chats isn't possible; reply to those from their notifications.",
+                detail = if (link.away) "MMS pictures: $NEEDS_LOCAL" else "Your PC shows your text messages and sends replies through this phone. Duet keeps no copy. Sending pictures and RCS chats isn't possible; reply to those from their notifications.",
             ),
             needs = listOf(
                 Need("Messages", "Lets your PC read and send your text messages through this phone.", MESSAGE_PERMISSIONS, onFirstUse = true, wanted = wanted && !allowed),
@@ -165,7 +167,7 @@ class MessagesFeature(private val host: FeatureHost) : Feature {
                 .map { Paged(it.getLong(3), SMS, it.getLong(0), SmsMessage(it.getLong(0).toString(), it.getString(1).orEmpty().take(MAX_ADDRESS), it.getString(2).orEmpty().take(MAX_BODY), it.getLong(3), it.getInt(4) != Telephony.Sms.MESSAGE_TYPE_INBOX)) }
                 .toList()
         }.orEmpty()
-        val images = pictures(thread, after)
+        val images = if (host.connectedRoute.value == RouteKind.Relay) emptyList() else pictures(thread, after)
         val merged = (texts + images).sortedWith(compareByDescending<Paged> { it.date }.thenBy { it.kind }.thenByDescending { it.id })
         val page = merged.take(MAX_MESSAGES)
         val next = page.lastOrNull()?.takeIf { merged.size > MAX_MESSAGES || texts.size == MAX_MESSAGES || images.size == MAX_MESSAGES }?.let { PageCursor(it.date, it.kind, it.id).toString() }

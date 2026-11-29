@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.storage
 
+import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.content.Intent
 import android.os.Build
 import android.os.Environment
@@ -59,12 +61,13 @@ class StorageFeature(private val host: FeatureHost) : Feature {
 
     override fun receive(type: String, body: JsonObject) {
         val linkScope = scope ?: return
-        if (!allowed()) asked.value = true
+        val away = host.connectedRoute.value == RouteKind.Relay
+        if (!away && !allowed()) asked.value = true
         when (type) {
-            "fsList" -> body.decode<FsList>().let { request -> linkScope.launch { host.post(list(request)) } }
-            "fsRename" -> body.decode<FsRename>().let { request -> linkScope.launch { host.post(FsResult(request.request, change { rename(request) })) } }
-            "fsDelete" -> body.decode<FsDelete>().let { request -> linkScope.launch { host.post(FsResult(request.request, change { delete(request.path) })) } }
-            "fsMkdir" -> body.decode<FsMkdir>().let { request -> linkScope.launch { host.post(FsResult(request.request, change { mkdir(request) })) } }
+            "fsList" -> body.decode<FsList>().let { request -> linkScope.launch { host.post(if (away) FsListing(request.request, request.path, emptyList(), "needs-local") else list(request)) } }
+            "fsRename" -> body.decode<FsRename>().let { request -> linkScope.launch { host.post(FsResult(request.request, if (away) "needs-local" else change { rename(request) })) } }
+            "fsDelete" -> body.decode<FsDelete>().let { request -> linkScope.launch { host.post(FsResult(request.request, if (away) "needs-local" else change { delete(request.path) })) } }
+            "fsMkdir" -> body.decode<FsMkdir>().let { request -> linkScope.launch { host.post(FsResult(request.request, if (away) "needs-local" else change { mkdir(request) })) } }
         }
     }
     override fun serve(type: String, body: JsonObject): suspend (Connection) -> Unit {
@@ -81,13 +84,14 @@ class StorageFeature(private val host: FeatureHost) : Feature {
             card = FeatureCard(
                 "Phone storage",
                 when {
+                    link.away -> NEEDS_LOCAL
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "Needs Android 11"
                     !allowed -> "Needs access"
                     link.state != LinkState.Connected -> "Not connected"
                     else -> "Shared with your PC"
                 },
-                if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
-                detail = "Your PC can browse this phone's shared storage, copy files both ways, rename, and delete. Deleted items go to the \"$RECYCLE\" folder. App-private folders stay hidden.",
+                if (allowed && link.state == LinkState.Connected && !link.away) Tone.Live else Tone.Calm,
+                detail = "Your PC can browse this phone's shared storage, copy files both ways, rename, and delete. Deleted items go to the \"$RECYCLE\" folder. App-private folders stay hidden.".takeUnless { link.away },
             ),
             needs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 listOf(

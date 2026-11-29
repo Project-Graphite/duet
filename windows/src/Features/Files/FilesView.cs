@@ -211,7 +211,8 @@ namespace Duet
         public override void Render()
         {
             var connected = Link.IsConnected;
-            Show("ChooseButton", connected);
+            Show("ChooseButton", connected && !Link.OverRelay);
+            if (!RequireLocal()) return;
             if (connected) ShowEmpty(null);
             else ShowEmpty(LinkText.State(Link), "Connect your phone to browse its storage and send files.", "Folder");
 

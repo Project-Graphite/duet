@@ -35,16 +35,16 @@ namespace Duet
 
         public override void Render()
         {
-            var ready = updates.State == UpdateState.Ready;
+            var ready = !Link.OverRelay && updates.State == UpdateState.Ready;
             Text("UpdateState", updates.Summary);
             Text("UpdateResult", updates.ResultLine ?? "");
-            Show("UpdateResult", updates.ResultLine != null);
+            Show("UpdateResult", !Link.OverRelay && updates.ResultLine != null);
             Find<TextBlock>("UpdateResult").SetResourceReference(TextBlock.ForegroundProperty, updates.ResultFailed ? "Danger" : "TextMuted");
             Text("UpdateNotes", ready ? updates.Notes : "");
             Show("NotesDisclosure", ready && !string.IsNullOrEmpty(updates.Notes));
             Show("InstallButton", ready);
             Find<Button>("CheckButton").IsEnabled = updates.State != UpdateState.Checking && updates.State != UpdateState.Downloading && updates.State != UpdateState.Development;
-            Show("CheckButton", !ready);
+            Show("CheckButton", !Link.OverRelay && !ready);
         }
     }
 
@@ -63,6 +63,9 @@ namespace Duet
 
         public override void Render()
         {
+            var automatic = Find<System.Windows.Controls.Primitives.ToggleButton>("AutomaticSwitch");
+            automatic.IsEnabled = !Link.OverRelay;
+            automatic.Tag = Link.OverRelay ? LinkText.NeedsLocal : null;
         }
     }
 }

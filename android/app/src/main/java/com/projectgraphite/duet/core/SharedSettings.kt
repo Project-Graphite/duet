@@ -22,7 +22,11 @@ class Replaced(val id: String, val convert: (JsonPrimitive) -> JsonPrimitive?)
 
 class SharedSetting(val id: String, val label: String, val owner: Owner, val default: JsonPrimitive, val choices: List<Choice> = emptyList(), val replaces: Replaced? = null, val phoneOnly: Boolean = false) {
     fun accepts(value: JsonElement): Boolean =
-        value is JsonPrimitive && if (choices.isEmpty()) !value.isString && value.booleanOrNull != null else choices.any { it.value == value }
+        value is JsonPrimitive && when {
+            choices.isNotEmpty() -> choices.any { it.value == value }
+            default.isString -> value.isString
+            else -> !value.isString && value.booleanOrNull != null
+        }
 }
 
 fun SharedSetting.replacing(old: String, convert: (JsonPrimitive) -> JsonPrimitive?) = SharedSetting(id, label, owner, default, choices, Replaced(old, convert), phoneOnly)
@@ -71,8 +75,13 @@ class SharedSettings(private val read: (id: String) -> String?, private val writ
 
     fun receive(type: String, body: JsonObject) {
         when (type) {
-            "settings" -> (body["values"] as? JsonObject)?.forEach { (id, value) ->
-                byId[id]?.takeIf { it.owner == Owner.Pc && it.accepts(value) }?.let { apply(it, value as JsonPrimitive) }
+            "settings" -> {
+                val received = body["values"] as? JsonObject ?: return
+                val accepted = received.mapNotNull { (id, value) ->
+                    byId[id]?.takeIf { it.owner == Owner.Pc && it.accepts(value) }?.let { id to value as JsonPrimitive }
+                }.toMap()
+                accepted.forEach { (id, value) -> write(id, value.toString()) }
+                _values.update { it + accepted }
             }
             "setSetting" -> {
                 val setting = byId[(body["id"] as? JsonPrimitive)?.content]?.takeIf { it.owner == Owner.Phone && !it.phoneOnly } ?: return

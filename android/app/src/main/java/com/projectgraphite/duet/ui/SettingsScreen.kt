@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +19,10 @@ import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LocalToggle
 import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.PairedPc
+import com.projectgraphite.duet.BuildConfig
+import com.projectgraphite.duet.core.link.AWAY_MODE
+import com.projectgraphite.duet.core.link.RELAY_URL
+import com.projectgraphite.duet.core.link.relayAddress
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
@@ -73,6 +78,25 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             if (pcs.isEmpty()) add { Text("No paired PC yet.", style = TypeScale.small, color = Duet.colors.textMuted) }
             add { ToggleRow("Stay available", "Keeps Duet reachable in the background.", stayAvailable) { link.preferences.stayAvailable.set(it) } }
             link.settings.declared("link.stopOnLock")?.let { add { SettingRow(it, values[it.id], connected, "Connect to your PC to change this.".takeIf { !connected }) { value -> link.settings.change(it.id, value) } } }
+            link.settings.declared(AWAY_MODE)?.let { setting ->
+                val address = values[RELAY_URL]?.content.orEmpty()
+                val valid = relayAddress(address, BuildConfig.DEBUG) != null
+                val detail = when {
+                    address.isEmpty() -> "No relay address yet."
+                    !valid -> "Invalid relay address."
+                    !connected -> "Connect to your PC to change this."
+                    else -> "Stay connected over the internet when the phone and PC are on different networks."
+                }
+                add { SettingRow(setting, values[setting.id], connected && valid, detail) { link.settings.change(setting.id, it) } }
+                if (valid) {
+                    add {
+                        Column {
+                            Text("Relay address", style = TypeScale.bodyStrong)
+                            Text(address, style = TypeScale.small, color = Duet.colors.textMuted)
+                        }
+                    }
+                }
+            }
             pcs.forEach { paired -> add { ActionRow("Forget ${paired.name}", danger = true) { forgetting = paired } } }
         })
         val missing = needs.all.filter { it in needs.missing }
@@ -130,7 +154,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                             }
                         },
                     ) {
-                        if (extra.state == ExtraState.Reset) Text("Turned off since setup. Duet on your PC can turn it back on.", style = TypeScale.small)
+                        if (extra.state == ExtraState.Reset && !status.away) Text("Turned off since setup. Duet on your PC can turn it back on.", style = TypeScale.small)
                         Text(extra.detail, style = TypeScale.small, color = Duet.colors.textMuted)
                         extra.action?.let { ActionButton(it, ButtonStyle.Secondary, compact = true) }
                     }
@@ -141,7 +165,14 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             Section(extension.title, extension.warning, extension.toggles.map { { LocalToggleRow(it) } })
         }
         Section("About", rows = listOfNotNull<@Composable () -> Unit>(
-            update?.let { { UpdateRow(it) { open(ABOUT) } } },
+            if (status.away) {
+                {
+                    Column {
+                        Text("Updates", style = TypeScale.bodyStrong)
+                        Text(NEEDS_LOCAL, style = TypeScale.small, color = Duet.colors.textMuted)
+                    }
+                }
+            } else update?.let { { UpdateRow(it) { open(ABOUT) } } },
             { NavRow("About Duet", null) { open(ABOUT) } },
         ))
     }

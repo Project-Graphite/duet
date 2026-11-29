@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.updates
 
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import com.projectgraphite.duet.ui.design.*
 
 import android.content.Intent
@@ -37,6 +38,13 @@ fun UpdateCard(feature: UpdatesFeature) {
     val state by feature.state.collectAsState()
     val status by feature.status.collectAsState()
     DisposableEffect(feature) { onDispose(feature::seen) }
+    if (status.away) {
+        Card {
+            Text("Updates", style = TypeScale.headline)
+            Text(NEEDS_LOCAL, style = TypeScale.small, color = Duet.colors.textMuted)
+        }
+        return
+    }
     val update = state ?: return
     val connected = status.state == LinkState.Connected
     Card {

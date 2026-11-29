@@ -19,8 +19,9 @@ namespace Duet.E2E
     {
         public const string Id = "fake-phone";
 
-        readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+        TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
         readonly X509Certificate2 certificate;
+        readonly int wifiPort;
 
         public FakePhone()
         {
@@ -28,11 +29,19 @@ namespace Duet.E2E
             using (var created = new CertificateRequest("CN=duet-e2e", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1)))
                 certificate = new X509Certificate2(created.Export(X509ContentType.Pfx));
             listener.Start();
+            wifiPort = ((IPEndPoint)listener.LocalEndpoint).Port;
         }
 
         public string Token { get; } = Convert.ToBase64String(Guid.NewGuid().ToByteArray().Concat(Guid.NewGuid().ToByteArray()).ToArray());
         public byte[] Certificate => certificate.RawData;
         public bool Knocking => listener.Pending();
+        public void PauseWiFi() => listener.Stop();
+        public void ResumeWiFi()
+        {
+            listener = new TcpListener(IPAddress.Loopback, wifiPort);
+            listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            listener.Start();
+        }
 
         public FoundPhone Nearby => new FoundPhone
         {
@@ -49,6 +58,25 @@ namespace Duet.E2E
             var (client, stream) = await AcceptRawAsync(seconds);
             return new FakeSession(client, stream);
         }
+
+        public Task<FakeSession> JoinRelay(Uri address, string room, int readyMs) => Task.Run(() =>
+        {
+            var transport = WebSocketStream.Open(address, room, "phone", 4000, readyMs, CancellationToken.None);
+            var stream = new SslStream(transport);
+            try
+            {
+                transport.ReadTimeout = 4000;
+                transport.WriteTimeout = 4000;
+                stream.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
+                transport.ReadTimeout = Timeout.Infinite;
+                return new FakeSession(transport, stream);
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
+            }
+        });
 
         public async Task<(FakeSession, Dictionary<string, object>)> AcceptHelloAsync(int seconds)
         {
@@ -89,13 +117,13 @@ namespace Duet.E2E
 
     sealed class FakeSession : IDisposable
     {
-        readonly TcpClient client;
+        readonly IDisposable transport;
         readonly SslStream stream;
         readonly BlockingCollection<Dictionary<string, object>> inbox = new BlockingCollection<Dictionary<string, object>>();
 
-        public FakeSession(TcpClient client, SslStream stream)
+        public FakeSession(IDisposable transport, SslStream stream)
         {
-            this.client = client;
+            this.transport = transport;
             this.stream = stream;
             new Thread(ReadLoop) { IsBackground = true, Name = "fake phone" }.Start();
         }
@@ -146,7 +174,7 @@ namespace Duet.E2E
         public void Dispose()
         {
             stream.Dispose();
-            client.Close();
+            transport.Dispose();
         }
     }
 }

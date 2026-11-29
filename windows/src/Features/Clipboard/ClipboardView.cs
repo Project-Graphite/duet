@@ -6,7 +6,8 @@ namespace Duet
     {
         static readonly string Layout = ViewFrame.Xaml("Clipboard", ViewFrame.Sheet(
             ViewFrame.SettingRow("Keep clipboards in sync", ViewFrame.Segments("ModeOptions"), true)
-            + "<TextBlock x:Name='ModeNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"), "SendButton");
+            + "<TextBlock x:Name='ModeNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
+            + "<TextBlock x:Name='PictureNotice' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"), "SendButton");
 
         const string FromPhone = "The phone sends its copies by itself when Duet control is on in Accessibility or Hands-free extras are set up; otherwise when you open Duet or tap Send clipboard.";
 
@@ -27,6 +28,8 @@ namespace Duet
                 : mode == "phoneToPc" ? fromPhone
                 : "Nothing syncs by itself. Send your clipboard to the phone once with the button above.");
             Find<System.Windows.Controls.Button>("SendButton").IsEnabled = Link.IsConnected;
+            Text("PictureNotice", Link.OverRelay ? "Pictures: " + LinkText.NeedsLocal : "");
+            Show("PictureNotice", Link.OverRelay);
         }
     }
 }

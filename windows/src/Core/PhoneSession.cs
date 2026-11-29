@@ -8,7 +8,6 @@ namespace Duet
 {
     sealed class PhoneSession
     {
-        static readonly TimeSpan PingEvery = TimeSpan.FromSeconds(5);
         public static readonly TimeSpan PairingSilenceLimit = TimeSpan.FromSeconds(75);
 
         readonly TlsChannel channel;
@@ -16,6 +15,7 @@ namespace Duet
         Timer pinger;
         int closed;
         string finishReason;
+        long nextPingTicks;
 
         public TimeSpan SilenceLimit { get; set; }
 
@@ -31,13 +31,16 @@ namespace Duet
         public Route Route => channel.Route;
         public byte[] Certificate => channel.Certificate;
         public string Fingerprint => channel.Fingerprint;
-        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.IsBluetooth ? 30 : 15);
+        TimeSpan PingEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Relay ? 45 : 5);
+        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.Kind == RouteKind.Relay ? 105 : Route.Kind == RouteKind.Bluetooth ? 30 : 15);
 
         public void Start()
         {
+            var checkEvery = Route.Kind == RouteKind.Relay ? TimeSpan.FromSeconds(1) : PingEvery;
+            nextPingTicks = (DateTime.UtcNow + PingEvery).Ticks;
+            pinger = new Timer(_ => Ping(), null, checkEvery, checkEvery);
             new Thread(ReadLoop) { IsBackground = true, Name = "phone session" }.Start();
             new Thread(WriteLoop) { IsBackground = true, Name = "phone session writer" }.Start();
-            pinger = new Timer(_ => Ping(), null, PingEvery, PingEvery);
         }
 
         public bool Send(Dictionary<string, object> message)
@@ -54,7 +57,8 @@ namespace Duet
             }
             lock (outbox)
             {
-                if (!outbox.IsAddingCompleted) outbox.Add(frame);
+                if (outbox.IsAddingCompleted) return false;
+                outbox.Add(frame);
             }
             return true;
         }
@@ -72,12 +76,16 @@ namespace Duet
 
         void Ping()
         {
-            if (DateTime.UtcNow - new DateTime(Interlocked.Read(ref channel.LastReadTicks)) > SilenceLimit)
+            var now = DateTime.UtcNow;
+            var silence = now.Ticks - Interlocked.Read(ref channel.LastReadTicks);
+            if (silence > SilenceLimit.Ticks)
             {
                 Close("no answer for " + SilenceLimit.TotalSeconds + " s");
                 return;
             }
-            Send(Json.Message("ping"));
+            var due = Interlocked.Read(ref nextPingTicks);
+            if (Route.Kind != RouteKind.Relay || (now.Ticks >= due && Interlocked.CompareExchange(ref nextPingTicks, (now + PingEvery).Ticks, due) == due))
+                Send(Json.Message("ping"));
         }
 
         void WriteLoop()

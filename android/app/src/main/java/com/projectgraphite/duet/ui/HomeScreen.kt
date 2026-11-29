@@ -162,7 +162,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             captureRequest?.let { request -> wide("capture") { WaitingCard(Waiting(request, HomeAction("Allow") { link.capture.allow() })) } }
             if (disclosureWaiting > 0) wide("disclosure") { WaitingCard(Waiting("Your PC is asking to share", HomeAction("Read and agree") { open(DISCLOSURE) })) }
             homes.mapNotNull(FeatureHome::waiting).forEach { waiting -> wide("waiting:${waiting.title}") { WaitingCard(waiting) } }
-            update?.let { state -> wide("update") { UpdateRow(state, card = true) { open(ABOUT) } } }
+            update?.takeUnless { status.away }?.let { state -> wide("update") { UpdateRow(state, card = true) { open(ABOUT) } } }
             if (!paired) {
                 wide("pair") { PairPrompt(needs) }
                 return@LazyVerticalGrid

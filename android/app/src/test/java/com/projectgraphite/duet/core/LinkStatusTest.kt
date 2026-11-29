@@ -5,17 +5,27 @@ import org.junit.Test
 
 class LinkStatusTest {
     private val waiting = LinkFacts(
-        running = true, stayAvailable = true, paired = true, pairing = false, connecting = false, connected = false, overBluetooth = false,
+        running = true, stayAvailable = true, paired = true, pairing = false, connecting = false, route = null,
         reconnecting = false, disconnectedOn = null, localNetwork = true, bluetoothReady = false, nearbyAllowed = true,
     )
 
     @Test
     fun connectedOnlyWithAnOpenSession() {
         assertEquals(LinkStatus(LinkState.Waiting), linkStatus(waiting))
-        assertEquals("Connected · Wi-Fi", linkStatus(waiting.copy(connected = true)).label)
-        assertEquals("Connected · Bluetooth", linkStatus(waiting.copy(connected = true, overBluetooth = true)).label)
+        assertEquals("Connected · Wi-Fi", linkStatus(waiting.copy(route = RouteKind.WiFi)).label)
+        assertEquals("Connected · Bluetooth", linkStatus(waiting.copy(route = RouteKind.Bluetooth)).label)
         assertEquals(LinkStatus(LinkState.Connecting), linkStatus(waiting.copy(connecting = true)))
         assertEquals(LinkStatus(LinkState.Reconnecting), linkStatus(waiting.copy(reconnecting = true)))
+    }
+
+    @Test
+    fun relayShowsAwayAndKeepsControlActionsAvailable() {
+        val status = linkStatus(waiting.copy(route = RouteKind.Relay, localNetwork = false, awayEnabled = true))
+        assertEquals("Connected · Away", status.label)
+        assertEquals("Over the internet. Streaming and files need the same network.", status.detail)
+        assertEquals(null, status.unavailable)
+        assertEquals("Needs the same network", status.localUnavailable)
+        assertEquals(LinkStatus(LinkState.Waiting), linkStatus(waiting.copy(localNetwork = false, nearbyAllowed = false, awayEnabled = true)))
     }
 
     @Test
@@ -35,8 +45,8 @@ class LinkStatusTest {
     fun statusLineNamesTheStateOnce() {
         listOf(
             waiting to "Waiting for your PC",
-            waiting.copy(connected = true) to "Connected · Wi-Fi",
-            waiting.copy(connected = true, overBluetooth = true) to "Connected · Bluetooth",
+            waiting.copy(route = RouteKind.WiFi) to "Connected · Wi-Fi",
+            waiting.copy(route = RouteKind.Bluetooth) to "Connected · Bluetooth",
             waiting.copy(connecting = true) to "Connecting…",
             waiting.copy(reconnecting = true) to "Reconnecting…",
             waiting.copy(paired = false) to "Not paired",

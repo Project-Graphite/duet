@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.updates
 
+import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -74,9 +76,14 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
         if (_state.value?.phase == UpdatePhase.Ready) scope?.launch { install() }
     }
 
+    override fun connected(route: RouteKind) {
+        if (route == RouteKind.Relay) stalled(NEEDS_LOCAL)
+    }
+
     override fun disconnected() = stalled(LinkService.NOT_CONNECTED)
 
     override fun receive(type: String, body: JsonObject) {
+        if (host.connectedRoute.value == RouteKind.Relay) return
         val next = offer(body.decode<AppUpdate>(), BuildConfig.VERSION_NAME) ?: return
         if (_state.value?.phase in BUSY) return
         offered = next
@@ -116,6 +123,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     fun update() {
+        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
         val next = offered ?: return
         val linkScope = scope ?: return
         waiting?.cancel()
@@ -129,6 +137,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     fun confirm() {
+        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
         confirmation?.let(context::startActivity)
     }
 
@@ -168,6 +177,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun install() {
+        if (host.connectedRoute.value == RouteKind.Relay) return
         val ready = _state.value?.takeIf { it.phase == UpdatePhase.Ready && !it.confirm } ?: return
         if (!context.packageManager.canRequestPackageInstalls()) {
             _state.value = ready.copy(allowed = false)

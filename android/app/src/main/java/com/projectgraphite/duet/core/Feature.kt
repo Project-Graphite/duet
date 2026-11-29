@@ -18,11 +18,13 @@ import javax.net.ssl.SSLSocket
 
 const val LOG_TAG = "Duet"
 
+enum class RouteKind(val label: String) { WiFi("Wi-Fi"), Bluetooth("Bluetooth"), Relay("Away") }
+
 interface FeatureHost {
     val context: Context
     val preferences: AppPreferences
     val connectedPc: StateFlow<PairedPc?>
-    val connectedOverBluetooth: StateFlow<Boolean>
+    val connectedRoute: StateFlow<RouteKind?>
     val status: StateFlow<LinkStatus>
     val settings: SharedSettings
     val disclosure: Disclosure
@@ -38,11 +40,11 @@ interface FeatureHost {
 
 inline fun <reified T> FeatureHost.post(message: T): Boolean = send(DuetJson.encodeToString(message))
 
-class Connection(val socket: SSLSocket, val input: InputStream, val output: OutputStream, val pc: PairedPc, val overBluetooth: Boolean)
+class Connection(val socket: SSLSocket, val input: InputStream, val output: OutputStream, val pc: PairedPc, val route: RouteKind)
 
 class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, val stopAction: String)
 
-class QuickAction(val id: String, val label: String, val shownBy: String? = null, val open: (Context) -> PendingIntent)
+class QuickAction(val id: String, val label: String, val shownBy: String? = null, val needsLocal: Boolean = false, val open: (Context) -> PendingIntent)
 
 class Copied(val manual: Boolean)
 
@@ -86,7 +88,7 @@ interface Feature {
 
     fun focused(context: Context) = Unit
 
-    fun connected(overBluetooth: Boolean) = Unit
+    fun connected(route: RouteKind) = Unit
 
     fun disconnected() = Unit
 

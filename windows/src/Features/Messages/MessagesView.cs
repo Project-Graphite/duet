@@ -10,8 +10,10 @@ namespace Duet
 {
     sealed class MessagesView : Page
     {
+        static string SkeletonLine(int width, string height) => "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='" + width + "*'/><ColumnDefinition Width='" + (260 - width) + "*'/></Grid.ColumnDefinitions><Border Style='{DynamicResource Skeleton}'" + height + "/></Grid>";
+
         public static string Skeletons(string name, int rows) => "<StackPanel x:Name='" + name + "' Visibility='Collapsed'>"
-            + string.Concat(Enumerable.Range(0, rows).Select(i => "<StackPanel Margin='10,8,10,6'><Border Style='{DynamicResource Skeleton}' Width='" + (120 + i * 17 % 60) + "' HorizontalAlignment='Left'/><Border Style='{DynamicResource Skeleton}' Height='10' Width='" + (180 + i * 23 % 70) + "' HorizontalAlignment='Left'/></StackPanel>"))
+            + string.Concat(Enumerable.Range(0, rows).Select(i => "<StackPanel Margin='10,8,10,6'>" + SkeletonLine(120 + i * 17 % 60, "") + SkeletonLine(180 + i * 23 % 70, " Height='10'") + "</StackPanel>"))
             + "</StackPanel>";
 
         static readonly string Layout = ViewFrame.Xaml("Messages", @"
@@ -54,7 +56,10 @@ namespace Duet
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Border Background='{DynamicResource SurfaceOverlay}' CornerRadius='10' MinWidth='160' MinHeight='120' Margin='0,0,0,4' HorizontalAlignment='Left'>
-                    <Image Source='{Binding Picture}' MaxWidth='260' MaxHeight='260' Stretch='Uniform'/>
+                      <Grid>
+                        <Image Source='{Binding Picture}' MaxWidth='260' MaxHeight='260' Stretch='Uniform'/>
+                        <TextBlock Text='{Binding Availability}' VerticalAlignment='Center' Margin='10'/>
+                      </Grid>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -212,6 +217,7 @@ namespace Duet
         public override void Render()
         {
             var connected = Link.IsConnected;
+            foreach (var part in messages.Messages.SelectMany(message => message.Pictures)) part.ApplyRoute(Link.OverRelay);
             var open = messages.OpenAddress != null;
             narrow = ActualWidth > 0 && ActualWidth < NarrowWidth;
             var listShown = !narrow || !open;

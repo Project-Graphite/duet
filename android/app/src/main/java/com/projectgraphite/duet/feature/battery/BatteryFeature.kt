@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.battery
 
+import com.projectgraphite.duet.core.RouteKind
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -30,7 +31,7 @@ class BatteryFeature(private val host: FeatureHost) : Feature {
 
     override fun stop() = host.context.unregisterReceiver(batteryReceiver)
 
-    override fun connected(overBluetooth: Boolean) {
+    override fun connected(route: RouteKind) {
         host.post(battery)
     }
 }

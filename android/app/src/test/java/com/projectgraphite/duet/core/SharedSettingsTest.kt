@@ -87,4 +87,20 @@ class SharedSettingsTest {
         assertFalse(settings.isOn(BANKING_SAFE))
         assertEquals(1, sent.size)
     }
+
+    @Test
+    fun pcOwnedRelaySettingsAreRememberedAndRejectOtherJsonTypes() {
+        val declarations = listOf(
+            SharedSetting("link.relayUrl", "Relay address", Owner.Pc, JsonPrimitive("")),
+            toggle("link.away", "Away mode", Owner.Pc, false),
+        )
+        settings.declare(declarations)
+        assertFalse(settings.isOn("link.away"))
+        assertEquals(JsonPrimitive(""), settings.value("link.relayUrl"))
+        receive("""{"t":"settings","values":{"link.away":true,"link.relayUrl":"wss://relay.example"}}""")
+        receive("""{"t":"settings","values":{"link.away":"false","link.relayUrl":false}}""")
+        val restored = SharedSettings({ stored[it] }, { _, _ -> }, { true }).apply { declare(declarations) }
+        assertTrue(restored.isOn("link.away"))
+        assertEquals(JsonPrimitive("wss://relay.example"), restored.value("link.relayUrl"))
+    }
 }

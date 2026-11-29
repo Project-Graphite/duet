@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.media
 
+import com.projectgraphite.duet.core.RouteKind
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.media.MediaMetadata
@@ -54,7 +55,7 @@ class MediaFeature(private val host: FeatureHost) : Feature {
         choose(sessions.getActiveSessions(component))
     }
 
-    override fun connected(overBluetooth: Boolean) = send(_playing.value)
+    override fun connected(route: RouteKind) = send(_playing.value)
 
     override fun receive(type: String, body: JsonObject) {
         val request = body.decode<MediaControl>()

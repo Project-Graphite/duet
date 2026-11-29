@@ -67,13 +67,14 @@ namespace Duet
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
+            : Link.OverRelay ? LinkText.NeedsLocal
             : State == StreamState.On ? (Via == "bluetooth" ? "Playing over Bluetooth" : SilencePhone.Value as bool? == false ? "Playing · the phone plays too" : "Playing")
             : State == StreamState.Connecting ? (OverBluetooth ? "Connecting…" : StreamText.Waiting(Waiting))
             : StreamText.Problem(Error) ?? "Ready";
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
-            if (!Link.IsConnected) yield break;
+            if (!Link.IsConnected || Link.OverRelay) yield break;
             yield return State == StreamState.Idle ? new FeatureAction("Play audio", Start) : new FeatureAction(State == StreamState.On ? "Stop audio" : "Cancel audio", Stop);
         }
 
@@ -97,11 +98,16 @@ namespace Duet
             Notify();
         }
 
-        public override FeatureAction Quick => new FeatureAction("Play phone audio", Start);
+        public override FeatureAction Quick => Link.OverRelay ? null : new FeatureAction("Play phone audio", Start);
 
         public async void Start()
         {
             if (!Link.IsConnected || State != StreamState.Idle) return;
+            if (Link.OverRelay)
+            {
+                Set(StreamState.Idle, null, "needs-wifi");
+                return;
+            }
             var current = ++attempt;
             toasted = null;
             ClearResult();

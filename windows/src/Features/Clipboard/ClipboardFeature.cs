@@ -102,6 +102,11 @@ namespace Duet
         void OfferImage(BitmapSource image, bool manual, Action<bool> finished)
         {
             if (image == null || !Link.IsConnected || (!manual && !PcSends)) return;
+            if (Link.OverRelay)
+            {
+                if (manual) ReportError("Could not send the picture", LinkText.NeedsLocal);
+                return;
+            }
             Task.Run(() => ClipboardImage.Encode(image, MaxPngBytes)).ContinueWith(encoded => Link.OnUi(() =>
             {
                 if (encoded.IsFaulted)
@@ -110,7 +115,7 @@ namespace Duet
                     return;
                 }
                 var clip = encoded.Result;
-                if (!Link.IsConnected) return;
+                if (!Link.IsConnected || Link.OverRelay) return;
                 if (clip.Png == null)
                 {
                     finished?.Invoke(false);
@@ -120,14 +125,13 @@ namespace Duet
                 var message = Json.Message("clipboardImage", "png", Convert.ToBase64String(clip.Png));
                 if (manual) message["manual"] = true;
                 sentImage = clip.Hash;
-                Link.Send(message);
-                finished?.Invoke(true);
+                if (Link.Send(message)) finished?.Invoke(true);
             }));
         }
 
         void OnClipboardImage(string base64, bool manual)
         {
-            if (string.IsNullOrEmpty(base64) || base64.Length > 1024 * 1024 || (!manual && !PhoneSends)) return;
+            if (Link.OverRelay || string.IsNullOrEmpty(base64) || base64.Length > 1024 * 1024 || (!manual && !PhoneSends)) return;
             Task.Run(() =>
             {
                 var png = Convert.FromBase64String(base64);
@@ -135,6 +139,7 @@ namespace Duet
                 return new ClipImage { Png = png, Hash = ClipboardImage.Hash(image), Image = image };
             }).ContinueWith(decoded => Link.OnUi(() =>
             {
+                if (!Link.IsConnected || Link.OverRelay) return;
                 if (decoded.IsFaulted)
                 {
                     Log.Write("clipboard image from the phone: " + Log.Describe(decoded.Exception));

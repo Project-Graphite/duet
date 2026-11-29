@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.status
 
+import com.projectgraphite.duet.core.RouteKind
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -118,7 +119,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
         policyAccess.value = notifications.isNotificationPolicyAccessGranted
     }
 
-    override fun connected(overBluetooth: Boolean) {
+    override fun connected(route: RouteKind) {
         host.post(status.value)
     }
 

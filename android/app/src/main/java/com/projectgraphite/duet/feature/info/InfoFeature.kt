@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.info
 
+import com.projectgraphite.duet.core.RouteKind
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -53,7 +54,7 @@ class InfoFeature(private val host: FeatureHost) : Feature {
         scope = null
     }
 
-    override fun connected(overBluetooth: Boolean) {
+    override fun connected(route: RouteKind) {
         reporting?.cancel()
         reporting = scope?.launch {
             while (isActive) {

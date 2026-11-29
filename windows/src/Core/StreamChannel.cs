@@ -52,6 +52,7 @@ namespace Duet
         readonly string kind;
         readonly IStreamReceiver receiver;
         readonly object gate = new object();
+        CancellationTokenSource opening;
         readonly LinkedList<Dictionary<string, object>> outgoing = new LinkedList<Dictionary<string, object>>();
         TlsChannel channel;
         volatile TlsChannel writable;
@@ -59,18 +60,21 @@ namespace Duet
         string closeReason;
         int ended;
 
-        public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, string fingerprint, IStreamReceiver receiver)
+        public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, string fingerprint, IStreamReceiver receiver, string relayPipe = null)
         {
             this.kind = kind;
             this.receiver = receiver;
+            RelayPipe = relayPipe;
+            if (relayPipe != null && route != null) opening = new CancellationTokenSource();
             new Thread(() => Run(firstLine, route, fingerprint)) { IsBackground = true, Name = "stream " + kind }.Start();
         }
 
         public bool HasEnded => ended == 1;
+        public string RelayPipe { get; }
 
         void Run(Dictionary<string, object> firstLine, Route route, string fingerprint)
         {
-            if (route == null || route.IsBluetooth)
+            if (route == null || route.Kind == RouteKind.Bluetooth || (route.Kind == RouteKind.Relay && !RelayRoom.AllowsStream(kind)))
             {
                 End(route == null ? "not-connected" : "needs-wifi", null);
                 return;
@@ -78,12 +82,20 @@ namespace Duet
             TlsChannel opened;
             try
             {
-                opened = TlsChannel.Open(route, Route.SessionService, fingerprint, 4000);
+                opened = TlsChannel.Open(route, Route.SessionService, fingerprint, 4000, opening?.Token ?? CancellationToken.None, HandshakeTimeoutMs);
             }
-            catch (Exception error) when (error is IOException || error is SocketException || error is AuthenticationException)
+            catch (Exception error) when (error is IOException || error is SocketException || error is AuthenticationException || error is ObjectDisposedException)
             {
-                End("connect-failed", error.Message);
+                End(closeReason ?? "connect-failed", error.Message);
                 return;
+            }
+            finally
+            {
+                lock (gate)
+                {
+                    opening?.Dispose();
+                    opening = null;
+                }
             }
             lock (gate)
             {
@@ -228,7 +240,9 @@ namespace Duet
         {
             lock (gate)
             {
-                if (closeReason == null) closeReason = reason;
+                if (closeReason != null || HasEnded) return;
+                closeReason = reason;
+                if (channel == null && opening != null) opening.Cancel();
                 channel?.Dispose();
             }
         }
