@@ -10,6 +10,7 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URISyntaxException
 import java.net.UnknownHostException
@@ -20,7 +21,7 @@ import java.util.Locale
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
-internal const val DEFAULT_RELAY_URL = ""
+internal const val STREAM_READY_MILLIS = 30_000
 
 internal fun relayAddress(value: String, debug: Boolean): URI? {
     val uri = try {
@@ -57,6 +58,7 @@ internal class RelayWebSocket(raw: Socket, address: URI, room: String) {
     private val sink: OutputStream
     private var fragmentedBinary = false
     private var closed = false
+    private var deadline: Long? = null
 
     init {
         require(RELAY_ROOM.matches(room))
@@ -80,21 +82,27 @@ internal class RelayWebSocket(raw: Socket, address: URI, room: String) {
         upgrade(address, room)
     }
 
-    fun awaitReady() {
-        socket.soTimeout = READY_TIMEOUT
+    fun awaitReady(timeoutMillis: Int = READY_TIMEOUT) {
+        deadline = System.nanoTime() + timeoutMillis * 1_000_000L
         val ready = ByteArrayOutputStream()
         var opcode = 1
-        while (true) {
-            val frame = receive() ?: throw IOException("Relay closed before ready")
-            if (frame.opcode != opcode || ready.size() + frame.payload.size > READY.length)
-                throw IOException("Invalid relay ready message")
-            ready.write(frame.payload)
-            if (frame.final) {
-                if (ready.toString("US-ASCII") != READY) throw IOException("Invalid relay ready message")
-                socket.soTimeout = PIPE_TIMEOUT
-                return
+        try {
+            while (true) {
+                val frame = receive() ?: throw IOException("Relay closed before ready")
+                if (frame.opcode != opcode || ready.size() + frame.payload.size > READY.length || (frame.payload.isEmpty() && !frame.final))
+                    throw IOException("Invalid relay ready message")
+                ready.write(frame.payload)
+                if (frame.final) {
+                    if (ready.toString("US-ASCII") != READY) throw IOException("Invalid relay ready message")
+                    deadline = null
+                    socket.soTimeout = PIPE_TIMEOUT
+                    return
+                }
+                opcode = 0
             }
-            opcode = 0
+        } catch (failed: IOException) {
+            socket.close()
+            throw failed
         }
     }
 
@@ -191,6 +199,11 @@ internal class RelayWebSocket(raw: Socket, address: URI, room: String) {
 
     private fun receive(): Frame? {
         while (true) {
+            deadline?.let {
+                val left = (it - System.nanoTime()) / 1_000_000
+                if (left <= 0) throw SocketTimeoutException("Relay did not become ready in time")
+                socket.soTimeout = left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }
             val first = source.read()
             if (first == -1) return null
             val second = source.readUnsignedByte()

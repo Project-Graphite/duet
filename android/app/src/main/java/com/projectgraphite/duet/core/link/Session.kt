@@ -6,6 +6,7 @@ import com.projectgraphite.duet.core.LOG_TAG
 
 import com.projectgraphite.duet.core.RouteKind
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -20,6 +21,7 @@ internal interface SessionStreamFeature : Feature {
     fun sessionChanged(session: Session?)
     fun receive(session: Session, type: String, body: JsonObject)
     fun stream(session: Session, type: String, body: JsonObject): suspend (Stream) -> Unit
+    fun pipeWanted(session: Session, type: String): Boolean
 }
 
 internal class Session(private val socket: SSLSocket, private val output: OutputStream, val pcId: String, val route: RouteKind, scope: CoroutineScope) {
@@ -29,12 +31,19 @@ internal class Session(private val socket: SSLSocket, private val output: Output
     private val pipesJob = Job(scope.coroutineContext[Job])
     private val pipes = CoroutineScope(scope.coroutineContext + pipesJob)
 
-    private val pipeRooms = ConcurrentHashMap.newKeySet<String>()
+    private val pipeRooms = ConcurrentHashMap<String, Job>()
+
+    val hasPipe get() = pipeRooms.isNotEmpty()
 
     fun openPipe(room: String, bridge: suspend () -> Unit) {
-        if (!pipeRooms.add(room)) return
-        pipes.launch { bridge() }.invokeOnCompletion { pipeRooms -= room }
+        if (pipeRooms.containsKey(room)) return
+        val pipe = pipes.launch(start = CoroutineStart.LAZY) { bridge() }
+        pipeRooms[room] = pipe
+        pipe.invokeOnCompletion { pipeRooms.remove(room, pipe) }
+        pipe.start()
     }
+
+    fun cancelPipes() = pipeRooms.values.forEach { it.cancel() }
 
     val endedBy: String? get() = cause.get()
 
@@ -76,3 +85,5 @@ internal class Session(private val socket: SSLSocket, private val output: Output
         socket.close()
     }
 }
+
+internal fun Map<Stream, Session>.ownedBy(session: Session) = filterValues { it === session }.keys

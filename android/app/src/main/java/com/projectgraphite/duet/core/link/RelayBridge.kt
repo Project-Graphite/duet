@@ -32,7 +32,7 @@ internal class RelayBridge {
                 }
                 try {
                     val webSocket = RelayWebSocket(remote, address, room)
-                    webSocket.awaitReady()
+                    if (pipe.stream == null) webSocket.awaitReady() else webSocket.awaitReady(STREAM_READY_MILLIS)
                     ensureActive()
                     val loopback = InetAddress.getByName("127.0.0.1")
                     local.bind(InetSocketAddress(loopback, 0))

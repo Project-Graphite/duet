@@ -65,7 +65,7 @@ internal data class PcKey(val key: String, val modifiers: List<String>, val t: S
 @Serializable
 internal data class PcText(val value: String, val t: String = "text")
 
-const val PC_SCREEN_AWAY_NOTE = "Away: lower quality, uses mobile data."
+const val PC_SCREEN_AWAY_NOTE = "Away: lower quality, may use mobile data."
 
 internal fun pcScreenReason(reason: String) = when (reason) {
     "disabled" -> "Allow PC screen on your PC."

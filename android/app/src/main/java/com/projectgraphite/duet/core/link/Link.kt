@@ -26,6 +26,7 @@ import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.SharedSetting
+import com.projectgraphite.duet.core.SetSetting
 import com.projectgraphite.duet.core.SharedSettings
 import com.projectgraphite.duet.core.TlsIdentity
 import com.projectgraphite.duet.core.TrustStore
@@ -50,6 +51,7 @@ import com.projectgraphite.duet.core.protocol.MessageRegistry
 import com.projectgraphite.duet.core.protocol.PROTOCOL_VERSION
 import com.projectgraphite.duet.core.protocol.Pong
 import com.projectgraphite.duet.core.protocol.Rejected
+import com.projectgraphite.duet.core.protocol.Unpaired
 import com.projectgraphite.duet.core.protocol.SESSION_PORT
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
@@ -104,8 +106,8 @@ import javax.net.ssl.SSLSocket
 
 const val NOTIFICATION_BUTTON = "notification.quickAction"
 
-const val AWAY_MODE = "link.away"
-const val RELAY_URL = "link.relayUrl"
+internal const val AWAY_MODE = "link.away"
+internal const val RELAY_URL = "link.relayUrl"
 
 internal val AWAY_STREAMS = setOf("pcScreen")
 
@@ -137,9 +139,15 @@ internal fun streamAdmission(
     disconnected: Boolean, sessionPc: String?, pcId: String, allowed: Set<String> = AWAY_STREAMS,
 ): String? = when {
     sessionBound && route == RouteKind.Bluetooth -> "needs-stream-route"
-    route == RouteKind.Relay && !pipeMatchesSession -> "needs-wifi"
-    route != RouteKind.Relay && activeRoute == RouteKind.Relay -> "needs-wifi"
+    route == RouteKind.Relay && !pipeMatchesSession -> if (sessionBound) "needs-stream-route" else "needs-wifi"
+    route != RouteKind.Relay && activeRoute == RouteKind.Relay -> if (sessionBound) "needs-stream-route" else "needs-wifi"
     else -> streamRefusal(route, type, disconnected, sessionPc, pcId, allowed)
+}
+
+internal fun disconnectRefusal(disconnected: Boolean, byPc: Boolean, route: RouteKind, resume: Boolean): String? = when {
+    !disconnected -> null
+    route == RouteKind.Relay -> "disconnected".takeUnless { byPc && resume }
+    else -> "disconnected".takeUnless { resume }
 }
 
 internal fun relayOpeningRefusal(type: String) = "needs-local".takeIf { type == "pair" || type == "discover" }
@@ -162,6 +170,7 @@ class Link(
     val bluetooth = BluetoothBridge(context)
     private val relay = RelayBridge()
     private val relaySessions = AtomicInteger()
+    internal val away = AwayChoices(context)
     val pairing = Pairing(context, trust)
     private val localNetworks = LocalNetworks(context)
     private val wifiLock = StreamWifiLock(context)
@@ -211,8 +220,8 @@ class Link(
         ) { transport, dropped, disconnected, byPc ->
             Triple(transport, dropped, if (!disconnected) null else if (byPc) DisconnectedOn.Pc else DisconnectedOn.Phone)
         },
-        combine(localNetworks.available, bluetooth.state, bluetooth.pairedWithComputer, nearbyAllowed, settings.values) { network, radio, bonded, nearby, values ->
-            listOf(network, radio == BluetoothState.Ready && bonded, nearby, awayAddress(values) != null)
+        combine(localNetworks.available, bluetooth.state, bluetooth.pairedWithComputer, nearbyAllowed, away.all) { network, radio, bonded, nearby, choices ->
+            listOf(network, radio == BluetoothState.Ready && bonded, nearby, choices.values.any { it.address() != null })
         },
     ) { (up, stay, paired, pending, handshaking), (transport, dropped, disconnectedOn), (network, bluetoothReady, nearby, away) ->
         linkStatus(LinkFacts(up, stay, paired, pending, handshaking, transport, dropped, disconnectedOn, network, bluetoothReady, nearby, away))
@@ -327,9 +336,19 @@ class Link(
     }
 
     fun forget(pcId: String) {
+        session.value?.takeIf { it.pcId == pcId }?.let { active ->
+            active.record("phone forgot this PC")
+            active.post(Unpaired())
+            active.finish()
+        }
         trust.remove(pcId)
+        away.remove(pcId)
         stopStreams(pcId, "phone forgot this PC")
-        scope?.launch { session.value?.takeIf { it.pcId == pcId }?.close("phone forgot this PC") }
+    }
+
+    fun setAway(pcId: String, on: Boolean) {
+        val active = session.value?.takeIf { it.pcId == pcId }
+        if (active != null) active.post(SetSetting(AWAY_MODE, JsonPrimitive(on))) else away.choose(pcId, on)
     }
 
     private fun stopStreams(pcId: String, cause: String) {
@@ -523,10 +542,10 @@ class Link(
             when {
                 pc == null -> output.writeMessage(Rejected("unknown-pc"))
                 !trust.verify(hello.pcId, hello.token) -> output.writeMessage(Rejected("bad-token"))
-                route == RouteKind.Relay && (pipe?.pcId != pc.id || awayAddress(settings.values.value) == null) -> output.writeMessage(Rejected("needs-local"))
-                preferences.disconnected.state.value && (route == RouteKind.Relay || !hello.resume) -> output.writeMessage(Rejected("disconnected"))
+                route == RouteKind.Relay && (pipe?.pcId != pc.id || awayAddress(pc.id) == null) -> output.writeMessage(Rejected("needs-local"))
+                disconnectRefusal(preferences.disconnected.state.value, disconnectedOnPc.state.value, route, hello.resume) != null -> output.writeMessage(Rejected("disconnected"))
                 else -> {
-                    if (hello.resume && route != RouteKind.Relay) preferences.disconnected.set(false)
+                    if (hello.resume) preferences.disconnected.set(false)
                     if (pc.name != hello.pcName) trust.rename(pc.id, hello.pcName)
                     runSession(socket, input, output, pc.id, route, ready)
                 }
@@ -540,7 +559,7 @@ class Link(
         val linkScope = scope ?: return
         val active = synchronized(session) {
             val previous = session.value
-            if (route == RouteKind.Relay && (preferences.disconnected.state.value || previous != null || awayAddress(settings.values.value) == null)) {
+            if (route == RouteKind.Relay && (preferences.disconnected.state.value || previous != null || awayAddress(pcId) == null)) {
                 return output.writeMessage(Rejected("needs-local"))
             }
             val next = Session(socket, output, pcId, route, linkScope)
@@ -551,7 +570,10 @@ class Link(
             session.value = next
             sessionStreamFeatures.forEach { it.sessionChanged(next) }
             previous?.close("replaced by a new session")
-            if (previous?.route == RouteKind.Relay) stopStreams(previous.pcId, "connection route changed")
+            previous?.let { outgoing ->
+                val ending = streams.ownedBy(outgoing)
+                linkScope.launch { ending.forEach { it.stop("replaced by a new session") } }
+            }
             reconnectWindow?.cancel()
             reconnecting.value = false
             _connectedRoute.value = route
@@ -587,7 +609,7 @@ class Link(
                     expectBack(pcId)
                     _connectedPc.value = null
                     _connectedRoute.value = null
-                    val ending = streams.filterValues { it === active }.keys
+                    val ending = streams.ownedBy(active)
                     ending.forEach { linkScope.launch { it.stop("session with the PC ended") } }
                     features.forEach { it.disconnected() }
                     "connection closed, connected PC cleared, ${ending.size} stream(s) of this PC told to stop, features told disconnected"
@@ -617,7 +639,11 @@ class Link(
                 stopStreams(active.pcId, "PC disconnected")
                 return false
             }
-            "settings", "setSetting" -> settings.receive(type, body)
+            "settings" -> {
+                receiveAway(active, body)
+                settings.receive(type, body)
+            }
+            "setSetting" -> settings.receive(type, body)
             else -> when (val owner = registry.sessionMessages[type]) {
                 is SessionStreamFeature -> owner.receive(active, type, body)
                 else -> owner?.receive(type, body)
@@ -643,12 +669,16 @@ class Link(
     private fun openRelayPipe(active: Session, request: RelayPipe) {
         if (active.route != RouteKind.Relay || !RELAY_ROOM.matches(request.room)) return
         val pc = trust.find(active.pcId) ?: return
-        val address = awayAddress(settings.values.value) ?: return
+        val address = awayAddress(pc.id) ?: return
         relayPipeRefusal(request.stream, awayStreams)?.let {
             active.post(RelayPipeRefused(request.room, it))
             return
         }
         if (request.room == relayRoom(pc.tokenHash)) return
+        if (active.hasPipe || (registry.streams[request.stream] as? SessionStreamFeature)?.pipeWanted(active, request.stream) != true) {
+            active.post(RelayPipeRefused(request.room, "unavailable"))
+            return
+        }
         val port = serverSocket?.localPort ?: return
         active.openPipe(request.room) {
             try {
@@ -663,14 +693,12 @@ class Link(
 
     private suspend fun watchRelay(port: Int) = coroutineScope {
         val attempts = mutableMapOf<String, Pair<RelayTarget, Job>>()
-        val targets = combine(trust.pcs, settings.values, localNetworks.defaultNetwork, localNetworks.available) { pcs, values, network, onWifi ->
-            val address = awayAddress(values)
-            if (address == null) emptyList()
-            else pcs.map { RelayTarget(it, address, network, onWifi) }
+        val targets = combine(trust.pcs, away.all, localNetworks.defaultNetwork, localNetworks.available) { pcs, choices, network, onWifi ->
+            pcs.mapNotNull { pc -> choices[pc.id]?.address()?.let { RelayTarget(pc, it, network, onWifi) } }
         }
-        combine(targets, session, preferences.disconnected.state) { available, active, disconnected ->
+        combine(targets, session, preferences.disconnected.state, disconnectedOnPc.state) { available, active, disconnected, byPc ->
             when (active?.route) {
-                null -> available.filter { !disconnected && it.network != null } to null
+                null -> available.filter { (!disconnected || byPc) && it.network != null } to null
                 RouteKind.Relay -> available.filter { it.pc.id == active.pcId } to active.pcId
                 else -> emptyList<RelayTarget>() to null
             }
@@ -692,7 +720,7 @@ class Link(
                     val room = relayRoom(target.pc.tokenHash)
                     var retry = 0
                     while (isActive) {
-                        if (!preferences.disconnected.state.value && session.value == null && awayAddress(settings.values.value) == target.address) {
+                        if ((!preferences.disconnected.state.value || disconnectedOnPc.state.value) && session.value == null && awayAddress(target.pc.id) == target.address) {
                             val established = relaySessions.get()
                             try {
                                 relay.bridge(target.address, room, port, RelayBridge.Pipe(target.pc.id))
@@ -709,8 +737,14 @@ class Link(
         }
     }
 
-    private fun awayAddress(values: Map<String, JsonPrimitive>): URI? =
-        values[RELAY_URL]?.content?.takeIf { values[AWAY_MODE]?.booleanOrNull == true }?.let { relayAddress(it, BuildConfig.DEBUG) }
+    private fun awayAddress(pcId: String): URI? = away.of(pcId).address()
+
+    private fun receiveAway(active: Session, body: JsonObject) {
+        val values = body["values"] as? JsonObject ?: return
+        val on = (values[AWAY_MODE] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+        val address = (values[RELAY_URL] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (away.receive(active.pcId, on, address)) active.post(SetSetting(AWAY_MODE, JsonPrimitive(away.of(active.pcId).on)))
+    }
 
     private fun nearbyGranted() = NEARBY_PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
@@ -721,8 +755,6 @@ class Link(
         const val RELAY_WIFI_DELAY_MILLIS = 20_000L
         const val RECONNECT_MILLIS = 45_000L
         val LINK_SETTINGS = listOf(
-            toggle(AWAY_MODE, "Away mode", Owner.Pc, false),
-            SharedSetting(RELAY_URL, "Relay address", Owner.Pc, JsonPrimitive(DEFAULT_RELAY_URL)),
             toggle("link.stopOnLock", "Stop when the PC locks or sleeps", Owner.Pc, false),
             pick(
                 NOTIFICATION_BUTTON, "Notification button", choice("audio", "Play audio"),

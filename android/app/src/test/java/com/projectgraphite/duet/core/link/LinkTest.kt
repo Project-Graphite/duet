@@ -73,11 +73,21 @@ class LinkTest {
     @Test
     fun aSessionBoundStreamIsAcceptedOnAMatchingRelayPipeAndRefusedOnBluetoothOrAWrongSession() {
         assertEquals(null, streamAdmission(RouteKind.Relay, "pcScreen", true, true, RouteKind.Relay, false, "7f3c", "7f3c"))
-        assertEquals("needs-wifi", streamAdmission(RouteKind.Relay, "pcScreen", true, false, RouteKind.Relay, false, "7f3c", "7f3c"))
+        assertEquals("needs-stream-route", streamAdmission(RouteKind.Relay, "pcScreen", true, false, RouteKind.Relay, false, "7f3c", "7f3c"))
         assertEquals("no-session", streamAdmission(RouteKind.Relay, "pcScreen", true, true, RouteKind.Relay, false, "a1b2", "7f3c"))
         assertEquals("needs-wifi", streamAdmission(RouteKind.Relay, "screen", true, true, RouteKind.Relay, false, "7f3c", "7f3c"))
         assertEquals("needs-stream-route", streamAdmission(RouteKind.Bluetooth, "pcScreen", true, false, RouteKind.Bluetooth, false, "7f3c", "7f3c"))
-        assertEquals("needs-wifi", streamAdmission(RouteKind.WiFi, "pcScreen", true, false, RouteKind.Relay, false, "7f3c", "7f3c"))
+        assertEquals("needs-stream-route", streamAdmission(RouteKind.WiFi, "pcScreen", true, false, RouteKind.Relay, false, "7f3c", "7f3c"))
         assertEquals(null, streamAdmission(RouteKind.WiFi, "pcScreen", true, false, RouteKind.WiFi, false, "7f3c", "7f3c"))
+    }
+
+    @Test
+    fun aDisconnectMadeOnThePcNeverStopsThePhoneFromWaitingInTheRelayRoom() {
+        assertEquals(null, disconnectRefusal(false, false, RouteKind.Relay, false))
+        assertEquals("disconnected", disconnectRefusal(true, false, RouteKind.Relay, true))
+        assertEquals("disconnected", disconnectRefusal(true, true, RouteKind.Relay, false))
+        assertEquals(null, disconnectRefusal(true, true, RouteKind.Relay, true))
+        assertEquals("disconnected", disconnectRefusal(true, true, RouteKind.WiFi, false))
+        assertEquals(null, disconnectRefusal(true, false, RouteKind.WiFi, true))
     }
 }

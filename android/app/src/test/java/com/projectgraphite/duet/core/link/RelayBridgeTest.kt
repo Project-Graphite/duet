@@ -161,6 +161,48 @@ class RelayBridgeTest {
         }
     }
 
+    @Test(timeout = 10_000)
+    fun aRelayThatKeepsPingingCannotHoldTheReadyWaitPastItsDeadline() = runBlocking {
+        server().use { relay ->
+            val client = async(Dispatchers.IO) {
+                Socket().use {
+                    val ws = RelayWebSocket(it, address(relay), room)
+                    assertThrows(SocketTimeoutException::class.java) { ws.awaitReady(600) }
+                    assertTrue(it.isClosed)
+                }
+            }
+            relay.accept().use { peer ->
+                upgrade(peer)
+                try {
+                    while (true) {
+                        peer.getOutputStream().frame(0x89, byteArrayOf(1))
+                        Thread.sleep(100)
+                    }
+                } catch (closed: IOException) {
+                }
+            }
+            client.await()
+        }
+    }
+
+    @Test(timeout = 10_000)
+    fun aReadyFragmentWithNoPayloadFailsTheHandshake() = runBlocking {
+        server().use { relay ->
+            val client = async(Dispatchers.IO) {
+                Socket().use {
+                    val ws = RelayWebSocket(it, address(relay), room)
+                    val failure = assertThrows(IOException::class.java, ws::awaitReady)
+                    assertEquals("Invalid relay ready message", failure.message)
+                }
+            }
+            relay.accept().use {
+                upgrade(it)
+                it.getOutputStream().frame(0x01, ByteArray(0))
+            }
+            client.await()
+        }
+    }
+
     private fun server() = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 2_000 }
 
     private fun address(relay: ServerSocket) = URI("ws://127.0.0.1:${relay.localPort}/")

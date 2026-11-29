@@ -22,7 +22,7 @@ class LinkStatusTest {
     fun relayShowsAwayAndKeepsControlActionsAvailable() {
         val status = linkStatus(waiting.copy(route = RouteKind.Relay, localNetwork = false, awayEnabled = true))
         assertEquals("Connected · Away", status.label)
-        assertEquals("Over the internet. Streaming and files need the same network.", status.detail)
+        assertEquals("Over the internet. Audio, phone screen, camera and files need the same network.", status.detail)
         assertEquals(null, status.unavailable)
         assertEquals("Needs the same network", status.localUnavailable)
         assertEquals(LinkStatus(LinkState.Waiting), linkStatus(waiting.copy(localNetwork = false, nearbyAllowed = false, awayEnabled = true)))

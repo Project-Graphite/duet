@@ -82,6 +82,7 @@ class ProtocolTest {
         assertEquals("""{"level":82,"charging":true,"t":"battery"}""", DuetJson.encodeToString(Battery(82, true)))
         assertEquals("""{"t":"pong"}""", DuetJson.encodeToString(Pong()))
         assertEquals("""{"t":"disconnect"}""", DuetJson.encodeToString(Disconnect()))
+        assertEquals("""{"t":"unpaired"}""", DuetJson.encodeToString(Unpaired()))
         assertEquals("""{"text":"hi","t":"clipboard"}""", DuetJson.encodeToString(Clipboard("hi")))
         assertEquals("""{"on":true,"t":"audioRequest"}""", DuetJson.encodeToString(AudioRequest(true)))
         assertEquals("""{"on":false,"t":"screenRequest"}""", DuetJson.encodeToString(ScreenRequest(false)))

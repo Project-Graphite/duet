@@ -82,6 +82,9 @@ data class BitrateControl(val value: Int) {
 data class Disconnect(val t: String = "disconnect")
 
 @Serializable
+data class Unpaired(val t: String = "unpaired")
+
+@Serializable
 data class Paired(val token: String, val t: String = "paired")
 
 @Serializable

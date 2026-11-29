@@ -5,7 +5,7 @@ import android.os.Build
 
 const val NEEDS_LOCAL = "Needs the same network"
 
-private const val AWAY_DETAIL = "Over the internet. Streaming and files need the same network."
+private const val AWAY_DETAIL = "Over the internet. Audio, phone screen, camera and files need the same network."
 
 enum class LinkState(val label: String) {
     NotPaired("Not paired"),

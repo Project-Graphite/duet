@@ -181,6 +181,9 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         if (status.value.showing && outbox.trySend(line).isFailure) finish("connection-lost", notifyPc = true)
     }
 
+    @Synchronized
+    override fun pipeWanted(session: Session, type: String) = peer === session && current?.stream == null && current != null
+
     override fun stream(session: Session, type: String, body: JsonObject): suspend (Stream) -> Unit {
         val request = body.decode<PcScreenOpen>()
         return { serve(session, it, request) }
@@ -271,6 +274,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         current = null
         viewing.timeout.cancel()
         viewing.outbox?.cancel()
+        viewing.authorization.peer.cancelPipes()
         if (notifyPc) {
             stoppedLocally = viewing.id
             viewing.authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStop(viewing.id)))

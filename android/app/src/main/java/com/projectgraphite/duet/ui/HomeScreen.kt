@@ -268,7 +268,7 @@ private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, 
                 setEditing(true)
                 close()
             }
-            if (status.state == LinkState.Connected) {
+            if (status.state != LinkState.Disconnected) {
                 ActionRow("Disconnect", DuetIcons.power) {
                     link.disconnect()
                     close()

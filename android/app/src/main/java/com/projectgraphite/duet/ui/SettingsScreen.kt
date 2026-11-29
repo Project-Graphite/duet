@@ -20,8 +20,7 @@ import com.projectgraphite.duet.core.LocalToggle
 import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.BuildConfig
-import com.projectgraphite.duet.core.link.AWAY_MODE
-import com.projectgraphite.duet.core.link.RELAY_URL
+import com.projectgraphite.duet.core.link.AwayChoice
 import com.projectgraphite.duet.core.link.relayAddress
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
@@ -59,6 +58,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
     val update by remember { context.feature<UpdatesFeature>() }.state.collectAsState()
     val needs = rememberNeeds(link, resumeCount, homes)
     val connected = status.state == LinkState.Connected
+    val awayChoices by link.away.all.collectAsState()
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
 
     PageScaffold("Settings", back) {
@@ -78,21 +78,20 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             if (pcs.isEmpty()) add { Text("No paired PC yet.", style = TypeScale.small, color = Duet.colors.textMuted) }
             add { ToggleRow("Stay available", "Keeps Duet reachable in the background.", stayAvailable) { link.preferences.stayAvailable.set(it) } }
             link.settings.declared("link.stopOnLock")?.let { add { SettingRow(it, values[it.id], connected, "Connect to your PC to change this.".takeIf { !connected }) { value -> link.settings.change(it.id, value) } } }
-            link.settings.declared(AWAY_MODE)?.let { setting ->
-                val address = values[RELAY_URL]?.content.orEmpty()
-                val valid = relayAddress(address, BuildConfig.DEBUG) != null
+            pcs.forEach { paired ->
+                val choice = awayChoices[paired.id] ?: AwayChoice()
+                val valid = relayAddress(choice.relayUrl, BuildConfig.DEBUG) != null
                 val detail = when {
-                    address.isEmpty() -> "No relay address yet."
+                    choice.relayUrl.isEmpty() -> "No relay address yet. Set it in Duet on your PC."
                     !valid -> "Invalid relay address."
-                    !connected -> "Connect to your PC to change this."
                     else -> "Stay connected over the internet when the phone and PC are on different networks."
                 }
-                add { SettingRow(setting, values[setting.id], connected && valid, detail) { link.settings.change(setting.id, it) } }
+                add { ToggleRow("Away mode for ${paired.name}", detail, choice.on, valid || choice.on) { link.setAway(paired.id, it) } }
                 if (valid) {
                     add {
                         Column {
                             Text("Relay address", style = TypeScale.bodyStrong)
-                            Text(address, style = TypeScale.small, color = Duet.colors.textMuted)
+                            Text(choice.relayUrl, style = TypeScale.small, color = Duet.colors.textMuted)
                         }
                     }
                 }
