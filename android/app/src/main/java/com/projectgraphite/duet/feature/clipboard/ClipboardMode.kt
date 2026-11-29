@@ -6,7 +6,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 const val CLIPBOARD_MODE = "clipboard.mode"
-const val MANUAL_CLIPBOARD_NOTE = "Phone to PC clipboard is manual while this is on."
+const val MANUAL_CLIPBOARD_NOTE = "Phone to PC is manual while Safe for banking apps is on: select text and choose Copy to PC, or use Send clipboard."
 
 fun Map<String, JsonPrimitive>.phoneToPcIsManual() = this[BANKING_SAFE]?.booleanOrNull == true && this[CLIPBOARD_MODE]?.let(ClipboardMode::of)?.toPc == true
 

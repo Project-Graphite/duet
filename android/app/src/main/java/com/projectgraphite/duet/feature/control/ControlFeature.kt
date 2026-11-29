@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.projectgraphite.duet.core.Control
@@ -51,6 +52,8 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
     @Volatile private var started = false
     @Volatile private var inSession = false
     @Volatile private var watchesCopies = false
+    private val retry = Runnable { refresh() }
+    private var unhiddenAt = 0L
     private val bankingSafe get() = host.settings.isOn(BANKING_SAFE)
     val copyWatching get() = watchesCopies && active.value && !bankingSafe
 
@@ -154,6 +157,8 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
             if (!listed) {
                 service = null
                 _active.value = false
+                main.removeCallbacks(retry)
+                if (SystemClock.uptimeMillis() - unhiddenAt < UNHIDE_MILLIS) main.postDelayed(retry, 200)
                 return switchOn(enabled)
             }
             _active.value = service != null
@@ -178,6 +183,7 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
         val manager = context.packageManager
         val state = if (visible) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         if (manager.getComponentEnabledSetting(component) != state) {
+            if (visible) unhiddenAt = SystemClock.uptimeMillis()
             manager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
         }
     }

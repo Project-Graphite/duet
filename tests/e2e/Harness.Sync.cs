@@ -193,7 +193,7 @@ namespace Duet.E2E
             {
                 await RenderPages("banking", "Phone", "Clipboard", "Screen");
                 Navigate(window, "Clipboard");
-                Expect(OnPage<TextBlock>(window, "ModeNote").Text.Contains("Phone to PC is manual while Safe for banking apps is on on the phone."), "the Clipboard view explains manual phone-to-PC copying");
+                Expect(OnPage<TextBlock>(window, "ModeNote").Text.Contains("Phone to PC is manual while Safe for banking apps is on: on the phone, select text and choose Copy to PC, or use Send clipboard."), "the Clipboard view explains manual phone-to-PC copying");
 
                 Navigate(window, "Screen");
                 Expect(OnPage<TextBlock>(window, "ControlText").Visibility == Visibility.Visible &&
