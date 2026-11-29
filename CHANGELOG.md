@@ -3,6 +3,20 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.0.2 - 2026-11-29
+
+### Changed
+
+- **Motion on both apps:** page and tab transitions, hover and press feedback, sections that open
+  smoothly, sliding switches and choices, and status changes that fade. Each app follows its
+  system's animation setting.
+- **On Windows:** outlined main buttons, page titles and content aligned on every page, Settings
+  controls in one column, one state line per view, an even quick-actions grid, a list-style Calls
+  widget and a centred dial pad.
+- **On the phone:** one "things to finish" row instead of stacked permission cards, equal-height
+  widgets side by side, one status line on feature pages, a clear selected option, disabled
+  switches that say why, the PC tab kept while paired, and a compact header in landscape.
+
 ## 2.0.1 - 2026-11-28
 
 ### Changed
