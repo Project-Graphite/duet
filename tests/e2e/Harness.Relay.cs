@@ -30,8 +30,13 @@ namespace Duet.E2E
             if (fake == null) await FakePair();
             using (var server = new FakeRelay())
             {
+                await RenderRelaySettings("empty", null);
+                await RenderRelaySettings("empty-open", null, true);
+                await RenderRelaySettings("invalid", "example.invalid");
                 Expect(!link.Away.Set(true), "Away mode disabled without a relay address");
                 Expect(link.RelayAddress.Set(server.Url.AbsoluteUri) && link.Away.Set(true), "Away enabled with a loopback relay address");
+                await RenderRelaySettings("valid", null);
+                await RenderRelaySettings("valid-open", null, true);
                 await PcSettings("relay address and Away mode over Wi-Fi", settings => settings.Bool("link.away") && settings.Str("link.relayUrl") == server.Url.GetLeftPart(UriPartial.Authority));
                 Expect(Settings.Load().Away && server.Joins == 0, "Away persisted without dialling while Wi-Fi is active");
                 fake.PauseWiFi();
@@ -51,6 +56,7 @@ namespace Duet.E2E
                     Expect(LinkText.Detail(link) == "Over the internet. Streaming and files need the same network." && link.Phone.Port == oldPort, "the Away detail and saved Wi-Fi address");
                     await RelayControlFeatures();
                     await RelayRefusals(server);
+                    await RenderPages("away", "Overview", "Settings", "Clipboard", "Photos", "Screen", "PC screen");
                     RelayRoom.Streams.Add(AwayStream);
                     try { await RelayStream(server); }
                     finally { RelayRoom.Streams.Remove(AwayStream); }
@@ -88,6 +94,7 @@ namespace Duet.E2E
                     pcScreenPipe?.Item1.Dispose();
                     away?.Dispose();
                     Of<PcScreenFeature>().SetEnabled(false);
+                    pcScreenHost.Capture = null;
                     link.Settings.PcScreenQuality = "balanced";
                     if (paused) fake.ResumeWiFi();
                     link.Away.Set(false);

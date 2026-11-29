@@ -111,11 +111,11 @@ namespace Duet
 
         protected bool RequireLocal()
         {
-            if (Link.OverRelay) ShowEmpty(LinkText.NeedsLocal);
+            if (Link.OverRelay) ShowEmpty(LinkText.NeedsLocal, "Connect your phone and PC to the same network to use this.", "Info");
             else if (Equals(Find<ContentControl>("EmptyState").Content, LinkText.NeedsLocal)) ShowEmpty(null);
             if (Find<ToggleButton>("SettingsButton") is ToggleButton settings)
             {
-                settings.IsEnabled = !Link.OverRelay;
+                settings.Visibility = Link.OverRelay ? Visibility.Collapsed : Visibility.Visible;
                 if (Link.OverRelay)
                 {
                     settings.IsChecked = false;

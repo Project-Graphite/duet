@@ -83,7 +83,7 @@ namespace Duet
             storage = files.Storage;
             list = Find<ListBox>("StorageList");
             field = Find<TextBox>("NameField");
-            Find<Button>("ChooseButton").Content = "Send files…";
+            Find<Button>("ChooseButton").Content = "Send files";
             Find<Button>("ChooseButton").ToolTip = Design.Tip("Send files to Downloads/Duet on your phone", null);
             Design.SetGlyph(Find<Button>("ChooseButton"), (Geometry)Design.Shared["Icon.Upload"]);
             Find<Button>("RefreshButton").ToolTip = Design.Tip("Refresh", "F5");

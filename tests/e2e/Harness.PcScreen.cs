@@ -35,6 +35,7 @@ namespace Duet.E2E
         {
             var screen = Of<PcScreenFeature>();
             Expect(!screen.Enabled && pcScreenHost.Capture == null, "PC screen permission defaults to off");
+            await RenderPages("pcscreen-off", "PC screen");
             fakeSession.Write(Json.Message("setSetting", "id", "pcScreen.enabled", "value", true));
             fakeSession.Write(PcRequest(1));
             var disabled = await PcState(1);
@@ -45,12 +46,14 @@ namespace Duet.E2E
             var enabled = await PcState();
             Expect(enabled.Bool("enabled") && enabled.TryGetValue("monitors", out var reported) && reported is object[] monitors && monitors.Length == 1,
                 "local permission advertises the fake display");
+            await RenderPages("pcscreen-idle", "PC screen");
             fakeSession.Write(PcRequest(1));
             await CheckPcBackpressure();
             await CheckPcTeardown();
 
             using (var stream = await OpenPcCapture(2))
             {
+                await RenderPages("pcscreen-viewed", "PC screen", "Overview");
                 var config = await ReadPcPacket(stream);
                 var key = await ReadPcPacket(stream);
                 Expect(config.Flags == PacketFlags.Config && key.Flags == PacketFlags.KeyFrame && config.Pts == key.Pts &&

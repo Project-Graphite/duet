@@ -98,7 +98,7 @@ namespace Duet
             Notify();
         }
 
-        public override FeatureAction Quick => Link.OverRelay ? null : new FeatureAction("Play phone audio", Start);
+        public override FeatureAction Quick => Link.OverRelay ? null : new FeatureAction("Play audio", Start);
 
         public async void Start()
         {

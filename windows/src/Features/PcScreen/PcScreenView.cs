@@ -10,11 +10,12 @@ namespace Duet
     {
         const string Permission = "Allow this phone to view and control this PC";
         static readonly string Layout = ViewFrame.Xaml("PC screen", ViewFrame.Sheet(
-            ViewFrame.SwitchRow("Allow", Permission)
+            ViewFrame.SwitchRow("Allow", Permission, "The phone asks for its screen lock before each session. A small window on this PC shows while it is viewing.", true)
+            + "<Border x:Name='QualityRows' BorderThickness='0,1,0,0' BorderBrush='{DynamicResource Outline}'><StackPanel>"
             + ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
-            + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true))
-            + "<TextBlock x:Name='AwayNote' Style='{DynamicResource Muted}' Margin='0,12,0,0' Visibility='Collapsed'/>", "Stop");
+            + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true)
+            + "<TextBlock x:Name='AwayNote' Style='{DynamicResource Muted}' Margin='0,0,0,12' Visibility='Collapsed'/></StackPanel></Border>"), "Stop");
 
         readonly PcScreenFeature screen;
 
@@ -33,8 +34,9 @@ namespace Duet
             var toggle = Find<ToggleButton>("Allow");
             toggle.IsEnabled = Link.Phone != null;
             toggle.IsChecked = screen.Enabled;
-            Status(screen.Status, screen.Active ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
+            Status(screen.Enabled ? screen.Status : null, screen.Active ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             ShowAction("Stop", screen.StopAction);
+            Show("QualityRows", screen.Enabled);
             Text("AwayNote", PcScreenFeature.AwayNote);
             Show("AwayNote", Link.OverRelay);
         }

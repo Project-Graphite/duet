@@ -256,7 +256,7 @@ namespace Duet
             var state = link.State;
             if (!Equals(badge.Content, LinkText.State(link))) Design.Settle(badge);
             badge.Content = LinkText.State(link);
-            var cardShown = current == overview && (!link.IsConnected || link.OverBluetooth);
+            var cardShown = current == overview && (!link.IsConnected || link.OverBluetooth || link.OverRelay);
             badge.Visibility = cardShown ? Visibility.Collapsed : Visibility.Visible;
             badge.SetResourceReference(ForegroundProperty, LinkText.Tone(link));
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }

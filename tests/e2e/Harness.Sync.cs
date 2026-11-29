@@ -191,6 +191,7 @@ namespace Duet.E2E
             link.Settings.ClipboardMode = "both";
             try
             {
+                await RenderPages("banking", "Phone", "Clipboard", "Screen");
                 Navigate(window, "Clipboard");
                 Expect(OnPage<TextBlock>(window, "ModeNote").Text.Contains("Phone to PC is manual while Safe for banking apps is on on the phone."), "the Clipboard view explains manual phone-to-PC copying");
 

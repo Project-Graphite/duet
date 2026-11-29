@@ -37,7 +37,7 @@ namespace Duet
       </StackPanel>
     </DockPanel>
   </Border>
-  <WrapPanel x:Name='ActionBar' Margin='0,0,0,12'/>
+  <ContentControl x:Name='ActionBar' Margin='0,0,0,12' Focusable='False'/>
   <TextBlock x:Name='ArrangeHint' Style='{DynamicResource Muted}' Margin='0,0,0,12' Visibility='Collapsed' Text='Drag widgets or use the arrows; the size button cycles small, wide, tall and large; the eye shows or hides one.'/>
   <duet:DashboardPanel x:Name='Widgets'/>
 </StackPanel>";
@@ -82,12 +82,14 @@ namespace Duet
                 var opener = hasPage(feature) ? () => open(feature) : (Action)null;
                 widgets.Add(Build(new Widget { Id = feature.Id, Title = feature.WidgetTitle, DefaultSize = feature.WidgetSize, Shown = () => feature.WidgetShown, Loading = () => feature.WidgetLoading, Empty = () => feature.WidgetEmpty, Body = body }, feature.Glyph, opener));
             }
+            var actions = new ActionRow(Look("Chip"));
+            Find<ContentControl>("ActionBar").Content = actions;
             foreach (var feature in features.Where(feature => feature.Title != null))
             {
-                var chip = new Button { Style = Look("Chip"), Margin = new Thickness(0, 0, 8, 8), VerticalAlignment = VerticalAlignment.Center };
+                var chip = new Button { Style = Look("Chip"), Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
                 Design.SetGlyph(chip, (Geometry)Design.Shared["Icon." + feature.Glyph]);
                 chip.Click += (s, e) => (feature.MainAction ?? feature.Quick)?.Run();
-                Find<WrapPanel>("ActionBar").Children.Add(chip);
+                actions.Add(chip);
                 quick.Add(Tuple.Create(feature, chip));
             }
             Order();

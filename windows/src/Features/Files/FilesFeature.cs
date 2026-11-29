@@ -24,7 +24,7 @@ namespace Duet
         public override IEnumerable<FeatureAction> TrayItems()
         {
             if (!Link.IsConnected || Link.OverRelay) yield break;
-            yield return new FeatureAction("Send files…", ChooseFiles);
+            yield return new FeatureAction("Send files", ChooseFiles);
         }
 
         public override System.Windows.FrameworkElement CreateView() => new FilesView(Link, this);

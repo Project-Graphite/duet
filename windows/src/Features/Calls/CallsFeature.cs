@@ -73,6 +73,7 @@ namespace Duet
         public override string Title => "Calls";
         public override string Glyph => "Call";
         public override string WidgetSize => "small";
+        public override string WidgetEmpty => History.Count == 0 && !LoadingLog && State == "idle" ? "No recent calls" : null;
         public override bool Active => State != "idle";
         public override string Status => State == "ringing" ? "Ringing · " + Caller : State == "active" ? "On a call · " + Caller : null;
 

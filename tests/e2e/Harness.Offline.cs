@@ -100,7 +100,7 @@ namespace Duet.E2E
                 Expect(OnPage<ListBox>(window, "NotificationList").Items.Count == 1, "the notification on the Notifications page");
                 Snapshot(window, "06-notifications");
                 var tray = string.Join(" | ", features.Groups.Select(group => string.Join(", ", group.SelectMany(feature => feature.TrayItems()).Select(item => item.Label))).Where(labels => labels.Length > 0));
-                Expect(tray == "Show screen, Play audio | Send files…, Send clipboard now, Stop ringing | Mirror over USB", "the tray items, got " + tray);
+                Expect(tray == "Show screen, Play audio | Send files, Send clipboard, Stop ringing | Mirror over USB", "the tray items, got " + tray);
                 fakeSession.Write(Json.Message("notificationRemoved", "key", "e2e"));
                 fakeSession.Write(Json.Message("ringState", "ringing", false));
                 await Until("the notification to be removed", () => OnPage<ListBox>(window, "NotificationList").Items.Count == 0 && !Of<RingFeature>().Ringing, 5);

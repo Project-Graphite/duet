@@ -41,6 +41,7 @@ namespace Duet.E2E
                             settings.IsChecked = false;
                             Click(settings);
                         }
+                        if (theme == "dark" && only.Count == 0) await FillCheck(window);
                         if (only.Count == 0 || only.Contains("Palette", StringComparer.OrdinalIgnoreCase))
                         {
                             var palette = (CommandPalette)Root(window).FindName("OverlayPalette");

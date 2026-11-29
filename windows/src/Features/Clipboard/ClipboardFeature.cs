@@ -70,7 +70,7 @@ namespace Duet
         public override IEnumerable<FeatureAction> TrayItems()
         {
             if (!Link.IsConnected) yield break;
-            yield return new FeatureAction("Send clipboard now", SendClipboard);
+            yield return new FeatureAction("Send clipboard", SendClipboard);
         }
 
         public override System.Windows.FrameworkElement CreateView() => new ClipboardView(Link, this);
@@ -185,7 +185,7 @@ namespace Duet
             if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, text.Length + (text.Length == 1 ? " character is" : " characters are") + " on the clipboard.");
         }
 
-        public override FeatureAction Quick => new FeatureAction("Send clipboard now", SendClipboard);
+        public override FeatureAction Quick => new FeatureAction("Send clipboard", SendClipboard);
 
         public void SendClipboard()
         {

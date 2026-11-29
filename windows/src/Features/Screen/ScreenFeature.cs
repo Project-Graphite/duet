@@ -199,7 +199,7 @@ namespace Duet
             Notify();
         }
 
-        public override FeatureAction Quick => Link.OverRelay ? null : new FeatureAction("Show phone screen", Start);
+        public override FeatureAction Quick => Link.OverRelay ? null : new FeatureAction("Show screen", Start);
 
         public void Start()
         {

@@ -146,7 +146,7 @@ namespace Duet
             }
         }
 
-        public override FeatureAction MainAction => !Link.OverRelay && State == CameraState.Off ? new FeatureAction("Turn on camera", () => Enabled.Set(true)) : null;
+        public override FeatureAction MainAction => !Link.OverRelay && State == CameraState.Off ? new FeatureAction("Camera", () => Enabled.Set(true)) : null;
 
         public override System.Windows.FrameworkElement CreateView() => new CameraView(Link, this);
 

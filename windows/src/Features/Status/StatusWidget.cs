@@ -41,7 +41,7 @@ namespace Duet
             Options("DndOptions", "Do not disturb", new[] { Tuple.Create("Off", "off"), Tuple.Create("Priority", "priority"), Tuple.Create("Alarms", "alarms"), Tuple.Create("Silent", "silent") }, status.Dnd);
         }
 
-        static string Bars(int level) => new string('▮', level) + new string('▯', 4 - level);
+        static string Bars(int level) => new[] { "None", "Weak", "Fair", "Good", "Strong" }[level];
 
         public override void Render()
         {

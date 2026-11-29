@@ -32,9 +32,6 @@ namespace Duet
       </Border>"
             + ViewFrame.SettingRow("Connect over", ViewFrame.Segments("ConnectOptions")) + @"
       <TextBlock x:Name='ConnectNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
-            + ViewFrame.SettingRow("Relay address", "<DockPanel Grid.Column='1' Margin='12,0,0,0'><Button x:Name='SaveRelayAddress' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='Save' Margin='8,0,0,0'/><TextBox x:Name='RelayAddress' Style='{DynamicResource Field}' MinWidth='240' AutomationProperties.Name='Relay address'/></DockPanel>") + @"
-      <TextBlock x:Name='RelayNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
-            + ViewFrame.SwitchRow("AwaySwitch", "Away mode", "Stay connected over the internet when the phone and PC are on different networks.")
             + ViewFrame.SwitchRow("LockSwitch", "Stop when the PC locks or sleeps") + @"
       <Border x:Name='ForgetRow' Style='{DynamicResource SettingRow}' BorderThickness='0'>
         <Grid>
@@ -53,6 +50,19 @@ namespace Duet
           <Button x:Name='ForgetNoButton' Style='{DynamicResource Button}' Content='Cancel'/>
         </WrapPanel>
       </StackPanel>") + @"
+  <TextBlock Style='{DynamicResource Section}' Text='Away'/>"
+            + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail) + @"
+      <Border Style='{DynamicResource SettingRow}' BorderThickness='0'>
+        <Expander x:Name='RelayDisclosure' Style='{DynamicResource Disclosure}' Header='Relay address'>
+          <StackPanel>
+            <DockPanel>
+              <Button x:Name='SaveRelayAddress' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='Save' Margin='8,0,0,0'/>
+              <TextBox x:Name='RelayAddress' Style='{DynamicResource Field}' AutomationProperties.Name='Relay address'/>
+            </DockPanel>
+            <TextBlock x:Name='RelayNote' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>
+          </StackPanel>
+        </Expander>
+      </Border>") + @"
   <Border Style='{DynamicResource SettingsSheet}'>
     <StackPanel>
       <Border Style='{DynamicResource SettingRow}'>
@@ -75,6 +85,7 @@ namespace Duet
       </Border>
     </StackPanel>
   </Border>");
+        const string AwayDetail = "Stay connected over the internet when the phone and PC are on different networks.";
         string shownRelay;
         readonly Page[] hosted;
         readonly List<Tuple<PopupKind, ToggleButton>> popupSwitches = new List<Tuple<PopupKind, ToggleButton>>();
@@ -105,7 +116,13 @@ namespace Duet
                 link.RelayAddress.Set(address.Text.Trim());
                 address.Text = shownRelay = settings.RelayUrl;
             });
-            Toggle("AwaySwitch", settings.Away, on => link.Away.Set(on));
+            Toggle("AwaySwitch", settings.Away, on =>
+            {
+                if (link.Away.Set(on)) return;
+                Find<Expander>("RelayDisclosure").IsExpanded = true;
+                address.Focus();
+                RenderRelaySettings();
+            });
             Toggle("StartupSwitch", StartupShortcut.Exists, on =>
             {
                 if (on) StartupShortcut.Create();
@@ -190,12 +207,16 @@ namespace Duet
             }
             var draft = field.Text.Trim();
             var valid = draft.Length == 0 || RelayRoom.TryUrl(draft, out _);
+            var usable = RelayRoom.TryUrl(saved, out var savedUrl);
             var switchControl = Find<ToggleButton>("AwaySwitch");
-            switchControl.IsEnabled = RelayRoom.TryUrl(saved, out _);
-            switchControl.IsChecked = switchControl.IsEnabled && Link.Settings.Away;
+            switchControl.IsChecked = usable && Link.Settings.Away;
+            switchControl.Tag = usable ? AwayDetail : "Add a relay address below first.";
+            var disclosure = Find<Expander>("RelayDisclosure");
+            disclosure.Tag = usable ? savedUrl.Authority : "Not set";
+            if (!valid) disclosure.IsExpanded = true;
             Find<Button>("SaveRelayAddress").IsEnabled = valid && draft != saved;
-            Text("RelayNote", !valid ? "Invalid relay address." : saved.Length == 0 ? "No relay address yet." : "");
-            Show("RelayNote", !valid || saved.Length == 0);
+            Text("RelayNote", "Invalid relay address.");
+            Show("RelayNote", !valid);
         }
     }
 }
