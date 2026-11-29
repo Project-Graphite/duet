@@ -17,6 +17,7 @@ typedef struct DuetVideo DuetVideo;
 typedef struct DuetAudio DuetAudio;
 typedef struct DuetCamera DuetCamera;
 typedef struct DuetDesktopCapture DuetDesktopCapture;
+typedef struct DuetEncoder DuetEncoder;
 
 enum {
     DUET_PACKET_CODEC_CONFIG = 1,
@@ -89,6 +90,11 @@ DUET_MEDIA_API int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32
     DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture);
 DUET_MEDIA_API void DuetDesktopKeyFrame(DuetDesktopCapture* capture);
 DUET_MEDIA_API void DuetDesktopStop(DuetDesktopCapture* capture);
+
+DUET_MEDIA_API int32_t DuetEncoderOpen(int32_t width, int32_t height, int32_t fps, int32_t bitrate, DuetEncoder** encoder);
+DUET_MEDIA_API int32_t DuetEncoderEncode(DuetEncoder* encoder, const uint8_t* nv12, int32_t size, int64_t ptsMicroseconds, DuetDesktopPacketCallback packet);
+DUET_MEDIA_API void DuetEncoderKeyFrame(DuetEncoder* encoder);
+DUET_MEDIA_API void DuetEncoderClose(DuetEncoder* encoder);
 
 typedef struct DuetLatency {
     double lastMilliseconds;

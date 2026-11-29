@@ -1,11 +1,13 @@
 package com.projectgraphite.duet.feature.pcscreen
 
 import android.content.Intent
+import android.util.Log
 import android.view.Surface
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
+import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.core.QuickState
@@ -235,6 +237,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
                             if (current === viewing && !status.value.showing) {
                                 viewing.timeout.cancel()
                                 status.value = status.value.copy(showing = true, line = null)
+                                Log.i(LOG_TAG, "PC screen: first frame decoded")
                             }
                         }
                     }.use { decoder ->

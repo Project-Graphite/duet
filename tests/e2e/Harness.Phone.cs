@@ -107,7 +107,7 @@ namespace Duet.E2E
                 await Toasted("Sent to", mark, 5);
                 Expect(ClipboardText.TrySet("duet-e2e-placeholder"), "the PC clipboard to accept a placeholder");
                 await phone.LaunchAsync();
-                await phone.TapAsync("Send clipboard to PC");
+                await phone.TapAsync("Send clipboard");
                 await Until("the phone to send the PC's text back", () => ClipboardText.TryGet() == fromPc, 15);
             }
             finally
@@ -185,6 +185,7 @@ namespace Duet.E2E
             PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
             await phone.LaunchAsync();
+            await phone.TapAsync("More");
             await phone.TapAsync("Disconnect");
             await Until("the PC to see the phone disconnect", () => link.State == LinkState.Disconnected, 15);
             await Toasted("Disconnected from", mark, 5);
@@ -238,6 +239,7 @@ namespace Duet.E2E
 
         async Task PhoneForget()
         {
+            await AgreeToDisclosure();
             var paired = link.Phone;
             var token = paired.Token;
             await phone.ShellAsync("pm grant " + Phone.Package + " android.permission.CAMERA");
@@ -259,6 +261,17 @@ namespace Duet.E2E
             await Task.Delay(2000);
             var hello = await RawFirstLine(Json.Write(Json.Message("hello", "v", 1, "pcId", link.PcId, "pcName", Environment.MachineName, "token", token, "app", "e2e", "resume", false)), paired);
             Expect(hello.Contains("\"unknown-pc\""), "the phone to have forgotten this PC, got " + hello);
+
+            await StartEmulatorPairing();
+            await phone.TapAsync("Pair");
+            await Until("the PC to pair with the emulator again", () => link.State == LinkState.Connected, 20);
+            await phone.TapAsync("Settings");
+            var row = await phone.WaitForAsync("the row that forgets the PC", n => n.Text.StartsWith("Forget "), 15);
+            await phone.ShellAsync("input tap " + row.X + " " + row.Y);
+            await phone.TapAsync("Forget");
+            await Until("the PC to be told the phone forgot it", () => link.Phone == null && link.State == LinkState.NotPaired, 10);
+            await Task.Delay(15000);
+            Expect(link.Phone == null && link.State == LinkState.NotPaired, "the PC to stay unpaired and stop reconnecting after the phone forgot it, state " + link.State);
         }
     }
 }

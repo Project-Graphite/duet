@@ -66,7 +66,7 @@ namespace Duet.E2E
             var end = dump.LastIndexOf("</hierarchy>", StringComparison.Ordinal);
             if (start < 0 || end < 0) return new List<UiNode>();
             return XDocument.Parse(dump.Substring(start, end + "</hierarchy>".Length - start)).Descendants("node")
-                .Select(node => new { Text = (string)node.Attribute("text") ?? "", Bounds = Regex.Matches((string)node.Attribute("bounds") ?? "", @"\d+").Cast<Match>().Select(m => int.Parse(m.Value)).ToArray() })
+                .Select(node => new { Text = !string.IsNullOrEmpty((string)node.Attribute("text")) ? (string)node.Attribute("text") : (string)node.Attribute("content-desc") ?? "", Bounds = Regex.Matches((string)node.Attribute("bounds") ?? "", @"\d+").Cast<Match>().Select(m => int.Parse(m.Value)).ToArray() })
                 .Where(node => node.Text.Length > 0 && node.Bounds.Length == 4)
                 .Select(node => new UiNode { Text = node.Text, X = (node.Bounds[0] + node.Bounds[2]) / 2, Y = (node.Bounds[1] + node.Bounds[3]) / 2 })
                 .ToList();

@@ -4,7 +4,9 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.util.Log
 import android.view.Surface
+import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.link.StreamPacket
 import java.io.Closeable
@@ -66,6 +68,7 @@ internal class VideoDecoder(
             decoder.configure(format, surface, null, 0)
             decoder.start()
             codec = decoder
+            Log.i(LOG_TAG, "Video decoder configured: $name ${width}x$height")
         } catch (failed: RuntimeException) {
             decoder.release()
             throw failed

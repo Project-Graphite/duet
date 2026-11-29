@@ -364,6 +364,10 @@ namespace Duet.E2E
         sealed class FakePcScreenHost : IPcScreenHost
         {
             public bool IndicatorVisible;
+            public bool Synthetic;
+            public string PhoneName = "Fake phone";
+            public EncodedCaptureSource Encoded;
+            public int[] LastStart;
             public FakeCaptureSource Capture;
             public RecordingInputSink Sink;
 
@@ -378,7 +382,7 @@ namespace Duet.E2E
 
             public IDisposable ShowIndicator(string phone, Action stop)
             {
-                Expect(phone == "Fake phone", "the indicator names the paired phone");
+                Expect(phone == PhoneName, "the indicator names the paired phone");
                 IndicatorVisible = true;
                 return new FakeIndicator(this);
             }
@@ -387,6 +391,8 @@ namespace Duet.E2E
                 Func<PacketFlags, long, byte[], bool> packet, Action<string> ended)
             {
                 Expect(IndicatorVisible, "the indicator is visible before the first packet");
+                LastStart = new[] { width, height, fps, bitrate };
+                if (Synthetic) return Encoded = new EncodedCaptureSource(width, height, fps, bitrate, packet, ended);
                 var source = new FakeCaptureSource(packet, ended);
                 Capture = source;
                 packet(PacketFlags.Config, 0, PcConfig);
@@ -428,11 +434,17 @@ namespace Duet.E2E
             public int Wheel;
             public ushort[] Chord;
             public string LastText;
+            public volatile int Presses;
+            public double LastX = -1;
+            public double LastY = -1;
 
             public string Check(PcScreenMonitor monitor) => null;
             public void Pointer(double x, double y, int button, bool? down, int dx, int dy)
             {
                 if (down.HasValue) Held = down.Value;
+                if (down == true) Presses++;
+                LastX = x;
+                LastY = y;
                 Wheel = dx;
                 Events++;
             }

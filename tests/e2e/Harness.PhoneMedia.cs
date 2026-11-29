@@ -104,9 +104,31 @@ namespace Duet.E2E
             }
         }
 
+        bool disclosureAgreed;
+
+        async Task AgreeToDisclosure()
+        {
+            if (disclosureAgreed) return;
+            await phone.ShellAsync("pm grant " + Phone.Package + " android.permission.CAMERA");
+            var recorder = new StreamRecorder(dispatcher);
+            var channel = link.OpenStream("camera", CameraParameters(), recorder);
+            await WithStream(recorder, channel, async () =>
+            {
+                await Until("the phone to ask for the one-time disclosure or start the stream", () => recorder.PendingReasons.Contains("permission") || recorder.ReadyParameters != null || recorder.EndReason != null, 15);
+                if (recorder.PendingReasons.Contains("permission"))
+                {
+                    await phone.LaunchAsync();
+                    await phone.TapAsync("Read and agree");
+                    await phone.TapAsync("I agree");
+                }
+            });
+            disclosureAgreed = true;
+        }
+
         async Task PhoneScreenTier0()
         {
             await PhoneGrantsDefault();
+            await AgreeToDisclosure();
             await ToBackground();
             var recorder = new StreamRecorder(dispatcher);
             var channel = link.OpenStream("screen", ScreenParameters(), recorder);
@@ -169,6 +191,7 @@ namespace Duet.E2E
         async Task PhoneScreenTier1()
         {
             if (link.Grants?.Complete != true) await RunSetupGrants();
+            await AgreeToDisclosure();
             var screen = Of<ScreenFeature>();
             var frames = new List<long>();
             for (var round = 0; round < 3; round++)
@@ -188,7 +211,8 @@ namespace Duet.E2E
                 screen.Changed -= seen;
             }
             Console.WriteLine("  tier 1 (emulator, software encoder): Show screen to the first presented frame " + string.Join(", ", frames) + " ms");
-            Expect(frames.Max() <= 2000, "the first frame within 2 s of Show screen");
+            var deadline = link.BankingSafe.Value as bool? == true ? 10000 : 2000;
+            Expect(frames.Max() <= deadline, "the first frame within " + deadline / 1000 + " s of Show screen" + (deadline > 2000 ? " (Safe for banking apps is on: the phone may first unhide its control service, which is documented to take up to 10 s)" : ""));
 
             for (var round = 1; round <= 2; round++)
             {
@@ -199,7 +223,7 @@ namespace Duet.E2E
             }
 
             await phone.ShellAsync("am force-stop com.android.settings");
-            await phone.ShellAsync("am start -W -a android.settings.SETTINGS");
+            await phone.ShellAsync("am start -W -f 0x10008000 -a android.settings.SETTINGS");
             await Task.Delay(1500);
             await WithScreen(async () =>
             {
@@ -233,7 +257,7 @@ namespace Duet.E2E
                 Console.WriteLine("  control: middle-click went Home");
 
                 await phone.ShellAsync("am force-stop com.android.settings");
-                await phone.ShellAsync("am start -W -a android.settings.SETTINGS");
+                await phone.ShellAsync("am start -W -f 0x10008000 -a android.settings.SETTINGS");
                 await Task.Delay(1500);
                 var search = await phone.WaitForAsync("the Settings search bar", n => n.Text == "Search Settings" || n.Text == "Search settings", 10);
                 var searchAt = Normalized(client, search.X / double.Parse(size.Groups[1].Value), search.Y / double.Parse(size.Groups[2].Value));
@@ -287,6 +311,7 @@ namespace Duet.E2E
         async Task PhoneAudio()
         {
             if (link.Grants?.Complete != true) await RunSetupGrants();
+            await AgreeToDisclosure();
             await phone.ShellAsync("pm grant " + Phone.Package + " android.permission.RECORD_AUDIO");
             var recorder = new StreamRecorder(dispatcher);
             var channel = link.OpenStream("audio", new Dictionary<string, object>(), recorder);
@@ -329,12 +354,16 @@ namespace Duet.E2E
         async Task PhoneStop()
         {
             if (link.Grants?.Complete != true) await RunSetupGrants();
+            await AgreeToDisclosure();
             var screen = Of<ScreenFeature>();
             screen.Start();
             await Until("the screen on", () => screen.State == StreamState.On, 10);
             await phone.LaunchAsync();
-            await phone.TapAsync("Stop screen");
+            const string TornDown = "Screen stream torn down";
+            var tornDown = Regex.Matches(await PhoneLog(), TornDown).Count;
+            await phone.TapAsync("Stop");
             await Until("the phone's stop to end the stream", () => screen.State == StreamState.Idle && MirrorWindows().Length == 0, 10);
+            await WaitForPhoneLog("the phone to finish tearing the screen stream down", log => Regex.Matches(log, TornDown).Count > tornDown, 10);
             var ended = System.IO.File.ReadAllLines(System.IO.Path.Combine(Log.LogsDir, "duet.log")).Last(line => line.Contains("stream screen ended"));
             Console.WriteLine("  Stop screen on the phone: the PC ended the stream (" + ended.Substring(ended.IndexOf("stream screen ended")) + ")");
 
@@ -437,7 +466,7 @@ namespace Duet.E2E
             await phone.LaunchAsync();
             await phone.WaitForAsync("the screen card to say it shows on the PC", n => n.Text == "Showing on your PC.", 10);
             Expect((await phone.ShellAsync("dumpsys notification --noredact")).Contains("Showing screen on"), "the connection notification to say the screen shows on the PC");
-            await phone.TapAsync("Stop screen");
+            await phone.TapAsync("Stop");
             await Until("the PC to stop the screen", () => screen.State == StreamState.Idle, 10);
             await phone.WaitForAsync("the screen card back to idle", n => n.Text.StartsWith("See and use this phone"), 10);
 
