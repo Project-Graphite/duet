@@ -122,7 +122,15 @@ namespace Duet
                     var jumpList = new JumpList();
                     foreach (var feature in features.All.Where(feature => feature.Quick != null))
                     {
-                        WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuickEventName + feature.Id), () => app.Dispatcher.BeginInvoke(new Action(() => feature.Quick?.Run())));
+                        WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuickEventName + feature.Id), () => app.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (feature.Quick != null) feature.Quick.Run();
+                            else
+                            {
+                                open();
+                                feature.RequestOpen();
+                            }
+                        })));
                         jumpList.JumpItems.Add(new JumpTask { Title = feature.Quick.Label, Arguments = "--quick " + feature.Id, ApplicationPath = Assembly.GetExecutingAssembly().Location, IconResourcePath = Assembly.GetExecutingAssembly().Location });
                     }
                     JumpList.SetJumpList(app, jumpList);

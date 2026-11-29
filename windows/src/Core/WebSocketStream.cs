@@ -11,6 +11,7 @@ namespace Duet
     {
         const int FrameSize = 32 * 1024;
         readonly ClientWebSocket socket = new ClientWebSocket();
+        int disposed;
 
         WebSocketStream()
         {
@@ -31,7 +32,7 @@ namespace Duet
                     while (length < ready.Length)
                     {
                         var result = await stream.socket.ReceiveAsync(new ArraySegment<byte>(ready, length, ready.Length - length), token).ConfigureAwait(false);
-                        if (result.MessageType != WebSocketMessageType.Text) break;
+                        if (result.MessageType != WebSocketMessageType.Text || (result.Count == 0 && !result.EndOfMessage)) break;
                         length += result.Count;
                         if (result.EndOfMessage && Encoding.UTF8.GetString(ready, 0, length) == "{\"ready\":true}") return;
                         if (result.EndOfMessage) break;
@@ -69,14 +70,10 @@ namespace Duet
             var bytes = 0;
             Exchange(async token =>
             {
-                do
-                {
-                    var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, offset, count), token).ConfigureAwait(false);
-                    if (result.MessageType == WebSocketMessageType.Close) return;
-                    if (result.MessageType != WebSocketMessageType.Binary) throw new IOException("Unexpected relay frame");
-                    bytes = result.Count;
-                }
-                while (bytes == 0);
+                var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, offset, count), token).ConfigureAwait(false);
+                if (result.MessageType == WebSocketMessageType.Close) return;
+                if (result.MessageType != WebSocketMessageType.Binary || result.Count == 0) throw new IOException("Unexpected relay frame");
+                bytes = result.Count;
             }, ReadTimeout, CancellationToken.None);
             return bytes;
         }
@@ -109,19 +106,9 @@ namespace Duet
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && Interlocked.Exchange(ref disposed, 1) == 0)
             {
-                if (socket.State == WebSocketState.Open)
-                {
-                    try
-                    {
-                        socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None).Wait(1000);
-                    }
-                    catch (Exception error) when (error is AggregateException || error is ObjectDisposedException || error is InvalidOperationException)
-                    {
-                        Log.Write("relay close: " + Log.Describe(error));
-                    }
-                }
+                socket.Abort();
                 socket.Dispose();
             }
             base.Dispose(disposing);

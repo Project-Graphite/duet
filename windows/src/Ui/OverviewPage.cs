@@ -82,9 +82,9 @@ namespace Duet
                 var opener = hasPage(feature) ? () => open(feature) : (Action)null;
                 widgets.Add(Build(new Widget { Id = feature.Id, Title = feature.WidgetTitle, DefaultSize = feature.WidgetSize, Shown = () => feature.WidgetShown, Loading = () => feature.WidgetLoading, Empty = () => feature.WidgetEmpty, Body = body }, feature.Glyph, opener));
             }
-            foreach (var feature in features.Where(feature => feature.Title != null && (feature.Quick != null || feature.MainAction != null)))
+            foreach (var feature in features.Where(feature => feature.Title != null))
             {
-                var chip = new Button { Style = Look(quick.Count == 0 ? "AccentButton" : "Chip"), Margin = new Thickness(0, 0, 8, 8), VerticalAlignment = VerticalAlignment.Center };
+                var chip = new Button { Style = Look("Chip"), Margin = new Thickness(0, 0, 8, 8), VerticalAlignment = VerticalAlignment.Center };
                 Design.SetGlyph(chip, (Geometry)Design.Shared["Icon." + feature.Glyph]);
                 chip.Click += (s, e) => (feature.MainAction ?? feature.Quick)?.Run();
                 Find<WrapPanel>("ActionBar").Children.Add(chip);
@@ -189,9 +189,12 @@ namespace Duet
             Show("PairAgainButton", reinstalled);
             Show("ActionBar", connected);
             Show("ArrangeHint", arranging);
+            var accented = false;
             foreach (var item in quick)
             {
                 var action = item.Item1.MainAction ?? item.Item1.Quick;
+                item.Item2.Style = Look(action != null && !accented ? "AccentButton" : "Chip");
+                accented |= action != null;
                 item.Item2.Content = action?.Label;
                 item.Item2.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
                 AutomationProperties.SetName(item.Item2, action?.Label ?? "");

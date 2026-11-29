@@ -75,6 +75,7 @@ namespace Duet
       </Border>
     </StackPanel>
   </Border>");
+        string shownRelay;
         readonly Page[] hosted;
         readonly List<Tuple<PopupKind, ToggleButton>> popupSwitches = new List<Tuple<PopupKind, ToggleButton>>();
 
@@ -97,12 +98,12 @@ namespace Duet
             });
             Toggle("LockSwitch", link.StopOnLock);
             var address = Find<TextBox>("RelayAddress");
-            address.Text = settings.RelayUrl ?? "";
+            address.Text = shownRelay = settings.RelayUrl ?? "";
             address.TextChanged += (s, e) => RenderRelaySettings();
             On("SaveRelayAddress", () =>
             {
                 link.RelayAddress.Set(address.Text.Trim());
-                address.Text = settings.RelayUrl;
+                address.Text = shownRelay = settings.RelayUrl;
             });
             Toggle("AwaySwitch", settings.Away, on => link.Away.Set(on));
             Toggle("StartupSwitch", StartupShortcut.Exists, on =>
@@ -180,7 +181,14 @@ namespace Duet
         void RenderRelaySettings()
         {
             var saved = Link.Settings.RelayUrl ?? "";
-            var draft = Find<TextBox>("RelayAddress").Text.Trim();
+            var field = Find<TextBox>("RelayAddress");
+            if (saved != shownRelay)
+            {
+                var edited = field.Text.Trim() != shownRelay;
+                shownRelay = saved;
+                if (!edited) field.Text = saved;
+            }
+            var draft = field.Text.Trim();
             var valid = draft.Length == 0 || RelayRoom.TryUrl(draft, out _);
             var switchControl = Find<ToggleButton>("AwaySwitch");
             switchControl.IsEnabled = RelayRoom.TryUrl(saved, out _);

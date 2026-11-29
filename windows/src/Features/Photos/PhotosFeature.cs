@@ -103,7 +103,7 @@ namespace Duet
         public override string Glyph => "Image";
         public override string WidgetSize => "wide";
 
-        public override string WidgetEmpty => Items.Count == 0 && !Loading ? "No photos yet" : null;
+        public override string WidgetEmpty => Link.OverRelay ? LinkText.NeedsLocal : Items.Count == 0 && !Loading ? "No photos yet" : null;
         public override int Unread => Link.IsConnected && !Link.OverRelay ? NewScreenshots : 0;
 
         public override string Status => Link.OverRelay ? LinkText.NeedsLocal : !Link.IsConnected ? null : Items.Count == 0 ? "Ready" : Items.Count + (HasMore ? "+" : "") + " photos";

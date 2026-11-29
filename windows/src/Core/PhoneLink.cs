@@ -138,8 +138,8 @@ namespace Duet
             On("disconnect", message => OnPhoneDisconnected());
             On("relayPipeRefused", message =>
             {
-                if (!OverRelay || message.Str("room") == null || message.Str("reason") != "needs-local") return;
-                streams.FirstOrDefault(stream => stream.RelayPipe == message.Str("room"))?.Close("needs-wifi");
+                if (!OverRelay || message.Str("room") == null) return;
+                streams.FirstOrDefault(stream => stream.RelayPipe == message.Str("room"))?.Close(message.Str("reason") == "needs-local" ? "needs-wifi" : StreamErrors.Rejection(message.Str("reason")));
             });
             On("settings", message =>
             {
@@ -171,6 +171,7 @@ namespace Duet
             RelayAddress = Share("link.relayUrl", value => value is string url && (url == Duet.Settings.DefaultRelayUrl || RelayRoom.TryUrl(url, out _)), () => Settings.RelayUrl, value =>
             {
                 Settings.RelayUrl = RelayRoom.TryUrl((string)value, out var url) ? url.AbsoluteUri.TrimEnd('/') : Duet.Settings.DefaultRelayUrl;
+                if (!RelayRoom.TryUrl(Settings.RelayUrl, out _)) Settings.Away = false;
                 Settings.Save();
                 ApplyRelaySettings();
             });
@@ -446,8 +447,8 @@ namespace Duet
         void TryRelay()
         {
             var now = DateTime.UtcNow;
-            if (relayAttempt != null || session != null || Phone == null || Phone.Disconnected
-                || (State != LinkState.Searching && State != LinkState.Connecting) || !Settings.Away
+            if (relayAttempt != null || session != null || connecting || Phone == null || Phone.Disconnected
+                || State != LinkState.Searching || !Settings.Away
                 || !RelayRoom.TryUrl(Settings.RelayUrl, out var url) || now < nextRelayAttempt
                 || now - searchingSince < TimeSpan.FromSeconds(AllowsBluetooth && bluetooth.State == BluetoothRadio.On ? 12 : 6)) return;
             var phone = Phone;
@@ -652,7 +653,7 @@ namespace Duet
                     identityWarned = true;
                     SuspectReinstall(null);
                 }
-                if (session == null && State == LinkState.Connecting) State = IdleState;
+                if (session == null && State == LinkState.Connecting && !connecting) State = IdleState;
                 Notify();
                 return;
             }
