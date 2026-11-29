@@ -65,7 +65,8 @@ quick-settings tiles and shortcuts.
 | | |
 | :---: | :---: |
 | ![The Screen page with smoothness, sharpness and quality](.images/windows-screen.png) | ![The Camera page with which camera, orientation, quality and frame rate](.images/windows-camera.png) |
-| ![The Phone page with model, battery, storage, display and network](.images/windows-phone.png) | ![Duet for Android connected over Wi-Fi, showing the screen on the PC](.images/android-home.png) |
+| ![The Phone page with model, battery, storage, display and network](.images/windows-phone.png) | ![Duet for Android: the paired PC, quick actions and what is left to set up](.images/android-home.png) |
+| ![The PC screen page with the switch that allows the phone to view and control the PC](.images/windows-pc-screen.png) | ![The Overview while connected in Away mode](.images/windows-away.png) |
 
 **Wi-Fi or Bluetooth:** Duet uses Wi-Fi when both are on the same network and Bluetooth otherwise.
 Notifications, files, clipboard, ringing and Bluetooth audio work over both; the screen, the camera
@@ -75,10 +76,11 @@ and Wi-Fi audio need Wi-Fi.
 (it fits Cloudflare's free plan), enter its address in Duet for Windows under Settings, Away, and
 switch Away mode on. When the phone and PC cannot reach each other on Wi-Fi or Bluetooth, both then
 connect out to that relay; the same end-to-end encrypted, pinned connection runs through it
-unchanged, so the relay cannot read it. Clipboard text, notifications, text messages, calls (audio stays on the phone), now
-playing, Do Not Disturb, ring, lock PC, phone status and information, Beacon agents and PC screen
-(at lower quality) work away. Audio, the phone's screen, camera, files, photos, pictures in messages
-and the clipboard, phone storage, updates, hands-free setup and pairing need the same network.
+unchanged, so the relay cannot read it. Clipboard text, notifications, text messages, calls (audio
+stays on the phone), now playing, Do Not Disturb, ring, lock PC, phone status and information,
+Beacon agents and PC screen (at lower quality) work away. Audio, the phone's screen, camera, files,
+photos, pictures in messages and the clipboard, phone storage, updates, hands-free setup and
+pairing need the same network.
 
 **Before the first share** the phone shows a short "Before you share" page and asks you to agree.
 

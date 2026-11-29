@@ -19,6 +19,7 @@ namespace Duet
     </WrapPanel>
   </StackPanel>
   <StackPanel x:Name='IdlePanel'>"
+            + MessagesView.Skeletons("Loading", Recents)
             + string.Concat(Enumerable.Range(0, Recents).Select(i => @"
     <Button x:Name='Recent" + i + @"' Style='{DynamicResource RowButton}' Margin='0,5' Visibility='Collapsed'>
       <DockPanel>
@@ -60,6 +61,7 @@ namespace Duet
             Text("CallTitle", calls.Caller);
             Text("CallText", calls.State == "ringing" ? "Incoming call" : "On a call");
             var recent = calls.History.GroupBy(entry => entry.Number).Select(group => group.First()).Take(Recents).ToList();
+            Show("Loading", recent.Count == 0 && Link.IsConnected && calls.LoadingLog);
             for (var i = 0; i < Recents; i++)
             {
                 var row = Find<Button>("Recent" + i);
