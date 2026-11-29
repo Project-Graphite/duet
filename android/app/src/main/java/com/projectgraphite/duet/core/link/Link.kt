@@ -181,7 +181,7 @@ class Link(
     private val unidentified = Semaphore(MAX_UNIDENTIFIED)
     private val unidentifiedPeers = ConcurrentHashMap<InetAddress, Int>()
     private val connections = ConcurrentHashMap.newKeySet<SSLSocket>()
-    private val streams = ConcurrentHashMap<Stream, String>()
+    private val streams = ConcurrentHashMap<Stream, Session>()
 
     private var scope: CoroutineScope? = null
     private var discoverySocket: DatagramSocket? = null
@@ -209,6 +209,7 @@ class Link(
     }.stateIn(statusScope, SharingStarted.Eagerly, LinkStatus(LinkState.Stopped))
 
     val features = featuresOf(this)
+    private val sessionStreamFeatures = features.filterIsInstance<SessionStreamFeature>()
     private val registry = MessageRegistry(features)
     val ongoing: Flow<List<Ongoing>> = combine(features.map { it.ongoing }) { all -> all.filterNotNull() }
     val quickActions = features.flatMap { it.quickActions }
@@ -322,7 +323,7 @@ class Link(
     }
 
     private fun stopStreams(pcId: String, cause: String) {
-        val ending = streams.filterValues { it == pcId }.keys
+        val ending = streams.filterValues { it.pcId == pcId }.keys
         scope?.launch { ending.forEach { it.stop(cause) } }
     }
 
@@ -452,21 +453,25 @@ class Link(
                     registry.streams[type]?.let { owner ->
                         val pc = authenticated(body) ?: return
                         val active = session.value
-                        val stream = Stream(input, output, socket)
+                        val bound = owner as? SessionStreamFeature
+                        val stream = Stream(input, output, socket, receiving = bound != null)
                         val ended = try {
-                            streams[stream] = pc.id
                             val refusal = when {
+                                bound != null && route == RouteKind.Bluetooth -> "needs-stream-route"
                                 route == RouteKind.Relay && (pipe == null || pipe.stream != type || pipe.pcId != pc.id || pipe.control !== active) -> "needs-wifi"
                                 route != RouteKind.Relay && active?.route == RouteKind.Relay -> "needs-wifi"
                                 else -> streamRefusal(route, type, preferences.disconnected.state.value, active?.pcId, pc.id, awayStreams)
                             }
-                            if (refusal != null) {
-                                stream.reject(refusal)
+                            if (refusal != null || active == null) {
+                                stream.reject(refusal ?: "no-session")
                             } else {
+                                streams[stream] = active
                                 socket.tcpNoDelay = true
-                                socket.soTimeout = 0
+                                socket.soTimeout = if (bound == null) 0 else SESSION_TIMEOUT_MILLIS
                                 if (route == RouteKind.WiFi) wifiLock.hold(stream, true)
-                                owner.stream(type, body)(stream)
+                                if (session.value !== active) stream.reject("no-session")
+                                else if (bound != null) bound.stream(active, type, body)(stream)
+                                else owner.stream(type, body)(stream)
                             }
                             "PC closed the connection"
                         } catch (failed: IOException) {
@@ -536,6 +541,7 @@ class Link(
             next.post(DeviceInfo.welcome(context, preferences.deviceId))
             next.post(Bluetooth(bluetooth.state.value))
             session.value = next
+            sessionStreamFeatures.forEach { it.sessionChanged(next) }
             previous?.close("replaced by a new session")
             if (previous?.route == RouteKind.Relay) stopStreams(previous.pcId, "connection route changed")
             reconnectWindow?.cancel()
@@ -566,13 +572,14 @@ class Link(
         } catch (failed: IOException) {
             ended = "read error ${failed.summary()}"
         } finally {
-            active.close(ended)
+            closeLogging("the main session") { active.close(ended) }
             val teardown = synchronized(session) {
                 if (session.compareAndSet(active, null)) {
+                    sessionStreamFeatures.forEach { it.sessionChanged(null) }
                     expectBack(pcId)
                     _connectedPc.value = null
                     _connectedRoute.value = null
-                    val ending = streams.filterValues { it == pcId }.keys
+                    val ending = streams.filterValues { it === active }.keys
                     ending.forEach { linkScope.launch { it.stop("session with the PC ended") } }
                     features.forEach { it.disconnected() }
                     "connection closed, connected PC cleared, ${ending.size} stream(s) of this PC told to stop, features told disconnected"
@@ -603,7 +610,10 @@ class Link(
                 return false
             }
             "settings", "setSetting" -> settings.receive(type, body)
-            else -> registry.sessionMessages[type]?.receive(type, body)
+            else -> when (val owner = registry.sessionMessages[type]) {
+                is SessionStreamFeature -> owner.receive(active, type, body)
+                else -> owner?.receive(type, body)
+            }
         }
         return true
     }

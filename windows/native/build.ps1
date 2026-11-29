@@ -67,19 +67,20 @@ try {
 
     $decoder = Join-Path $PSScriptRoot "shared\H264Decoder.cpp"
     $cameraLink = Join-Path $PSScriptRoot "media\CameraLink.cpp"
-    $encoder = Join-Path $PSScriptRoot "tools\Encoder.cpp"
+    $encoder = Join-Path $PSScriptRoot "shared\H264Encoder.cpp"
+    $patternEncoder = Join-Path $PSScriptRoot "tools\Encoder.cpp"
     $toolLibraries = $mediaFoundation + @((Join-Path $obj "DuetMedia.lib"), "advapi32.lib", "user32.lib")
 
     Build-Binary "DuetCamera.dll" "Duet virtual camera" (@(Get-ChildItem (Join-Path $PSScriptRoot "camera") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
         ($mediaFoundation + @("advapi32.lib", "runtimeobject.lib")) @("/LD") @("/DEF:$(Join-Path $PSScriptRoot 'camera\DuetCamera.def')")
     Build-Binary "DuetCameraTest.dll" "Duet virtual camera for the test harness" (@(Get-ChildItem (Join-Path $PSScriptRoot "camera") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
         ($mediaFoundation + @("advapi32.lib", "runtimeobject.lib")) @("/LD", "/DDUET_TEST_PIPE") @("/DEF:$(Join-Path $PSScriptRoot 'camera\DuetCamera.def')")
-    Build-Binary "DuetMedia.dll" "Duet media playback" (@(Get-ChildItem (Join-Path $PSScriptRoot "media") -Filter *.cpp | ForEach-Object FullName) + $decoder) `
+    Build-Binary "DuetMedia.dll" "Duet media playback" (@(Get-ChildItem (Join-Path $PSScriptRoot "media") -Filter *.cpp | ForEach-Object FullName) + @($decoder, $encoder)) `
         ($mediaFoundation + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib", "d3d11.lib", "dxgi.lib", "user32.lib", "advapi32.lib", "avrt.lib", "dwmapi.lib", "shell32.lib")) `
         @("/LD", "/DDUET_MEDIA_EXPORTS") @("/DELAYLOAD:mfsensorgroup.dll")
-    Build-Binary "DuetFeed.exe" "Duet test feed" @((Join-Path $PSScriptRoot "tools\Feed.cpp"), $encoder, $cameraLink) ($toolLibraries + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib")) @() @("/DELAYLOAD:mfsensorgroup.dll")
+    Build-Binary "DuetFeed.exe" "Duet test feed" @((Join-Path $PSScriptRoot "tools\Feed.cpp"), $patternEncoder, $encoder, $cameraLink) ($toolLibraries + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib")) @() @("/DELAYLOAD:mfsensorgroup.dll")
     Build-Binary "DuetCameraClient.exe" "Duet camera test client" @(Join-Path $PSScriptRoot "tools\CameraClient.cpp") ($mediaFoundation + "mf.lib")
-    Build-Binary "DuetLatency.exe" "Duet latency probe" @((Join-Path $PSScriptRoot "tools\Latency.cpp"), $encoder, $cameraLink, $decoder) ($toolLibraries + "mf.lib")
+    Build-Binary "DuetLatency.exe" "Duet latency probe" @((Join-Path $PSScriptRoot "tools\Latency.cpp"), $patternEncoder, $encoder, $cameraLink, $decoder) ($toolLibraries + "mf.lib")
     Copy-Item (Join-Path $stage "*") $bin -Force
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }

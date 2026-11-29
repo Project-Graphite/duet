@@ -106,7 +106,7 @@ namespace Duet
             Stream.Flush();
         }
 
-        public string ReadLine()
+        public string ReadLine(int maximumBytes = MaxLineBytes)
         {
             var buffer = new MemoryStream();
             while (true)
@@ -115,7 +115,7 @@ namespace Duet
                 Interlocked.Exchange(ref LastReadTicks, DateTime.UtcNow.Ticks);
                 if (next < 0) return buffer.Length == 0 ? null : Encoding.UTF8.GetString(buffer.ToArray());
                 if (next == '\n') return Encoding.UTF8.GetString(buffer.ToArray());
-                if (buffer.Length >= MaxLineBytes) throw new InvalidDataException("Line longer than 1 MiB");
+                if (buffer.Length >= maximumBytes) throw new InvalidDataException("Line exceeded " + maximumBytes + " bytes");
                 buffer.WriteByte((byte)next);
             }
         }

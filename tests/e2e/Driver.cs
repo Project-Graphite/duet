@@ -30,6 +30,10 @@ namespace Duet.E2E
                 {
                     exitCode = await harness.RunAsync(options["scenarios"].Split(','));
                 }
+                catch (Exception error)
+                {
+                    Console.WriteLine("harness stopped before it ran: " + error);
+                }
                 finally
                 {
                     dispatcher.InvokeShutdown();

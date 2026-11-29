@@ -28,6 +28,7 @@ namespace Duet
             SilenceLimit = NormalSilenceLimit;
         }
 
+        public bool IsClosed => Volatile.Read(ref closed) != 0;
         public Route Route => channel.Route;
         public byte[] Certificate => channel.Certificate;
         public string Fingerprint => channel.Fingerprint;

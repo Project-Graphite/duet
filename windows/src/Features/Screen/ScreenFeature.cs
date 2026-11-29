@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 
@@ -15,8 +14,6 @@ namespace Duet
 
     sealed class ScreenFeature : Feature
     {
-        static readonly Dictionary<string, int> BaseBitrates = new Dictionary<string, int> { ["1280"] = 4000000, ["1920"] = 8000000, ["2560"] = 14000000, ["native"] = 20000000 };
-
         [StructLayout(LayoutKind.Sequential)]
         struct CursorPoint
         {
@@ -72,9 +69,7 @@ namespace Duet
 
         public int RequestedFps => Link.Settings.ScreenFps == "auto" ? Math.Min(120, Math.Max(30, MonitorRefresh())) : int.Parse(Link.Settings.ScreenFps);
 
-        int RequestedBitrate => Math.Max(1000000, Math.Min(50000000, (int)(BaseBitrates[Link.Settings.ScreenSize] * Math.Max(0.5, RequestedFps / 60.0) * StreamQuality.Scale[Link.Settings.ScreenQuality])));
-
-        static object Stored(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number.ToString(CultureInfo.InvariantCulture) == value ? (object)number : value;
+        int RequestedBitrate => StreamQuality.Bitrate(Link.Settings.ScreenSize, RequestedFps, Link.Settings.ScreenQuality);
 
         public static readonly Tuple<string, string>[] ShortcutList =
         {
@@ -139,9 +134,9 @@ namespace Duet
                 stream.SetControl(link.Grants.Accessibility && !link.BankingControlBlocked);
                 Notify();
             };
-            Fps = link.Share("screen.fps", value => (value is string auto && auto == "auto") || (value is int fps && (fps == 30 || fps == 60 || fps == 90 || fps == 120)), () => Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
+            Fps = link.Share("screen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
             Quality = link.Share("screen.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality), () => link.Settings.ScreenQuality, value => Restart(() => link.Settings.ScreenQuality = (string)value));
-            Size = link.Share("screen.size", value => (value is string native && native == "native") || (value is int size && (size == 1280 || size == 1920 || size == 2560)), () => Stored(link.Settings.ScreenSize), value => Restart(() => link.Settings.ScreenSize = value.ToString()));
+            Size = link.Share("screen.size", StreamQuality.AcceptsSize, () => StreamQuality.Stored(link.Settings.ScreenSize), value => Restart(() => link.Settings.ScreenSize = value.ToString()));
             if (!Fps.Valid) link.Settings.ScreenFps = "auto";
             if (!Quality.Valid) link.Settings.ScreenQuality = "balanced";
             if (!Size.Valid) link.Settings.ScreenSize = "1920";

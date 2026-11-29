@@ -16,6 +16,7 @@ import com.projectgraphite.duet.feature.grants.GrantsFeature
 import com.projectgraphite.duet.feature.info.InfoFeature
 import com.projectgraphite.duet.feature.notifications.NotificationsFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
+import com.projectgraphite.duet.feature.pcscreen.PcScreenFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.feature.media.MediaFeature
@@ -31,6 +32,7 @@ class DuetApp : Application() {
             listOf(
                 BatteryFeature(host),
                 ScreenFeature(host),
+                PcScreenFeature(host),
                 AudioFeature(host),
                 CameraFeature(host),
                 FilesFeature(host),

@@ -19,6 +19,7 @@ namespace Duet
         public int Port;
         public ulong BluetoothAddress;
         public bool Disconnected;
+        public bool PcScreenAllowed;
 
         [ScriptIgnore]
         public string Token

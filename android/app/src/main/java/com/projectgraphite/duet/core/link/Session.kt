@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.core.link
 
 import android.util.Log
+import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.LOG_TAG
 
 import com.projectgraphite.duet.core.RouteKind
@@ -8,11 +9,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
+
+internal interface SessionStreamFeature : Feature {
+    fun sessionChanged(session: Session?)
+    fun receive(session: Session, type: String, body: JsonObject)
+    fun stream(session: Session, type: String, body: JsonObject): suspend (Stream) -> Unit
+}
 
 internal class Session(private val socket: SSLSocket, private val output: OutputStream, val pcId: String, val route: RouteKind, scope: CoroutineScope) {
     private val outbox = Channel<String>(Channel.UNLIMITED)

@@ -7,13 +7,15 @@ import com.projectgraphite.duet.core.protocol.parseMessage
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import java.io.Closeable
+import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicReference
 
-class Stream(private val input: InputStream, output: OutputStream, private val connection: Closeable) {
+class Stream(input: InputStream, output: OutputStream, private val connection: Closeable, private val receiving: Boolean = false) {
+    private val input = DataInputStream(input)
     private val output = DataOutputStream(output)
     private val cause = AtomicReference<String?>(null)
     @Volatile private var outcome: String? = null
@@ -29,9 +31,23 @@ class Stream(private val input: InputStream, output: OutputStream, private val c
     @PublishedApi
     @Synchronized
     internal fun readyLine(line: String) {
+        sendLine(line)
+        binary = !receiving
+    }
+
+    @Synchronized
+    internal fun sendLine(line: String) {
         output.write((line + "\n").toByteArray(Charsets.UTF_8))
         output.flush()
-        binary = true
+    }
+
+    internal fun readPacket(): StreamPacket? {
+        val flags = input.read()
+        if (flags == -1) return null
+        val pts = input.readLong()
+        val length = input.readInt()
+        if (length !in 0..MAX_PACKET_BYTES) throw IOException("Invalid stream packet length $length")
+        return StreamPacket(flags, pts, ByteArray(length).also { input.readFully(it) })
     }
 
     @Synchronized
@@ -54,6 +70,7 @@ class Stream(private val input: InputStream, output: OutputStream, private val c
     }
 
     fun stop(cause: String) {
+        if (receiving) return close(cause)
         val first = record(cause)
         synchronized(this) {
             if (binary) endPacket(first, "stopped-on-phone") else deliver(first, "rejected declined") { output.writeMessage(Rejected("declined")) }
@@ -97,5 +114,8 @@ class Stream(private val input: InputStream, output: OutputStream, private val c
         const val CODEC_CONFIG = 1
         const val KEY_FRAME = 2
         const val END_OF_STREAM = 4
+        internal const val MAX_PACKET_BYTES = 4 * 1024 * 1024
     }
 }
+
+internal data class StreamPacket(val flags: Int, val pts: Long, val payload: ByteArray)

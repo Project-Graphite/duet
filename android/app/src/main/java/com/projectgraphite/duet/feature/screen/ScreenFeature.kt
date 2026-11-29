@@ -121,11 +121,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         return { serve(it, request) }
     }
 
-    override val settings = listOf(
-        pick("screen.fps", "Smoothness", choice("auto", "Auto"), choice("auto", "Auto"), choice(30, "30"), choice(60, "60"), choice(90, "90"), choice(120, "120")),
-        pick("screen.quality", "Quality", choice("balanced", "Balanced"), choice("saver", "Saver"), choice("balanced", "Balanced"), choice("high", "High")),
-        pick("screen.size", "Sharpness", choice(1920, "1920"), choice(1280, "1280"), choice(1920, "1920"), choice(2560, "2560"), choice("native", "Native")),
-    )
+    override val settings = screenQualitySettings("screen")
 
     override val home: Flow<FeatureHome> = combine(
         state, host.status, host.connectedRoute, controlAsked,
@@ -224,3 +220,9 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         const val START_TIMEOUT_MILLIS = 60_000L
     }
 }
+
+internal fun screenQualitySettings(prefix: String) = listOf(
+    pick("$prefix.fps", "Smoothness", choice("auto", "Auto"), choice("auto", "Auto"), choice(30, "30"), choice(60, "60"), choice(90, "90"), choice(120, "120")),
+    pick("$prefix.quality", "Quality", choice("balanced", "Balanced"), choice("saver", "Saver"), choice("balanced", "Balanced"), choice("high", "High")),
+    pick("$prefix.size", "Sharpness", choice(1920, "1920"), choice(1280, "1280"), choice(1920, "1920"), choice(2560, "2560"), choice("native", "Native")),
+)
