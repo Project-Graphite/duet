@@ -96,12 +96,12 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
     val tabs = remember(homes) {
         listOf(Tab(HOME, "Home", DuetIcons.dashboard)) + homes.flatMap(FeatureHome::pages).map { Tab(it.id, it.title, it.icon, it.badge) } + Tab(SETTINGS, "Settings", DuetIcons.settings)
     }
-    val open: (String) -> Unit = { routes.add(it) }
     val back: () -> Unit = { if (routes.size > 1) routes.removeAt(routes.lastIndex) }
     val select: (String) -> Unit = { tab ->
         routes.clear()
         routes.add(tab)
     }
+    val open: (String) -> Unit = { if (tabs.any { tab -> tab.route == it }) select(it) else routes.add(it) }
     LaunchedEffect(requested) {
         requested?.let {
             val parent = it.substringBefore('/')

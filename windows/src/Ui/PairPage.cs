@@ -13,14 +13,14 @@ namespace Duet
   <TextBlock x:Name='PairProblem' Style='{DynamicResource Body}' Foreground='{DynamicResource Warning}' TextWrapping='Wrap' Margin='0,0,0,12'/>
   <Border x:Name='FoundCard' Style='{DynamicResource Panel}'>
     <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Phones nearby'/>
-      <ContentControl x:Name='Searching' Style='{DynamicResource Empty}'/>
+      <TextBlock Style='{DynamicResource BodyStrong}' Text='Phones nearby'/>
+      <ContentControl x:Name='Searching' Style='{DynamicResource Empty}' Padding='0,20,0,8'/>
       <StackPanel x:Name='FoundList' Margin='0,8,0,0'/>
     </StackPanel>
   </Border>
   <Border x:Name='CodeCard' Style='{DynamicResource Panel}'>
     <StackPanel>
-      <TextBlock x:Name='CodeTitle' Style='{DynamicResource Headline}'/>
+      <TextBlock x:Name='CodeTitle' Style='{DynamicResource BodyStrong}'/>
       <TextBlock x:Name='PairCode' FontFamily='Cascadia Mono, Consolas' FontSize='36' FontWeight='SemiBold' Margin='0,12,0,8'/>
       <TextBlock x:Name='CodeHint' Style='{DynamicResource Muted}'/>
       <Button x:Name='CancelPairButton' Style='{DynamicResource Button}' Margin='0,16,0,0' Content='Cancel'/>
@@ -31,16 +31,16 @@ namespace Duet
       <StackPanel>
         <TextBlock x:Name='HelpText' Style='{DynamicResource Muted}'/>
         <WrapPanel Margin='0,16,0,0'>
-          <Button x:Name='GetAppButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Get Duet for Android'/>
-          <Button x:Name='BluetoothSettingsButton' Style='{DynamicResource SubtleButton}' Content='Bluetooth settings'/>
+          <Button x:Name='BluetoothSettingsButton' Style='{DynamicResource Button}' Content='Bluetooth settings'/>
         </WrapPanel>
       </StackPanel>
     </Expander>
-  </Border>");
+  </Border>", "GetAppButton");
 
         public PairPage(PhoneLink link) : base(link, new Feature[0], Layout)
         {
             On("CancelPairButton", link.CancelPairing);
+            Find<Button>("GetAppButton").Content = "Get Duet for Android";
             On("GetAppButton", () => Process.Start(AppInfo.ReleasesUrl));
             On("BluetoothSettingsButton", () => Process.Start("ms-settings:bluetooth"));
         }
@@ -53,9 +53,9 @@ namespace Duet
         {
             var pairing = Link.State == LinkState.Pairing;
             var over = Link.Settings.ConnectOver;
-            Text("PairIntro", "Install Duet on your Android phone and open it. " + (over == ConnectOver.WiFi ? "Keep the phone on the same Wi-Fi as this PC."
-                : over == ConnectOver.Bluetooth ? "Pair the phone with this PC in Windows Bluetooth settings first, so this PC can find it."
-                : "This PC finds it on the same Wi-Fi, or over Bluetooth once the phone is paired with this PC in Windows."));
+            Text("PairIntro", "Open Duet on your phone, " + (over == ConnectOver.WiFi ? "on the same Wi-Fi as this PC."
+                : over == ConnectOver.Bluetooth ? "paired with this PC in Windows Bluetooth settings."
+                : "on the same Wi-Fi or paired over Bluetooth."));
             Text("HelpText", "Check that Duet is open on the phone" + (over == ConnectOver.Bluetooth ? ", Bluetooth is on and the phone is paired with this PC." : over == ConnectOver.WiFi ? " and both are on the same Wi-Fi." : ", and that both are on the same Wi-Fi or paired over Bluetooth."));
             Show("BluetoothSettingsButton", over != ConnectOver.WiFi);
             Text("PairProblem", Link.ConnectionProblem ?? "");

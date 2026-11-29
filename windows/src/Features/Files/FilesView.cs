@@ -28,7 +28,7 @@ namespace Duet
       <Button x:Name='UpButton' DockPanel.Dock='Left' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Back}' AutomationProperties.Name='Up one folder'/>
       <WrapPanel x:Name='Crumbs' VerticalAlignment='Center' Margin='4,0,0,0'/>
     </DockPanel>
-    <TextBlock x:Name='BrowserNotice' DockPanel.Dock='Top' Style='{DynamicResource Muted}' Margin='0,4,0,0' TextWrapping='Wrap'/>
+    <TextBlock x:Name='BrowserNotice' DockPanel.Dock='Bottom' Style='{DynamicResource Muted}' Margin='0,8,0,0' TextWrapping='Wrap'/>
     <WrapPanel DockPanel.Dock='Top' Margin='0,12,0,0'>
       <Button x:Name='UploadChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Upload}' Content='Upload here'/>
       <Button x:Name='NewFolderChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Plus}' Content='New folder'/>
@@ -69,7 +69,7 @@ namespace Duet
       <ContentControl x:Name='EmptyFolder' Style='{DynamicResource Empty}' VerticalAlignment='Center' IsHitTestVisible='False'/>
     </Grid>
   </DockPanel>
-</Border>", "ChooseButton", ViewFrame.SettingRow("Received files", "<Button x:Name='FolderButton' Style='{DynamicResource Button}' HorizontalAlignment='Right' Content='Open folder'/>", true)
+</Border>", "ChooseButton", ViewFrame.SettingRow("Received files", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Content='Open folder'/>", true)
             + "<TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' Margin='0,0,0,12' TextWrapping='Wrap'/>", "Files settings");
 
         readonly StorageBrowser storage;
@@ -77,7 +77,6 @@ namespace Duet
         readonly TextBox field;
         Editing editing;
         string crumbsFor;
-        ScrollViewer scroller;
 
         public FilesView(PhoneLink link, FilesFeature files) : base(link, new Feature[] { files }, Layout)
         {
@@ -132,8 +131,8 @@ namespace Duet
                 if (Selected.Count == 1) _ = storage.Open(Selected[0]);
             };
             PreviewKeyDown += Keys;
-            SizeChanged += (s, e) => Fit();
             var browser = Find<Border>("BrowserPanel");
+            Fill(browser);
             browser.DragOver += (s, e) =>
             {
                 e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -147,24 +146,6 @@ namespace Duet
         }
 
         protected override void Shown() => storage.Stale();
-
-        protected override void Hidden()
-        {
-            if (scroller != null) scroller.SizeChanged -= ScrollerResized;
-            scroller = null;
-        }
-
-        void Fit()
-        {
-            if (scroller == null)
-            {
-                for (DependencyObject up = VisualTreeHelper.GetParent(this); up != null && scroller == null; up = VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
-                if (scroller != null) scroller.SizeChanged += ScrollerResized;
-            }
-            if (scroller != null) Find<Border>("BrowserPanel").Height = Math.Max(360, scroller.ViewportHeight - 64);
-        }
-
-        void ScrollerResized(object sender, SizeChangedEventArgs e) => Fit();
 
         void Up() => _ = storage.Navigate(storage.Folder.Substring(0, Math.Max(1, storage.Folder.LastIndexOf('/'))));
 

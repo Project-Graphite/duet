@@ -26,9 +26,10 @@ namespace Duet
       <Image x:Name='HeaderMark' Width='22' Height='22' Margin='10,0,8,0' VerticalAlignment='Center'/>
       <TextBlock x:Name='HeaderTitle' Text='Duet' Style='{DynamicResource Headline}' VerticalAlignment='Center'/>
     </StackPanel>
-    <RadioButton x:Name='AboutNav' DockPanel.Dock='Bottom' GroupName='Nav' Style='{DynamicResource RailItem}' duet:Design.Glyph='{DynamicResource Icon.Info}' Content='About' ToolTip='About'/>
-    <RadioButton x:Name='SettingsNav' DockPanel.Dock='Bottom' GroupName='Nav' Style='{DynamicResource RailItem}' duet:Design.Glyph='{DynamicResource Icon.Settings}' Content='Settings' ToolTip='Settings'/>
-    <ScrollViewer Style='{DynamicResource Scroller}'><StackPanel x:Name='Nav' AutomationProperties.Name='Pages'/></ScrollViewer>
+    <RadioButton x:Name='AboutNav' DockPanel.Dock='Bottom' Margin='0,0,8,2' GroupName='Nav' Style='{DynamicResource RailItem}' duet:Design.Glyph='{DynamicResource Icon.Info}' Content='About' ToolTip='About'/>
+    <RadioButton x:Name='SettingsNav' DockPanel.Dock='Bottom' Margin='0,0,8,2' GroupName='Nav' Style='{DynamicResource RailItem}' duet:Design.Glyph='{DynamicResource Icon.Settings}' Content='Settings' ToolTip='Settings'/>
+    <Border DockPanel.Dock='Bottom' Height='1' Margin='4,8,12,8' Background='{DynamicResource Outline}'/>
+    <ScrollViewer Style='{DynamicResource Scroller}' Padding='0,0,8,0'><StackPanel x:Name='Nav' AutomationProperties.Name='Pages'/></ScrollViewer>
   </DockPanel>
   <Border Grid.Column='1' Background='{DynamicResource Background}' CornerRadius='16,0,0,0'>
     <DockPanel>
@@ -67,6 +68,7 @@ namespace Duet
         readonly Dictionary<Page, RadioButton> navigation = new Dictionary<Page, RadioButton>();
         readonly Dictionary<Feature, Page> featurePages = new Dictionary<Feature, Page>();
         readonly CommandPalette palette;
+        readonly Border navGap = new Border { Height = 12 };
         string notice;
         bool compact;
         Page current;
@@ -103,9 +105,9 @@ namespace Duet
             settings = new SettingsPage(link, () => Open(pair), features.All.Select(feature => feature.CreateSettingsSection()).OfType<Page>().ToArray(), features.All.Select(feature => feature.CreateExtension()).OfType<Page>().ToArray());
             var nav = Find<StackPanel>("Nav");
             Navigate(overview, "Overview", "Dashboard", nav);
-            Navigate(pair, "Add a phone", "Plus", nav);
-            nav.Children.Add(new Border { Height = 12 });
+            nav.Children.Add(navGap);
             foreach (var page in featurePages) Navigate(page.Value, page.Key.Title, page.Key.Glyph, nav);
+            Navigate(pair, "Add a phone", "Plus", nav);
             navigation[settings] = Find<RadioButton>("SettingsNav");
             navigation[settings].Checked += (s, e) => Open(settings);
             about = new AboutPage(link, features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
@@ -247,11 +249,15 @@ namespace Duet
             }
             foreach (var entry in navigation.Where(entry => entry.Key != settings && entry.Key != about))
                 entry.Value.Visibility = entry.Key == pair ? (phone == null || current == pair ? Visibility.Visible : Visibility.Collapsed) : phone == null ? Visibility.Collapsed : Visibility.Visible;
+            navGap.Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
+            Find<TextBlock>("PhoneName").Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
             var badge = Find<ContentControl>("StatusBadge");
             var state = link.State;
             if (!Equals(badge.Content, LinkText.State(link))) Design.Settle(badge);
             badge.Content = LinkText.State(link);
+            var cardShown = current == overview && (!link.IsConnected || link.OverBluetooth);
+            badge.Visibility = cardShown ? Visibility.Collapsed : Visibility.Visible;
             badge.SetResourceReference(ForegroundProperty, LinkText.Tone(link));
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }
                 .Concat(features.All.Where(feature => feature.Title == null).Select(feature => feature.Status))
@@ -266,8 +272,9 @@ namespace Duet
             notice = features.All.Select(feature => feature.Notice).FirstOrDefault(text => text != null);
             ShowNotice();
             var button = Find<Button>("LinkButton");
-            button.Visibility = phone == null || state == LinkState.Pairing ? Visibility.Collapsed : Visibility.Visible;
-            button.Content = state == LinkState.Disconnected ? "Connect" : "Disconnect";
+            var offeredOnOverview = current == overview && !link.IsConnected && (state == LinkState.Disconnected || link.PhoneReinstalled);
+            button.Visibility = phone == null || state == LinkState.Pairing || current == pair || offeredOnOverview ? Visibility.Collapsed : Visibility.Visible;
+            button.Content = state == LinkState.Disconnected ? "Connect" : state == LinkState.Connected ? "Disconnect" : "Cancel";
         }
     }
 }

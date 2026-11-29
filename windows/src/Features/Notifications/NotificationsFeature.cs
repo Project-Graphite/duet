@@ -51,6 +51,8 @@ namespace Duet
         public override string Glyph => "Bell";
         public override string WidgetSize => "tall";
 
+        public override bool WidgetShown => Link.IsConnected && Items.Count > 0;
+
         public override string WidgetEmpty => Items.Count > 0 ? null : Link.Settings.MirrorNotifications ? "Nothing new" : "Off";
 
         public override int Unread => Link.IsConnected && Link.Settings.MirrorNotifications ? Items.Count : 0;

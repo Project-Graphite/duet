@@ -25,11 +25,11 @@ namespace Duet
           <TextBlock Text='{Binding Title}' Style='{DynamicResource BodyStrong}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
           <TextBlock Text='{Binding Snippet}' Style='{DynamicResource Muted}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
         </StackPanel>
-        <StackPanel Grid.Column='1' Margin='10,0,0,0'>
-          <TextBlock Text='{Binding TimeText}' Style='{DynamicResource Caption}' HorizontalAlignment='Right'/>
-          <Border Visibility='{Binding HasUnread, Converter={StaticResource BoolVisible}}' Background='{DynamicResource Accent}' CornerRadius='9' MinWidth='18' Padding='6,1' HorizontalAlignment='Right' Margin='0,4,0,0'>
+        <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Top' Margin='10,2,0,0'>
+          <Border Visibility='{Binding HasUnread, Converter={StaticResource BoolVisible}}' Background='{DynamicResource Accent}' CornerRadius='9' MinWidth='18' Padding='6,1' Margin='0,0,8,0'>
             <TextBlock Text='{Binding Unread}' Foreground='{DynamicResource OnAccent}' FontSize='11' FontWeight='SemiBold' TextAlignment='Center'/>
           </Border>
+          <TextBlock Text='{Binding TimeText}' Style='{DynamicResource Caption}' VerticalAlignment='Center'/>
         </StackPanel>
       </Grid>
     </DataTemplate>
@@ -115,7 +115,7 @@ namespace Duet
         <Button x:Name='OlderButton' Grid.Row='1' Style='{DynamicResource Chip}' HorizontalAlignment='Center' Margin='0,0,0,4' duet:Design.Glyph='{DynamicResource Icon.ArrowUp}' Content='Load earlier messages'/>
         <ListBox x:Name='Thread' Grid.Row='2' Style='{DynamicResource List}' ItemTemplate='{StaticResource Bubble}' ItemContainerStyle='{StaticResource BubbleRow}' AutomationProperties.Name='Messages'/>
         <DockPanel Grid.Row='3' Margin='0,8,0,0'>
-          <Button x:Name='SendButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' VerticalAlignment='Bottom' Margin='8,0,0,0' duet:Design.Glyph='{DynamicResource Icon.Send}' AutomationProperties.Name='Send'/>
+          <Button x:Name='SendButton' DockPanel.Dock='Right' Style='{DynamicResource IconAccent}' VerticalAlignment='Bottom' Margin='8,0,0,0' duet:Design.Glyph='{DynamicResource Icon.Send}' AutomationProperties.Name='Send'/>
           <TextBox x:Name='Composer' Style='{DynamicResource Field}' Tag='Message' MaxLength='2000' AcceptsReturn='True' TextWrapping='Wrap' MaxHeight='110' VerticalScrollBarVisibility='Auto' AutomationProperties.Name='Message'/>
         </DockPanel>
       </Grid>
@@ -129,7 +129,6 @@ namespace Duet
         bool syncing;
         bool narrow;
         SmsMessage lastShown;
-        ScrollViewer scroller;
 
         public MessagesView(PhoneLink link, MessagesFeature messages) : base(link, new Feature[] { messages }, Layout)
         {
@@ -163,26 +162,8 @@ namespace Duet
             On("OlderButton", LoadOlder);
             PreviewKeyDown += Keys;
             SizeChanged += (s, e) => Refresh();
-            Loaded += (s, e) =>
-            {
-                scroller = Ancestors().OfType<ScrollViewer>().FirstOrDefault();
-                if (scroller == null) return;
-                scroller.SizeChanged += Fit;
-                Fit(null, null);
-            };
-            Unloaded += (s, e) =>
-            {
-                if (scroller != null) scroller.SizeChanged -= Fit;
-                scroller = null;
-            };
+            Fill(Find<FrameworkElement>("Panes"));
         }
-
-        System.Collections.Generic.IEnumerable<DependencyObject> Ancestors()
-        {
-            for (var parent = VisualTreeHelper.GetParent(this); parent != null; parent = VisualTreeHelper.GetParent(parent)) yield return parent;
-        }
-
-        void Fit(object sender, SizeChangedEventArgs e) => Find<FrameworkElement>("Panes").Height = Math.Max(360, scroller.ViewportHeight - 64);
 
         void Keys(object sender, KeyEventArgs e)
         {
@@ -250,6 +231,7 @@ namespace Duet
             Find<TextBox>("Composer").IsEnabled = connected;
             Find<Button>("SendButton").IsEnabled = connected;
             Find<Button>("NewButton").IsEnabled = connected;
+            Show("NewButton", !(narrow && open));
 
             var empty = messages.Threads.Count == 0;
             var loading = empty && connected && messages.LoadingThreads;

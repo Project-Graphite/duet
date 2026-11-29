@@ -55,11 +55,9 @@ namespace Duet
 
         public override string Glyph => "Phone";
 
-        public override string WidgetTitle => "Phone";
+        public override string WidgetTitle => "Status";
 
         public override string WidgetSize => "wide";
-
-        public override bool WidgetShown => Link.Phone != null;
 
         public override System.Windows.FrameworkElement CreateWidget() => new StatusWidget(Link, this);
     }

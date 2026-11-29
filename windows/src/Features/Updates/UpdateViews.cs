@@ -7,15 +7,20 @@ namespace Duet
         const string Layout = @"
 <Border Style='{DynamicResource Panel}'>
   <StackPanel>
-    <TextBlock x:Name='UpdateState' Style='{DynamicResource Headline}'/>
-    <TextBlock x:Name='UpdateResult' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
+    <DockPanel>
+      <WrapPanel DockPanel.Dock='Right' VerticalAlignment='Center' Margin='16,0,0,0'>
+        <Button x:Name='InstallButton' Style='{DynamicResource AccentButton}' Content='Install and restart'/>
+        <Button x:Name='CheckButton' Style='{DynamicResource Button}' Content='Check now'/>
+      </WrapPanel>
+      <StackPanel VerticalAlignment='Center'>
+        <TextBlock Style='{DynamicResource BodyStrong}' Text='Updates'/>
+        <TextBlock x:Name='UpdateState' Style='{DynamicResource Muted}' Margin='0,2,0,0'/>
+      </StackPanel>
+    </DockPanel>
+    <TextBlock x:Name='UpdateResult' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>
     <Expander x:Name='NotesDisclosure' Style='{DynamicResource Disclosure}' Header='Release notes' Margin='0,12,0,0'>
       <TextBlock x:Name='UpdateNotes' Style='{DynamicResource Muted}'/>
     </Expander>
-    <WrapPanel Margin='0,16,0,0'>
-      <Button x:Name='InstallButton' Style='{DynamicResource AccentButton}' Margin='0,0,8,0' Content='Install and restart'/>
-      <Button x:Name='CheckButton' Style='{DynamicResource Button}' Content='Check now'/>
-    </WrapPanel>
   </StackPanel>
 </Border>";
 
@@ -45,8 +50,7 @@ namespace Duet
 
     sealed class UpdateSettings : Page
     {
-        const string Layout = @"
-<Border Style='{DynamicResource SettingRow}' BorderThickness='0'><ToggleButton x:Name='AutomaticSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Check for updates automatically'/></Border>";
+        static readonly string Layout = ViewFrame.SwitchRow("AutomaticSwitch", "Check for updates automatically", null, true);
 
         public UpdateSettings(PhoneLink link) : base(link, new Feature[0], Layout)
         {

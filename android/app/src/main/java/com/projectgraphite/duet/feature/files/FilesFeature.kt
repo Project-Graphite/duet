@@ -119,14 +119,14 @@ class FilesFeature(private val host: FeatureHost) : Feature {
                 "Files",
                 if (link.state == LinkState.Connected) "Ready" else "Not connected",
                 actions = listOf(
-                    HomeAction("Send a file", link.unavailable) {
+                    HomeAction("Send files", link.unavailable) {
                         sendFiles(context)
                     },
                 ),
                 detail = "Saved to Downloads/Duet",
             ),
-            quick = listOf(Quick("Send file", DuetIcons.upload, unavailable = link.unavailable) { sendFiles(context) }),
-            widgets = listOf(DashWidget("files", "Recent files", false) { RecentFilesWidget(this, it) }),
+            quick = listOf(Quick("Send files", DuetIcons.upload, unavailable = link.unavailable) { sendFiles(context) }),
+            widgets = listOf(DashWidget("files", "Recent files", true) { RecentFilesWidget(this, it) }),
             pages = listOf(Page("files", "Files", "", DuetIcons.folder, screen = { FilesScreen(this, it) })),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 listOf(Need("Storage", "Saves files from your PC to Downloads/Duet.", listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))

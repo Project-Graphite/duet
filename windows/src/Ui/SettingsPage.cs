@@ -17,52 +17,61 @@ namespace Duet
         static readonly string[] Themes = { "system", "light", "dark" };
 
         static readonly string Layout = ViewFrame.Xaml("Settings", @"
-  <Border Style='{DynamicResource SettingsSheet}' Margin='0,0,0,12'>
-    <StackPanel>"
+  <TextBlock Style='{DynamicResource Section}' Text='This PC' Margin='20,0,0,8'/>"
+            + ViewFrame.Sheet(ViewFrame.SettingRow("Appearance", ViewFrame.Segments("ThemeOptions"))
+            + ViewFrame.SwitchRow("StartupSwitch", "Start Duet when I sign in") + @"
+      <StackPanel x:Name='SectionsHost'/>") + @"
+  <TextBlock Style='{DynamicResource Section}' Text='Paired phone'/>"
+            + ViewFrame.Sheet(@"
+      <Border Style='{DynamicResource SettingRow}'>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto' SharedSizeGroup='Control'/></Grid.ColumnDefinitions>
+          <TextBlock x:Name='PairedText' Style='{DynamicResource SettingLabel}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
+          <Button x:Name='PairOtherButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Margin='12,0,0,0'/>
+        </Grid>
+      </Border>"
             + ViewFrame.SettingRow("Connect over", ViewFrame.Segments("ConnectOptions")) + @"
       <TextBlock x:Name='ConnectNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
-            + ViewFrame.SettingRow("Appearance", ViewFrame.Segments("ThemeOptions")) + @"
-      <Border Style='{DynamicResource SettingRow}'><ToggleButton x:Name='LockSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Stop when the PC locks or sleeps'/></Border>
-      <Border Style='{DynamicResource SettingRow}'><ToggleButton x:Name='StartupSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Start Duet when I sign in'/></Border>
-      <StackPanel x:Name='SectionsHost'/>
-    </StackPanel>
-  </Border>
-  <Border Style='{DynamicResource Panel}'>
-    <Expander x:Name='PopupsDisclosure' Style='{DynamicResource Disclosure}' Header='Pop-ups'>
-      <StackPanel>
-        <DockPanel>
-          <Button x:Name='PopupsOffButton' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='All off' Margin='12,0,0,0' VerticalAlignment='Top'/>
-          <TextBlock Style='{DynamicResource Muted}' Text='Duet shows no pop-ups unless you switch a kind on here. What stays off still arrives in the app, as counts on the menu and in the tray.'/>
-        </DockPanel>
-        <StackPanel x:Name='PopupSwitches' Margin='0,16,0,0'/>
-      </StackPanel>
-    </Expander>
-  </Border>
-  <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <TextBlock Style='{DynamicResource BodyStrong}' Text='Phone'/>
-      <TextBlock x:Name='PairedText' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
-      <WrapPanel x:Name='PhoneActions' Margin='0,16,0,0'>
-        <Button x:Name='PairOtherButton' Style='{DynamicResource Button}' Margin='0,0,8,0'/>
-        <Button x:Name='ForgetButton' Style='{DynamicResource DangerButton}' Content='Forget this phone'/>
-      </WrapPanel>
-      <StackPanel x:Name='ForgetConfirm' Margin='0,16,0,0' Visibility='Collapsed'>
+            + ViewFrame.SwitchRow("LockSwitch", "Stop when the PC locks or sleeps") + @"
+      <Border x:Name='ForgetRow' Style='{DynamicResource SettingRow}' BorderThickness='0'>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto' SharedSizeGroup='Control'/></Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment='Center'>
+            <TextBlock Style='{DynamicResource SettingLabel}' Text='Forget this phone'/>
+            <TextBlock Style='{DynamicResource Muted}' Text='You can pair it again later.'/>
+          </StackPanel>
+          <Button x:Name='ForgetButton' Grid.Column='1' Style='{DynamicResource DangerButton}' HorizontalAlignment='Right' Margin='12,0,0,0' Content='Forget'/>
+        </Grid>
+      </Border>
+      <StackPanel x:Name='ForgetConfirm' Margin='0,12,0,16' Visibility='Collapsed'>
         <TextBlock x:Name='ForgetQuestion' Style='{DynamicResource Body}'/>
         <WrapPanel Margin='0,12,0,0'>
           <Button x:Name='ForgetYesButton' Style='{DynamicResource DangerButton}' Margin='0,0,8,0' Content='Forget'/>
-          <Button x:Name='ForgetNoButton' Style='{DynamicResource SubtleButton}' Content='Cancel'/>
+          <Button x:Name='ForgetNoButton' Style='{DynamicResource Button}' Content='Cancel'/>
         </WrapPanel>
-      </StackPanel>
+      </StackPanel>") + @"
+  <Border Style='{DynamicResource SettingsSheet}'>
+    <StackPanel>
+      <Border Style='{DynamicResource SettingRow}'>
+        <Expander x:Name='PopupsDisclosure' Style='{DynamicResource Disclosure}' Header='Pop-ups'>
+          <StackPanel>
+            <DockPanel>
+              <Button x:Name='PopupsOffButton' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='All off' Margin='12,0,0,0' VerticalAlignment='Top'/>
+              <TextBlock Style='{DynamicResource Muted}' Text='Duet shows no pop-ups unless you switch a kind on here. What stays off still arrives in the app, as counts on the menu and in the tray.'/>
+            </DockPanel>
+            <StackPanel x:Name='PopupSwitches' Margin='0,16,0,0'/>
+          </StackPanel>
+        </Expander>
+      </Border>
+      <Border Style='{DynamicResource SettingRow}' BorderThickness='0'>
+        <Expander x:Name='Extensions' Style='{DynamicResource Disclosure}' Header='Extensions'>
+          <StackPanel x:Name='ExtensionsHost'>
+            <TextBlock x:Name='NoExtensions' Style='{DynamicResource Muted}' Text='None yet.'/>
+          </StackPanel>
+        </Expander>
+      </Border>
     </StackPanel>
-  </Border>
-  <Border Style='{DynamicResource Panel}'>
-    <Expander x:Name='Extensions' Style='{DynamicResource Disclosure}' Header='Extensions'>
-      <StackPanel x:Name='ExtensionsHost'>
-        <TextBlock x:Name='NoExtensions' Style='{DynamicResource Muted}' Text='None yet.'/>
-      </StackPanel>
-    </Expander>
   </Border>");
-
         readonly Page[] hosted;
         readonly List<Tuple<PopupKind, ToggleButton>> popupSwitches = new List<Tuple<PopupKind, ToggleButton>>();
 
@@ -122,7 +131,7 @@ namespace Duet
         {
             Text("ForgetQuestion", "Forget " + Link.Phone?.Name + "? You can pair it again later.");
             Show("ForgetConfirm", asking);
-            Show("PhoneActions", !asking);
+            Show("ForgetRow", !asking && Link.Phone != null);
             if (asking) Find<Button>("ForgetNoButton").Focus();
         }
 
@@ -146,7 +155,7 @@ namespace Duet
             Find<Button>("PopupsOffButton").IsEnabled = !Popups.AllOff(settings);
             Find<Expander>("PopupsDisclosure").Tag = popupSwitches.Count(item => item.Item2.IsChecked == true) + " of " + popupSwitches.Count + " on";
             Text("PairedText", phone == null ? "No phone paired" : phone.Name + (string.IsNullOrEmpty(phone.Model) || phone.Model == phone.Name ? "" : " · " + phone.Model));
-            Show("ForgetButton", phone != null);
+            Show("ForgetRow", phone != null && Find<UIElement>("ForgetConfirm").Visibility != Visibility.Visible);
             Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";
             Allow("ConnectOptions", 2, radio != BluetoothRadio.Missing);
             Text("ConnectNote", radio == BluetoothRadio.Missing ? "This PC has no Bluetooth."

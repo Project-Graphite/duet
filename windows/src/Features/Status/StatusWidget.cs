@@ -6,7 +6,7 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <StackPanel x:Name='Facts' Margin='0,0,0,16'>
+  <StackPanel x:Name='Facts' Margin='0,0,0,16' MinHeight='60'>
     <UniformGrid x:Name='Stats' Rows='1'>
       <StackPanel x:Name='BatteryStat'>
         <StackPanel Orientation='Horizontal'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Battery}'/><TextBlock Style='{DynamicResource Muted}' Margin='6,0,0,0' VerticalAlignment='Center' Text='Battery'/></StackPanel>
@@ -29,7 +29,7 @@ namespace Duet
     </UniformGrid>
   </StackPanel>
   <DockPanel>
-    <Border DockPanel.Dock='Right' Style='{DynamicResource SegmentGroup}' Margin='12,0,0,0' HorizontalAlignment='Right' VerticalAlignment='Center'><StackPanel x:Name='DndOptions' Orientation='Horizontal'/></Border>
+    <Border DockPanel.Dock='Right' Style='{DynamicResource SegmentGroup}' Margin='12,0,0,0' HorizontalAlignment='Right' VerticalAlignment='Center'><UniformGrid x:Name='DndOptions' Rows='1'/></Border>
     <TextBlock Style='{DynamicResource SettingLabel}' Text='Do not disturb'/>
   </DockPanel>
 </StackPanel>";

@@ -123,7 +123,7 @@ private fun AgentList(feature: BeaconFeature, back: (() -> Unit)?, selected: Str
     val motion = !Duet.reducedMotion
     ListScaffold("Claude agents", back) {
         when {
-            link.state != LinkState.Connected -> item("offline") { EmptyState(DuetIcons.link, "Not connected", "Connect to your PC to see its agents.") }
+            link.state != LinkState.Connected -> item("offline") { EmptyState(DuetIcons.link, link.label, "Its agents show here once your PC is connected.") }
             !beacon.available -> item("off") {
                 if (beacon.reason == "not-installed") EmptyState(DuetIcons.download, "Beacon isn't installed on your PC", "Install Beacon on your PC to see its agents here.")
                 else EmptyState(DuetIcons.power, "Beacon isn't running on your PC", "Start Beacon on your PC and its agents appear here.")

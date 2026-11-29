@@ -170,7 +170,7 @@ namespace Duet.E2E
                 Click(PageInner<Button>(widget, "Send0"));
                 var blocked = await PcSent("a failing smsSend from the widget", message => message.Str("t") == "smsSend" && message.Str("text") == "Blocked reply");
                 fakeSession.Write(Json.Message("smsResult", "request", blocked.Int("request"), "ok", false, "error", "blocked"));
-                await Until("the widget to show the failure", () => PageInner<TextBlock>(widget, "Problem").Text == "Not sent: blocked" && PageInner<TextBlock>(widget, "Problem").Visibility == Visibility.Visible, 5);
+                await Until("the widget to show the failure", () => PageInner<TextBlock>(widget, "Problem").Text == "Not sent to Ada Lovelace: blocked" && PageInner<TextBlock>(widget, "Problem").Visibility == Visibility.Visible, 5);
                 SnapshotThemes(window, "messages-dashboard");
                 Design.Use("light");
 

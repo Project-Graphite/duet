@@ -190,7 +190,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
                     ),
                     if (needsControl) "Automatic phone to PC needs Duet control turned on in Accessibility settings." else null,
                 ),
-                quick = listOf(Quick("Clipboard now", DuetIcons.clipboard, unavailable = link.unavailable, run = ::sendNow)),
+                quick = listOf(Quick("Send clipboard", DuetIcons.clipboard, unavailable = link.unavailable, run = ::sendNow)),
             )
         }
 

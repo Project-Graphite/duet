@@ -54,6 +54,7 @@ namespace Duet
 
         readonly MessagesFeature messages;
         string replyError;
+        string replyTo;
 
         public MessagesWidget(PhoneLink link, MessagesFeature messages) : base(link, new Feature[] { messages }, Layout)
         {
@@ -82,6 +83,7 @@ namespace Duet
             var box = Find<TextBox>("Box" + index);
             if (index >= messages.Threads.Count || string.IsNullOrWhiteSpace(box.Text)) return;
             var text = box.Text;
+            replyTo = messages.Threads[index].Title;
             box.Clear();
             await messages.Send(messages.Threads[index].Address, text);
             replyError = messages.SendError;
@@ -108,7 +110,7 @@ namespace Duet
             Show("Nothing", shown.Count == 0 && !loading);
             Find<ContentControl>("Nothing").Content = !Link.IsConnected ? LinkText.State(Link) : "No conversations";
             Show("Problem", replyError != null);
-            Text("Problem", "Not sent: " + replyError);
+            Text("Problem", "Not sent to " + replyTo + ": " + replyError);
         }
     }
 }

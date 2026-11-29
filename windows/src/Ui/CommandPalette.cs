@@ -28,7 +28,12 @@ namespace Duet
 <Grid x:Name='Scrim' Background='{DynamicResource Scrim}'>
   <Border x:Name='Card' MaxWidth='560' VerticalAlignment='Top' Margin='16,72,16,16' Padding='8' Background='{DynamicResource SurfaceRaised}' BorderBrush='{DynamicResource OutlineStrong}' BorderThickness='1' CornerRadius='12'>
     <DockPanel>
-      <TextBox x:Name='Query' DockPanel.Dock='Top' Style='{DynamicResource Field}' Tag='Search pages, actions and your phone' Margin='0,0,0,8' AutomationProperties.Name='Search'/>
+      <Border DockPanel.Dock='Top' Margin='0,0,0,8' BorderBrush='{DynamicResource OutlineStrong}' BorderThickness='1' CornerRadius='8'>
+        <DockPanel>
+          <Path DockPanel.Dock='Left' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Search}' Margin='12,0,0,0' VerticalAlignment='Center'/>
+          <TextBox x:Name='Query' Style='{DynamicResource Field}' Tag='Search pages, actions and your phone' AutomationProperties.Name='Search'/>
+        </DockPanel>
+      </Border>
       <ContentControl x:Name='Nothing' DockPanel.Dock='Top' Style='{DynamicResource Empty}' Content='Nothing matches' Tag='Try a page, an action or part of a name.' Visibility='Collapsed'/>
       <ListBox x:Name='Results' Style='{DynamicResource List}' MaxHeight='380' AutomationProperties.Name='Results'>
         <ListBox.ItemTemplate>
@@ -53,6 +58,8 @@ namespace Duet
   </Border>
 </Grid>";
 
+        static readonly Brush Fade = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Black, 0.92), new GradientStop(Colors.Transparent, 1) }, 90);
+
         readonly FrameworkElement root;
         readonly Func<string, IEnumerable<Tuple<string, PaletteEntry>>> search;
         IInputElement previousFocus;
@@ -74,6 +81,7 @@ namespace Duet
             var container = new Style(typeof(ListBoxItem), (Style)root.FindResource("Row"));
             container.Triggers.Add(heading);
             Results.ItemContainerStyle = container;
+            Results.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) => Results.OpacityMask = e.VerticalOffset + e.ViewportHeight < e.ExtentHeight - 1 ? Fade : null));
             Query.TextChanged += (s, e) => Fill();
             Query.PreviewKeyDown += (s, e) => e.Handled = Press(e.Key);
             Results.PreviewMouseLeftButtonUp += (s, e) =>

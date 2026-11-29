@@ -5,7 +5,7 @@ namespace Duet
     sealed class MediaView : MediaPage
     {
         static readonly string Layout = ViewFrame.Xaml("Now playing", @"
-  <ContentControl x:Name='NothingPlaying' Style='{DynamicResource Empty}' Content='Nothing is playing' Tag='Play something on your phone and it shows up here.'/>
+  <ContentControl x:Name='NothingPlaying' Style='{DynamicResource Empty}' Padding='0,64' duet:Design.Glyph='{DynamicResource Icon.Music}' Content='Nothing is playing' Tag='Play something on your phone and it shows up here.'/>
   <StackPanel x:Name='Player' Width='340' HorizontalAlignment='Center'>
     <Border x:Name='ArtTile' Width='340' Height='340' CornerRadius='20' Background='{DynamicResource SurfaceRaised}'>
       <Path x:Name='ArtFallback' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Music}' Stroke='{DynamicResource TextMuted}' HorizontalAlignment='Center' VerticalAlignment='Center'>

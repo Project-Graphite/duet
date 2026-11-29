@@ -4,35 +4,30 @@ namespace Duet
 {
     sealed class SetupView : Page
     {
+        static string Row(string badge, string text, string row = null) => "<DockPanel" + (row == null ? "" : " x:Name='" + row + "'") + " Margin='0,12,0,0'><ContentControl x:Name='" + badge + "' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/><TextBlock Style='{DynamicResource Body}' Text='" + text + "'/></DockPanel>";
+
+        static string StepXaml(int number, string text, string extra = "") => @"
+      <DockPanel Margin='0,16,0,0'>
+        <Border x:Name='Step" + number + @"Mark' DockPanel.Dock='Left' Width='24' Height='24' CornerRadius='12' Margin='0,0,14,0' VerticalAlignment='Top' BorderThickness='1.5'>
+          <TextBlock x:Name='Step" + number + @"Glyph' HorizontalAlignment='Center' VerticalAlignment='Center' FontSize='12' FontWeight='SemiBold'/>
+        </Border>
+        <StackPanel>
+          <TextBlock Style='{DynamicResource Body}' Text='" + text + @"'/>
+          <TextBlock x:Name='Step" + number + @"Text' Style='{DynamicResource Muted}'/>" + extra + @"
+        </StackPanel>
+      </DockPanel>";
+
         static readonly string Layout = ViewFrame.Xaml("Hands-free extras", @"
-  <TextBlock Style='{DynamicResource Lead}' Text='Optional. A one-time setup with a USB cable.'/>
+  <TextBlock Style='{DynamicResource Lead}' Text='Optional. One USB cable, once.'/>
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
-      <TextBlock x:Name='GrantsNote' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
-      <DockPanel Margin='0,8,0,0'>
-        <ContentControl x:Name='ProjectMediaBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Body}' Text='No prompt on the phone when you start'/>
-      </DockPanel>
-      <DockPanel Margin='0,12,0,0'>
-        <ContentControl x:Name='OverlayBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Body}' Text='Start while the phone is locked or in your pocket'/>
-      </DockPanel>
-      <DockPanel Margin='0,12,0,0'>
-        <ContentControl x:Name='SecureSettingsBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Body}' Text='Control the phone from this PC'/>
-      </DockPanel>
-      <DockPanel x:Name='InstallUpdatesRow' Margin='0,12,0,0'>
-        <ContentControl x:Name='InstallUpdatesBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Body}' Text='Update the phone app without a settings trip'/>
-      </DockPanel>
-      <DockPanel x:Name='DndAccessRow' Margin='0,12,0,0'>
-        <ContentControl x:Name='DndAccessBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Body}' Text='Change Do Not Disturb from this PC'/>
-      </DockPanel>
-      <DockPanel x:Name='AllFilesRow' Margin='0,12,0,0'>
-        <ContentControl x:Name='AllFilesBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Body}' Text='Browse the phone&apos;s files from this PC'/>
-      </DockPanel>
+      <TextBlock x:Name='GrantsNote' Style='{DynamicResource Muted}'/>"
+            + Row("ProjectMediaBadge", "No prompt on the phone when you start")
+            + Row("OverlayBadge", "Start while the phone is locked or in your pocket")
+            + Row("SecureSettingsBadge", "Control the phone from this PC")
+            + Row("InstallUpdatesBadge", "Update the phone app without a settings trip", "InstallUpdatesRow")
+            + Row("DndAccessBadge", "Change Do not disturb from this PC", "DndAccessRow")
+            + Row("AllFilesBadge", "Browse the phone&apos;s files from this PC", "AllFilesRow") + @"
       <Expander Style='{DynamicResource Disclosure}' Header='More' Margin='0,16,0,0'>
         <TextBlock Style='{DynamicResource Muted}' Text='Without a prompt, the phone shares its screen and audio straight away. From the background, it can start while locked. Control turns on Duet&apos;s accessibility service only while the screen shows here. Everything works without these, with a tap on the phone instead.'/>
       </Expander>
@@ -40,40 +35,15 @@ namespace Duet
   </Border>
   <Border x:Name='StepsCard' Style='{DynamicResource Panel}'>
     <StackPanel>
-      <TextBlock Style='{DynamicResource Headline}' Text='Set up'/>
-      <DockPanel Margin='0,12,0,0'>
-        <Border x:Name='Step1Mark' DockPanel.Dock='Left' Width='24' Height='24' CornerRadius='12' Margin='0,0,14,0' VerticalAlignment='Top' BorderThickness='1.5'>
-          <TextBlock x:Name='Step1Glyph' HorizontalAlignment='Center' VerticalAlignment='Center' FontSize='12' FontWeight='SemiBold'/>
-        </Border>
-        <StackPanel>
-          <TextBlock Style='{DynamicResource Body}' Text='Connect the phone with a USB cable'/>
-          <TextBlock x:Name='Step1Text' Style='{DynamicResource Muted}'/>
-        </StackPanel>
-      </DockPanel>
-      <DockPanel Margin='0,16,0,0'>
-        <Border x:Name='Step2Mark' DockPanel.Dock='Left' Width='24' Height='24' CornerRadius='12' Margin='0,0,14,0' VerticalAlignment='Top' BorderThickness='1.5'>
-          <TextBlock x:Name='Step2Glyph' HorizontalAlignment='Center' VerticalAlignment='Center' FontSize='12' FontWeight='SemiBold'/>
-        </Border>
-        <StackPanel>
-          <TextBlock Style='{DynamicResource Body}' Text='Allow USB debugging on the phone'/>
-          <TextBlock x:Name='Step2Text' Style='{DynamicResource Muted}'/>
-        </StackPanel>
-      </DockPanel>
-      <DockPanel Margin='0,16,0,0'>
-        <Border x:Name='Step3Mark' DockPanel.Dock='Left' Width='24' Height='24' CornerRadius='12' Margin='0,0,14,0' VerticalAlignment='Top' BorderThickness='1.5'>
-          <TextBlock x:Name='Step3Glyph' HorizontalAlignment='Center' VerticalAlignment='Center' FontSize='12' FontWeight='SemiBold'/>
-        </Border>
-        <StackPanel>
-          <TextBlock Style='{DynamicResource Body}' Text='Run the setup'/>
-          <TextBlock x:Name='Step3Text' Style='{DynamicResource Muted}'/>
+      <TextBlock Style='{DynamicResource BodyStrong}' Text='Set up with a USB cable'/>"
+            + StepXaml(1, "Connect the phone with a USB cable")
+            + StepXaml(2, "Allow USB debugging on the phone")
+            + StepXaml(3, "Run the setup", @"
           <TextBlock x:Name='ProblemText' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Margin='0,12,0,0'/>
-        </StackPanel>
-      </DockPanel>
-      <TextBlock Style='{DynamicResource Muted}' Margin='38,20,0,0' Text='Afterwards you can turn USB debugging off.'/>
+          <Button x:Name='RunButton' Style='{DynamicResource AccentButton}' Margin='0,12,0,0'/>") + @"
     </StackPanel>
   </Border>
-", "RunButton");
-
+");
         readonly SetupFeature setup;
 
         public SetupView(PhoneLink link, SetupFeature setup) : base(link, new Feature[] { setup }, Layout)
@@ -110,7 +80,7 @@ namespace Duet
             Step(2, setup.Usb == UsbState.Ready, seen);
             Text("Step2Text", setup.Usb == UsbState.Ready ? "Allowed" : "Tick Always allow, then tap Allow.");
             Step(3, complete, setup.Usb == UsbState.Ready);
-            Text("Step3Text", setup.Usb == UsbState.Ready ? "" : "After the steps above");
+            Text("Step3Text", setup.Usb == UsbState.Ready ? "Afterwards you can turn USB debugging off." : "After the steps above");
             var run = Find<Button>("RunButton");
             run.Content = setup.Running ? "Setting up…" : "Set up";
             run.IsEnabled = setup.Usb == UsbState.Ready && !setup.Running;
@@ -119,7 +89,11 @@ namespace Duet
             Show("ProblemText", setup.Problem != null);
         }
 
-        void Grant(string badge, bool? on) => Badge(badge, on == null ? "Unknown" : on.Value ? "On" : "Off", on == true ? "Positive" : "TextMuted");
+        void Grant(string badge, bool? on)
+        {
+            Show(badge, on != null);
+            if (on != null) Badge(badge, on.Value ? "On" : "Off", on.Value ? "Positive" : "TextMuted");
+        }
 
         void Step(int number, bool done, bool current)
         {

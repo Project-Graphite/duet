@@ -22,7 +22,7 @@ namespace Duet
         const string Layout = @"
 <StackPanel>
   <DockPanel Height='40' Margin='0,0,0,20'>
-    <ToggleButton x:Name='ArrangeButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Dashboard}' ToolTip='Arrange the dashboard' AutomationProperties.Name='Arrange'/>
+    <ToggleButton x:Name='ArrangeButton' DockPanel.Dock='Right' Style='{DynamicResource IconTile}' duet:Design.Glyph='{DynamicResource Icon.Dashboard}' ToolTip='Arrange the dashboard' AutomationProperties.Name='Arrange'/>
     <TextBlock Style='{DynamicResource Title}' Text='Overview' VerticalAlignment='Center'/>
   </DockPanel>
   <Border x:Name='LinkCard' Style='{DynamicResource Panel}'>
@@ -37,6 +37,7 @@ namespace Duet
       </StackPanel>
     </DockPanel>
   </Border>
+  <WrapPanel x:Name='ActionBar' Margin='0,0,0,12'/>
   <TextBlock x:Name='ArrangeHint' Style='{DynamicResource Muted}' Margin='0,0,0,12' Visibility='Collapsed' Text='Drag widgets or use the arrows; the size button cycles small, wide, tall and large; the eye shows or hides one.'/>
   <duet:DashboardPanel x:Name='Widgets'/>
 </StackPanel>";
@@ -81,34 +82,15 @@ namespace Duet
                 var opener = hasPage(feature) ? () => open(feature) : (Action)null;
                 widgets.Add(Build(new Widget { Id = feature.Id, Title = feature.WidgetTitle, DefaultSize = feature.WidgetSize, Shown = () => feature.WidgetShown, Loading = () => feature.WidgetLoading, Empty = () => feature.WidgetEmpty, Body = body }, feature.Glyph, opener));
             }
-            widgets.Insert(Math.Min(1, widgets.Count), Build(new Widget { Id = "QuickActions", Title = "Quick actions", DefaultSize = "wide", Shown = () => link.IsConnected, Body = QuickActions(features) }, "Sparkle", null));
-            Order();
-        }
-
-        Page QuickActions(Feature[] features)
-        {
-            var body = new WidgetPage(Link, features);
-            var chips = new EvenGrid();
             foreach (var feature in features.Where(feature => feature.Title != null && (feature.Quick != null || feature.MainAction != null)))
             {
-                var chip = new Button { Style = Look("Chip"), Margin = new Thickness(0) };
+                var chip = new Button { Style = Look(quick.Count == 0 ? "AccentButton" : "Chip"), Margin = new Thickness(0, 0, 8, 8), VerticalAlignment = VerticalAlignment.Center };
                 Design.SetGlyph(chip, (Geometry)Design.Shared["Icon." + feature.Glyph]);
                 chip.Click += (s, e) => (feature.MainAction ?? feature.Quick)?.Run();
-                chips.Children.Add(chip);
+                Find<WrapPanel>("ActionBar").Children.Add(chip);
                 quick.Add(Tuple.Create(feature, chip));
             }
-            body.Host(chips);
-            body.Rendered = () =>
-            {
-                foreach (var item in quick)
-                {
-                    var action = item.Item1.MainAction ?? item.Item1.Quick;
-                    item.Item2.Content = action?.Label;
-                    item.Item2.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
-                    AutomationProperties.SetName(item.Item2, action?.Label ?? "");
-                }
-            };
-            return body;
+            Order();
         }
 
         Widget Build(Widget widget, string glyph, Action open)
@@ -205,7 +187,15 @@ namespace Duet
             Show("LinkCard", !connected || Link.OverBluetooth);
             Show("ConnectButton", Link.State == LinkState.Disconnected && !reinstalled);
             Show("PairAgainButton", reinstalled);
+            Show("ActionBar", connected);
             Show("ArrangeHint", arranging);
+            foreach (var item in quick)
+            {
+                var action = item.Item1.MainAction ?? item.Item1.Quick;
+                item.Item2.Content = action?.Label;
+                item.Item2.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
+                AutomationProperties.SetName(item.Item2, action?.Label ?? "");
+            }
             Text("LinkTitle", LinkText.State(Link));
             Text("LinkText", LinkText.Detail(Link) ?? "");
             foreach (var widget in widgets)
@@ -219,18 +209,5 @@ namespace Duet
                 Design.SetGlyph(widget.Visible, (Geometry)Design.Shared[hidden ? "Icon.EyeOff" : "Icon.Eye"]);
             }
         }
-    }
-
-    sealed class WidgetPage : Page
-    {
-        public Action Rendered;
-
-        public WidgetPage(PhoneLink link, Feature[] watched) : base(link, watched, "<Grid x:Name='Host'/>")
-        {
-        }
-
-        public void Host(UIElement content) => Find<Grid>("Host").Children.Add(content);
-
-        public override void Render() => Rendered?.Invoke();
     }
 }

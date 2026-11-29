@@ -12,23 +12,21 @@ namespace Duet
     {
         static readonly string Layout = ViewFrame.Xaml("Photos", @"
 <DockPanel x:Name='Gallery' Height='520'>
-  <DockPanel DockPanel.Dock='Top' Margin='0,0,0,8'>
-    <TextBlock x:Name='LoadingText' DockPanel.Dock='Right' Style='{DynamicResource Muted}' Text='Loading…'/>
-    <TextBlock x:Name='CountText' Style='{DynamicResource Muted}'/>
-  </DockPanel>
-  <StackPanel x:Name='Actions' DockPanel.Dock='Top' Margin='0,0,0,4'>
+  <TextBlock x:Name='CountText' DockPanel.Dock='Top' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
+  <StackPanel x:Name='Actions' DockPanel.Dock='Top' Margin='0,0,0,12' MinHeight='44'>
+    <TextBlock x:Name='PickHint' Style='{DynamicResource Muted}' VerticalAlignment='Center' Margin='0,10,0,0' Text='Pick a photo to open, save, copy or edit it.'/>
     <WrapPanel x:Name='ActionChips'>
-      <Button x:Name='OpenButton' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Image}' Content='Open'/>
-      <Button x:Name='SaveButton' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Download}' Content='Save as…'/>
-      <Button x:Name='CopyButton' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Copy}' Content='Copy'/>
-      <Button x:Name='EditButton' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Scissors}' Content='Edit in Snipping Tool'/>
-      <Button x:Name='DeleteButton' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Trash}' Content='Delete'/>
+      <Button x:Name='OpenButton' Style='{DynamicResource AccentButton}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Image}' Content='Open'/>
+      <Button x:Name='SaveButton' Style='{DynamicResource Button}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Download}' Content='Save as…'/>
+      <Button x:Name='CopyButton' Style='{DynamicResource Button}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Copy}' Content='Copy'/>
+      <Button x:Name='EditButton' Style='{DynamicResource Button}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Scissors}' Content='Edit in Snipping Tool'/>
+      <Button x:Name='DeleteButton' Style='{DynamicResource DangerButton}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Trash}' Content='Delete'/>
     </WrapPanel>
-    <TextBlock x:Name='PhoneConfirmText' Style='{DynamicResource BodyStrong}' Text='Confirm on your phone' Margin='0,0,0,8'/>
+    <TextBlock x:Name='PhoneConfirmText' Style='{DynamicResource BodyStrong}' Text='Confirm on your phone' Margin='0,10,0,0'/>
     <WrapPanel x:Name='ConfirmRow'>
       <TextBlock Style='{DynamicResource BodyStrong}' Text='Delete this photo from your phone?' VerticalAlignment='Center' Margin='0,0,12,8'/>
       <Button x:Name='ConfirmButton' Style='{DynamicResource DangerButton}' Margin='0,0,8,8' Content='Delete'/>
-      <Button x:Name='CancelButton' Style='{DynamicResource SubtleButton}' Margin='0,0,8,8' Content='Cancel'/>
+      <Button x:Name='CancelButton' Style='{DynamicResource Button}' Margin='0,0,8,8' Content='Cancel'/>
     </WrapPanel>
   </StackPanel>
   <Grid ClipToBounds='True'>
@@ -63,7 +61,6 @@ namespace Duet
         readonly PhotosFeature photos;
         readonly Dictionary<string, PhotoTile> tiles = new Dictionary<string, PhotoTile>();
         readonly ObservableCollection<PhotoRow> rows = new ObservableCollection<PhotoRow>();
-        ScrollViewer scroller;
         int built = -1;
         int builtColumns;
         double builtSize;
@@ -81,7 +78,7 @@ namespace Duet
             {
                 if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 2) photos.LoadMore();
             }));
-            SizeChanged += (s, e) => Fit();
+            Fill(Find<DockPanel>("Gallery"));
             On("OpenButton", () => photos.Open(photos.SelectedPhoto));
             On("SaveButton", () => photos.SaveAs(photos.SelectedPhoto));
             On("CopyButton", () => photos.Copy(photos.SelectedPhoto));
@@ -104,18 +101,6 @@ namespace Duet
             });
         }
 
-        void Fit()
-        {
-            if (scroller == null)
-            {
-                for (DependencyObject up = VisualTreeHelper.GetParent(this); up != null && scroller == null; up = VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
-                if (scroller != null) scroller.SizeChanged += ScrollerResized;
-            }
-            if (scroller != null) Find<DockPanel>("Gallery").Height = Math.Max(360, scroller.ViewportHeight - 64);
-        }
-
-        void ScrollerResized(object sender, SizeChangedEventArgs e) => Fit();
-
         protected override void Shown()
         {
             reveal = photos.Selected != null;
@@ -125,8 +110,6 @@ namespace Duet
         protected override void Hidden()
         {
             photos.Viewing(false);
-            if (scroller != null) scroller.SizeChanged -= ScrollerResized;
-            scroller = null;
         }
 
         void Rebuild(int columns, double size)
@@ -167,15 +150,14 @@ namespace Duet
             }
             var chosen = photos.SelectedPhoto;
             var asking = chosen != null && chosen.Id == confirming;
-            Show("Actions", chosen != null);
+            Show("PickHint", chosen == null);
             var waiting = chosen != null && chosen.Id == photos.Confirming;
-            Show("ActionChips", !asking && !waiting);
+            Show("ActionChips", chosen != null && !asking && !waiting);
             Show("PhoneConfirmText", waiting);
             Show("ConfirmRow", asking);
             Find<Button>("ConfirmButton").IsEnabled = !photos.Deleting;
             Find<Button>("DeleteButton").IsEnabled = !photos.Deleting;
-            Show("LoadingText", photos.Loading && photos.Items.Count > 0);
-            Text("CountText", photos.Items.Count == 0 ? "" : photos.Items.Count + (photos.HasMore ? "+" : "") + " photos");
+            Text("CountText", photos.Items.Count == 0 ? "" : photos.Items.Count + (photos.HasMore ? "+" : "") + " photos" + (photos.Loading ? " · Loading…" : ""));
             var empty = photos.Items.Count == 0;
             var loading = empty && Link.IsConnected && photos.Loading;
             if (empty && !loading) ShowEmpty(Link.IsConnected ? "No photos" : LinkText.State(Link), Link.IsConnected ? "Photos and screenshots on your phone appear here." : null, "Image");

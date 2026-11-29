@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -11,10 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import com.projectgraphite.duet.core.FeatureHome
@@ -37,7 +37,9 @@ class Needs(
 
     fun label(need: Need) = if (need.permissions.isNotEmpty() && !denied(need)) "Allow" else need.label
 
-    fun deniedNote(need: Need) = if (denied(need)) "Allow it in Settings › Permissions." else null
+    fun longLabel(need: Need) = if (label(need) == "Allow") "Allow ${need.title.lowercase()}" else need.label
+
+    fun hint(list: List<Need>) = "Android won't ask again. Choose Open settings, then Permissions.".takeIf { list.any(denied) }
 }
 
 @Composable
@@ -58,7 +60,7 @@ fun rememberNeeds(link: Link, resumeCount: Int, homes: List<FeatureHome>): Needs
         if (need.permissions.isEmpty() || denied(need)) context.startActivity(need.open(context)) else permissions.launch(need.permissions.toTypedArray())
     }
     val nearby = remember { Need("Nearby devices", "Lets your PC find this phone.", NEARBY_PERMISSIONS) }
-    val all = listOfNotNull(
+    val all = remember(homes, bluetooth, pairedWithComputer) { listOfNotNull(
         nearby,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Need("Notifications", "Shows what Duet is doing.", listOf(Manifest.permission.POST_NOTIFICATIONS)) else null,
         Need(
@@ -76,8 +78,8 @@ fun rememberNeeds(link: Link, resumeCount: Int, homes: List<FeatureHome>): Needs
             granted = { bluetooth != BluetoothState.Off && (bluetooth != BluetoothState.Ready || pairedWithComputer) },
             open = { Intent(Settings.ACTION_BLUETOOTH_SETTINGS) },
         ),
-    ) + homes.flatMap(FeatureHome::needs)
-    val missing = remember(resumeCount, answered, homes, bluetooth, pairedWithComputer) { all.filterNot { it.granted(context) } }
+    ) + homes.flatMap(FeatureHome::needs) }
+    val missing = remember(resumeCount, answered, all) { all.filterNot { it.granted(context) } }
     val asking = missing.filter { it.wanted && it.permissions.isNotEmpty() && !denied(it) }
     LaunchedEffect(asking.map(Need::title)) {
         if (asking.isNotEmpty()) permissions.launch(asking.flatMap(Need::permissions).toTypedArray())

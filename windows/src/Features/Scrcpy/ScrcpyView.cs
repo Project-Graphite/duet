@@ -5,19 +5,15 @@ namespace Duet
     sealed class ScrcpyView : Page
     {
         static readonly string Layout = ViewFrame.Xaml("USB mirroring", @"
-  <Border Style='{DynamicResource Panel}'>
-    <StackPanel>" + ViewFrame.StatusLine + @"
-      <TextBlock Style='{DynamicResource Muted}' Margin='18,4,0,0' Text='Needs USB debugging on the phone.'/>
-    </StackPanel>
-  </Border>
+  <TextBlock Style='{DynamicResource Lead}' Text='Needs USB debugging on the phone.'/>
   <Border Style='{DynamicResource Panel}'>
     <Expander Style='{DynamicResource Disclosure}' Header='Quality'>
-      <StackPanel>"
+      <StackPanel Grid.IsSharedSizeScope='True'>"
             + ViewFrame.SettingRow("Picture quality", ViewFrame.Segments("BitrateOptions"))
             + ViewFrame.SettingRow("Frame rate", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Resolution", ViewFrame.Segments("SizeOptions"))
             + ViewFrame.SettingRow("Audio delay", ViewFrame.Segments("BufferOptions"))
-            + "<Border Style='{DynamicResource SettingRow}' BorderThickness='0'><ToggleButton x:Name='ScreenOffSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Turn the phone screen off while mirroring'/></Border>"
+            + ViewFrame.SwitchRow("ScreenOffSwitch", "Turn the phone screen off while mirroring", null, true)
             + @"</StackPanel>
     </Expander>
   </Border>
@@ -46,7 +42,7 @@ namespace Duet
 
         public override void Render()
         {
-            Status(scrcpy.Status ?? (Link.Phone == null ? "No phone paired" : "Ready"), scrcpy.Running ? "Positive" : scrcpy.Starting ? "Warning" : "TextMuted");
+            Status(scrcpy.Status, scrcpy.Running ? "Positive" : scrcpy.Starting ? "Warning" : "TextMuted");
             ShowAction("MainButton", Link.Phone == null ? null : scrcpy.MainAction);
         }
     }

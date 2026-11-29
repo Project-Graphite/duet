@@ -29,10 +29,7 @@ namespace Duet
 </ItemsControl>";
 
         static readonly string Layout = ViewFrame.Xaml("Notifications", @"
-  <DockPanel Margin='0,0,0,8'>
-    <Button x:Name='ClearButton' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='Clear all'/>
-    <TextBlock x:Name='CountText' Style='{DynamicResource Muted}' VerticalAlignment='Center'/>
-  </DockPanel>
+  <TextBlock x:Name='CountText' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
   <ListBox x:Name='NotificationList' Style='{DynamicResource List}' MaxHeight='560' AutomationProperties.Name='Notifications'>
     <ListBox.ItemTemplate>
       <DataTemplate>
@@ -58,8 +55,8 @@ namespace Duet
         </DataTemplate.Triggers>
       </DataTemplate>
     </ListBox.ItemTemplate>
-  </ListBox>", null,
-            @"<Border Style='{DynamicResource SettingRow}'><ToggleButton x:Name='NotificationsSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Show the phone&apos;s notifications on this PC'/></Border>
+  </ListBox>", "ClearButton",
+            ViewFrame.SwitchRow("NotificationsSwitch", "Show the phone&apos;s notifications on this PC") + @"
   <Expander Style='{DynamicResource Disclosure}' Header='Per app' Margin='0,8,0,8'>
     <StackPanel>
       <TextBlock Style='{DynamicResource Muted}' Text='Off hides an app. Feed lists it here. Banner also shows a Windows pop-up, but only while Notification banners are on in Settings. An app appears here once it sends one.'/>
@@ -74,6 +71,7 @@ namespace Duet
         {
             this.notifications = notifications;
             Toggle("NotificationsSwitch", notifications.Mirror);
+            Find<Button>("ClearButton").Content = "Clear all";
             On("ClearButton", notifications.Clear);
             var list = Find<ListBox>("NotificationList");
             list.ItemsSource = notifications.Items;
@@ -90,6 +88,7 @@ namespace Duet
             if (empty) ShowEmpty(Link.Settings.MirrorNotifications ? "Nothing new" : "Off", Link.Settings.MirrorNotifications ? "Notifications from your phone show up here." : "Turn on notifications in the settings above.", "Bell");
             else ShowEmpty(null);
             Text("CountText", notifications.Items.Count + " new");
+            Show("ClearButton", !empty);
             foreach (var app in notifications.Apps)
                 if (!filterRows.ContainsKey(app.Key)) filterRows[app.Key] = AddFilterRow(app.Key, app.Value);
             foreach (var sync in filterRows.Values) sync();
@@ -115,7 +114,7 @@ namespace Duet
         Action AddFilterRow(string package, string name)
         {
             var icon = new Image { Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            var segments = new StackPanel { Orientation = Orientation.Horizontal };
+            var segments = new UniformGrid { Rows = 1 };
             var radios = new[] { Tuple.Create("Off", "off"), Tuple.Create("Feed", "feed"), Tuple.Create("Banner", "banner") }.Select(option =>
             {
                 var radio = new RadioButton { Content = option.Item1, GroupName = package, Style = Look("SegmentItem") };

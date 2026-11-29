@@ -15,6 +15,8 @@ namespace Duet
         readonly Feature[] watched;
         readonly FrameworkElement root;
         readonly List<Action> refreshers = new List<Action>();
+        FrameworkElement filled;
+        ScrollViewer scroller;
 
         protected Page(PhoneLink link, Feature[] watched, string content)
         {
@@ -40,8 +42,28 @@ namespace Duet
             Link.Changed -= Refresh;
             Design.ThemeChanged -= Refresh;
             foreach (var feature in watched) feature.Changed -= Refresh;
+            if (scroller != null) scroller.SizeChanged -= ScrollerResized;
+            scroller = null;
             Hidden();
         }
+
+        protected void Fill(FrameworkElement target)
+        {
+            filled = target;
+            SizeChanged += (s, e) => Fit();
+        }
+
+        void Fit()
+        {
+            if (scroller == null)
+            {
+                for (DependencyObject up = VisualTreeHelper.GetParent(this); up != null && scroller == null; up = VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
+                if (scroller != null) scroller.SizeChanged += ScrollerResized;
+            }
+            if (scroller != null) filled.Height = Math.Max(360, scroller.ViewportHeight - filled.TranslatePoint(new Point(), (UIElement)scroller.Content).Y);
+        }
+
+        void ScrollerResized(object sender, SizeChangedEventArgs e) => Fit();
 
         public void Refresh()
         {
@@ -97,6 +119,7 @@ namespace Duet
 
         protected void Status(string text, string tone)
         {
+            Show("StatusLine", text != null && text != "Ready");
             var line = Find<TextBlock>("StatusText");
             if (line.Text != text) Design.Settle(line);
             line.Text = text;
@@ -129,13 +152,13 @@ namespace Duet
             {
                 toggle.IsChecked = setting.Value as bool? == true;
                 toggle.IsEnabled = setting.Changeable;
-                toggle.Tag = setting.Changeable ? detail : "This is kept on the phone. Connect your phone to change it here.";
+                toggle.Tag = setting.Changeable ? detail : Link.IsConnected ? "The phone hasn't reported this yet." : "Connect your phone to change this.";
             });
         }
 
         protected void Options<T>(string panelName, string label, Tuple<string, T>[] options, SharedSetting setting)
         {
-            var panel = Find<StackPanel>(panelName);
+            var panel = Find<Panel>(panelName);
             AutomationProperties.SetName(panel, label);
             foreach (var option in options)
             {
@@ -150,7 +173,7 @@ namespace Duet
 
         protected void Options(string panelName, string label, Tuple<string, int>[] options, int current, Action<int> picked)
         {
-            var panel = Find<StackPanel>(panelName);
+            var panel = Find<Panel>(panelName);
             AutomationProperties.SetName(panel, label);
             foreach (var option in options)
             {
@@ -162,6 +185,6 @@ namespace Duet
             }
         }
 
-        protected void Allow(string panelName, int index, bool allowed) => ((UIElement)Find<StackPanel>(panelName).Children[index]).IsEnabled = allowed;
+        protected void Allow(string panelName, int index, bool allowed) => ((UIElement)Find<Panel>(panelName).Children[index]).IsEnabled = allowed;
     }
 }

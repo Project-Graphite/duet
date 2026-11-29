@@ -169,6 +169,7 @@ namespace Duet
             + Type("Mono", DesignTokens.TypeScale.Mono.Size, DesignTokens.TypeScale.Mono.Line, DesignTokens.TypeScale.Mono.Weight, "Cascadia Mono, Consolas") + @"
     <Style x:Key='Muted' TargetType='TextBlock' BasedOn='{StaticResource Caption}'><Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='FontSize' Value='13'/><Setter Property='LineHeight' Value='19'/></Style>
     <Style x:Key='Lead' TargetType='TextBlock' BasedOn='{StaticResource Body}'><Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Margin' Value='0,0,0," + Number(DesignTokens.Space.Xl) + @"'/></Style>
+    <Style x:Key='Section' TargetType='TextBlock' BasedOn='{StaticResource Muted}'><Setter Property='FontWeight' Value='SemiBold'/><Setter Property='Margin' Value='20,20,0,8'/></Style>
     <Style x:Key='PageTitle' TargetType='TextBlock' BasedOn='{StaticResource Title}'><Setter Property='Margin' Value='0,0,0," + Number(DesignTokens.Space.L) + @"'/></Style>
     <Style x:Key='Panel' TargetType='Border'>
       <Setter Property='Background' Value='{DynamicResource Surface}'/><Setter Property='CornerRadius' Value='" + Number(DesignTokens.Radius.L) + @"'/>
@@ -220,11 +221,13 @@ namespace Duet
       <Setter Property='Background' Value='Transparent'/><Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Padding' Value='12,7'/>
     </Style>
     <Style x:Key='DangerButton' TargetType='Button' BasedOn='{StaticResource ButtonBase}'><Setter Property='Foreground' Value='{DynamicResource Danger}'/></Style>
+    <Style x:Key='DangerOutline' TargetType='Button' BasedOn='{StaticResource AccentButton}'><Setter Property='Foreground' Value='{DynamicResource Danger}'/><Setter Property='BorderBrush' Value='{DynamicResource Danger}'/></Style>
     <Style x:Key='IconButton' TargetType='ButtonBase'>
       <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
-      <Setter Property='Width' Value='36'/><Setter Property='Height' Value='36'/><Setter Property='VerticalAlignment' Value='Center'/>
+      <Setter Property='Width' Value='36'/><Setter Property='Height' Value='36'/><Setter Property='VerticalAlignment' Value='Center'/><Setter Property='Background' Value='Transparent'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ButtonBase'>
         <Grid x:Name='r' Background='Transparent'>
+          <Border Background='{TemplateBinding Background}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"'/>
           <Border x:Name='h' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
           <Border x:Name='sel' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
           <Path Data='{Binding (duet:Design.Glyph), RelativeSource={RelativeSource TemplatedParent}}' Style='{StaticResource Icon}' Stroke='{TemplateBinding Foreground}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
@@ -236,6 +239,8 @@ namespace Duet
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key='IconTile' TargetType='ToggleButton' BasedOn='{StaticResource IconButton}'><Setter Property='Background' Value='{DynamicResource SurfaceRaised}'/></Style>
+    <Style x:Key='IconAccent' TargetType='Button' BasedOn='{StaticResource IconButton}'><Setter Property='Background' Value='{DynamicResource Accent}'/><Setter Property='Foreground' Value='{DynamicResource OnAccent}'/></Style>
     <Style x:Key='Chip' TargetType='ButtonBase'>
       <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/><Setter Property='Margin' Value='0,0,8,8'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ButtonBase'>
@@ -355,12 +360,12 @@ namespace Duet
                         AutomationProperties.Name='{Binding Header, RelativeSource={RelativeSource TemplatedParent}}' HorizontalAlignment='Stretch'>
             <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'>
               <DockPanel Background='Transparent'>
+                <Path x:Name='chevron' DockPanel.Dock='Right' Data='{DynamicResource Icon.Chevron}' Style='{StaticResource Icon}' Margin='8,0,0,0' RenderTransformOrigin='0.5,0.5'><Path.RenderTransform><RotateTransform Angle='0'/></Path.RenderTransform></Path>
                 <TextBlock DockPanel.Dock='Right' Style='{StaticResource Muted}' Text='{Binding Tag, RelativeSource={RelativeSource AncestorType=Expander}}' VerticalAlignment='Center' Margin='12,0,0,0'/>
-                <Path x:Name='chevron' Data='{DynamicResource Icon.Chevron}' Style='{StaticResource Icon}' Margin='0,0,6,0' RenderTransformOrigin='0.5,0.5'><Path.RenderTransform><RotateTransform x:Name='turn' Angle='-90'/></Path.RenderTransform></Path>
                 <ContentPresenter VerticalAlignment='Center' TextElement.FontSize='15' TextElement.FontWeight='SemiBold' TextElement.Foreground='{DynamicResource Text}'/>
               </DockPanel>
               <ControlTemplate.Triggers>
-                <Trigger Property='IsChecked' Value='True'>" + (Animates ? Transition("Trigger", "turn", "Angle", -90, 0, DesignTokens.Motion.Normal, "HoldEnd") : "<Setter TargetName='chevron' Property='RenderTransform'><Setter.Value><RotateTransform Angle='0'/></Setter.Value></Setter>") + @"</Trigger>
+                <Trigger Property='IsChecked' Value='True'><Setter TargetName='chevron' Property='RenderTransform'><Setter.Value><RotateTransform Angle='180'/></Setter.Value></Setter></Trigger>
                 <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='chevron' Property='Stroke' Value='{DynamicResource Text}'/></Trigger>
                 <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.75'/></Trigger>
               </ControlTemplate.Triggers>
@@ -373,9 +378,9 @@ namespace Duet
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key='Empty' TargetType='ContentControl'>
-      <Setter Property='Focusable' Value='False'/>
+      <Setter Property='Focusable' Value='False'/><Setter Property='Padding' Value='0,32'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContentControl'>
-        <StackPanel Margin='0,32' HorizontalAlignment='Center' MaxWidth='360'>
+        <StackPanel Margin='{TemplateBinding Padding}' HorizontalAlignment='Center' MaxWidth='360'>
           <Path x:Name='glyph' Data='{Binding (duet:Design.Glyph), RelativeSource={RelativeSource TemplatedParent}}' Style='{StaticResource Icon}' HorizontalAlignment='Center' Margin='0,0,0,8'/>
           <ContentPresenter HorizontalAlignment='Center' TextElement.FontSize='15' TextElement.FontWeight='SemiBold' TextElement.Foreground='{DynamicResource Text}'/>
           <TextBlock x:Name='hint' Text='{TemplateBinding Tag}' FontSize='13' LineHeight='19' Foreground='{DynamicResource TextMuted}' TextWrapping='Wrap' TextAlignment='Center' Margin='0,6,0,0'/>
@@ -387,7 +392,7 @@ namespace Duet
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key='Skeleton' TargetType='Border'>
-      <Setter Property='Background' Value='{DynamicResource SurfaceRaised}'/><Setter Property='CornerRadius' Value='6'/><Setter Property='Height' Value='14'/><Setter Property='Margin' Value='0,0,0,10'/><Setter Property='HorizontalAlignment' Value='Stretch'/>
+      <Setter Property='Background' Value='{DynamicResource SurfaceOverlay}'/><Setter Property='CornerRadius' Value='6'/><Setter Property='Height' Value='14'/><Setter Property='Margin' Value='0,0,0,10'/><Setter Property='HorizontalAlignment' Value='Stretch'/>
     </Style>
     <Style x:Key='SettingsSheet' TargetType='Border'>
       <Setter Property='Background' Value='{DynamicResource Surface}'/><Setter Property='CornerRadius' Value='" + Number(DesignTokens.Radius.L) + @"'/>
@@ -449,7 +454,9 @@ namespace Duet
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ListBoxItem'>
         <Grid Background='Transparent'>
           <Border x:Name='h' Background='{DynamicResource SurfaceRaised}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
-          <Border x:Name='sel' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
+          <Border x:Name='sel' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'>
+            <Border Width='3' CornerRadius='2' Background='{DynamicResource Accent}' HorizontalAlignment='Left' Margin='0,10'/>
+          </Border>
           <Border Padding='{TemplateBinding Padding}'><ContentPresenter/></Border>
         </Grid>
         <ControlTemplate.Triggers>"

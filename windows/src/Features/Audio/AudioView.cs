@@ -4,10 +4,10 @@ namespace Duet
 {
     sealed class AudioView : Page
     {
-        static readonly string Layout = ViewFrame.Xaml("Audio", @"
-  <Border Style='{DynamicResource Panel}'>" + ViewFrame.StatusLine + @"</Border>", "MainButton", ViewFrame.SettingRow("Play audio over", ViewFrame.Segments("AudioOverOptions"), true)
+        static readonly string Layout = ViewFrame.Xaml("Audio", ViewFrame.Sheet(
+            ViewFrame.SettingRow("Play audio over", ViewFrame.Segments("AudioOverOptions"))
             + "<TextBlock x:Name='AudioNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
-            + "<Border Style='{DynamicResource SettingRow}' BorderThickness='0,1,0,0'><ToggleButton x:Name='SilenceSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Silence the phone while the PC plays' Tag='The phone&apos;s media volume goes to zero while audio plays here, and comes back when it stops.'/></Border>", "Audio settings");
+            + ViewFrame.SwitchRow("SilenceSwitch", "Silence the phone while the PC plays", "The phone&apos;s media volume goes to zero while audio plays here, and comes back when it stops.", true)), "MainButton");
 
         readonly AudioFeature audio;
 
@@ -22,7 +22,7 @@ namespace Duet
         public override void Render()
         {
             var on = audio.State == StreamState.On;
-            Status(audio.Status ?? "Connect your phone to play its audio here.", on ? "Positive" : audio.State == StreamState.Connecting ? "Warning" : "TextMuted");
+            Status(audio.Status, on ? "Positive" : audio.State == StreamState.Connecting ? "Warning" : "TextMuted");
             ShowAction("MainButton", audio.MainAction);
             Allow("AudioOverOptions", 1, BluetoothAudio.Supported && Link.BluetoothRadio != BluetoothRadio.Missing);
             Text("AudioNote", !BluetoothAudio.Supported ? "Wi-Fi gives uncompressed sound with the lowest delay. Bluetooth audio needs Windows 10 version 2004 or later."

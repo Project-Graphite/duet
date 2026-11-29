@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.ui
 
+import androidx.compose.runtime.getValue
 import com.projectgraphite.duet.ui.design.*
 
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.projectgraphite.duet.BuildConfig
@@ -31,9 +31,7 @@ fun AboutScreen(open: (String) -> Unit, back: () -> Unit) {
             Text("Project Graphite", style = TypeScale.small, color = Duet.colors.textMuted)
         }
         UpdateCard(remember { context.feature<UpdatesFeature>() })
-        Card {
-            LEGAL_TEXTS.filter { (file, _) -> file in bundled }.forEach { (file, title) -> NavRow(title, null) { open(TEXT + file) } }
-        }
+        CardRows(LEGAL_TEXTS.filter { (file, _) -> file in bundled }.map { (file, title) -> { NavRow(title, null) { open(TEXT + file) } } })
     }
 }
 
@@ -89,9 +87,9 @@ fun DisclosureScreen(link: Link, back: () -> Unit) {
 private const val LEGAL = "legal"
 
 private val LEGAL_TEXTS = listOf(
-    "LICENSE" to "Licence",
+    "LICENSE" to "License",
     "PRIVACY.md" to "Privacy",
     "TERMS.md" to "Terms",
-    "NOTICE" to "Open-source licences",
+    "NOTICE" to "Open-source licenses",
     "Apache-2.0.txt" to "Apache License 2.0",
 )

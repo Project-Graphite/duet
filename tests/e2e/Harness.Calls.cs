@@ -107,8 +107,8 @@ namespace Duet.E2E
                 Expect(PageInner<FrameworkElement>(widget, "IdlePanel").Visibility == Visibility.Visible && PageInner<TextBlock>(widget, "RecentName0").Text == "Ada Lovelace" && PageInner<TextBlock>(widget, "RecentName1").Text == "+15550102" && PageInner<TextBlock>(widget, "RecentName2").Text == "Grace Hopper", "the widget's call-back chips, one per number");
                 Click(PageInner<Button>(widget, "Recent1"));
                 await PcSent("call from a widget chip", message => message.Str("t") == "call" && message.Str("number") == "+15550102");
-                Click(PageInner<Button>(widget, "DialChip"));
-                Expect(CurrentPage(window) is CallsView, "the Dial chip opens the view");
+                Click(Descendants<Button>(CurrentPage(window)).First(button => System.Windows.Automation.AutomationProperties.GetName(button) == "Open Calls"));
+                Expect(CurrentPage(window) is CallsView, "the widget heading opens the view");
 
                 Navigate(window, "Calls");
                 SnapshotThemes(window, "calls");

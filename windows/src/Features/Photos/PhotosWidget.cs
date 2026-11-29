@@ -19,8 +19,7 @@ namespace Duet
   </ItemsControl>
 </Grid>";
 
-        const double TileSize = 92;
-        const double TileSlot = TileSize + 6;
+        const double Slot = 98;
 
         readonly PhotosFeature photos;
         readonly Dictionary<string, PhotoTile> tiles = new Dictionary<string, PhotoTile>();
@@ -45,17 +44,19 @@ namespace Duet
         public override void Render()
         {
             var strip = Find<ItemsControl>("Strip");
-            var fit = strip.ActualWidth > 0 ? Math.Max(1, (int)(strip.ActualWidth / TileSlot)) : 4;
+            var fit = strip.ActualWidth > 0 ? Math.Max(3, (int)(strip.ActualWidth / Slot)) : 4;
+            var size = strip.ActualWidth > 0 ? Math.Floor(strip.ActualWidth / fit) - 6 : Slot - 6;
             var latest = photos.Items.Take(fit).ToList();
             if (!latest.Select(photo => photo.Id).SequenceEqual(shown.Select(tile => tile.Photo.Id)))
             {
                 shown = latest.Select(photo =>
                 {
-                    if (!tiles.TryGetValue(photo.Id, out var tile)) tiles[photo.Id] = tile = new PhotoTile(photos, photo, TileSize);
+                    if (!tiles.TryGetValue(photo.Id, out var tile)) tiles[photo.Id] = tile = new PhotoTile(photos, photo, size);
                     return tile;
                 }).ToList();
                 strip.ItemsSource = shown;
             }
+            foreach (var tile in shown) tile.Size = size;
             var loading = shown.Count == 0 && Link.IsConnected && photos.Loading;
             Show("StripSkeleton", loading);
             Show("EmptyText", shown.Count == 0 && !loading);

@@ -43,9 +43,9 @@ namespace Duet
   <Border x:Name='CurrentCall' Style='{DynamicResource Panel}' Background='{DynamicResource SurfaceRaised}' Visibility='Collapsed'>
     <DockPanel>
       <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center' Margin='16,0,0,0'>
-        <Button x:Name='AnswerButton' Style='{DynamicResource Button}' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Answer'/>
-        <Button x:Name='DeclineButton' Style='{DynamicResource DangerButton}' Margin='8,0,0,0' duet:Design.Glyph='{DynamicResource Icon.HangUp}' Content='Decline'/>
-        <Button x:Name='EndButton' Style='{DynamicResource DangerButton}' duet:Design.Glyph='{DynamicResource Icon.HangUp}' Content='End'/>
+        <Button x:Name='AnswerButton' Style='{DynamicResource AccentButton}' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Answer'/>
+        <Button x:Name='DeclineButton' Style='{DynamicResource DangerOutline}' Margin='8,0,0,0' duet:Design.Glyph='{DynamicResource Icon.HangUp}' Content='Decline'/>
+        <Button x:Name='EndButton' Style='{DynamicResource DangerOutline}' duet:Design.Glyph='{DynamicResource Icon.HangUp}' Content='End'/>
       </StackPanel>
       <StackPanel VerticalAlignment='Center'>
         <TextBlock x:Name='CallTitle' Style='{DynamicResource Headline}' TextTrimming='CharacterEllipsis'/>
@@ -65,6 +65,7 @@ namespace Duet
         <TextBox x:Name='NumberField' Style='{DynamicResource Field}' Tag='Number' MaxLength='40' AutomationProperties.Name='Number'/>
         <UniformGrid x:Name='Keypad' Columns='3' Width='240' HorizontalAlignment='Center' Margin='0,8,0,8'>"
             + string.Concat("123456789+0".Select(key => Digit(key.ToString()))) + @"
+          <RepeatButton x:Name='BackspaceKey' Style='{DynamicResource IconButton}' Width='NaN' Height='44' Margin='4' HorizontalAlignment='Stretch' duet:Design.Glyph='M20 5H9l-6 7 6 7h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z M17 9.5l-5 5 M12 9.5l5 5' ToolTip='Delete' AutomationProperties.Name='Delete'/>
         </UniformGrid>
         <Button x:Name='CallButton' Style='{DynamicResource AccentButton}' HorizontalAlignment='Stretch' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Call'/>
         <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Margin='0,12,0,0' TextWrapping='Wrap' Text='The call&apos;s audio stays on the phone.'/>
@@ -73,7 +74,8 @@ namespace Duet
     <Border x:Name='RecentPane' Grid.Column='1' Style='{DynamicResource Panel}' VerticalAlignment='Top'>
       <StackPanel>
         <TextBox x:Name='SearchField' Style='{DynamicResource Field}' Tag='Search contacts' AutomationProperties.Name='Search contacts'/>
-        <ListBox x:Name='Results' Style='{DynamicResource List}' ItemTemplate='{StaticResource ContactRow}' MaxHeight='190' Margin='0,8,0,0' Visibility='Collapsed' AutomationProperties.Name='Contacts'/>
+        <TextBlock x:Name='ResultsHeading' Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Text='Contacts' Margin='2,12,0,0' Visibility='Collapsed'/>
+        <ListBox x:Name='Results' Style='{DynamicResource List}' ItemTemplate='{StaticResource ContactRow}' MaxHeight='190' Margin='0,4,0,0' Visibility='Collapsed' AutomationProperties.Name='Contacts'/>
         <TextBlock x:Name='NoResults' Style='{DynamicResource Muted}' Margin='2,10,0,0' Text='No matches' Visibility='Collapsed'/>
         <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Text='Recent' Margin='2,16,0,6'/>"
             + MessagesView.Skeletons("HistorySkeleton", 5) + @"
@@ -101,7 +103,12 @@ namespace Duet
             Design.SetGlyph(Find<Button>("DialButton"), (Geometry)Design.Shared["Icon.Dialpad"]);
             Find<Button>("BackButton").ToolTip = Design.Tip("Back to recent calls", "Alt+Left");
             Find<TextBox>("SearchField").ToolTip = Design.Tip("Search contacts", "Ctrl+F");
-            foreach (Button key in Find<Panel>("Keypad").Children) key.Click += (s, e) => Find<TextBox>("NumberField").Text += (string)key.Tag;
+            foreach (var key in Find<Panel>("Keypad").Children.OfType<Button>()) key.Click += (s, e) => Find<TextBox>("NumberField").Text += (string)key.Tag;
+            On("BackspaceKey", () =>
+            {
+                var field = Find<TextBox>("NumberField");
+                if (field.Text.Length > 0) field.Text = field.Text.Substring(0, field.Text.Length - 1);
+            });
             On("DialButton", () => Dialing(true));
             On("BackButton", () => Dialing(false));
             On("CallButton", Dial);
@@ -181,6 +188,7 @@ namespace Duet
             results.Clear();
             foreach (var contact in found) results.Add(contact);
             Show("Results", results.Count > 0);
+            Show("ResultsHeading", results.Count > 0);
             Show("NoResults", query.Length > 0 && results.Count == 0);
         }
 

@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -9,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,17 +40,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -92,7 +92,8 @@ import com.projectgraphite.duet.ui.design.StatusText
 import com.projectgraphite.duet.ui.design.animatedSize
 import com.projectgraphite.duet.ui.design.motion
 import com.projectgraphite.duet.ui.design.pressFeedback
-import com.projectgraphite.duet.ui.design.NavRow
+import com.projectgraphite.duet.ui.design.ActionRow
+import com.projectgraphite.duet.ui.design.CardRows
 import com.projectgraphite.duet.ui.design.NeedRow
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Sheet
@@ -162,7 +163,10 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             if (disclosureWaiting > 0) wide("disclosure") { WaitingCard(Waiting("Your PC is asking to share", HomeAction("Read and agree") { open(DISCLOSURE) })) }
             homes.mapNotNull(FeatureHome::waiting).forEach { waiting -> wide("waiting:${waiting.title}") { WaitingCard(waiting) } }
             update?.let { state -> wide("update") { UpdateRow(state, card = true) { open(ABOUT) } } }
-            if (!paired) return@LazyVerticalGrid
+            if (!paired) {
+                wide("pair") { PairPrompt(needs) }
+                return@LazyVerticalGrid
+            }
             val halves = mutableListOf<DashWidget>()
             fun flush() {
                 halves.chunked(columns).forEach { row -> wide("row:" + row.joinToString("+") { it.id }) { WidgetRow(row, columns, open, itemMotion()) } }
@@ -176,10 +180,10 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
                 }
                 flush()
                 when (id) {
-                    QUICK -> wide(id) { QuickActions(quick, itemMotion(), open) }
+                    QUICK -> wide(id) { QuickActions(quick, status.state == LinkState.Connected, itemMotion(), open) }
                     RUNNING -> wide(id) { RunningNow(link, running, itemMotion()) }
                     SETUP -> wide(id) {
-                        ListRow(DuetIcons.shield, if (setup.size == 1) "1 thing to finish" else "${setup.size} things to finish", setup.first().title, itemMotion()) { finishing = true }
+                        ListRow(DuetIcons.shield, if (setup.size == 1) "1 thing to finish" else "${setup.size} things to finish", setup.joinToString(", ") { it.title }, itemMotion()) { finishing = true }
                     }
                     else -> widget?.let { shownWidget -> wide(id) { Box(itemMotion()) { shownWidget.content(open) } } }
                 }
@@ -189,9 +193,8 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     }
     if (finishing && setup.isNotEmpty()) {
         Sheet("Finish setting up", { finishing = false }) {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-                setup.forEach { need -> NeedRow(need.title, need.why, false, needs.deniedNote(need), needs.label(need)) { needs.answer(need) } }
-            }
+            CardRows(setup.map { need -> { NeedRow(need.title, need.why, false, false, needs.label(need)) { needs.answer(need) } } }, plain = true)
+            needs.hint(setup)?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(top = Space.s)) }
         }
     }
 }
@@ -210,14 +213,17 @@ private fun LazyGridItemScope.itemMotion(): Modifier = if (Duet.reducedMotion) M
 private fun LazyGridScope.wide(key: String, content: @Composable LazyGridItemScope.() -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }, content = content)
 
 private fun LazyGridScope.arrangeRows(all: List<String>, hidden: Set<String>, titles: Map<String, String>, layout: DashboardLayout) {
-    wide("arrange-title") { Text("Show, hide and order the widgets on your dashboard.", style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(horizontal = Space.xs)) }
+    wide("arrange-title") { Text("Show, hide and order the widgets on your dashboard.", style = TypeScale.small, color = Duet.colors.textMuted) }
     all.forEachIndexed { index, id ->
         val title = titles[id] ?: return@forEachIndexed
         val shown = id !in hidden
         wide("arrange:$id") {
-            Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = itemMotion()) {
+            Surface(color = if (shown) Duet.colors.surface else Color.Transparent, shape = Shapes.large, border = if (shown) null else BorderStroke(1.dp, Duet.colors.outlineStrong), modifier = itemMotion()) {
                 Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs, top = Space.xs, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = TypeScale.bodyStrong, color = if (shown) Duet.colors.text else Duet.colors.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = TypeScale.bodyStrong, color = if (shown) Duet.colors.text else Duet.colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!shown) Text("Hidden", style = TypeScale.caption, color = Duet.colors.textMuted)
+                    }
                     IconAction(DuetIcons.arrowUp, "Move $title up", enabled = index > 0) { layout.reorder(moved(all, id, -1)) }
                     IconAction(DuetIcons.arrowDown, "Move $title down", enabled = index < all.lastIndex) { layout.reorder(moved(all, id, 1)) }
                     IconAction(if (shown) DuetIcons.eye else DuetIcons.eyeOff, if (shown) "Hide $title" else "Show $title") { layout.show(id, !shown) }
@@ -229,25 +235,19 @@ private fun LazyGridScope.arrangeRows(all: List<String>, hidden: Set<String>, ti
 
 @Composable
 private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, needs: Needs, editing: Boolean, setEditing: (Boolean) -> Unit) {
-    val context = LocalContext.current
-    val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
-    val title = if (paired) name else "Pair with your PC"
     var more by remember { mutableStateOf(false) }
     val tone = animateColorAsState(toneColor(statusTone(status.state)), motion(Motion.fast), label = "tone")
-    Column(Modifier.fillMaxWidth().padding(bottom = Space.s).animatedSize(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    Column(Modifier.fillMaxWidth().animatedSize(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             BrandMark()
-            Spacer(Modifier.width(Space.s))
-            if (compact) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = TypeScale.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
-                    if (paired) {
-                        Spacer(Modifier.width(Space.m))
-                        StatusLine(status.label, tone)
-                    }
+            Spacer(Modifier.width(Space.m))
+            when {
+                editing -> Text("Arrange dashboard", style = TypeScale.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
+                paired -> Column(Modifier.weight(1f)) {
+                    Text(name, style = TypeScale.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    StatusLine(status.label, tone)
                 }
-            } else {
-                Text("Duet", style = TypeScale.label, color = Duet.colors.textMuted, modifier = Modifier.weight(1f))
+                else -> Text("Duet", style = TypeScale.title, modifier = Modifier.weight(1f))
             }
             when {
                 !paired -> Unit
@@ -255,33 +255,52 @@ private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, 
                 else -> IconAction(DuetIcons.more, "More", onClick = { more = true })
             }
         }
-        if (!compact) Text(title, style = TypeScale.display, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-        if (!paired) {
-            Text("Open Duet on your PC and choose “${DeviceInfo.name(context)}”, then check the code matches.", style = TypeScale.body, color = Duet.colors.textMuted)
-            if (needs.nearbyMissing) DuetButton(needs.label(needs.nearby), ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { needs.answer(needs.nearby) }
-            return@Column
-        }
-        if (!compact) StatusLine(status.label, tone)
+        if (editing || !paired) return@Column
         Reveal(status.detail != null) { StatusText(status.detail.orEmpty(), TypeScale.small, Duet.colors.textMuted) }
         when {
-            status.state == LinkState.CouldNotConnect && needs.nearbyMissing -> DuetButton(needs.label(needs.nearby), ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { needs.answer(needs.nearby) }
+            status.state == LinkState.CouldNotConnect && needs.nearbyMissing -> DuetButton(needs.longLabel(needs.nearby), ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { needs.answer(needs.nearby) }
             status.state == LinkState.Disconnected -> DuetButton("Connect", ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { link.connect() }
         }
     }
     if (more) {
-        Sheet(name, { more = false }) { close ->
-            NavRow("Arrange the dashboard", null, icon = DuetIcons.edit) {
+        Sheet("More", { more = false }) { close ->
+            ActionRow("Arrange the dashboard", DuetIcons.edit) {
                 setEditing(true)
                 close()
             }
-            when (status.state) {
-                LinkState.Disconnected -> NavRow("Connect", null, icon = DuetIcons.link) {
+            if (status.state == LinkState.Connected) {
+                ActionRow("Disconnect", DuetIcons.power) {
+                    link.disconnect()
+                    close()
+                }
+            } else {
+                ActionRow("Connect", DuetIcons.link) {
                     link.connect()
                     close()
                 }
-                else -> NavRow("Disconnect", null, icon = DuetIcons.power) {
-                    link.disconnect()
-                    close()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairPrompt(needs: Needs) {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
+        Text("Pair with your PC", style = TypeScale.display, modifier = Modifier.semantics { heading() })
+        if (needs.nearbyMissing) {
+            Card(accent = Duet.colors.warning) {
+                Text("Allow nearby devices first", style = TypeScale.headline)
+                Text(needs.nearby.why, style = TypeScale.small, color = Duet.colors.textMuted)
+                DuetButton(needs.longLabel(needs.nearby), ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { needs.answer(needs.nearby) }
+            }
+        }
+        Card {
+            listOf("Open Duet on your PC.", "Choose \u201c${DeviceInfo.name(context)}\u201d in the list.", "Check that the code matches.").forEachIndexed { index, text ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(28.dp).background(Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) { Text("${index + 1}", style = TypeScale.label) }
+                    Spacer(Modifier.width(Space.m))
+                    Text(text, style = TypeScale.body, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -293,12 +312,12 @@ private fun StatusLine(label: String, tone: State<Color>, modifier: Modifier = M
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).drawBehind { drawCircle(tone.value) })
         Spacer(Modifier.width(Space.s))
-        StatusText(label, TypeScale.body, Duet.colors.textMuted)
+        StatusText(label, TypeScale.small, Duet.colors.textMuted)
     }
 }
 
 @Composable
-private fun QuickActions(buttons: List<QuickButton>, modifier: Modifier, open: (String) -> Unit) {
+private fun QuickActions(buttons: List<QuickButton>, connected: Boolean, modifier: Modifier, open: (String) -> Unit) {
     val confirm = LocalConfirm.current
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -318,6 +337,7 @@ private fun QuickActions(buttons: List<QuickButton>, modifier: Modifier, open: (
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
+                if (!connected) Text("Greyed-out actions work once your PC is connected.", style = TypeScale.small, color = Duet.colors.textMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s))
             }
         }
     }
@@ -332,8 +352,7 @@ private fun QuickAction(button: QuickButton, modifier: Modifier, confirm: (Strin
     val source = remember { MutableInteractionSource() }
     val on = quick.state == QuickState.On
     val busy = quick.state == QuickState.Busy
-    val fill by animateColorAsState(if (on || busy) colors.accentSoft else colors.surfaceRaised, motion(Motion.fast), label = "fill")
-    val ring by animateColorAsState(if (on) colors.text else Color.Transparent, motion(Motion.fast), label = "ring")
+    val fill by animateColorAsState(if (on) colors.accent else if (busy) colors.accentSoft else colors.surfaceRaised, motion(Motion.fast), label = "fill")
     Column(
         modifier
             .pressFeedback(source, Shapes.medium)
@@ -371,14 +390,13 @@ private fun QuickAction(button: QuickButton, modifier: Modifier, confirm: (Strin
             Modifier
                 .size(44.dp)
                 .alpha(if (enabled || on) 1f else DISABLED_ALPHA)
-                .background(fill, CircleShape)
-                .border(2.dp, ring, CircleShape),
+                .background(fill, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            DuetIcon(quick.icon, tint = if (busy) colors.textMuted else colors.text)
+            DuetIcon(quick.icon, tint = if (on) colors.onAccent else if (busy) colors.textMuted else colors.text)
             if (button.needsAccess) Box(Modifier.align(Alignment.TopEnd).size(12.dp).border(2.dp, colors.surface, CircleShape).padding(2.dp).background(colors.warning, CircleShape))
         }
-        Text(quick.label, style = TypeScale.caption, color = if (enabled || on) colors.text else colors.textFaint, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(quick.label, style = TypeScale.caption, color = if (enabled || on) colors.text else colors.textMuted, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -416,7 +434,6 @@ private const val QUICK = "quick"
 private const val RUNNING = "running"
 private const val SETUP = "setup"
 private const val MAX_QUICK_COLUMNS = 6
-private const val COMPACT_HEIGHT_DP = 480
 private const val MAX_LAYOUT_SCALE = 1.6f
 private const val DISABLED_ALPHA = 0.45f
 private val QUICK_MIN = 76.dp

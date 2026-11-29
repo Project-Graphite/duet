@@ -6,23 +6,19 @@ namespace Duet
     sealed class CameraView : Page
     {
         static readonly string Layout = ViewFrame.Xaml("Camera", @"
-  <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <Border x:Name='StatusRow' Margin='0,0,0,16'>" + ViewFrame.StatusLine + @"</Border>
-      <ToggleButton x:Name='CameraSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Offer the phone as a camera' Tag='Pick “Duet” as the camera in any app.'/>
-    </StackPanel>
-  </Border>", null, ViewFrame.SettingRow("Which camera", ViewFrame.Segments("FacingOptions"))
+  <TextBlock Style='{DynamicResource Lead}' Text='Pick “Duet” as the camera in any app.'/>"
+            + ViewFrame.Sheet(ViewFrame.SettingRow("Which camera", ViewFrame.Segments("FacingOptions"))
             + ViewFrame.SettingRow("Orientation", ViewFrame.Segments("OrientationOptions"))
             + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"))
             + ViewFrame.SettingRow("Frame rate", ViewFrame.Segments("FpsOptions"), true)
-            + "<TextBlock x:Name='CameraNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>", "Camera settings");
+            + "<TextBlock x:Name='CameraNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"), "SwitchButton");
 
         readonly CameraFeature camera;
 
         public CameraView(PhoneLink link, CameraFeature camera) : base(link, new Feature[] { camera }, Layout)
         {
             this.camera = camera;
-            Toggle("CameraSwitch", camera.Enabled);
+            On("SwitchButton", () => camera.Enabled.Set(camera.Enabled.Value as bool? != true));
             Options("FacingOptions", "Which camera", new[] { Tuple.Create("Back", "back"), Tuple.Create("Front", "front") }, camera.Facing);
             Options("OrientationOptions", "Orientation", new[] { Tuple.Create("Auto", "auto"), Tuple.Create("Landscape", "landscape"), Tuple.Create("Portrait", "portrait") }, camera.Orientation);
             Options("QualityOptions", "Quality", StreamQuality.Choices, camera.Quality);
@@ -32,8 +28,11 @@ namespace Duet
         public override void Render()
         {
             var streaming = camera.State == CameraState.Streaming;
-            Show("StatusRow", camera.State != CameraState.Off);
-            Status(camera.Status, streaming ? "Positive" : "TextMuted");
+            Status(camera.State == CameraState.Off ? null : camera.Status, streaming ? "Positive" : "TextMuted");
+            var enabled = camera.Enabled.Value as bool? == true;
+            var button = Find<System.Windows.Controls.Button>("SwitchButton");
+            button.Content = enabled ? "Turn off camera" : "Turn on camera";
+            button.IsEnabled = camera.Enabled.Changeable;
             var missing = new[] { "back", "front" }.Where(facing => camera.Facings != null && !camera.Facings.Contains(facing)).ToList();
             Allow("FacingOptions", 0, !missing.Contains("back"));
             Allow("FacingOptions", 1, !missing.Contains("front"));

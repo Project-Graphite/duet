@@ -29,7 +29,6 @@ namespace Duet
         </StackPanel>
       </DockPanel>
     </Button>")) + @"
-    <Button x:Name='DialChip' Style='{DynamicResource Chip}' Margin='0,8,0,0' HorizontalAlignment='Left' duet:Design.Glyph='{DynamicResource Icon.Dialpad}' Content='Dial'/>
   </StackPanel>
 </StackPanel>";
 
@@ -41,7 +40,6 @@ namespace Duet
             On("AnswerChip", calls.Answer);
             On("DeclineChip", calls.End);
             On("EndChip", calls.End);
-            On("DialChip", calls.RequestOpen);
             for (var i = 0; i < Recents; i++)
             {
                 var name = "Recent" + i;

@@ -10,6 +10,7 @@ namespace Duet
     {
         static readonly string Layout = ViewFrame.Xaml("Phone", @"
   <StackPanel x:Name='Loading'>
+    <TextBlock Style='{DynamicResource Lead}' Text='Getting details from your phone…'/>
     <Border Style='{DynamicResource Panel}'><StackPanel>
       <Border Style='{DynamicResource Skeleton}' Width='120' HorizontalAlignment='Left'/>
       <Border Style='{DynamicResource Skeleton}'/>

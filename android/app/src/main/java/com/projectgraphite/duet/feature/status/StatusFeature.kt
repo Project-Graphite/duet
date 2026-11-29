@@ -125,7 +125,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = combine(host.settings.values.map { it[DND]?.contentOrNull ?: OFF }.distinctUntilChanged(), policyAccess) { dnd, allowed ->
         FeatureHome(
             quick = listOf(
-                Quick("Do Not Disturb", DuetIcons.moon, if (dnd == OFF) QuickState.Off else QuickState.On) {
+                Quick("Do not disturb", DuetIcons.moon, if (dnd == OFF) QuickState.Off else QuickState.On) {
                     host.settings.change(DND, JsonPrimitive(if (dnd == OFF) "priority" else OFF))
                 },
             ),

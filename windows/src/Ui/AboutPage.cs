@@ -16,12 +16,12 @@ namespace Duet
       <TextBlock x:Name='LicenceText' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
       <WrapPanel Margin='0,16,0,0'>
         <Button x:Name='LogsButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Open the logs folder'/>
-        <Button x:Name='ReleasesButton' Style='{DynamicResource SubtleButton}' Content='Releases'/>
+        <Button x:Name='ReleasesButton' Style='{DynamicResource Button}' Content='Releases'/>
       </WrapPanel>
     </StackPanel>
   </Border>
   <StackPanel x:Name='SectionsHost'/>
-  <Border Style='{DynamicResource Panel}'><StackPanel x:Name='Documents'/></Border>");
+  <Border Style='{DynamicResource SettingsSheet}'><StackPanel x:Name='Documents'/></Border>");
 
         static readonly string Folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "legal");
 
@@ -40,17 +40,17 @@ namespace Duet
             });
             On("ReleasesButton", () => Process.Start(AppInfo.ReleasesUrl));
             var documents = Find<StackPanel>("Documents");
-            var named = new[] { Tuple.Create("Licence", "LICENSE"), Tuple.Create("Privacy", "PRIVACY.md"), Tuple.Create("Terms", "TERMS.md"), Tuple.Create("Open-source licences", "NOTICE") };
+            var named = new[] { Tuple.Create("License", "LICENSE"), Tuple.Create("Privacy", "PRIVACY.md"), Tuple.Create("Terms", "TERMS.md"), Tuple.Create("Open-source licenses", "NOTICE") };
             var others = Directory.Exists(Folder) ? Directory.GetFiles(Folder).Select(Path.GetFileName).Where(file => named.All(document => document.Item2 != file)).OrderBy(file => file) : Enumerable.Empty<string>();
             foreach (var document in named.Concat(others.Select(file => Tuple.Create(Path.GetFileNameWithoutExtension(file), file))))
                 documents.Children.Add(Document(document.Item1, document.Item2));
-            ((Expander)documents.Children[documents.Children.Count - 1]).Margin = new Thickness(0);
+            ((Border)documents.Children[documents.Children.Count - 1]).BorderThickness = new Thickness(0);
         }
 
-        Expander Document(string title, string file)
+        Border Document(string title, string file)
         {
             var path = Path.Combine(Folder, file);
-            var expander = new Expander { Header = title, Style = Look("Disclosure"), Margin = new Thickness(0, 0, 0, 14) };
+            var expander = new Expander { Header = title, Style = Look("Disclosure") };
             if (File.Exists(path))
                 expander.Content = new TextBlock { Text = File.ReadAllText(path), Style = Look("Muted"), FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas") };
             else
@@ -59,7 +59,7 @@ namespace Duet
                 online.Click += (s, e) => Process.Start("https://github.com/Project-Graphite/duet/blob/main/" + file);
                 expander.Content = online;
             }
-            return expander;
+            return new Border { Style = Look("SettingRow"), Child = expander };
         }
 
         public override void Render()

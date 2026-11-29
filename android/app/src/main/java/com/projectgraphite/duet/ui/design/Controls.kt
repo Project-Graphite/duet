@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -130,6 +128,7 @@ fun DuetButton(
             .pressFeedback(source, null)
             .clip(Shapes.medium)
             .drawBehind { drawRect(fill) }
+            .then(if (!enabled && style != ButtonStyle.Quiet) Modifier.border(1.dp, colors.outlineStrong, Shapes.medium) else Modifier)
             .clickable(interactionSource = source, indication = ripple(color = content), enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { description?.let { contentDescription = it } }
             .padding(horizontal = if (compact) Space.m else Space.l, vertical = Space.s),
@@ -214,6 +213,21 @@ fun NavRow(title: String, value: String?, badge: (@Composable () -> Unit)? = nul
 }
 
 @Composable
+fun ActionRow(title: String, icon: ImageVector? = null, danger: Boolean = false, onClick: () -> Unit) {
+    val tint = if (danger) Duet.colors.danger else Duet.colors.text
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(role = Role.Button, onClick = onClick)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let {
+            DuetIcon(it, tint = if (danger) tint else Duet.colors.textMuted)
+            Spacer(Modifier.width(Space.m))
+        }
+        Text(title, style = TypeScale.bodyStrong, color = tint)
+    }
+}
+
+@Composable
 fun NavCard(title: String, value: String?, accent: Color? = null, badge: (@Composable () -> Unit)? = null, icon: ImageVector? = null, onClick: () -> Unit) {
     Surface(
         color = accent?.copy(alpha = ACCENT_FILL) ?: Duet.colors.surface,
@@ -225,7 +239,7 @@ fun NavCard(title: String, value: String?, accent: Color? = null, badge: (@Compo
 }
 
 @Composable
-fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Boolean, detail: String? = null, onPick: (Int) -> Unit) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fits = with(LocalDensity.current) {
@@ -234,17 +248,20 @@ fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Bool
                 (maxWidth - TRACK_INSET * 2).roundToPx(), TRACK_INSET.roundToPx(), Space.s.roundToPx(),
             )
         }
-        if (fits) Segments(title, options, selected, enabled, maxWidth, onPick) else PickerRow(title, options, selected, enabled, onPick)
+        if (fits) Segments(title, detail, options, selected, enabled, maxWidth, onPick) else PickerRow(title, detail, options, selected, enabled, onPick)
     }
 }
 
 @Composable
-private fun Segments(title: String, options: List<String>, selected: Int, enabled: Boolean, width: Dp, onPick: (Int) -> Unit) {
+private fun Segments(title: String, detail: String?, options: List<String>, selected: Int, enabled: Boolean, width: Dp, onPick: (Int) -> Unit) {
     val colors = Duet.colors
     val slot = (width - TRACK_INSET * (options.size + 1)) / options.size
     val position by animateFloatAsState(selected.toFloat(), motion(), label = "segment")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
+        Column {
+            Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
+            detail?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
+        }
         Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(Shapes.medium).background(colors.surfaceRaised).padding(TRACK_INSET)) {
             if (selected >= 0) Box(Modifier.offset { IntOffset(((slot + TRACK_INSET).toPx() * position).roundToInt(), 0) }.width(slot).fillMaxHeight().background(if (enabled) colors.accent else colors.accent.copy(alpha = DISABLED_FILL), SEGMENT_SHAPE))
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(TRACK_INSET)) {
@@ -269,14 +286,17 @@ private fun Segments(title: String, options: List<String>, selected: Int, enable
 }
 
 @Composable
-private fun PickerRow(title: String, options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+private fun PickerRow(title: String, detail: String?, options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val colors = Duet.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = "Choose") { open = true }),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
+            detail?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
+        }
         options.getOrNull(selected)?.let { Text(it, style = TypeScale.small, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Space.s)) }
         Chevron(0f, color = if (enabled) colors.textMuted else colors.textFaint)
     }
@@ -349,7 +369,7 @@ fun StatusBadge(text: String, tone: Color) {
 
 @Composable
 fun SectionTitle(title: String, description: String? = null) {
-    Column(Modifier.padding(start = Space.xs, bottom = Space.s)) {
+    Column(Modifier.padding(bottom = Space.s)) {
         Text(title, style = TypeScale.label, color = Duet.colors.textMuted, modifier = Modifier.semantics { heading() })
         if (description != null) Text(description, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(top = Space.xxs))
     }
@@ -368,39 +388,24 @@ fun Card(modifier: Modifier = Modifier, accent: Color? = null, content: @Composa
 }
 
 @Composable
-fun CardRows(rows: List<@Composable () -> Unit>) {
-    Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = Modifier.fillMaxWidth()) {
+fun CardRows(rows: List<@Composable () -> Unit>, plain: Boolean = false) {
+    val inset = if (plain) 0.dp else Space.l
+    Surface(color = if (plain) Color.Transparent else Duet.colors.surface, shape = Shapes.large, modifier = Modifier.fillMaxWidth()) {
         Column {
             rows.forEachIndexed { index, row ->
-                if (index > 0) Box(Modifier.fillMaxWidth().padding(horizontal = Space.l).heightIn(min = 1.dp, max = 1.dp).background(Duet.colors.outline))
-                Box(Modifier.padding(horizontal = Space.l, vertical = Space.m)) { row() }
+                if (index > 0) Box(Modifier.fillMaxWidth().padding(horizontal = inset).heightIn(min = 1.dp, max = 1.dp).background(Duet.colors.outline))
+                Box(Modifier.fillMaxWidth().heightIn(min = ROW_MIN).padding(horizontal = inset, vertical = Space.xs), contentAlignment = Alignment.CenterStart) { row() }
             }
         }
     }
 }
 
 @Composable
-fun ItemRow(title: String, detail: String?, badge: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
-            TitleRow(title, TypeScale.bodyStrong, badge)
-            if (detail != null) Text(detail, style = TypeScale.small, color = Duet.colors.textMuted)
-        }
-        trailing?.invoke()
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun TitleRow(title: String, style: TextStyle, badge: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
-    FlowRow(
-        modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(Space.xs),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = style, modifier = Modifier.padding(end = Space.m))
-        badge?.invoke()
+fun Section(title: String, note: String? = null, rows: List<@Composable () -> Unit>) {
+    Column {
+        SectionTitle(title)
+        CardRows(rows)
+        note?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(top = Space.s)) }
     }
 }
 
@@ -426,9 +431,10 @@ fun ToggleRow(title: String, detail: String?, checked: Boolean, enabled: Boolean
 @Composable
 private fun DuetSwitch(checked: Boolean, enabled: Boolean) {
     val colors = Duet.colors
-    val track by animateColorAsState(if (checked) colors.accent else Color.Transparent, motion(Motion.fast), label = "track")
-    val rim by animateColorAsState(if (checked) colors.accent else colors.textFaint, motion(Motion.fast), label = "rim")
-    val thumb by animateColorAsState(if (checked) colors.onAccent else colors.textMuted, motion(Motion.fast), label = "thumb")
+    val lit = checked && enabled
+    val track by animateColorAsState(if (lit) colors.accent else Color.Transparent, motion(Motion.fast), label = "track")
+    val rim by animateColorAsState(if (lit) colors.accent else colors.textFaint, motion(Motion.fast), label = "rim")
+    val thumb by animateColorAsState(if (lit) colors.onAccent else colors.textMuted, motion(Motion.fast), label = "thumb")
     val position by animateDpAsState(if (checked) 22.dp else 4.dp, motion(), label = "position")
     Box(
         Modifier
@@ -468,10 +474,13 @@ fun Expandable(title: String, expanded: Boolean, onToggle: () -> Unit, style: Te
 }
 
 @Composable
-fun NeedRow(title: String, why: String, optional: Boolean, note: String?, label: String, onClick: () -> Unit) {
-    ItemRow(title, why, badge = if (optional) { { StatusBadge("Optional", Duet.colors.textMuted) } } else null) {
-        note?.let { Text(it, style = TypeScale.small) }
-        DuetButton(label, ButtonStyle.Secondary, true, compact = true, description = "$label: $title", onClick = onClick)
+fun NeedRow(title: String, why: String?, granted: Boolean, optional: Boolean, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = Space.m).semantics(mergeDescendants = true) { }) {
+            Text(title, style = TypeScale.bodyStrong)
+            if (!granted && why != null) Text(if (optional) "Optional · $why" else why, style = TypeScale.small, color = Duet.colors.textMuted)
+        }
+        if (granted) StatusBadge("On", Duet.colors.positive) else DuetButton(label, ButtonStyle.Secondary, true, compact = true, description = "$label: $title", onClick = onClick)
     }
 }
 
@@ -507,6 +516,7 @@ fun ConfirmDialog(title: String, detail: String, confirm: String, dismiss: () ->
 }
 
 const val CONFIRM_MILLIS = 1_600L
+private val ROW_MIN = 56.dp
 private val TRACK_INSET = 3.dp
 private val SEGMENT_SHAPE = RoundedCornerShape(10.dp)
 private const val MAX_SEGMENTS = 4

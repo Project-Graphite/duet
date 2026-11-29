@@ -7,22 +7,19 @@ namespace Duet
     sealed class ScreenView : Page
     {
         static readonly string Layout = ViewFrame.Xaml("Screen", @"
-  <Border Style='{DynamicResource Panel}'>" + ViewFrame.StatusLine + @"</Border>
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
         <ContentControl x:Name='ControlBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Headline}' Text='Control from this PC'/>
+        <TextBlock Style='{DynamicResource BodyStrong}' Text='Control from this PC'/>
       </DockPanel>
-      <TextBlock x:Name='ControlText' Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.'/>
+      <TextBlock x:Name='ControlText' Style='{DynamicResource Muted}' Margin='0,4,0,0' Text='Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.'/>
+      <Expander Style='{DynamicResource Disclosure}' Header='Mouse and keyboard' Margin='0,16,0,0'>
+        <Grid x:Name='ShortcutGrid'>
+          <Grid.ColumnDefinitions><ColumnDefinition Width='Auto' MinWidth='120'/><ColumnDefinition/></Grid.ColumnDefinitions>
+        </Grid>
+      </Expander>
     </StackPanel>
-  </Border>
-  <Border Style='{DynamicResource Panel}'>
-    <Expander Style='{DynamicResource Disclosure}' Header='Mouse and keyboard'>
-      <Grid x:Name='ShortcutGrid'>
-        <Grid.ColumnDefinitions><ColumnDefinition Width='Auto' MinWidth='120'/><ColumnDefinition/></Grid.ColumnDefinitions>
-      </Grid>
-    </Expander>
   </Border>", "MainButton", ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
             + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true)
@@ -54,7 +51,7 @@ namespace Duet
         public override void Render()
         {
             var on = screen.State == StreamState.On;
-            Status(screen.Status ?? LinkText.State(Link), on ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
+            Status(screen.Status, on ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             ShowAction("MainButton", screen.MainAction);
             var controllable = Link.Grants?.Accessibility == true || Link.Grants?.SecureSettings == true;
             Badge("ControlBadge", on ? (screen.Control ? "On" : "Off") : controllable ? "Ready" : "Off", on && screen.Control ? "Positive" : "TextMuted");

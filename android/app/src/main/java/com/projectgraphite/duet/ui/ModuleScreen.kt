@@ -1,22 +1,16 @@
 package com.projectgraphite.duet.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.SharedSetting
@@ -32,8 +26,7 @@ import com.projectgraphite.duet.ui.design.EmptyState
 import com.projectgraphite.duet.ui.design.IconAction
 import com.projectgraphite.duet.ui.design.NeedRow
 import com.projectgraphite.duet.ui.design.PageScaffold
-import com.projectgraphite.duet.ui.design.SectionTitle
-import com.projectgraphite.duet.ui.design.Shapes
+import com.projectgraphite.duet.ui.design.Section
 import com.projectgraphite.duet.ui.design.Sheet
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.StatusText
@@ -73,16 +66,7 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
             }
         }
         val missing = home.needs.filter { it in needs.missing }
-        if (missing.isNotEmpty()) {
-            Column {
-                SectionTitle("Before you start")
-                Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.l)) {
-                        missing.forEach { need -> NeedRow(need.title, need.why, need.optional, needs.deniedNote(need), needs.label(need)) { needs.answer(need) } }
-                    }
-                }
-            }
-        }
+        if (missing.isNotEmpty()) Section("Before you start", needs.hint(missing), missing.map { need -> { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } })
     }
     if (settingsOpen && feature != null) {
         val values by link.settings.values.collectAsState()
@@ -99,6 +83,6 @@ fun SettingRow(setting: SharedSetting, value: JsonPrimitive?, enabled: Boolean, 
     if (setting.choices.isEmpty()) {
         ToggleRow(setting.label, detail, value?.booleanOrNull == true, enabled) { change(JsonPrimitive(it)) }
     } else {
-        ChoiceRow(setting.label, setting.choices.map { it.label }, setting.choices.indexOfFirst { it.value == value }, enabled) { change(setting.choices[it].value) }
+        ChoiceRow(setting.label, setting.choices.map { it.label }, setting.choices.indexOfFirst { it.value == value }, enabled, detail) { change(setting.choices[it].value) }
     }
 }
