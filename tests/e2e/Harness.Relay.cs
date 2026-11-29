@@ -39,6 +39,7 @@ namespace Duet.E2E
                 await RenderRelaySettings("valid-open", null, true);
                 await PcSettings("relay address and Away mode over Wi-Fi", settings => settings.Bool("link.away") && settings.Str("link.relayUrl") == server.Url.GetLeftPart(UriPartial.Authority));
                 Expect(Settings.Load().Away && server.Joins == 0, "Away persisted without dialling while Wi-Fi is active");
+                await CheckPhoneCannotRedirectRelay();
                 fake.PauseWiFi();
                 var paused = true;
                 FakeSession away = null;
@@ -53,7 +54,7 @@ namespace Duet.E2E
                     Expect(hello.Str("t") == "hello" && hello.Str("pcId") == link.PcId && hello.Str("token") == fake.Token, "the pinned relay TLS session to open with the existing pairing");
                     away.Write(FakePhone.Welcome);
                     await Until("Connected · Away", () => LinkText.State(link) == "Connected · Away", 5);
-                    Expect(LinkText.Detail(link) == "Over the internet. Streaming and files need the same network." && link.Phone.Port == oldPort, "the Away detail and saved Wi-Fi address");
+                    Expect(LinkText.Detail(link) == "Over the internet. Audio, phone screen, camera and files need the same network." && link.Phone.Port == oldPort, "the Away detail and saved Wi-Fi address");
                     await RelayControlFeatures();
                     await RelayRefusals(server);
                     await RenderPages("away", "Overview", "Settings", "Clipboard", "Photos", "Screen", "PC screen");
@@ -88,6 +89,7 @@ namespace Duet.E2E
                     (fakeSession, _) = await fake.AcceptHelloAsync(30);
                     fakeSession.Write(FakePhone.Welcome);
                     await Until("Connected · Wi-Fi again", () => LinkText.State(link) == "Connected · Wi-Fi", 8);
+                    await CheckPhoneUnpairs(server);
                 }
                 finally
                 {
@@ -101,6 +103,35 @@ namespace Duet.E2E
                     link.RelayAddress.Set(Settings.DefaultRelayUrl);
                 }
             }
+        }
+
+        async Task CheckPhoneCannotRedirectRelay()
+        {
+            var address = link.Settings.RelayUrl;
+            fakeSession.Write(Json.Message("setSetting", "id", "link.away", "value", false));
+            await Until("the phone to turn Away off", () => !link.Settings.Away && !Settings.Load().Away, 5);
+            fakeSession.Write(Json.Message("setSetting", "id", "link.away", "value", true));
+            await Until("the phone to turn Away on", () => link.Settings.Away && Settings.Load().Away, 5);
+            var stopOnLock = link.Settings.StopOnLock;
+            fakeSession.Write(Json.Message("setSetting", "id", "link.relayUrl", "value", "wss://other.example"));
+            fakeSession.Write(Json.Message("setSetting", "id", "link.stopOnLock", "value", !stopOnLock));
+            await Until("the line after the address change to be handled", () => link.Settings.StopOnLock == !stopOnLock, 5);
+            Expect(link.Settings.RelayUrl == address && Settings.Load().RelayUrl == address, "a phone setSetting for link.relayUrl is ignored and the saved address unchanged");
+            link.StopOnLock.Set(stopOnLock);
+        }
+
+        async Task CheckPhoneUnpairs(FakeRelay server)
+        {
+            var mark = toasts.Count;
+            var joins = server.Joins;
+            PopupsOn(PopupKind.Connection);
+            Expect(link.Away.Set(true), "Away on before the phone forgets the PC");
+            fakeSession.Write(Json.Message("unpaired"));
+            await Until("the PC to forget the phone", () => link.Phone == null && link.State == LinkState.NotPaired, 5);
+            await Toasted("Pair again", mark, 5);
+            await Task.Delay(1500);
+            Expect(server.Joins == joins && link.State == LinkState.NotPaired, "no retry, relay included, after the phone forgot the PC");
+            await FakePair();
         }
 
         async Task RelayControlFeatures()
@@ -186,7 +217,7 @@ namespace Duet.E2E
             Expect(Of<AudioFeature>().Status == LinkText.NeedsLocal && Of<ScreenFeature>().Status == LinkText.NeedsLocal
                 && Of<CameraFeature>().Status == LinkText.NeedsLocal && Of<FilesFeature>().Status == LinkText.NeedsLocal
                 && Of<PhotosFeature>().Status == LinkText.NeedsLocal && Of<SetupFeature>().Status == LinkText.NeedsLocal
-                && Of<UpdateFeature>().Summary == LinkText.NeedsLocal, "local-only features to show the same status");
+                && Of<UpdateFeature>().Summary != LinkText.NeedsLocal, "local-only features to show the same status, and the PC's own update check to stay usable");
             Expect(Of<AudioFeature>().Quick == null && Of<ScreenFeature>().Quick == null && !Of<FilesFeature>().TrayItems().Any(), "local-only actions disabled");
             var opens = server.Joins;
             foreach (var kind in new[] { "screen", "audio", "camera", AwayStream })

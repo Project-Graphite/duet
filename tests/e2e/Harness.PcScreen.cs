@@ -50,6 +50,7 @@ namespace Duet.E2E
             fakeSession.Write(PcRequest(1));
             await CheckPcBackpressure();
             await CheckPcTeardown();
+            CheckPcInputRelease();
 
             using (var stream = await OpenPcCapture(2))
             {
@@ -248,6 +249,48 @@ namespace Duet.E2E
             }
             await Task.Delay(300);
         }
+        static void CheckPcInputRelease()
+        {
+            var wire = new List<string>();
+            var budget = int.MaxValue;
+            var interactive = true;
+            var input = new WindowsPcScreenInput(events =>
+            {
+                var accepted = Math.Min(budget, events.Length);
+                foreach (var sent in events.Take(accepted))
+                    wire.Add(sent.Type == 1 ? ((sent.Data.Key.Flags & 2) != 0 ? "key-up" : "key-down") : sent.Data.Mouse.Flags == 4 ? "left-up" : sent.Data.Mouse.Flags == 2 ? "left-down" : "mouse");
+                budget -= accepted;
+                return (uint)accepted;
+            }, () => interactive)
+            {
+                monitor = new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor { Device = TestDisplay, Right = 1920, Bottom = 1080 } }
+            };
+            input.Pointer(0.5, 0.5, 1, true, 0, 0);
+            Expect(wire.Contains("left-down"), "the fake wire to take the press");
+            budget = 1;
+            input.Key(0x41, new ushort[] { 0xA2 });
+            Expect(wire.Last() == "key-down", "a chord cut short after its first key");
+            interactive = false;
+            budget = int.MaxValue;
+            var before = wire.Count;
+            input.Release();
+            input.Pointer(0.5, 0.5, 0, null, 0, 0);
+            input.Key(0x42, new ushort[0]);
+            Expect(wire.Count == before, "nothing is sent, and no new input accepted, while the interactive desktop is away");
+            interactive = true;
+            budget = 1;
+            input.Release();
+            Expect(wire.Skip(before).SequenceEqual(new[] { "key-up" }), "a partial release keeps what it could not send");
+            input.Pointer(0.5, 0.5, 0, null, 0, 0);
+            Expect(wire.Count == before + 1, "new input waits until the held inputs are released");
+            budget = int.MaxValue;
+            input.Key(0x43, new ushort[0]);
+            Expect(wire.Skip(before + 1).Take(1).SequenceEqual(new[] { "left-up" }) && wire.Count == before + 4,
+                "the held button is released when the desktop returns, before the new key");
+            input.Release();
+            Expect(wire.Count == before + 4, "nothing is left to release");
+        }
+
         async Task CheckPcBackpressure()
         {
             var stream = new OutgoingVideoStream();

@@ -122,7 +122,14 @@ namespace Duet
     sealed class WindowsPcScreenInput : IPcScreenInputSink
     {
         [StructLayout(LayoutKind.Sequential)]
-        struct MouseInput
+        internal struct Input
+        {
+            public uint Type;
+            public InputData Data;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct MouseInput
         {
             public int X, Y, Data;
             public uint Flags, Time;
@@ -130,7 +137,7 @@ namespace Duet
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        struct KeyInput
+        internal struct KeyInput
         {
             public ushort Key, Scan;
             public uint Flags, Time;
@@ -138,17 +145,10 @@ namespace Duet
         }
 
         [StructLayout(LayoutKind.Explicit)]
-        struct InputData
+        internal struct InputData
         {
             [FieldOffset(0)] public MouseInput Mouse;
             [FieldOffset(0)] public KeyInput Key;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct Input
-        {
-            public uint Type;
-            public InputData Data;
         }
 
         [DllImport("user32.dll")]
@@ -168,7 +168,18 @@ namespace Duet
 
         readonly HashSet<int> buttons = new HashSet<int>();
         readonly List<Input> heldKeys = new List<Input>();
-        PcScreenMonitor monitor;
+        readonly Func<Input[], uint> send;
+        readonly Func<bool> interactive;
+        internal PcScreenMonitor monitor;
+        bool unreleased;
+
+        public WindowsPcScreenInput() : this(events => SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))), Interactive) { }
+
+        internal WindowsPcScreenInput(Func<Input[], uint> send, Func<bool> interactive)
+        {
+            this.send = send;
+            this.interactive = interactive;
+        }
 
         public static bool Interactive()
         {
@@ -196,6 +207,7 @@ namespace Duet
 
         public void Pointer(double x, double y, int button, bool? down, int dx, int dy)
         {
+            if (!Ready()) return;
             var width = GetSystemMetrics(78);
             var height = GetSystemMetrics(79);
             if (width <= 0 || height <= 0) return;
@@ -207,7 +219,7 @@ namespace Duet
             if (transition) events.Add(Mouse(ButtonFlags(button, down.Value)));
             if (dx != 0) events.Add(Mouse(0x1000, dx * 120));
             if (dy != 0) events.Add(Mouse(0x0800, -dy * 120));
-            var sent = Send(events.ToArray());
+            var sent = send(events.ToArray());
             if (transition && sent >= 2)
             {
                 if (down.Value) buttons.Add(button);
@@ -235,28 +247,35 @@ namespace Duet
 
         void SendKeys(Input[] keys, bool chord)
         {
+            if (!Ready()) return;
             var events = chord ? keys.Concat(keys.Reverse().Select(Up)).ToArray()
                 : keys.SelectMany(key => new[] { key, Up(key) }).ToArray();
-            var sent = (int)Send(events);
+            var sent = (int)send(events);
             for (var i = 0; i < sent; i++)
             {
                 if ((events[i].Data.Key.Flags & 2) != 0) heldKeys.RemoveAt(heldKeys.Count - 1);
                 else heldKeys.Add(Up(events[i]));
             }
             if (sent >= events.Length) return;
-            Send(heldKeys.AsEnumerable().Reverse().ToArray());
-            heldKeys.Clear();
+            TryRelease();
         }
 
-        public void Release()
+        bool Ready() => !unreleased || TryRelease();
+
+        public void Release() => TryRelease();
+
+        bool TryRelease()
         {
-            var events = heldKeys.AsEnumerable().Reverse().Concat(buttons.Select(button => Mouse(ButtonFlags(button, false)))).ToArray();
-            if (events.Length == 0) return;
-            if (Interactive()) Send(events);
-            heldKeys.Clear();
-            buttons.Clear();
+            var pressed = buttons.ToArray();
+            var events = heldKeys.AsEnumerable().Reverse().Concat(pressed.Select(button => Mouse(ButtonFlags(button, false)))).ToArray();
+            unreleased = events.Length > 0;
+            if (!unreleased || !interactive()) return !unreleased;
+            var sent = (int)send(events);
+            var keysSent = Math.Min(sent, heldKeys.Count);
+            heldKeys.RemoveRange(heldKeys.Count - keysSent, keysSent);
+            foreach (var button in pressed.Take(Math.Max(0, sent - keysSent))) buttons.Remove(button);
+            unreleased = heldKeys.Count + buttons.Count > 0;
+            return !unreleased;
         }
-
-        static uint Send(Input[] events) => SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input)));
     }
 }

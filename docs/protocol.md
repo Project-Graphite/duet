@@ -37,14 +37,16 @@ at most four Bluetooth connections per service. The phone recognizes its own loo
 ### Away relay
 
 The PC prefers Wi-Fi, then Bluetooth, then relay. It dials the relay only for a paired phone when
-`link.away` is enabled, the pair is not disconnected, and there is no local session. It waits 12
+`link.away` is enabled, there is no local session and the pair is not disconnected, or it was the
+phone's user who disconnected (see Disconnecting). It waits 12
 seconds after it starts searching, or 6 seconds with Bluetooth disabled or unavailable. Failed
 attempts back off for 15, 30, 60 and 120 seconds, with resets on network change, resume or manual
 reconnect. While connected over the relay, the PC keeps looking for local routes and switches when
 a local session answers `welcome`.
 
 The phone dials immediately without a local network and waits 20 seconds without a local session
-on Wi-Fi. It retries after 5, 15, 30, 60 and 300 seconds, resetting on a default network change.
+on Wi-Fi. It joins the control room whenever it is not disconnected or the disconnect was made on
+the PC. It retries after 5, 15, 30, 60 and 300 seconds, resetting on a default network change.
 The relay uses neither a wake lock nor a Wi-Fi lock on the phone.
 
 For the control session, both devices compute the room as the lowercase hexadecimal encoding of
@@ -70,10 +72,15 @@ ringing, locking the PC, phone status and information, and Beacon agents. Audio,
 camera, files, photos, MMS pictures, clipboard pictures, phone storage, updates and Hands-free
 setup need a local route. The relay route refuses `pair`, `discover` and all transfers with
 `needs-local`. Only the `pcScreen` stream is permitted on this route when that feature is available.
-Both apps show the status "Connected · Away" with the detail "Over the internet. Streaming and files need the
+Both apps show the status "Connected · Away" with the detail "Over the internet. Audio, phone screen, camera and files need the
 same network.", and the single line "Needs the same network" on each feature that is unavailable, with its actions
 disabled. The setting is called "Away mode": "Stay connected over the internet when the phone and PC are on different
-networks."
+networks." The PC's own update check, its setting and its About page work on Away; only handing the
+phone its update needs the same network.
+
+While the `pcScreen` stream runs on Away, the PC caps it at 1280 pixels on the longest side, 15
+frames a second and an encoder target of 1.5 Mbit/s, whatever the request and the PC's settings
+allow. Both apps show the note "Away: lower quality, may use mobile data."
 
 ## Discovery
 
@@ -170,7 +177,8 @@ A paired PC opens every session with:
 
 `resume` is true from when the PC's user chose Connect until the phone answers `welcome` or the
 user disconnects again. The phone answers `rejected` (`reason`: `unknown-pc`, `bad-token`,
-`disconnected` while disconnected and `resume` is false, or `malformed` for a first line of a known
+`disconnected` while disconnected and `resume` is false (on the relay, unless the disconnect was
+made on the PC and `resume` is true; see Disconnecting), or `malformed` for a first line of a known
 type that is missing a field) and closes, or:
 
 ```json
@@ -229,6 +237,7 @@ seconds without receiving anything.
 | `{"t":"pcRingState","ringing":true}` | Whether the PC is ringing. Sent after `welcome` and whenever it starts or stops |
 | `beacon`, `beaconResult` | The Beacon extension (see Beacon extension) |
 | `{"t":"unpair"}` | Forget this PC; the phone closes the session |
+| `{"t":"unpaired"}` | Phone to PC: the phone's user forgot this PC. Sent on the authenticated session just before the phone drops its trust and closes. The PC handles it like `rejected` / `unknown-pc`: it forgets the phone, stops every retry including the relay, and offers to pair again |
 | `{"t":"disconnect"}` | The PC's user disconnected; the phone closes the session (see Disconnecting) |
 | `{"t":"enableWirelessDebugging"}` / `{"t":"disableWirelessDebugging"}` | Only for the wireless debugging migration (see Wireless debugging migration) |
 
@@ -270,15 +279,17 @@ ignored.
 | `notifications.mirror` | PC | `true`, `false` | `true` |
 | `link.stopOnLock` | PC | `true`, `false` | `true` |
 | `link.away` | PC | `true`, `false` | `false` |
-| `link.relayUrl` | PC | Relay base URL or an empty string | `""` |
+| `link.relayUrl` | PC, never from the phone | Relay base URL or an empty string | `""` |
 | `phone.bankingSafe` | phone only | `true`, `false` | `true` |
 | `notification.quickAction` | phone | `"audio"`, `"screen"`, `"clipboard"`, `"ring"`, `"none"` | `"audio"` |
 
 `phone.bankingSafe` is announced in the phone's `settings` and is read-only on the PC. The phone
 ignores PC `setSetting` requests for this id.
 
-The phone learns these Away settings during a local session and remembers them for the next
-connection. Without a relay address the Away switch is disabled. Relay URLs use `wss://`, with
+The phone learns these Away settings from the PC's `settings` message and remembers them for that
+PC. The PC ignores a `setSetting` for `link.relayUrl` from the phone, whatever its value: the
+address is written only on the PC's Settings page, so a paired phone cannot choose where the PC
+connects. `link.away` stays changeable from the phone. Without a relay address the Away switch is disabled. Relay URLs use `wss://`, with
 `ws://` accepted for loopback addresses and for `10.0.2.2` in debug builds of the phone app.
 
 `notification.quickAction` is the button on the phone's own ongoing notification ("Notification
@@ -344,6 +355,16 @@ reconnecting, the phone answers `hello` and the first line of a stream with `rej
 - When the phone's user disconnects with no session open, its `announce` carries
   `"disconnected": true`. The PC learns it from the `rejected` / `disconnected` answer to its next
   `hello`, not from the flag.
+- Each device knows where the disconnect was made. A device stops dialling the relay only when the
+  disconnect was made on that device. When the other side disconnected, it keeps waiting in the
+  relay room, so Connect on the side that disconnected is enough. After a restart the PC no longer
+  knows which side disconnected; with Away on it then says "Connect on both devices while away."
+  and does not dial.
+- On the relay the phone refuses a `hello` with `rejected` / `disconnected` unless it is not
+  disconnected, or the disconnect was made on the PC and the `hello` carries `"resume": true`. An
+  accepted `hello` with `"resume": true`, on any route, clears the phone's flag. A PC that gets
+  `disconnected` while the phone's user disconnected treats it as "still disconnected on the phone"
+  and backs off calmly; it is not an error.
 - PC Connect clears the PC's flag. Every `hello` then carries `"resume": true`, which clears the
   phone's flag, until the phone answers `welcome` or the PC's user disconnects again.
 - Phone Connect clears the phone's flag; its `announce` carries `"resume": true` until its next
@@ -394,10 +415,11 @@ installing.
 
 ## Streams
 
-A stream is its own TLS connection for live media. The kinds implemented here are
+A stream is its own TLS connection for live media. This section describes the three phone-to-PC
+kinds, which use Wi-Fi. The kinds implemented here are
 `camera`, `screen` and `audio` (see Camera stream, Screen stream and Audio stream), and the phone
 runs at most one stream of each kind at a time. A fourth kind, `pcScreen`, carries media from the PC
-to the phone (see PC screen stream) and has its own rules. The PC opens a stream to the session port, at the
+to the phone (see PC screen stream) and has its own rules, including its use of the relay. The PC opens a stream to the session port, at the
 address of its current session, and only while that session runs over Wi-Fi: there are no streams
 over Bluetooth. Both sides set TCP no-delay on the connection, the phone holds a Wi-Fi lock while a
 stream runs, and neither side sends `ping` on it.
@@ -414,7 +436,11 @@ hexadecimal, sends the request on the control session and joins the room as `pc`
 The phone joins as `phone` for an allowed stream, splices the pipe to its local TLS server and
 checks the stream's normal authenticated first line against the request. It sends
 `relayPipeRefused` on the control session for an unsupported stream. Both sides wait for the
-relay's ready frame before starting TLS in the new room. Extra pipes close with the control route.
+relay's ready frame before starting TLS in the new room. The phone accepts a `relayPipe` only when
+it has no pipe outstanding and its PC screen feature holds an approved request that has not joined a
+stream yet; otherwise it answers `relayPipeRefused` with `unavailable`, which the PC reports as
+`unavailable`. A stream pipe waits 30 seconds for its peer; the control room keeps its long wait. The
+PC forgets a pipe when its stream closes. Extra pipes close with the control route.
 
 The first line authenticates like a file transfer, and its type names the kind of stream:
 
@@ -456,7 +482,7 @@ Then it writes exactly one of `{"t":"streamReady",…}`, whose other fields belo
 | Reason | Meaning |
 | :--- | :--- |
 | `needs-wifi` | The connection came through one of the phone's Bluetooth pipes (a stream of the legacy kinds) |
-| `needs-stream-route` | The same for a `pcScreen` stream: the connection's route cannot carry streams |
+| `needs-stream-route` | The same for a `pcScreen` stream: the connection's route cannot carry streams, a relay pipe is old or unmatched, or a local stream arrives while the control session is on the relay |
 | `disconnected` | The phone's user has disconnected (see Disconnecting) |
 | `no-session` | The phone has no session with this PC right now |
 | `busy` | The phone already runs a stream of this kind, for this PC or another |
@@ -465,7 +491,7 @@ Then it writes exactly one of `{"t":"streamReady",…}`, whose other fields belo
 | `declined` | The person refused Android's screen-sharing dialog, or the stream was stopped on the phone before it was ready (see Ending a stream) |
 | `malformed` | The first line is missing a field or has one of the wrong type or value |
 
-`streamReady` is the last line the phone writes. Every byte after its `\n` belongs to a packet, so
+For the three phone-to-PC streams, `streamReady` is the last line the phone writes. Every byte after its `\n` belongs to a packet, so
 a reader must not take bytes past that newline into its line buffer. Each packet is:
 
 | Field | Bytes | Contents |
@@ -483,7 +509,7 @@ UTF-8 as the payload. It closes the connection right after. The reason is `stopp
 Ending a stream), `camera-lost` (see Camera stream) or `capture-lost` (see Sharing the screen and
 audio). A connection that closes after `streamReady` without an end packet was lost.
 
-PC to phone, the connection carries JSON lines for its whole life, before and after `streamReady`.
+For those streams, PC to phone, the connection carries JSON lines for its whole life, before and after `streamReady`.
 The phone ignores unknown types, lines it cannot read and lines with a value out of range (a
 `bitrate` line outside the range above changes nothing), and an audio stream ignores every line.
 
@@ -682,7 +708,7 @@ screen session whose request has `control: true`, and only with the `WRITE_SECUR
 Without that grant the stream can still show the screen. When the setting is false, a person can
 also enable the service in Android Accessibility settings, and the phone can keep it on for
 automatic clipboard sync. When the phone enables the service for a stream, it waits up to
-3 seconds for it to start. The phone disables a service it enabled when the link stops or the
+3 seconds for it to start, or up to 10 seconds when Safe for banking apps had hidden the service. The phone disables a service it enabled when the link stops or the
 service is no longer needed. Then the phone answers:
 
 ```json
@@ -761,6 +787,10 @@ repeats the last frame at least once a second, so the phone's 15-second silence 
 PC ends the view with an end packet whose payload is the reason (`stopped-on-pc`, `disabled`,
 `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `timeout` or `unavailable`) and
 closes; end of file also ends it.
+
+On this stream `streamReady` is the phone's only JSON line before the media: PC to phone carries
+binary packets, and phone to PC carries JSON lines for the rest of the connection's life, so a PC
+reader must not assume `streamReady` is the last line the phone writes.
 
 Phone to PC carries JSON lines after `streamReady`, only on this connection; the connection
 identifies the session, and nothing from the phone can turn the switch on. A line longer than 4096

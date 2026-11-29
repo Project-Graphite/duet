@@ -109,9 +109,10 @@ namespace Duet
         public UpdateFile Setup { get; private set; }
         public string Release => Text(latest);
 
+        public bool PhoneUpdatePending => apk != null && Older(Link.PhoneAppVersion, latest);
+
         public string Summary =>
-            Link.OverRelay ? LinkText.NeedsLocal
-            : State == UpdateState.Development ? "Development build"
+            State == UpdateState.Development ? "Development build"
             : State == UpdateState.Checking ? "Checking…"
             : State == UpdateState.UpToDate ? "Up to date"
             : State == UpdateState.Downloading ? "Downloading " + Release + "…"
@@ -119,13 +120,13 @@ namespace Duet
             : State == UpdateState.Failed ? "Couldn't check: " + Problem
             : "Not checked yet";
 
-        public override string Notice => !Link.OverRelay && State == UpdateState.Ready ? "Update to " + Release : null;
+        public override string Notice => State == UpdateState.Ready ? "Update to " + Release : null;
 
-        public override int Unread => !Link.OverRelay && State == UpdateState.Ready ? 1 : 0;
+        public override int Unread => State == UpdateState.Ready ? 1 : 0;
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
-            if (!Link.OverRelay && State == UpdateState.Ready) yield return new FeatureAction("Update to " + Release, Install);
+            if (State == UpdateState.Ready) yield return new FeatureAction("Update to " + Release, Install);
         }
 
         public override System.Windows.FrameworkElement CreateAboutSection() => new UpdateAbout(Link, this);
@@ -142,7 +143,7 @@ namespace Duet
 
         public async void Check()
         {
-            if (Link.OverRelay || State == UpdateState.Checking || State == UpdateState.Downloading) return;
+            if (State == UpdateState.Checking || State == UpdateState.Downloading) return;
             var running = Parse(Source.Installed);
             if (Development(running))
             {
@@ -383,7 +384,7 @@ namespace Duet
 
         public void Install()
         {
-            if (Setup == null || Link.OverRelay) return;
+            if (Setup == null) return;
             ClearResult();
             try
             {

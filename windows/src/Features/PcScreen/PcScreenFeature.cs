@@ -40,7 +40,7 @@ namespace Duet
 
     sealed class PcScreenFeature : Feature
     {
-        public const string AwayNote = "Away: lower quality, uses mobile data.";
+        public const string AwayNote = "Away: lower quality, may use mobile data.";
         const int AwaySize = 1280;
         const int AwayFps = 15;
         const int AwayBitrate = 1500000;
