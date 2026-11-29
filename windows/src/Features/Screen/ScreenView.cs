@@ -34,8 +34,8 @@ namespace Duet
         {
             this.screen = screen;
             WireAction("MainButton");
-            Options("FpsOptions", "Smoothness", new[] { Tuple.Create("Auto", (object)"auto"), Tuple.Create("30", (object)30), Tuple.Create("60", (object)60), Tuple.Create("90", (object)90), Tuple.Create("120", (object)120) }, screen.Fps);
-            Options("SizeOptions", "Sharpness", new[] { Tuple.Create("1280", (object)1280), Tuple.Create("1920", (object)1920), Tuple.Create("2560", (object)2560), Tuple.Create("Native", (object)"native") }, screen.Size);
+            Options("FpsOptions", "Smoothness", StreamQuality.FpsChoices, screen.Fps);
+            Options("SizeOptions", "Sharpness", StreamQuality.SizeChoices, screen.Size);
             Options("QualityOptions", "Quality", StreamQuality.Choices, screen.Quality);
             var grid = Find<Grid>("ShortcutGrid");
             foreach (var shortcut in ScreenFeature.ShortcutList)

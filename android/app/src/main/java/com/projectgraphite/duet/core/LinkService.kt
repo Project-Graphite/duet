@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.core
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
@@ -57,6 +58,18 @@ class LinkService : Service() {
 
     companion object {
         const val NOT_CONNECTED = "Not connected to your PC"
+        private val visibleUi = mutableSetOf<Activity>()
+
+        fun showUi(activity: Activity) {
+            if (visibleUi.add(activity)) start(activity)
+        }
+
+        fun hideUi(activity: Activity) {
+            if (visibleUi.remove(activity) && visibleUi.isEmpty() && !activity.isChangingConfigurations &&
+                !activity.link.preferences.stayAvailable.state.value
+            ) stop(activity)
+        }
+
         fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java))
 
         fun stop(context: Context) = context.stopService(Intent(context, LinkService::class.java))

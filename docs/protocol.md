@@ -165,6 +165,8 @@ after 15 seconds.
 | `beaconWatch`, `beaconDecide`, `beaconPrompt`, `beaconAck`, `beaconDetail` | The Beacon extension (see Beacon extension) |
 | `{"t":"audioRequest","on":true}` | The person asked on the phone (the app, a quick-settings tile, an app shortcut, or Stop in the Duet notification) to start (`true`) or stop (`false`) playing the phone's audio on the PC. With `false` the phone also ends its audio stream itself |
 | `{"t":"screenRequest","on":true}` | The same for showing the phone's screen on the PC |
+| `{"t":"pcScreenRequest","request":7,"on":true,"monitor":"\\\\.\\DISPLAY1","maxSize":1920,"maxFps":60}` | Ask to view and control the PC's screen (see PC screen stream). `request` is a positive number the phone chooses and increases for each request; the PC ignores an `on` request that is not newer than the last one it saw on this session. `monitor` is an `id` from `pcScreenState`. `maxSize` (2 to 8192, the longest side) and `maxFps` (1 to 120) are the phone's decoder limits. One request is pending or active per session |
+| `{"t":"pcScreenRequest","request":7,"on":false}` | Cancel or stop the request with that number. A different number is ignored |
 | `{"t":"fileOffer","id":"c2…","name":"IMG_2041.jpg","size":2481152,"mime":"image/jpeg"}` | The user shared a file to the PC; the PC fetches it |
 | `{"t":"ringState","ringing":false}` | Whether the phone is ringing. Sent at session start and whenever ringing starts or stops, including when the user stopped it on the phone or it ran out after 60 seconds |
 | `{"t":"disconnect"}` | The phone's user disconnected; the phone closes the session (see Disconnecting) |
@@ -176,6 +178,7 @@ after 15 seconds.
 | :--- | :--- |
 | `{"t":"audioState","state":"on","via":"wifi"}` | The PC's audio. `state`: `idle`, `connecting` or `on`. `via`, only with `on`: `wifi` (an audio stream) or `bluetooth` (see Audio over Bluetooth). `error`, only with `idle` and only after a failure: `bluetooth-unavailable`, `needs-wifi`, `declined`, `timeout` or `unavailable`. Sent after `welcome` and on every change; drives the phone's audio button, tile and notification |
 | `{"t":"screenState","state":"idle","error":"needs-wifi"}` | The same for the screen, without `via`. `error`: `needs-wifi`, `declined`, `timeout` or `unavailable` |
+| `{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
 | `{"t":"clipboard","text":"…","manual":true}` | Put this text on the phone clipboard (see Clipboard) |
@@ -216,6 +219,9 @@ ignored.
 | `screen.fps` | PC | `"auto"`, `30`, `60`, `90`, `120` | `"auto"` |
 | `screen.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
 | `screen.size` | PC | `1280`, `1920`, `2560`, `"native"` | `1920` |
+| `pcScreen.fps` | PC | `"auto"`, `30`, `60`, `90`, `120` | `"auto"` |
+| `pcScreen.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
+| `pcScreen.size` | PC | `1280`, `1920`, `2560`, `"native"` | `1920` |
 | `clipboard.mode` | PC | `"off"`, `"pcToPhone"`, `"phoneToPc"`, `"both"` | `"both"` |
 | `clipboard.sync` | PC | `true` when `clipboard.mode` is not `"off"`; setting `true` or `false` sets `"both"` or `"off"` | `true` |
 | `notifications.mirror` | PC | `true`, `false` | `true` |
@@ -339,7 +345,8 @@ installing.
 
 A stream is its own TLS connection that carries live media from the phone. There are three kinds:
 `camera`, `screen` and `audio` (see Camera stream, Screen stream and Audio stream), and the phone
-runs at most one stream of each kind at a time. The PC opens a stream to the session port, at the
+runs at most one stream of each kind at a time. A fourth kind, `pcScreen`, carries media from the PC
+to the phone (see PC screen stream) and has its own rules. The PC opens a stream to the session port, at the
 address of its current session, and only while that session runs over Wi-Fi: there are no streams
 over Bluetooth. Both sides set TCP no-delay on the connection, the phone holds a Wi-Fi lock while a
 stream runs, and neither side sends `ping` on it.
@@ -383,7 +390,8 @@ Then it writes exactly one of `{"t":"streamReady",…}`, whose other fields belo
 
 | Reason | Meaning |
 | :--- | :--- |
-| `needs-wifi` | The connection came through one of the phone's Bluetooth pipes |
+| `needs-wifi` | The connection came through one of the phone's Bluetooth pipes (a stream of the legacy kinds) |
+| `needs-stream-route` | The same for a `pcScreen` stream: the connection's route cannot carry streams |
 | `disconnected` | The phone's user has disconnected (see Disconnecting) |
 | `no-session` | The phone has no session with this PC right now |
 | `busy` | The phone already runs a stream of this kind, for this PC or another |
@@ -653,6 +661,58 @@ of range is ignored, and the phone drops control lines while more than 128 are w
 Duet for Windows sends `keyframe` when its mirror window's decoder waits for a key frame. For
 Ctrl+V in the mirror window it first sends its clipboard to the phone as a manual clip, in every
 mode and even if it sent the same text before, then `paste`; Ctrl+C and Ctrl+X send `copy` and `cut`.
+
+## PC screen stream
+
+The PC's screen on the phone. It is the one stream that carries media from the PC to the phone. It
+is opened only for a `pcScreenRequest` with `on: true`, never by the phone's own first line, and it
+is session-bound: the phone accepts it only for the live request of its current authenticated
+session (a wrong request, monitor or limit gets `rejected` / `unavailable`, no session
+`rejected` / `no-session`, a route that cannot carry streams `rejected` / `needs-stream-route`).
+
+The PC does not open it until the switch `enabled` is on and the PC is unlocked, and it never
+starts capturing before the phone has answered `streamReady`. The first line, from the PC:
+
+```json
+{"t":"pcScreen","pcId":"7f3c…","token":"<base64>","request":7,"monitor":"\\\\.\\DISPLAY1","codec":"h264","width":1920,"height":1080,"fps":30,"bitrate":4000000}
+```
+
+`request` and `monitor` repeat the phone's request exactly. The PC applies `pcScreen.size`,
+`pcScreen.fps` and `pcScreen.quality` (the same presets and bitrate rule as the screen stream,
+with `auto` fps being the selected monitor's refresh rate) and never exceeds the request's
+`maxSize` (longest side) or `maxFps`. `width` and `height` are even, at most 3840, and keep the
+monitor's aspect ratio. The phone answers `{"t":"streamReady"}` or `rejected` with a reason, and
+closes.
+
+After `streamReady`, PC to phone carries packets in the format of the Streams section: the
+codec configuration with Annex B SPS and PPS, a key frame right after it, then one Annex B access
+unit per packet, no B-frames. The PC sends a codec configuration followed by a key frame again
+whenever it drops frames or the phone sends `keyframe`. While the picture does not change the PC
+repeats the last frame at least once a second, so the phone's 15-second silence timeout holds. The
+PC ends the view with an end packet whose payload is the reason (`stopped-on-pc`, `disabled`,
+`locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `timeout` or `unavailable`) and
+closes; end of file also ends it.
+
+Phone to PC carries JSON lines after `streamReady`, only on this connection; the connection
+identifies the session, and nothing from the phone can turn the switch on. A line longer than 4096
+bytes ends the view, and so does a sustained rate above about 180 lines a second. Malformed or
+out-of-range lines are ignored.
+
+| Line | Meaning |
+| :--- | :--- |
+| `{"t":"keyframe"}` | Send a codec configuration and a key frame |
+| `{"t":"pointer","action":"down","button":"left","x":0.44,"y":0.71}` | `action`: `down`, `move`, `up` or `cancel`; `button`: `left` or `right`. `x` and `y` are fractions of the picture from 0 to 1 over the selected monitor, from its top-left corner; a value outside is ignored. `cancel` releases every button the PC holds |
+| `{"t":"scroll","x":0.44,"y":0.71,"dx":0,"dy":-2}` | Wheel notches at `x`, `y`; `dx` and `dy` are whole numbers, clamped to -10 to 10. Positive `dy` means the fingers moved up, so content further down comes into view (the PC sends a negative wheel delta of 120 per notch). This is the opposite of `scroll` on the screen stream, where positive `dy` moves the finger down. Positive `dx` means the fingers moved left, showing what is to the right |
+| `{"t":"key","key":"tab","modifiers":["alt"]}` | One press and release, with the `modifiers` held for that key only. `key` is one of `a` to `z`, `0` to `9`, `f1` to `f12`, `escape`, `tab`, `enter`, `backspace`, `space`, `left`, `up`, `right`, `down`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `ctrl`, `alt`, `shift` or `win`; `modifiers` is a list of `ctrl`, `alt`, `shift` and `win`, without repeats. Any other key is ignored |
+| `{"t":"text","value":"Hello"}` | Typed text, 1 to 256 characters, no control characters |
+
+The PC ends the stream at once, and releases every held button and key, when Stop is pressed on
+either side, the switch is turned off, the stream or the main session ends or is replaced, the PC
+is unpaired from the phone, the PC locks or goes to sleep, a secure desktop (the lock screen or a
+UAC prompt) takes over, or the monitor is lost or changes. This does not depend on `link.stopOnLock`.
+While it runs the PC shows an always-on-top indicator "<phone name> is viewing this PC" with a Stop
+button, shown before the first frame is captured. Windows input is refused while the secure desktop
+is active.
 
 ## Audio stream
 

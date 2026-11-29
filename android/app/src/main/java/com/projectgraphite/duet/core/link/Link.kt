@@ -134,10 +134,11 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     override val control: Control? by lazy { features.firstNotNullOfOrNull { it.control } }
 
     private val session = AtomicReference<Session?>(null)
+    private val sessionGuard = Any()
     private val unidentified = Semaphore(MAX_UNIDENTIFIED)
     private val unidentifiedPeers = ConcurrentHashMap<InetAddress, Int>()
     private val connections = ConcurrentHashMap.newKeySet<SSLSocket>()
-    private val streams = ConcurrentHashMap<Stream, String>()
+    private val streams = ConcurrentHashMap<Stream, Session>()
 
     private var scope: CoroutineScope? = null
     private var discoverySocket: DatagramSocket? = null
@@ -165,6 +166,7 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     }.stateIn(statusScope, SharingStarted.Eagerly, LinkStatus(LinkState.Stopped))
 
     val features = featuresOf(this)
+    private val sessionStreamFeatures = features.filterIsInstance<SessionStreamFeature>()
     private val registry = MessageRegistry(features)
     val ongoing: Flow<List<Ongoing>> = combine(features.map { it.ongoing }) { all -> all.filterNotNull() }
     val quickActions = features.flatMap { it.quickActions }
@@ -273,7 +275,7 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     }
 
     private fun stopStreams(pcId: String, cause: String) {
-        val ending = streams.filterValues { it == pcId }.keys
+        val ending = streams.filterValues { it.pcId == pcId }.keys
         scope?.launch { ending.forEach { it.stop(cause) } }
     }
 
@@ -392,19 +394,24 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
                         serve(Connection(socket, input, output, pc, socket.isBridged()))
                     }
                     registry.streams[type]?.let { owner ->
-                        val serve = owner.stream(type, body)
                         val pc = authenticated(body) ?: return
-                        val stream = Stream(input, output, socket)
+                        val active = session.get()
+                        val bound = owner as? SessionStreamFeature
+                        val stream = Stream(input, output, socket, receiving = bound != null)
                         val ended = try {
-                            streams[stream] = pc.id
-                            val refusal = streamRefusal(socket.isBridged(), preferences.disconnected.state.value, session.get()?.pcId, pc.id)
-                            if (refusal != null) {
-                                stream.reject(refusal)
+                            val bridged = socket.isBridged()
+                            val refusal = if (bound != null && bridged) "needs-stream-route"
+                            else streamRefusal(bridged, preferences.disconnected.state.value, active?.pcId, pc.id)
+                            if (refusal != null || active == null) {
+                                stream.reject(refusal ?: "no-session")
                             } else {
+                                streams[stream] = active
                                 socket.tcpNoDelay = true
-                                socket.soTimeout = 0
+                                socket.soTimeout = if (bound == null) 0 else SESSION_TIMEOUT_MILLIS
                                 wifiLock.hold(stream, true)
-                                serve(stream)
+                                if (session.get() !== active) stream.reject("no-session")
+                                else if (bound != null) bound.stream(active, type, body)(stream)
+                                else owner.stream(type, body)(stream)
                             }
                             "PC closed the connection"
                         } catch (failed: IOException) {
@@ -467,7 +474,9 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
         resumeRequested = false
         active.post(DeviceInfo.welcome(context, preferences.deviceId))
         active.post(Bluetooth(bluetooth.state.value))
-        session.getAndSet(active)?.close("replaced by a new session")
+        synchronized(sessionGuard) {
+            session.getAndSet(active).also { sessionStreamFeatures.forEach { it.sessionChanged(active) } }
+        }?.let { replaced -> closeLogging("the replaced session") { replaced.close("replaced by a new session") } }
         settings.announce()
         features.forEach { it.connected(overBluetooth) }
         reconnectWindow?.cancel()
@@ -493,12 +502,15 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
         } catch (failed: IOException) {
             ended = "read error ${failed.summary()}"
         } finally {
-            active.close(ended)
-            val teardown = if (session.compareAndSet(active, null)) {
+            closeLogging("the main session") { active.close(ended) }
+            val detached = synchronized(sessionGuard) {
+                session.compareAndSet(active, null).also { if (it) sessionStreamFeatures.forEach { owner -> owner.sessionChanged(null) } }
+            }
+            val teardown = if (detached) {
                 expectBack(pcId)
                 _connectedPc.value = null
                 _connectedOverBluetooth.value = false
-                val ending = streams.filterValues { it == pcId }.keys
+                val ending = streams.filterValues { it === active }.keys
                 ending.forEach { linkScope.launch { it.stop("session with the PC ended") } }
                 features.forEach { it.disconnected() }
                 "connection closed, connected PC cleared, ${ending.size} stream(s) of this PC told to stop, features told disconnected"
@@ -510,6 +522,7 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
     }
 
     private fun onSessionMessage(active: Session, type: String, body: JsonObject): Boolean {
+        if (session.get() !== active) return false
         when (type) {
             "ping" -> active.post(Pong())
             "unpair" -> {
@@ -526,7 +539,10 @@ class Link(override val context: Context, featuresOf: (FeatureHost) -> List<Feat
                 return false
             }
             "settings", "setSetting" -> settings.receive(type, body)
-            else -> registry.sessionMessages[type]?.receive(type, body)
+            else -> when (val owner = registry.sessionMessages[type]) {
+                is SessionStreamFeature -> owner.receive(active, type, body)
+                else -> owner?.receive(type, body)
+            }
         }
         return true
     }

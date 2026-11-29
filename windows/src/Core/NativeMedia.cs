@@ -77,6 +77,41 @@ namespace Duet
             public ulong Padded;
         }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct DesktopMonitor
+        {
+            public IntPtr Handle;
+            public int Left, Top, Right, Bottom;
+            public int Primary, Refresh, Rotation;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string Device;
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void DesktopMonitorCallback([In] ref DesktopMonitor monitor);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate int DesktopPacketCallback(byte flags, long pts, IntPtr data, int size);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void DesktopEndedCallback(int reason, int result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetDesktopMonitors(DesktopMonitorCallback callback);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetDesktopStatus([In] ref DesktopMonitor monitor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetDesktopStart(ref DesktopMonitor monitor, int width, int height, int fps, int bitrate,
+            DesktopPacketCallback packet, DesktopEndedCallback ended, out IntPtr capture);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void DuetDesktopKeyFrame(IntPtr capture);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void DuetDesktopStop(IntPtr capture);
+
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void CameraCallback(IntPtr context, int kind, uint client, uint width, uint height, uint fps);
 

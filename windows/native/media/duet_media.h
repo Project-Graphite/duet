@@ -16,6 +16,7 @@ extern "C" {
 typedef struct DuetVideo DuetVideo;
 typedef struct DuetAudio DuetAudio;
 typedef struct DuetCamera DuetCamera;
+typedef struct DuetDesktopCapture DuetDesktopCapture;
 
 enum {
     DUET_PACKET_CODEC_CONFIG = 1,
@@ -70,6 +71,24 @@ typedef struct DuetVideoEvent {
     float y;
     uint32_t modifiers;
 } DuetVideoEvent;
+
+typedef struct DuetDesktopMonitor {
+    void* handle;
+    int32_t left, top, right, bottom;
+    int32_t primary, refresh, rotation;
+    wchar_t device[32];
+} DuetDesktopMonitor;
+
+typedef void (*DuetDesktopMonitorCallback)(const DuetDesktopMonitor* monitor);
+typedef int32_t (*DuetDesktopPacketCallback)(uint8_t flags, int64_t ptsMicroseconds, const uint8_t* data, int32_t size);
+typedef void (*DuetDesktopEndedCallback)(int32_t reason, int32_t result);
+
+DUET_MEDIA_API int32_t DuetDesktopMonitors(DuetDesktopMonitorCallback callback);
+DUET_MEDIA_API int32_t DuetDesktopStatus(const DuetDesktopMonitor* monitor);
+DUET_MEDIA_API int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
+    DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture);
+DUET_MEDIA_API void DuetDesktopKeyFrame(DuetDesktopCapture* capture);
+DUET_MEDIA_API void DuetDesktopStop(DuetDesktopCapture* capture);
 
 typedef struct DuetLatency {
     double lastMilliseconds;

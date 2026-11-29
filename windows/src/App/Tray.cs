@@ -87,7 +87,8 @@ namespace Duet
         void Refresh()
         {
             var attention = features.All.Sum(feature => feature.Attention);
-            icon.Icon = attention > 0 ? attentionIcon : features.All.Any(feature => feature.Active) ? activeIcon : idleIcon;
+            icon.Icon = features.All.Any(feature => feature is PcScreenFeature && feature.Active) ? activeIcon
+                : attention > 0 ? attentionIcon : features.All.Any(feature => feature.Active) ? activeIcon : idleIcon;
             var text = "Duet: " + (attention > 0 ? attention + " new · " : "") + Status();
             icon.Text = text.Length > 63 ? text.Substring(0, 63) : text;
         }

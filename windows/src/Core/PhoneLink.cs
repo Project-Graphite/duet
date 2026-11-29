@@ -31,7 +31,8 @@ namespace Duet
         readonly List<Feature> features = new List<Feature>();
         readonly List<StreamChannel> streams = new List<StreamChannel>();
         readonly Dictionary<string, SharedSetting> shared = new Dictionary<string, SharedSetting>();
-        PhoneSession session;
+        volatile PhoneSession session;
+        bool desktopLocked, desktopSleeping;
         PhoneSession nextSession;
         DateTime lastDirectAttempt = DateTime.MinValue;
         bool connecting;
@@ -84,6 +85,9 @@ namespace Duet
         public event Action Forgotten;
         public event Action GrantsChanged;
         public event Action PcAway;
+        public event Action<bool, bool> DesktopStateChanged;
+        public event Action DisplaysChanged;
+        public event Action PcScreenSessionEnded;
         public event Action PasteRequested;
         public event Action<string[]> FilesDropped;
 
@@ -105,12 +109,22 @@ namespace Duet
                 TryDirectReconnect();
                 TryBluetooth();
             };
-            SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == SessionSwitchReason.SessionLock) LeaveForSystem("PC locked"); };
+            SystemEvents.SessionSwitch += (s, e) =>
+            {
+                if (e.Reason == SessionSwitchReason.SessionLock) LeaveForSystem("PC locked");
+                if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.SessionUnlock)
+                    OnUi(() => SetDesktopState(e.Reason == SessionSwitchReason.SessionLock, desktopSleeping));
+            };
             SystemEvents.PowerModeChanged += (s, e) =>
             {
                 if (e.Mode == PowerModes.Suspend) LeaveForSystem("PC going to sleep");
-                if (e.Mode == PowerModes.Resume) OnUi(ResetBluetoothBackoff);
+                if (e.Mode == PowerModes.Suspend || e.Mode == PowerModes.Resume) OnUi(() =>
+                {
+                    SetDesktopState(desktopLocked, e.Mode == PowerModes.Suspend);
+                    if (e.Mode == PowerModes.Resume) ResetBluetoothBackoff();
+                });
             };
+            SystemEvents.DisplaySettingsChanged += (s, e) => OnUi(() => DisplaysChanged?.Invoke());
             On("grants", message =>
             {
                 Grants = new PhoneGrants(message);
@@ -181,6 +195,31 @@ namespace Duet
 
         public void OnUi(Action action) => dispatcher.BeginInvoke(action);
 
+        public bool SetPcScreenAllowed(bool allowed)
+        {
+            var phone = Phone;
+            if (phone == null || phone.PcScreenAllowed == allowed) return false;
+            phone.PcScreenAllowed = allowed;
+            trust.Save();
+            return true;
+        }
+
+        public bool HasStreamRoute => IsConnected && !OverBluetooth;
+
+        public Func<bool> CurrentStreamSession()
+        {
+            var source = session;
+            return () => session == source && source != null && !source.IsClosed;
+        }
+
+        public void OpenOutgoingVideo(OutgoingVideoStream stream, Dictionary<string, object> parameters, Action ready,
+            Action<Dictionary<string, object>> input, Action<string> ended)
+        {
+            var firstLine = Json.Message("pcScreen", "pcId", trust.PcId, "token", Phone.Token);
+            foreach (var parameter in parameters) firstLine[parameter.Key] = parameter.Value;
+            stream.Start(firstLine, session.Route, Phone.Fingerprint, ready, input, ended);
+        }
+
         public StreamChannel OpenStream(string kind, Dictionary<string, object> parameters, IStreamReceiver receiver)
         {
             var firstLine = Json.Message(kind, "pcId", trust.PcId, "token", Phone?.Token);
@@ -218,6 +257,13 @@ namespace Duet
             ConnectionProblem = title + ". " + text;
             Toast?.Invoke(PopupKind.Connection, title, text, null);
             Notify();
+        }
+
+        internal void SetDesktopState(bool locked, bool sleeping)
+        {
+            desktopLocked = locked;
+            desktopSleeping = sleeping;
+            DesktopStateChanged?.Invoke(locked, sleeping);
         }
 
         void LeaveForSystem(string reason)
@@ -558,7 +604,7 @@ namespace Duet
             opening.Send(Json.Message("hello", "v", 1, "pcId", trust.PcId, "pcName", Environment.MachineName, "token", phone.Token, "app", AppInfo.Version, "resume", !phoneResumed && resumeRequested));
         }
 
-        void Attach(PhoneSession newSession)
+        internal void Attach(PhoneSession newSession)
         {
             if (session == null) session = newSession;
             else nextSession = newSession;
@@ -568,6 +614,7 @@ namespace Duet
                 if (newSession == nextSession && message.Str("t") == "welcome")
                 {
                     var bluetoothSession = session;
+                    PcScreenSessionEnded?.Invoke();
                     session = newSession;
                     nextSession = null;
                     bluetoothSession?.Close("moved to Wi-Fi");
@@ -613,6 +660,7 @@ namespace Duet
             PairingWith = null;
             UpdateProbing();
             Grants = null;
+            PcScreenSessionEnded?.Invoke();
             SessionClosed?.Invoke();
             if (wasPairing) Warn("Pairing stopped", "The phone did not finish pairing.");
             Notify();

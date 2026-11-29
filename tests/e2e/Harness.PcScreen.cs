@@ -1,0 +1,398 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Security;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Duet.E2E
+{
+    sealed partial class Harness
+    {
+        readonly FakePcScreenHost pcScreenHost = new FakePcScreenHost();
+        const string TestDisplay = @"\\.\DISPLAY1";
+        static readonly byte[] PcConfig = { 0, 0, 0, 1, 0x67, 0x10, 0, 0, 0, 1, 0x68, 0x20 };
+        static readonly byte[] PcIdr = { 0, 0, 0, 1, 0x65, 0x30 };
+        static readonly byte[] PcDelta = { 0, 0, 0, 1, 0x41, 0x40 };
+
+        static Dictionary<string, object> PcRequest(long request, bool on = true) => on
+            ? Json.Message("pcScreenRequest", "request", request, "on", true, "monitor", TestDisplay, "maxSize", 1280, "maxFps", 45)
+            : Json.Message("pcScreenRequest", "request", request, "on", false);
+
+        async Task<Dictionary<string, object>> PcState(long? request = null, string state = "idle")
+        {
+            while (true)
+            {
+                var message = await fakeSession.ReadAsync(10);
+                if (message.Str("t") == "pcScreenState" && message.Str("state") == state && message.Number("request", 1, long.MaxValue) == request)
+                    return message;
+            }
+        }
+
+        async Task FakePcScreen()
+        {
+            var screen = Of<PcScreenFeature>();
+            Expect(!screen.Enabled && pcScreenHost.Capture == null, "PC screen permission defaults to off");
+            fakeSession.Write(Json.Message("setSetting", "id", "pcScreen.enabled", "value", true));
+            fakeSession.Write(PcRequest(1));
+            var disabled = await PcState(1);
+            Expect(disabled.Str("error") == "disabled" && !disabled.ContainsKey("monitors") && !fake.Knocking,
+                "remote setting cannot enable capture and disabled state omits displays");
+
+            screen.SetEnabled(true);
+            var enabled = await PcState();
+            Expect(enabled.Bool("enabled") && enabled.TryGetValue("monitors", out var reported) && reported is object[] monitors && monitors.Length == 1,
+                "local permission advertises the fake display");
+            fakeSession.Write(PcRequest(1));
+            await CheckPcBackpressure();
+            await CheckPcTeardown();
+
+            using (var stream = await OpenPcCapture(2))
+            {
+                var config = await ReadPcPacket(stream);
+                var key = await ReadPcPacket(stream);
+                Expect(config.Flags == PacketFlags.Config && key.Flags == PacketFlags.KeyFrame && config.Pts == key.Pts &&
+                    config.Payload.SequenceEqual(PcConfig) && key.Payload.SequenceEqual(PcIdr),
+                    "config and an IDR precede dependent frames");
+                WritePcFrame(stream, Encoding.UTF8.GetBytes("{\"t\":\n"));
+                WritePcFrame(stream, Line(Json.Message("key", "key", "power", "modifiers", new string[0])));
+                WritePcFrame(stream, Line(Json.Message("pointer", "action", "down", "button", "left", "x", 2, "y", 0.75)));
+                WritePcFrame(stream, Line(Json.Message("pointer", "action", "down", "button", "left", "x", 0.25, "y", 0.75)));
+                await Until("a valid left press", () => pcScreenHost.Sink.Held, 5);
+                Expect(pcScreenHost.Sink.Events == 1, "malformed lines, out-of-range coordinates and non-allowlisted keys are ignored");
+                WritePcFrame(stream, Line(Json.Message("scroll", "x", 0.25, "y", 0.75, "dx", 100, "dy", -100)));
+                await Until("wheel deltas bounded by the PC", () => pcScreenHost.Sink.Events == 2, 5);
+                Expect(pcScreenHost.Sink.Wheel == 10, "wheel input is clamped");
+                WritePcFrame(stream, Line(Json.Message("key", "key", "tab", "modifiers", new[] { "alt" })));
+                await Until("a modifier chord", () => pcScreenHost.Sink.Events == 3, 5);
+                Expect(pcScreenHost.Sink.Chord.SequenceEqual(new ushort[] { 0xA4 }), "a chord carries only its own modifiers");
+                WritePcFrame(stream, Line(Json.Message("text", "value", new string('a', 257))));
+                WritePcFrame(stream, Line(Json.Message("text", "value", "a\u0007b")));
+                WritePcFrame(stream, Line(Json.Message("text", "value", "ok")));
+                await Until("bounded text", () => pcScreenHost.Sink.Events == 4, 5);
+                Expect(pcScreenHost.Sink.LastText == "ok", "over-long text and control characters are ignored");
+                WritePcFrame(stream, Line(Json.Message("keyframe")));
+                var recovery = await ReadPcPacket(stream);
+                var idr = await ReadPcPacket(stream);
+                Expect(recovery.Flags == PacketFlags.Config && idr.Flags == PacketFlags.KeyFrame && idr.Pts > key.Pts,
+                    "a keyframe request restarts with config and a newer IDR");
+                fakeSession.Write(PcRequest(1, false));
+                await Task.Delay(100);
+                Expect(screen.Active && pcScreenHost.Sink.Held, "an old stop cannot end the active request");
+
+                var stopOnLock = link.Settings.StopOnLock;
+                try
+                {
+                    link.Settings.StopOnLock = false;
+                    link.SetDesktopState(true, false);
+                    await ExpectPcEnd(stream, 2, "locked");
+                }
+                finally
+                {
+                    link.Settings.StopOnLock = stopOnLock;
+                    link.SetDesktopState(false, false);
+                }
+            }
+
+            using (var stream = await OpenPcCapture(3))
+            {
+                WritePcFrame(stream, Line(Json.Message("pointer", "action", "down", "button", "right", "x", 0, "y", 1)));
+                await Until("the old session to hold a button", () => pcScreenHost.Sink.Held, 5);
+                var opening = Task.Run(() => TlsChannel.Open(link.Route, Route.SessionService, link.Phone.Fingerprint, 4000));
+                var replacement = await fake.AcceptAsync(5);
+                link.Attach(new PhoneSession(await opening));
+                replacement.Write(FakePhone.Welcome);
+                await ExpectPcEnd(stream, 3, "connection-lost", false);
+                fakeSession.Dispose();
+                fakeSession = replacement;
+                Expect((await PcState()).Bool("enabled"), "replacement keeps the current pairing permission");
+            }
+
+            using (var stream = await OpenPcCapture(9))
+            {
+                pcScreenHost.Capture.LoseMonitor();
+                await ExpectPcEnd(stream, 9, "monitor-lost");
+            }
+
+            foreach (var refusal in new[] { "needs-stream-route", "no-session" })
+            {
+                var refused = refusal == "no-session" ? 11 : 10;
+                fakeSession.Write(PcRequest(refused));
+                var (refusedClient, refusedStream) = await fake.AcceptRawAsync(5);
+                using (refusedClient)
+                using (refusedStream)
+                {
+                    await ReadPcOpening(refusedStream);
+                    WritePcFrame(refusedStream, Line(Json.Message("rejected", "reason", refusal)));
+                    Expect((await PcState(refused)).Str("error") == refusal && !pcScreenHost.IndicatorVisible,
+                        "a phone refusal of " + refusal + " reaches the state and shows no indicator");
+                }
+            }
+
+            using (var stream = await OpenPcCapture(13))
+            {
+                link.SetDesktopState(false, true);
+                await ExpectPcEnd(stream, 13, "locked");
+                link.SetDesktopState(false, false);
+            }
+
+            using (var stream = await OpenPcCapture(14))
+            {
+                pcScreenHost.SecureDesktop = true;
+                await ExpectPcEnd(stream, 14, "secure-desktop");
+                pcScreenHost.SecureDesktop = false;
+            }
+
+            using (var stream = await OpenPcCapture(15))
+            {
+                screen.SetEnabled(false);
+                await ExpectPcEnd(stream, 15, "disabled");
+            }
+
+            screen.SetEnabled(true);
+            await PcState();
+            using (var stream = await OpenPcCapture(16))
+            {
+                var burst = Line(Json.Message("keyframe"));
+                WritePcFrame(stream, Enumerable.Range(0, 400).SelectMany(_ => burst).ToArray());
+                await ExpectPcEnd(stream, 16, "connection-lost");
+            }
+
+            using (var stream = await OpenPcCapture(17))
+            {
+                link.Forget();
+                RecordedPacket end;
+                do { end = await ReadPcPacket(stream); }
+                while (end.Flags != PacketFlags.End);
+                var reason = Encoding.UTF8.GetString(end.Payload);
+                Expect((reason == "disabled" || reason == "connection-lost") && !screen.Enabled && !pcScreenHost.Sink.Held &&
+                    !pcScreenHost.IndicatorVisible && pcScreenHost.Capture.Disposed, "unpair ends the session and clears the permission, got " + reason);
+            }
+            await FakePair();
+        }
+
+        async Task<SslStream> OpenPcCapture(long request)
+        {
+            fakeSession.Write(PcRequest(request));
+            var (client, stream) = await fake.AcceptRawAsync(5);
+            try
+            {
+                stream.ReadTimeout = 5000;
+                stream.WriteTimeout = 5000;
+                var opening = await ReadPcOpening(stream);
+                Expect(opening.Str("t") == "pcScreen" && opening.Str("pcId") == link.PcId && opening.Str("token") == fake.Token &&
+                    opening.Long("request") == request && opening.Str("monitor") == TestDisplay &&
+                    opening.Int("width") == 1280 && opening.Int("height") == 720 && opening.Int("fps") == 45,
+                    "the opening line binds the selected display, request, pairing and decoder ceilings");
+                Expect(!pcScreenHost.IndicatorVisible, "no indicator before a viewer accepts the stream");
+                WritePcFrame(stream, Line(Json.Message("streamReady")));
+                await PcState(request, "on");
+                Expect(pcScreenHost.IndicatorVisible && pcScreenHost.Capture != null, "the indicator is visible before the fake source starts");
+                return stream;
+            }
+            catch
+            {
+                client.Dispose();
+                stream.Dispose();
+                throw;
+            }
+        }
+
+        async Task ExpectPcEnd(SslStream stream, long request, string reason, bool announced = true)
+        {
+            RecordedPacket end;
+            do { end = await ReadPcPacket(stream); }
+            while (end.Flags != PacketFlags.End);
+            Expect(Encoding.UTF8.GetString(end.Payload) == reason && (!announced || (await PcState(request)).Str("error") == reason),
+                "the media and session both report " + reason);
+            Expect(!pcScreenHost.Sink.Held && !pcScreenHost.IndicatorVisible && pcScreenHost.Capture.Disposed,
+                "teardown releases buttons and closes the fake capture and indicator");
+        }
+
+        async Task CheckPcTeardown()
+        {
+            for (var round = 0; round < 4; round++)
+            {
+                var stream = new OutgoingVideoStream();
+                link.OpenOutgoingVideo(stream, new Dictionary<string, object>(), () => { }, _ => { }, _ => { });
+                var (client, channel) = await fake.AcceptRawAsync(5);
+                using (client)
+                using (channel)
+                {
+                    channel.ReadTimeout = 2500;
+                    await ReadPcOpening(channel);
+                    if (round % 2 == 0)
+                    {
+                        var stopped = System.Diagnostics.Stopwatch.StartNew();
+                        stream.Close("stopped-on-pc");
+                        await Task.Run(() =>
+                        {
+                            try { channel.ReadByte(); }
+                            catch (IOException) { }
+                        });
+                        Expect(stopped.ElapsedMilliseconds < 2000, "stopping before the phone answers ends the transport at once");
+                    }
+                    else
+                    {
+                        WritePcFrame(channel, Line(Json.Message("streamReady")));
+                        await Task.Delay(50);
+                        stream.Close("stopped-on-pc");
+                        Expect((await ReadPcPacket(channel)).Flags == PacketFlags.End, "stopping an active stream still flushes the end packet");
+                    }
+                }
+            }
+            await Task.Delay(300);
+        }
+        async Task CheckPcBackpressure()
+        {
+            var stream = new OutgoingVideoStream();
+            stream.Push(PacketFlags.Config, 0, PcConfig);
+            stream.Push(PacketFlags.KeyFrame, 1, PcIdr);
+            for (var i = 2; i <= 5; i++)
+                Expect(!stream.Push(PacketFlags.None, i, PcDelta), "dependent frame fits in the queue");
+            Expect(stream.Push(PacketFlags.None, 6, PcDelta) && stream.Push(PacketFlags.None, 7, PcDelta),
+                "overflow drops pending frames and waits for an IDR");
+            Expect(!stream.Push(PacketFlags.KeyFrame, 8, PcIdr), "an IDR resumes the stream");
+            link.OpenOutgoingVideo(stream, new Dictionary<string, object>(), () => { }, _ => { }, _ => { });
+            var (client, channel) = await fake.AcceptRawAsync(5);
+            using (client)
+            using (channel)
+            {
+                channel.ReadTimeout = 5000;
+                Expect((await ReadPcOpening(channel)).Str("t") == "pcScreen", "the buffered video opens on the stream route");
+                WritePcFrame(channel, Line(Json.Message("streamReady")));
+                var config = await ReadPcPacket(channel);
+                var key = await ReadPcPacket(channel);
+                Expect(config.Flags == PacketFlags.Config && key.Flags == PacketFlags.KeyFrame && config.Pts == 8 && key.Pts == 8,
+                    "no stale dependent frames precede the recovery config and IDR");
+                stream.Close("stopped-on-pc");
+                Expect((await ReadPcPacket(channel)).Flags == PacketFlags.End, "graceful local stop writes an end packet");
+            }
+        }
+
+        static void WritePcFrame(SslStream stream, byte[] bytes)
+        {
+            stream.Write(bytes, 0, bytes.Length);
+            stream.Flush();
+        }
+
+        static Task<Dictionary<string, object>> ReadPcOpening(SslStream stream) => Task.Run(() =>
+        {
+            using (var line = new MemoryStream())
+            {
+                int b;
+                while ((b = stream.ReadByte()) >= 0 && b != '\n')
+                {
+                    if (line.Length >= 4096) throw new IOException("PC screen opening line is oversized");
+                    line.WriteByte((byte)b);
+                }
+                if (b < 0) throw new EndOfStreamException();
+                return Json.Read(Encoding.UTF8.GetString(line.ToArray()));
+            }
+        });
+
+        static Task<RecordedPacket> ReadPcPacket(SslStream stream) => Task.Run(() =>
+        {
+            var header = ReadPcBytes(stream, 13);
+            long pts = 0;
+            for (var i = 1; i < 9; i++) pts = (pts << 8) | header[i];
+            var length = (header[9] << 24) | (header[10] << 16) | (header[11] << 8) | header[12];
+            if (length < 0 || length > StreamChannel.MaxPacket) throw new IOException("PC screen packet is oversized");
+            return new RecordedPacket { Flags = (PacketFlags)header[0], Pts = pts, Payload = ReadPcBytes(stream, length) };
+        });
+
+        static byte[] ReadPcBytes(Stream stream, int length)
+        {
+            var buffer = new byte[length];
+            for (var offset = 0; offset < length;)
+            {
+                var read = stream.Read(buffer, offset, length - offset);
+                if (read == 0) throw new EndOfStreamException();
+                offset += read;
+            }
+            return buffer;
+        }
+
+        sealed class FakePcScreenHost : IPcScreenHost
+        {
+            public bool IndicatorVisible;
+            public FakeCaptureSource Capture;
+            public RecordingInputSink Sink;
+
+            public PcScreenMonitor[] Monitors() => new[] { new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor
+            {
+                Device = TestDisplay, Left = -1920, Right = 0, Bottom = 1080, Refresh = 60, Primary = 1
+            } } };
+
+            public IPcScreenInputSink Input() => Sink = new RecordingInputSink();
+            public volatile bool SecureDesktop;
+            public string DesktopError() => SecureDesktop ? "secure-desktop" : null;
+
+            public IDisposable ShowIndicator(string phone, Action stop)
+            {
+                Expect(phone == "Fake phone", "the indicator names the paired phone");
+                IndicatorVisible = true;
+                return new FakeIndicator(this);
+            }
+
+            public IPcScreenCapture Start(PcScreenMonitor monitor, int width, int height, int fps, int bitrate,
+                Func<PacketFlags, long, byte[], bool> packet, Action<string> ended)
+            {
+                Expect(IndicatorVisible, "the indicator is visible before the first packet");
+                var source = new FakeCaptureSource(packet, ended);
+                Capture = source;
+                packet(PacketFlags.Config, 0, PcConfig);
+                source.KeyFrame();
+                return source;
+            }
+
+            sealed class FakeIndicator : IDisposable
+            {
+                readonly FakePcScreenHost host;
+                public FakeIndicator(FakePcScreenHost host) { this.host = host; }
+                public void Dispose() => host.IndicatorVisible = false;
+            }
+        }
+
+        sealed class FakeCaptureSource : IPcScreenCapture
+        {
+            readonly Func<PacketFlags, long, byte[], bool> send;
+            readonly Action<string> ended;
+            long time;
+
+            public bool Disposed { get; private set; }
+
+            public FakeCaptureSource(Func<PacketFlags, long, byte[], bool> send, Action<string> ended)
+            {
+                this.send = send;
+                this.ended = ended;
+            }
+
+            public void KeyFrame() => send(PacketFlags.KeyFrame, Interlocked.Add(ref time, 33333), PcIdr);
+            public void LoseMonitor() => ended("monitor-lost");
+            public void Dispose() => Disposed = true;
+        }
+
+        sealed class RecordingInputSink : IPcScreenInputSink
+        {
+            public volatile bool Held;
+            public volatile int Events;
+            public int Wheel;
+            public ushort[] Chord;
+            public string LastText;
+
+            public string Check(PcScreenMonitor monitor) => null;
+            public void Pointer(double x, double y, int button, bool? down, int dx, int dy)
+            {
+                if (down.HasValue) Held = down.Value;
+                Wheel = dx;
+                Events++;
+            }
+            public void Key(ushort key, ushort[] modifiers) { Events++; Chord = modifiers; }
+            public void Text(string text) { Events++; LastText = text; }
+            public void Release() => Held = false;
+        }
+    }
+}

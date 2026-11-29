@@ -56,6 +56,7 @@ namespace Duet.E2E
             ["fake-stream"] = FakeStream,
             ["fake-camera"] = FakeCamera,
             ["fake-screen"] = FakeScreen,
+            ["fake-pc-screen"] = FakePcScreen,
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,
             ["fake-sync"] = FakeSync,
@@ -115,7 +116,7 @@ namespace Duet.E2E
             var startup = System.Diagnostics.Stopwatch.StartNew();
             link = new PhoneLink(dispatcher);
             link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
-            features = new Features(link);
+            features = new Features(link, pcScreenHost);
             startupMs = startup.Elapsed.TotalMilliseconds;
             cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;

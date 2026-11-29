@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        LinkService.start(this)
+        LinkService.showUi(this)
     }
 
     override fun onResume() {
@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations && !link.preferences.stayAvailable.state.value) LinkService.stop(this)
+        LinkService.hideUi(this)
     }
 
     private fun take(intent: Intent) {

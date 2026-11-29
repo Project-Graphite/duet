@@ -6,7 +6,7 @@ namespace Duet
     {
         public readonly Feature[][] Groups;
 
-        public Features(PhoneLink link)
+        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null)
         {
             Groups = new[]
             {
@@ -14,6 +14,7 @@ namespace Duet
                 {
                     new StatusFeature(link),
                     new ScreenFeature(link),
+                    new PcScreenFeature(link, NativeMedia.Headless ? pcScreenHost : new WindowsPcScreenHost()),
                     new AudioFeature(link),
                     new MediaFeature(link),
                     new CameraFeature(link)

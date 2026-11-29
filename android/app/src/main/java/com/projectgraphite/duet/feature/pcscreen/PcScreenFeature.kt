@@ -1,0 +1,293 @@
+package com.projectgraphite.duet.feature.pcscreen
+
+import android.content.Intent
+import android.view.Surface
+import com.projectgraphite.duet.core.FeatureCard
+import com.projectgraphite.duet.core.FeatureHome
+import com.projectgraphite.duet.core.FeatureHost
+import com.projectgraphite.duet.core.HomeAction
+import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.Quick
+import com.projectgraphite.duet.core.QuickState
+import com.projectgraphite.duet.core.Tone
+import com.projectgraphite.duet.core.link.Session
+import com.projectgraphite.duet.core.link.SessionStreamFeature
+import com.projectgraphite.duet.core.link.Stream
+import com.projectgraphite.duet.core.media.AvcDecoders
+import com.projectgraphite.duet.core.media.AvcLimits
+import com.projectgraphite.duet.core.media.AvcPackets
+import com.projectgraphite.duet.core.media.VideoDecoder
+import com.projectgraphite.duet.core.protocol.DuetJson
+import com.projectgraphite.duet.core.protocol.decode
+import com.projectgraphite.duet.feature.screen.screenQualitySettings
+import com.projectgraphite.duet.ui.design.DuetIcons
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import java.io.IOException
+
+internal data class PcScreenStatus(
+    val advertisement: PcScreenState? = null,
+    val requested: Boolean = false,
+    val video: PcScreenOpen? = null,
+    val showing: Boolean = false,
+    val line: String? = null,
+) {
+    val monitors get() = advertisement?.monitors.orEmpty()
+}
+
+internal class PcScreenAuthorization(val peer: Session, val monitor: PcMonitor)
+
+internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFeature {
+    private val status = MutableStateFlow(PcScreenStatus())
+    val state = status.asStateFlow()
+    private val decoders by lazy { AvcDecoders() }
+    private var scope: CoroutineScope? = null
+    private var peer: Session? = null
+    private var lastRequest = 0L
+    private var stoppedLocally = 0L
+    private var current: Viewing? = null
+
+    override val messageTypes = setOf("pcScreenState")
+    override val streamTypes = setOf("pcScreen")
+    override val module = Module("pcScreen", "PC screen", DuetIcons.screen)
+    override val settings = screenQualitySettings("pcScreen")
+
+    override val home = state.map { view ->
+        val pc = view.advertisement ?: return@map FeatureHome()
+        FeatureHome(
+            card = FeatureCard(
+                "PC screen",
+                view.line ?: when {
+                    view.showing -> "On"
+                    view.requested -> "Connecting…"
+                    !pc.enabled -> pcScreenReason("disabled")
+                    pc.monitors.isEmpty() -> pcScreenReason("unavailable")
+                    else -> "Ready"
+                },
+                if (view.showing) Tone.Live else if (view.requested) Tone.Waiting else Tone.Calm,
+                listOf(HomeAction("Open PC screen", run = ::open)),
+            ),
+            quick = listOf(Quick("PC screen", DuetIcons.screen, when {
+                view.showing -> QuickState.On
+                view.requested -> QuickState.Busy
+                else -> QuickState.Off
+            }, run = ::open)),
+        )
+    }
+
+    private fun open() {
+        host.context.startActivity(Intent(host.context, PcScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    @Synchronized
+    override fun start(scope: CoroutineScope) {
+        this.scope = scope
+    }
+
+    @Synchronized
+    override fun stop() {
+        sessionChanged(null)
+        scope = null
+    }
+
+    @Synchronized
+    override fun sessionChanged(session: Session?) {
+        if (peer === session) return
+        finish("connection-lost", notifyPc = false)
+        peer = session
+        status.value = PcScreenStatus(line = pcScreenReason("connection-lost"))
+    }
+
+    @Synchronized
+    override fun receive(session: Session, type: String, body: JsonObject) {
+        if (peer !== session) return
+        val wire = body.decode<PcScreenState>()
+        if (wire.state !in setOf("idle", "connecting", "on")) return
+        val previous = status.value
+        val advertisement = wire.copy(monitors = if (wire.enabled) wire.monitors.filter { it.id.isNotEmpty() && it.width > 1 && it.height > 1 }.distinctBy { it.id } else emptyList())
+        status.value = previous.copy(
+            advertisement = advertisement,
+            line = when {
+                !advertisement.enabled -> pcScreenReason("disabled")
+                wire.request == lastRequest && wire.request != stoppedLocally && wire.error != null -> pcScreenReason(wire.error)
+                previous.advertisement?.enabled != true -> null
+                else -> previous.line
+            },
+        )
+        when {
+            !advertisement.enabled -> finish("disabled", notifyPc = false)
+            wire.request == current?.id && wire.request != null && (wire.error != null || wire.state == "idle") ->
+                finish(wire.error ?: "stopped-on-pc", notifyPc = false)
+        }
+    }
+
+    @Synchronized
+    fun authorize(monitor: String?): PcScreenAuthorization? {
+        val active = peer ?: return null
+        val available = status.value.advertisement?.takeIf { it.enabled }?.monitors.orEmpty()
+        val selected = if (monitor == null) available.firstOrNull { it.primary } ?: available.firstOrNull()
+        else available.firstOrNull { it.id == monitor }
+        return selected?.let { PcScreenAuthorization(active, it) }
+    }
+
+    fun limits(monitor: PcMonitor) = decoders.limits(monitor.width, monitor.height)
+
+    @Synchronized
+    fun begin(owner: Any, authorization: PcScreenAuthorization, surface: Surface, limits: AvcLimits): String? {
+        val active = scope ?: return "connection-lost"
+        if (peer !== authorization.peer) return "connection-lost"
+        if (status.value.advertisement?.enabled != true) return "disabled"
+        if (status.value.monitors.none { it.id == authorization.monitor.id }) return "monitor-lost"
+        if (!surface.isValid || current != null) return "unavailable"
+        val id = ++lastRequest
+        if (!authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStart(id, authorization.monitor.id, limits.size, limits.fps)))) {
+            return "connection-lost"
+        }
+        current = Viewing(id, owner, authorization, surface, limits, active.launch {
+            delay(START_TIMEOUT_MILLIS)
+            synchronized(this@PcScreenFeature) {
+                if (current?.id == id && !status.value.showing) finish("timeout", notifyPc = true)
+            }
+        })
+        status.value = status.value.copy(requested = true, line = "Connecting…")
+        return null
+    }
+
+    @Synchronized
+    fun stop(owner: Any) {
+        if (current?.owner === owner) finish(null, notifyPc = true)
+    }
+
+    inline fun <reified T> send(owner: Any, command: T) {
+        sendLine(owner, DuetJson.encodeToString(command))
+    }
+
+    @Synchronized
+    fun sendLine(owner: Any, line: String) {
+        val viewing = current?.takeIf { it.owner === owner } ?: return
+        val outbox = viewing.outbox ?: return
+        if (status.value.showing && outbox.trySend(line).isFailure) finish("connection-lost", notifyPc = true)
+    }
+
+    override fun stream(session: Session, type: String, body: JsonObject): suspend (Stream) -> Unit {
+        val request = body.decode<PcScreenOpen>()
+        return { serve(session, it, request) }
+    }
+
+    private suspend fun serve(session: Session, stream: Stream, request: PcScreenOpen) {
+        val viewing = synchronized(this) {
+            current?.takeIf {
+                peer === session && it.authorization.peer === session && it.id == request.request &&
+                    it.authorization.monitor.id == request.monitor && it.stream == null && it.surface.isValid &&
+                    maxOf(request.width, request.height) <= it.limits.size && request.fps <= it.limits.fps
+            }
+        } ?: return stream.reject("unavailable")
+        val name = decoders.nameFor(request.width, request.height, request.fps) ?: return stream.reject("unavailable")
+        val outbox = Channel<String>(128)
+        val admitted = synchronized(this) {
+            (current === viewing && viewing.stream == null && viewing.surface.isValid).also {
+                if (it) {
+                    viewing.stream = stream
+                    viewing.outbox = outbox
+                    status.value = status.value.copy(video = request)
+                }
+            }
+        }
+        if (!admitted) {
+            outbox.cancel()
+            return stream.reject("unavailable")
+        }
+        var reason: String? = "connection-lost"
+        try {
+            stream.ready(PcScreenReady())
+            coroutineScope {
+                val writer = launch {
+                    try {
+                        for (line in outbox) stream.sendLine(line)
+                    } catch (failed: IOException) {
+                        stream.close("PC screen input write failed")
+                        throw failed
+                    }
+                }
+                try {
+                    VideoDecoder(name, request.width, request.height, viewing.surface) {
+                        synchronized(this@PcScreenFeature) {
+                            if (current === viewing && !status.value.showing) {
+                                viewing.timeout.cancel()
+                                status.value = status.value.copy(showing = true, line = null)
+                            }
+                        }
+                    }.use { decoder ->
+                        val packets = AvcPackets(decoder) { outbox.trySend(DuetJson.encodeToString(PcScreenKeyframe())) }
+                        while (true) {
+                            val packet = stream.readPacket() ?: break
+                            if (packet.flags and Stream.END_OF_STREAM != 0) {
+                                reason = packet.payload.decodeToString(endIndex = minOf(packet.payload.size, 256)).ifEmpty { null }
+                                break
+                            }
+                            try {
+                                packets.accept(packet)
+                            } catch (failed: IOException) {
+                                reason = "unavailable"
+                                throw failed
+                            }
+                        }
+                    }
+                } finally {
+                    outbox.cancel()
+                    writer.cancel()
+                    stream.close("PC screen ended")
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failed: IllegalStateException) {
+            reason = "unavailable"
+            throw IOException("PC screen decoder failed", failed)
+        } catch (failed: IllegalArgumentException) {
+            reason = "unavailable"
+            throw IOException("PC screen decoder rejected the format", failed)
+        } finally {
+            synchronized(this) {
+                if (current === viewing) finish(reason, notifyPc = false)
+            }
+        }
+    }
+
+    private fun finish(reason: String?, notifyPc: Boolean) {
+        val viewing = current ?: return
+        current = null
+        viewing.timeout.cancel()
+        viewing.outbox?.cancel()
+        if (notifyPc) {
+            stoppedLocally = viewing.id
+            viewing.authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStop(viewing.id)))
+        }
+        viewing.stream?.let { stream -> scope?.launch { stream.close("PC screen stopped on the phone") } }
+        status.value = status.value.copy(requested = false, video = null, showing = false, line = reason?.let(::pcScreenReason))
+    }
+
+    private class Viewing(
+        val id: Long,
+        val owner: Any,
+        val authorization: PcScreenAuthorization,
+        val surface: Surface,
+        val limits: AvcLimits,
+        val timeout: Job,
+        var stream: Stream? = null,
+        var outbox: Channel<String>? = null,
+    )
+
+    private companion object {
+        const val START_TIMEOUT_MILLIS = 20_000L
+    }
+}
