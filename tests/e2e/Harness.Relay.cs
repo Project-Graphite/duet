@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Security;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -36,6 +37,7 @@ namespace Duet.E2E
                 fake.PauseWiFi();
                 var paused = true;
                 FakeSession away = null;
+                Tuple<IDisposable, SslStream> pcScreenPipe = null;
                 try
                 {
                     var oldPort = link.Phone.Port;
@@ -52,6 +54,7 @@ namespace Duet.E2E
                     RelayRoom.Streams.Add(AwayStream);
                     try { await RelayStream(server); }
                     finally { RelayRoom.Streams.Remove(AwayStream); }
+                    pcScreenPipe = await RelayPcScreen(server);
 
                     fake.ResumeWiFi();
                     paused = false;
@@ -62,6 +65,9 @@ namespace Duet.E2E
                     Expect(localHello.Str("pcId") == link.PcId && link.OverRelay, "the relay to stay active until local welcome");
                     local.Write(FakePhone.Welcome);
                     await Until("Connected · Wi-Fi and the Away pipe closed", () => LinkText.State(link) == "Connected · Wi-Fi" && away.EndReason != null, 8);
+                    await ExpectPcEnd(pcScreenPipe.Item2, 1, "connection-lost", false);
+                    pcScreenPipe.Item1.Dispose();
+                    pcScreenPipe = null;
                     Expect(Of<FilesFeature>().Status == "Ready" && Of<AudioFeature>().Quick != null, "local actions restored on Wi-Fi");
                     var joins = server.Joins;
                     link.Away.Set(false);
@@ -79,7 +85,10 @@ namespace Duet.E2E
                 }
                 finally
                 {
+                    pcScreenPipe?.Item1.Dispose();
                     away?.Dispose();
+                    Of<PcScreenFeature>().SetEnabled(false);
+                    link.Settings.PcScreenQuality = "balanced";
                     if (paused) fake.ResumeWiFi();
                     link.Away.Set(false);
                     link.RelayAddress.Set(Settings.DefaultRelayUrl);
@@ -190,6 +199,43 @@ namespace Duet.E2E
             }
             Expect(!link.Send(Json.Message("pair")) && !link.Send(Json.Message("discover")) && server.Joins == opens, "refused traffic to open no relay sockets");
             await PcSendsNo("relayPipe", 500);
+        }
+
+        async Task<Tuple<IDisposable, SslStream>> RelayPcScreen(FakeRelay server)
+        {
+            var screen = Of<PcScreenFeature>();
+            Expect(link.OverRelay && screen.Status != LinkText.NeedsLocal, "PC screen not to report that it needs the same network on Away");
+            screen.SetEnabled(true);
+            await PcState();
+            link.Settings.PcScreenQuality = "high";
+            fakeSession.Write(Json.Message("pcScreenRequest", "request", 1, "on", true, "monitor", TestDisplay, "maxSize", 2560, "maxFps", 60));
+            var request = await PcSent("a PC screen relay pipe request", message => message.Str("t") == "relayPipe");
+            Expect(request.Str("stream") == "pcScreen" && Regex.IsMatch(request.Str("room"), "^[0-9a-f]{64}$"), "PC screen to ask the phone for a fresh relay pipe");
+            var (transport, pipe) = await fake.JoinRelayRaw(server.Url, request.Str("room"), 8000);
+            try
+            {
+                pipe.ReadTimeout = 5000;
+                var opening = await ReadPcOpening(pipe);
+                Expect(opening.Str("t") == "pcScreen" && opening.Str("pcId") == link.PcId && opening.Str("token") == fake.Token && opening.Long("request") == 1,
+                    "the PC screen opening line to use the normal authenticated opening over the relay pipe");
+                Expect(opening.Int("width") == 1280 && opening.Int("height") == 720 && opening.Int("fps") == 15 && opening.Int("bitrate") == 1500000,
+                    "Away to cap PC screen at 1280, 15 fps and 1.5 Mbit/s whatever the quality says");
+                WritePcFrame(pipe, Line(Json.Message("streamReady")));
+                await PcState(1, "on");
+                var config = await ReadPcPacket(pipe);
+                var key = await ReadPcPacket(pipe);
+                Expect(config.Flags == PacketFlags.Config && key.Flags == PacketFlags.KeyFrame, "frames to flow over the relay pipe");
+                WritePcFrame(pipe, Line(Json.Message("pointer", "action", "down", "button", "left", "x", 0.25, "y", 0.75)));
+                await Until("input over the relay pipe to reach the recording sink", () => pcScreenHost.Sink.Held, 5);
+                Expect(link.OverRelay && link.IsConnected, "the control session to stay on the relay while PC screen runs");
+                return Tuple.Create(transport, pipe);
+            }
+            catch
+            {
+                pipe.Dispose();
+                transport.Dispose();
+                throw;
+            }
         }
 
         async Task RelayStream(FakeRelay server)

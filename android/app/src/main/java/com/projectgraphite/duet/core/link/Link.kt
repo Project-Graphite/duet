@@ -132,6 +132,16 @@ internal fun streamRefusal(
     else -> sessionRefusal(disconnected, sessionPc, pcId)
 }
 
+internal fun streamAdmission(
+    route: RouteKind, type: String, sessionBound: Boolean, pipeMatchesSession: Boolean, activeRoute: RouteKind?,
+    disconnected: Boolean, sessionPc: String?, pcId: String, allowed: Set<String> = AWAY_STREAMS,
+): String? = when {
+    sessionBound && route == RouteKind.Bluetooth -> "needs-stream-route"
+    route == RouteKind.Relay && !pipeMatchesSession -> "needs-wifi"
+    route != RouteKind.Relay && activeRoute == RouteKind.Relay -> "needs-wifi"
+    else -> streamRefusal(route, type, disconnected, sessionPc, pcId, allowed)
+}
+
 internal fun relayOpeningRefusal(type: String) = "needs-local".takeIf { type == "pair" || type == "discover" }
 
 internal fun relayPipeRefusal(stream: String, allowed: Set<String> = AWAY_STREAMS) = "needs-local".takeIf { stream !in allowed }
@@ -456,12 +466,10 @@ class Link(
                         val bound = owner as? SessionStreamFeature
                         val stream = Stream(input, output, socket, receiving = bound != null)
                         val ended = try {
-                            val refusal = when {
-                                bound != null && route == RouteKind.Bluetooth -> "needs-stream-route"
-                                route == RouteKind.Relay && (pipe == null || pipe.stream != type || pipe.pcId != pc.id || pipe.control !== active) -> "needs-wifi"
-                                route != RouteKind.Relay && active?.route == RouteKind.Relay -> "needs-wifi"
-                                else -> streamRefusal(route, type, preferences.disconnected.state.value, active?.pcId, pc.id, awayStreams)
-                            }
+                            val refusal = streamAdmission(
+                                route, type, bound != null, pipe?.takeIf { it.stream == type && it.pcId == pc.id && it.control === active } != null,
+                                active?.route, preferences.disconnected.state.value, active?.pcId, pc.id, awayStreams,
+                            )
                             if (refusal != null || active == null) {
                                 stream.reject(refusal ?: "no-session")
                             } else {

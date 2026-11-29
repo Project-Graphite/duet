@@ -59,7 +59,13 @@ namespace Duet.E2E
             return new FakeSession(client, stream);
         }
 
-        public Task<FakeSession> JoinRelay(Uri address, string room, int readyMs) => Task.Run(() =>
+        public async Task<FakeSession> JoinRelay(Uri address, string room, int readyMs)
+        {
+            var (transport, stream) = await JoinRelayRaw(address, room, readyMs);
+            return new FakeSession(transport, stream);
+        }
+
+        public Task<(IDisposable, SslStream)> JoinRelayRaw(Uri address, string room, int readyMs) => Task.Run(() =>
         {
             var transport = WebSocketStream.Open(address, room, "phone", 4000, readyMs, CancellationToken.None);
             var stream = new SslStream(transport);
@@ -69,7 +75,7 @@ namespace Duet.E2E
                 transport.WriteTimeout = 4000;
                 stream.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
                 transport.ReadTimeout = Timeout.Infinite;
-                return new FakeSession(transport, stream);
+                return ((IDisposable)transport, stream);
             }
             catch
             {

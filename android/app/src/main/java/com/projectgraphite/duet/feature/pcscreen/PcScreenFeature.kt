@@ -9,6 +9,7 @@ import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.core.QuickState
+import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.link.Session
 import com.projectgraphite.duet.core.link.SessionStreamFeature
@@ -40,6 +41,7 @@ internal data class PcScreenStatus(
     val video: PcScreenOpen? = null,
     val showing: Boolean = false,
     val line: String? = null,
+    val away: Boolean = false,
 ) {
     val monitors get() = advertisement?.monitors.orEmpty()
 }
@@ -75,6 +77,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
                 },
                 if (view.showing) Tone.Live else if (view.requested) Tone.Waiting else Tone.Calm,
                 listOf(HomeAction("Open PC screen", run = ::open)),
+                detail = PC_SCREEN_AWAY_NOTE.takeIf { view.away },
             ),
             quick = listOf(Quick("PC screen", DuetIcons.screen, when {
                 view.showing -> QuickState.On
@@ -104,7 +107,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         if (peer === session) return
         finish("connection-lost", notifyPc = false)
         peer = session
-        status.value = PcScreenStatus(line = pcScreenReason("connection-lost"))
+        status.value = PcScreenStatus(line = pcScreenReason("connection-lost"), away = session?.route == RouteKind.Relay)
     }
 
     @Synchronized

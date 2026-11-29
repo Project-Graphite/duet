@@ -19,6 +19,7 @@ namespace Duet
         bool recovering = true;
         long congestedAt;
         volatile string closed;
+        readonly CancellationTokenSource dialling = new CancellationTokenSource();
         TlsChannel channel;
         bool established;
         Action<string> ended;
@@ -93,6 +94,7 @@ namespace Duet
                 active = channel;
                 waiting = !established;
             }
+            dialling.Cancel();
             if (active != null)
             {
                 if (waiting) active.Dispose();
@@ -106,7 +108,7 @@ namespace Duet
         {
             try
             {
-                using (var channel = TlsChannel.Open(route, Route.SessionService, fingerprint, 4000))
+                using (var channel = TlsChannel.Open(route, Route.SessionService, fingerprint, 4000, dialling.Token, 30000))
                 {
                     lock (gate)
                     {

@@ -304,6 +304,7 @@ class PcScreenActivity : ComponentActivity() {
                     }
                 }
             }
+            if (state.away) Text(PC_SCREEN_AWAY_NOTE, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(horizontal = Space.s))
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 AndroidView(
                     factory = { context ->

@@ -36,6 +36,8 @@ namespace Duet
         PhoneSession nextSession;
         DateTime lastDirectAttempt = DateTime.MinValue;
         bool connecting;
+        string outgoingPipeRoom;
+        OutgoingVideoStream outgoingPipe;
         bool resumeRequested;
         DateTime searchingSince = DateTime.UtcNow;
         DateTime noMoveBefore = DateTime.MinValue;
@@ -153,6 +155,7 @@ namespace Duet
             On("relayPipeRefused", message =>
             {
                 if (!OverRelay || message.Str("room") == null) return;
+                if (message.Str("room") == outgoingPipeRoom) outgoingPipe?.Close(message.Str("reason") == "needs-local" ? "needs-stream-route" : "unavailable");
                 streams.FirstOrDefault(stream => stream.RelayPipe == message.Str("room"))?.Close(message.Str("reason") == "needs-local" ? "needs-wifi" : StreamErrors.Rejection(message.Str("reason")));
             });
             On("settings", message =>
@@ -264,7 +267,20 @@ namespace Duet
         {
             var firstLine = Json.Message("pcScreen", "pcId", trust.PcId, "token", Phone.Token);
             foreach (var parameter in parameters) firstLine[parameter.Key] = parameter.Value;
-            stream.Start(firstLine, session.Route, Phone.Fingerprint, ready, input, ended);
+            var route = session.Route;
+            if (route.Kind == RouteKind.Relay)
+            {
+                var room = RelayRoom.NewPipe();
+                if (!session.Send(Json.Message("relayPipe", "room", room, "stream", "pcScreen")))
+                {
+                    ended("connection-lost");
+                    return;
+                }
+                outgoingPipeRoom = room;
+                outgoingPipe = stream;
+                route = Route.Relay(route.RelayUrl, room);
+            }
+            stream.Start(firstLine, route, Phone.Fingerprint, ready, input, ended);
         }
 
         public StreamChannel OpenStream(string kind, Dictionary<string, object> parameters, IStreamReceiver receiver)

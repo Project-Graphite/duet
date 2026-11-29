@@ -13,7 +13,8 @@ namespace Duet
             ViewFrame.SwitchRow("Allow", Permission)
             + ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
-            + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true)), "Stop");
+            + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true))
+            + "<TextBlock x:Name='AwayNote' Style='{DynamicResource Muted}' Margin='0,12,0,0' Visibility='Collapsed'/>", "Stop");
 
         readonly PcScreenFeature screen;
 
@@ -34,6 +35,8 @@ namespace Duet
             toggle.IsChecked = screen.Enabled;
             Status(screen.Status, screen.Active ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             ShowAction("Stop", screen.StopAction);
+            Text("AwayNote", PcScreenFeature.AwayNote);
+            Show("AwayNote", Link.OverRelay);
         }
 
         public static IDisposable ShowIndicator(string phone, Action stop)
