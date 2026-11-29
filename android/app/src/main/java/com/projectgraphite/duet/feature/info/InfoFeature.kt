@@ -75,8 +75,8 @@ class InfoFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = combine(host.status, host.connectedPc, pc) { link, paired, rows ->
         FeatureHome(
             widgets = if (link.state == LinkState.Connected && paired != null) listOf(DashWidget("pc", "PC", false) { PcWidget(rows, it) }) else emptyList(),
-            pages = if (link.state == LinkState.Connected && paired != null) {
-                listOf(Page("pc", "PC", paired.name, DuetIcons.monitor, rows.map { (label, value) -> Item(label, value) }))
+            pages = if (link.state != LinkState.NotPaired) {
+                listOf(Page("pc", "PC", paired?.name.orEmpty(), DuetIcons.monitor, rows.map { (label, value) -> Item(label, value) }))
             } else {
                 emptyList()
             },

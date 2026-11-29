@@ -9,7 +9,7 @@ namespace Duet
     sealed class WidgetFrame : Border
     {
         public readonly StackPanel Tools = new StackPanel { Orientation = Orientation.Horizontal, Visibility = Visibility.Collapsed };
-        readonly DockPanel header = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 10) };
+        readonly DockPanel header = new DockPanel { LastChildFill = false, MinHeight = 28, Margin = new Thickness(0, 0, 0, 12) };
         readonly DockPanel layout = new DockPanel();
         readonly ContentControl badge = new ContentControl { Visibility = Visibility.Collapsed, Margin = new Thickness(10, 0, 0, 0) };
         readonly StackPanel skeleton = new StackPanel { Visibility = Visibility.Collapsed };
@@ -22,12 +22,17 @@ namespace Duet
             titled = title != null;
             Style = (Style)Design.Shared["Panel"];
             Margin = new Thickness(0);
-            Padding = new Thickness(18, 14, 18, 16);
+            Padding = new Thickness(20, 16, 20, 20);
             AllowDrop = true;
+            IsVisibleChanged += (s, e) =>
+            {
+                if ((bool)e.NewValue) Design.Enter(this);
+            };
             ClipToBounds = true;
             badge.Style = (Style)Design.Shared["Pill"];
             emptyNote.Style = (Style)Design.Shared["Muted"];
             DockPanel.SetDock(Tools, Dock.Right);
+            DockPanel.SetDock(emptyNote, Dock.Right);
             header.Children.Add(Tools);
             if (titled)
             {
@@ -66,7 +71,7 @@ namespace Duet
             var collapsed = empty != null;
             emptyNote.Text = empty ?? "";
             emptyNote.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
-            header.Margin = new Thickness(0, 0, 0, collapsed ? 0 : 10);
+            header.Margin = new Thickness(0, 0, 0, collapsed ? 0 : 12);
             skeleton.Visibility = loading && !collapsed ? Visibility.Visible : Visibility.Collapsed;
             body.Visibility = loading || collapsed ? Visibility.Collapsed : Visibility.Visible;
         }

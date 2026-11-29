@@ -7,15 +7,7 @@ namespace Duet
     sealed class ScreenView : Page
     {
         static readonly string Layout = ViewFrame.Xaml("Screen", @"
-  <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}'/>
-        <TextBlock Style='{DynamicResource Headline}' Text='Phone screen'/>
-      </DockPanel>
-      <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' Margin='0,8,0,0'/>
-    </StackPanel>
-  </Border>
+  <Border Style='{DynamicResource Panel}'>" + ViewFrame.StatusLine + @"</Border>
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <DockPanel>
@@ -62,8 +54,7 @@ namespace Duet
         public override void Render()
         {
             var on = screen.State == StreamState.On;
-            Badge("StateBadge", on ? "On" : screen.State == StreamState.Connecting ? "Starting" : "Off", on ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
-            Text("StatusText", screen.Status ?? LinkText.State(Link));
+            Status(screen.Status ?? LinkText.State(Link), on ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             ShowAction("MainButton", screen.MainAction);
             var controllable = Link.Grants?.Accessibility == true || Link.Grants?.SecureSettings == true;
             Badge("ControlBadge", on ? (screen.Control ? "On" : "Off") : controllable ? "Ready" : "Off", on && screen.Control ? "Positive" : "TextMuted");

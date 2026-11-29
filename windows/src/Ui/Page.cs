@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace Duet
 {
@@ -89,8 +90,17 @@ namespace Duet
         protected void Badge(string name, string text, string tone)
         {
             var badge = Find<ContentControl>(name);
+            if (!Equals(badge.Content, text)) Design.Settle(badge);
             badge.Content = text;
             badge.SetResourceReference(ForegroundProperty, tone);
+        }
+
+        protected void Status(string text, string tone)
+        {
+            var line = Find<TextBlock>("StatusText");
+            if (line.Text != text) Design.Settle(line);
+            line.Text = text;
+            Find<Ellipse>("StateDot").SetResourceReference(Shape.FillProperty, tone);
         }
 
         protected void ShowAction(string name, FeatureAction action)

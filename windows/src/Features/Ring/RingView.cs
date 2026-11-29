@@ -8,7 +8,7 @@ namespace Duet
         static readonly string Layout = ViewFrame.Xaml("Find my device", @"
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
-      <TextBlock x:Name='RingState' Style='{DynamicResource Body}'/>
+      " + ViewFrame.StatusLine + @"
       <Button x:Name='StopPcButton' Style='{DynamicResource Button}' Margin='0,16,0,0' Content='Stop ringing this PC'/>
     </StackPanel>
   </Border>
@@ -29,7 +29,7 @@ namespace Duet
 
         public override void Render()
         {
-            Text("RingState", ring.Status ?? LinkText.State(Link));
+            Status(ring.Status ?? LinkText.State(Link), ring.Ringing || ring.PcRinging ? "Warning" : "TextMuted");
             var button = Find<System.Windows.Controls.Button>("RingButton");
             button.Content = ring.Ringing ? "Stop ringing" : "Ring phone";
             button.IsEnabled = Link.IsConnected;

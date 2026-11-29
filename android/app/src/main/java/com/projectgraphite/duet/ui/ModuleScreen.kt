@@ -1,15 +1,10 @@
 package com.projectgraphite.duet.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,14 +17,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.SharedSetting
-import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.ui.design.ActionButton
 import com.projectgraphite.duet.ui.design.ButtonStyle
+import com.projectgraphite.duet.ui.design.Card
 import com.projectgraphite.duet.ui.design.ChoiceRow
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetIcon
@@ -42,7 +36,7 @@ import com.projectgraphite.duet.ui.design.SectionTitle
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Sheet
 import com.projectgraphite.duet.ui.design.Space
-import com.projectgraphite.duet.ui.design.StatusBadge
+import com.projectgraphite.duet.ui.design.StatusText
 import com.projectgraphite.duet.ui.design.ToggleRow
 import com.projectgraphite.duet.ui.design.TypeScale
 import com.projectgraphite.duet.ui.design.toneColor
@@ -67,18 +61,15 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
             EmptyState(DuetIcons.link, "Not available right now", "This module is back once your PC is connected.")
             return@PageScaffold
         }
-        val live = card.tone == Tone.Live
-        Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                Box(Modifier.size(56.dp).background(if (live) Duet.colors.accentSoft else Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
-                    DuetIcon(module.icon, tint = if (live) Duet.colors.accent else Duet.colors.text, size = 28.dp)
-                }
-                StatusBadge(card.state, toneColor(card.tone))
-                card.detail?.let { Text(it, style = TypeScale.body, color = Duet.colors.textMuted) }
-                Spacer(Modifier.height(Space.xs))
-                card.actions.forEachIndexed { position, action ->
-                    ActionButton(action, if (position == 0) ButtonStyle.Primary else ButtonStyle.Secondary)
-                }
+        val tone = toneColor(card.tone)
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                DuetIcon(module.icon, tint = tone)
+                StatusText(card.actions.firstOrNull()?.unavailable ?: card.state, TypeScale.bodyStrong, tone, Modifier.weight(1f))
+            }
+            card.detail?.let { Text(it, style = TypeScale.body, color = Duet.colors.textMuted) }
+            card.actions.filter { it.unavailable == null }.forEachIndexed { position, action ->
+                ActionButton(action, if (position == 0) ButtonStyle.Primary else ButtonStyle.Secondary)
             }
         }
         val missing = home.needs.filter { it in needs.missing }
@@ -104,9 +95,9 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
 }
 
 @Composable
-fun SettingRow(setting: SharedSetting, value: JsonPrimitive?, enabled: Boolean, change: (JsonPrimitive) -> Unit) {
+fun SettingRow(setting: SharedSetting, value: JsonPrimitive?, enabled: Boolean, detail: String? = null, change: (JsonPrimitive) -> Unit) {
     if (setting.choices.isEmpty()) {
-        ToggleRow(setting.label, null, value?.booleanOrNull == true, enabled) { change(JsonPrimitive(it)) }
+        ToggleRow(setting.label, detail, value?.booleanOrNull == true, enabled) { change(JsonPrimitive(it)) }
     } else {
         ChoiceRow(setting.label, setting.choices.map { it.label }, setting.choices.indexOfFirst { it.value == value }, enabled) { change(setting.choices[it].value) }
     }

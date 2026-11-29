@@ -5,35 +5,34 @@ namespace Duet
     sealed class StatusWidget : Page
     {
         const string Layout = @"
-<WrapPanel>
-  <StackPanel x:Name='Facts' Margin='0,0,32,8'>
-    <WrapPanel x:Name='Stats'>
-      <StackPanel x:Name='BatteryStat' Margin='0,0,28,8'>
+<StackPanel>
+  <StackPanel x:Name='Facts' Margin='0,0,0,16'>
+    <UniformGrid x:Name='Stats' Rows='1'>
+      <StackPanel x:Name='BatteryStat'>
         <StackPanel Orientation='Horizontal'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Battery}'/><TextBlock Style='{DynamicResource Muted}' Margin='6,0,0,0' VerticalAlignment='Center' Text='Battery'/></StackPanel>
         <TextBlock x:Name='BatteryText' Style='{DynamicResource Title}' Margin='0,6,0,0'/>
         <TextBlock x:Name='BatteryNote' Style='{DynamicResource Muted}'/>
       </StackPanel>
-      <StackPanel x:Name='NetworkStat' Margin='0,0,28,8'>
+      <StackPanel x:Name='NetworkStat'>
         <StackPanel Orientation='Horizontal'><Path x:Name='NetworkGlyph' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Wifi}'/><TextBlock x:Name='NetworkLabel' Style='{DynamicResource Muted}' Margin='6,0,0,0' VerticalAlignment='Center'/></StackPanel>
         <TextBlock x:Name='NetworkText' Style='{DynamicResource Title}' Margin='0,6,0,0'/>
       </StackPanel>
-      <StackPanel x:Name='BluetoothStat' Margin='0,0,0,8'>
+      <StackPanel x:Name='BluetoothStat'>
         <StackPanel Orientation='Horizontal'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Bluetooth}'/><TextBlock Style='{DynamicResource Muted}' Margin='6,0,0,0' VerticalAlignment='Center' Text='Bluetooth'/></StackPanel>
         <TextBlock x:Name='BluetoothText' Style='{DynamicResource Title}' Margin='0,6,0,0'/>
       </StackPanel>
-    </WrapPanel>
-    <WrapPanel x:Name='StatsSkeleton' Visibility='Collapsed'>
-      <StackPanel Margin='0,0,28,8'><Border Style='{DynamicResource Skeleton}' Width='72' Height='12'/><Border Style='{DynamicResource Skeleton}' Width='64' Height='28'/></StackPanel>
-      <StackPanel Margin='0,0,28,8'><Border Style='{DynamicResource Skeleton}' Width='72' Height='12'/><Border Style='{DynamicResource Skeleton}' Width='84' Height='28'/></StackPanel>
-      <StackPanel Margin='0,0,0,8'><Border Style='{DynamicResource Skeleton}' Width='72' Height='12'/><Border Style='{DynamicResource Skeleton}' Width='48' Height='28'/></StackPanel>
-    </WrapPanel>
+    </UniformGrid>
+    <UniformGrid x:Name='StatsSkeleton' Rows='1' Visibility='Collapsed'>
+      <StackPanel><Border Style='{DynamicResource Skeleton}' Width='72' Height='12' HorizontalAlignment='Left'/><Border Style='{DynamicResource Skeleton}' Width='64' Height='28' HorizontalAlignment='Left'/></StackPanel>
+      <StackPanel><Border Style='{DynamicResource Skeleton}' Width='72' Height='12' HorizontalAlignment='Left'/><Border Style='{DynamicResource Skeleton}' Width='84' Height='28' HorizontalAlignment='Left'/></StackPanel>
+      <StackPanel><Border Style='{DynamicResource Skeleton}' Width='72' Height='12' HorizontalAlignment='Left'/><Border Style='{DynamicResource Skeleton}' Width='48' Height='28' HorizontalAlignment='Left'/></StackPanel>
+    </UniformGrid>
   </StackPanel>
-  <StackPanel Margin='0,0,0,8'>
-    <TextBlock Style='{DynamicResource Muted}' Text='Do not disturb'/>
-    <Border Style='{DynamicResource SegmentGroup}'><StackPanel x:Name='DndOptions' Orientation='Horizontal'/></Border>
-  </StackPanel>
-</WrapPanel>";
-
+  <DockPanel>
+    <Border DockPanel.Dock='Right' Style='{DynamicResource SegmentGroup}' Margin='12,0,0,0' HorizontalAlignment='Right' VerticalAlignment='Center'><StackPanel x:Name='DndOptions' Orientation='Horizontal'/></Border>
+    <TextBlock Style='{DynamicResource SettingLabel}' Text='Do not disturb'/>
+  </DockPanel>
+</StackPanel>";
         readonly StatusFeature status;
 
         public StatusWidget(PhoneLink link, StatusFeature status) : base(link, new Feature[] { status }, Layout)

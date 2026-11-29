@@ -6,12 +6,8 @@ namespace Duet
     {
         static readonly string Layout = ViewFrame.Xaml("USB mirroring", @"
   <Border Style='{DynamicResource Panel}'>
-    <StackPanel>
-      <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}' Margin='12,0,0,0'/>
-        <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' VerticalAlignment='Center'/>
-      </DockPanel>
-      <TextBlock Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Needs USB debugging on the phone.'/>
+    <StackPanel>" + ViewFrame.StatusLine + @"
+      <TextBlock Style='{DynamicResource Muted}' Margin='18,4,0,0' Text='Needs USB debugging on the phone.'/>
     </StackPanel>
   </Border>
   <Border Style='{DynamicResource Panel}'>
@@ -50,8 +46,7 @@ namespace Duet
 
         public override void Render()
         {
-            Badge("StateBadge", scrcpy.Running ? "On" : scrcpy.Starting ? "Starting" : "Off", scrcpy.Running ? "Positive" : scrcpy.Starting ? "Warning" : "TextMuted");
-            Text("StatusText", scrcpy.Status ?? (Link.Phone == null ? "No phone paired" : "Ready"));
+            Status(scrcpy.Status ?? (Link.Phone == null ? "No phone paired" : "Ready"), scrcpy.Running ? "Positive" : scrcpy.Starting ? "Warning" : "TextMuted");
             ShowAction("MainButton", Link.Phone == null ? null : scrcpy.MainAction);
         }
     }

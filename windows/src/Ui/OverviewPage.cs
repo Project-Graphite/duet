@@ -21,7 +21,7 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <DockPanel Margin='0,0,0,16'>
+  <DockPanel Height='40' Margin='0,0,0,20'>
     <ToggleButton x:Name='ArrangeButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Dashboard}' ToolTip='Arrange the dashboard' AutomationProperties.Name='Arrange'/>
     <TextBlock Style='{DynamicResource Title}' Text='Overview' VerticalAlignment='Center'/>
   </DockPanel>
@@ -88,10 +88,10 @@ namespace Duet
         Page QuickActions(Feature[] features)
         {
             var body = new WidgetPage(Link, features);
-            var chips = new WrapPanel();
+            var chips = new EvenGrid();
             foreach (var feature in features.Where(feature => feature.Title != null && (feature.Quick != null || feature.MainAction != null)))
             {
-                var chip = new Button { Style = Look("Chip") };
+                var chip = new Button { Style = Look("Chip"), Margin = new Thickness(0) };
                 Design.SetGlyph(chip, (Geometry)Design.Shared["Icon." + feature.Glyph]);
                 chip.Click += (s, e) => (feature.MainAction ?? feature.Quick)?.Run();
                 chips.Children.Add(chip);

@@ -1,7 +1,14 @@
 package com.projectgraphite.duet.ui
 
 import android.content.Intent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -77,6 +86,12 @@ import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.ui.design.IconAction
 import com.projectgraphite.duet.ui.design.ListRow
 import com.projectgraphite.duet.ui.design.LocalConfirm
+import com.projectgraphite.duet.ui.design.Motion
+import com.projectgraphite.duet.ui.design.Reveal
+import com.projectgraphite.duet.ui.design.StatusText
+import com.projectgraphite.duet.ui.design.animatedSize
+import com.projectgraphite.duet.ui.design.motion
+import com.projectgraphite.duet.ui.design.pressFeedback
 import com.projectgraphite.duet.ui.design.NavRow
 import com.projectgraphite.duet.ui.design.NeedRow
 import com.projectgraphite.duet.ui.design.Shapes
@@ -116,7 +131,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
         }
     }
     val featureWidgets = homes.flatMap(FeatureHome::widgets).associateBy(DashWidget::id)
-    val setup = needs.pending(needs.all).filter { !it.optional && !it.wanted }
+    val setup = needs.wanted + needs.pending(needs.all).filter { !it.optional && !it.wanted }
     val titles = mapOf(QUICK to "Quick actions", RUNNING to "Running now", SETUP to "Finish setting up") + featureWidgets.mapValues { it.value.title }
     val available = listOf(RUNNING, QUICK) + featureWidgets.keys + SETUP
     val shown = arranged(available, order, hidden).filter { id ->
@@ -129,9 +144,10 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     }
     val cell = WIDGET_MIN * LocalDensity.current.fontScale.coerceAtMost(MAX_LAYOUT_SCALE)
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val columns = ((minOf(maxWidth, MAX_WIDTH) - Space.l * 2 + Space.m) / (cell + Space.m)).toInt().coerceAtLeast(1)
         LazyVerticalGrid(
-            GridCells.Adaptive(cell),
+            GridCells.Fixed(1),
             Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth().safeDrawingPadding(),
             contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xl),
             horizontalArrangement = Arrangement.spacedBy(Space.m),
@@ -145,30 +161,30 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             captureRequest?.let { request -> wide("capture") { WaitingCard(Waiting(request, HomeAction("Allow") { link.capture.allow() })) } }
             if (disclosureWaiting > 0) wide("disclosure") { WaitingCard(Waiting("Your PC is asking to share", HomeAction("Read and agree") { open(DISCLOSURE) })) }
             homes.mapNotNull(FeatureHome::waiting).forEach { waiting -> wide("waiting:${waiting.title}") { WaitingCard(waiting) } }
-            needs.wanted.forEach { need ->
-                wide("want:${need.title}") {
-                    Card(accent = Duet.colors.warning) {
-                        Text(need.title, style = TypeScale.headline)
-                        Text(need.why, style = TypeScale.small, color = Duet.colors.textMuted)
-                        DuetButton(if (needs.denied(need)) "Open settings" else "Allow", ButtonStyle.Primary, true) { needs.answer(need) }
-                    }
-                }
-            }
             update?.let { state -> wide("update") { UpdateRow(state, card = true) { open(ABOUT) } } }
             if (!paired) return@LazyVerticalGrid
+            val halves = mutableListOf<DashWidget>()
+            fun flush() {
+                halves.chunked(columns).forEach { row -> wide("row:" + row.joinToString("+") { it.id }) { WidgetRow(row, columns, open, itemMotion()) } }
+                halves.clear()
+            }
             shown.forEach { id ->
+                val widget = featureWidgets[id]
+                if (widget != null && !widget.wide) {
+                    halves += widget
+                    return@forEach
+                }
+                flush()
                 when (id) {
                     QUICK -> wide(id) { QuickActions(quick, itemMotion(), open) }
                     RUNNING -> wide(id) { RunningNow(link, running, itemMotion()) }
                     SETUP -> wide(id) {
                         ListRow(DuetIcons.shield, if (setup.size == 1) "1 thing to finish" else "${setup.size} things to finish", setup.first().title, itemMotion()) { finishing = true }
                     }
-                    else -> featureWidgets[id]?.let { widget ->
-                        val content: @Composable LazyGridItemScope.() -> Unit = { Box(itemMotion()) { widget.content(open) } }
-                        if (widget.wide) wide(id, content) else item(key = id, content = content)
-                    }
+                    else -> widget?.let { shownWidget -> wide(id) { Box(itemMotion()) { shownWidget.content(open) } } }
                 }
             }
+            flush()
         }
     }
     if (finishing && setup.isNotEmpty()) {
@@ -177,6 +193,14 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
                 setup.forEach { need -> NeedRow(need.title, need.why, false, needs.deniedNote(need), needs.label(need)) { needs.answer(need) } }
             }
         }
+    }
+}
+
+@Composable
+private fun WidgetRow(widgets: List<DashWidget>, columns: Int, open: (String) -> Unit, modifier: Modifier) {
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        widgets.forEach { widget -> Box(Modifier.weight(1f).fillMaxHeight()) { widget.content(open) } }
+        repeat(columns - widgets.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 
@@ -206,31 +230,39 @@ private fun LazyGridScope.arrangeRows(all: List<String>, hidden: Set<String>, ti
 @Composable
 private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, needs: Needs, editing: Boolean, setEditing: (Boolean) -> Unit) {
     val context = LocalContext.current
+    val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
+    val title = if (paired) name else "Pair with your PC"
     var more by remember { mutableStateOf(false) }
-    val tone = toneColor(statusTone(status.state))
-    Column(Modifier.fillMaxWidth().padding(bottom = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    val tone = animateColorAsState(toneColor(statusTone(status.state)), motion(Motion.fast), label = "tone")
+    Column(Modifier.fillMaxWidth().padding(bottom = Space.s).animatedSize(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             BrandMark()
             Spacer(Modifier.width(Space.s))
-            Text("Duet", style = TypeScale.label, color = Duet.colors.textMuted, modifier = Modifier.weight(1f))
+            if (compact) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = TypeScale.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+                    if (paired) {
+                        Spacer(Modifier.width(Space.m))
+                        StatusLine(status.label, tone)
+                    }
+                }
+            } else {
+                Text("Duet", style = TypeScale.label, color = Duet.colors.textMuted, modifier = Modifier.weight(1f))
+            }
             when {
                 !paired -> Unit
                 editing -> DuetButton("Done", ButtonStyle.Quiet, true, compact = true) { setEditing(false) }
                 else -> IconAction(DuetIcons.more, "More", onClick = { more = true })
             }
         }
-        Text(if (paired) name else "Pair with your PC", style = TypeScale.display, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+        if (!compact) Text(title, style = TypeScale.display, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
         if (!paired) {
             Text("Open Duet on your PC and choose “${DeviceInfo.name(context)}”, then check the code matches.", style = TypeScale.body, color = Duet.colors.textMuted)
             if (needs.nearbyMissing) DuetButton(needs.label(needs.nearby), ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { needs.answer(needs.nearby) }
             return@Column
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(tone, CircleShape))
-            Spacer(Modifier.width(Space.s))
-            Text(status.label, style = TypeScale.body, color = Duet.colors.textMuted, modifier = Modifier.weight(1f))
-        }
-        status.detail?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted) }
+        if (!compact) StatusLine(status.label, tone)
+        Reveal(status.detail != null) { StatusText(status.detail.orEmpty(), TypeScale.small, Duet.colors.textMuted) }
         when {
             status.state == LinkState.CouldNotConnect && needs.nearbyMissing -> DuetButton(needs.label(needs.nearby), ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { needs.answer(needs.nearby) }
             status.state == LinkState.Disconnected -> DuetButton("Connect", ButtonStyle.Primary, true, Modifier.fillMaxWidth()) { link.connect() }
@@ -257,6 +289,15 @@ private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, 
 }
 
 @Composable
+private fun StatusLine(label: String, tone: State<Color>, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).drawBehind { drawCircle(tone.value) })
+        Spacer(Modifier.width(Space.s))
+        StatusText(label, TypeScale.body, Duet.colors.textMuted)
+    }
+}
+
+@Composable
 private fun QuickActions(buttons: List<QuickButton>, modifier: Modifier, open: (String) -> Unit) {
     val confirm = LocalConfirm.current
     val measurer = rememberTextMeasurer()
@@ -267,7 +308,9 @@ private fun QuickActions(buttons: List<QuickButton>, modifier: Modifier, open: (
     Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.padding(vertical = Space.l, horizontal = Space.s)) {
             val cell = with(density) { maxOf(QUICK_MIN, widest.toDp() + Space.m * 2) }
-            val columns = (maxWidth / cell).toInt().coerceIn(1, MAX_QUICK_COLUMNS)
+            val fit = (maxWidth / cell).toInt().coerceIn(1, MAX_QUICK_COLUMNS)
+            val rows = (buttons.size + fit - 1) / fit
+            val columns = (buttons.size + rows - 1) / rows
             Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
                 buttons.chunked(columns).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
@@ -286,12 +329,18 @@ private fun QuickAction(button: QuickButton, modifier: Modifier, confirm: (Strin
     val colors = Duet.colors
     val haptics = LocalHapticFeedback.current
     val enabled = quick.unavailable == null
+    val source = remember { MutableInteractionSource() }
     val on = quick.state == QuickState.On
     val busy = quick.state == QuickState.Busy
+    val fill by animateColorAsState(if (on || busy) colors.accentSoft else colors.surfaceRaised, motion(Motion.fast), label = "fill")
+    val ring by animateColorAsState(if (on) colors.text else Color.Transparent, motion(Motion.fast), label = "ring")
     Column(
         modifier
+            .pressFeedback(source, Shapes.medium)
             .clip(Shapes.medium)
             .combinedClickable(
+                interactionSource = source,
+                indication = null,
                 role = Role.Button,
                 onLongClickLabel = "Open",
                 onLongClick = button.module?.let { id -> { open(MODULE + id) } },
@@ -320,10 +369,10 @@ private fun QuickAction(button: QuickButton, modifier: Modifier, confirm: (Strin
     ) {
         Box(
             Modifier
-                .size(52.dp)
+                .size(44.dp)
                 .alpha(if (enabled || on) 1f else DISABLED_ALPHA)
-                .background(if (on || busy) colors.accentSoft else colors.surfaceRaised, CircleShape)
-                .then(if (on) Modifier.border(2.dp, colors.text, CircleShape) else Modifier),
+                .background(fill, CircleShape)
+                .border(2.dp, ring, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             DuetIcon(quick.icon, tint = if (busy) colors.textMuted else colors.text)
@@ -367,6 +416,7 @@ private const val QUICK = "quick"
 private const val RUNNING = "running"
 private const val SETUP = "setup"
 private const val MAX_QUICK_COLUMNS = 6
+private const val COMPACT_HEIGHT_DP = 480
 private const val MAX_LAYOUT_SCALE = 1.6f
 private const val DISABLED_ALPHA = 0.45f
 private val QUICK_MIN = 76.dp

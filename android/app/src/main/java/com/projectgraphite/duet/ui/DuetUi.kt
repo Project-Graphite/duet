@@ -2,14 +2,9 @@ package com.projectgraphite.duet.ui
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +48,7 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +66,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.link.Link
+import com.projectgraphite.duet.ui.design.Appear
+import com.projectgraphite.duet.ui.design.AxisTransition
 import com.projectgraphite.duet.ui.design.ButtonStyle
 import com.projectgraphite.duet.ui.design.CONFIRM_MILLIS
 import com.projectgraphite.duet.ui.design.Duet
@@ -80,6 +78,9 @@ import com.projectgraphite.duet.ui.design.LocalConfirm
 import com.projectgraphite.duet.ui.design.Motion
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Size
+import com.projectgraphite.duet.ui.design.motion
+import com.projectgraphite.duet.ui.design.pressFeedback
+import com.projectgraphite.duet.ui.design.StatusText
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.TypeScale
 import kotlinx.coroutines.delay
@@ -111,8 +112,10 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
         }
     }
     LaunchedEffect(link) { link.feedback.collect { message = it } }
+    var lastMessage by remember { mutableStateOf("") }
     LaunchedEffect(message) {
-        if (message != null) {
+        message?.let {
+            lastMessage = it
             delay(CONFIRM_MILLIS)
             message = null
         }
@@ -121,7 +124,6 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
     val route = routes.last()
     val atTab = routes.size == 1 && tabs.any { it.route == route }
     val rail = atTab && LocalConfiguration.current.screenWidthDp >= RAIL_FROM_DP
-    val reducedMotion = Duet.reducedMotion
     CompositionLocalProvider(LocalConfirm provides { message = it }) {
         Row(Modifier.fillMaxSize().background(Duet.colors.background)) {
             if (rail) NavRail(tabs, route, select)
@@ -135,12 +137,18 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                         },
                     ),
                 ) {
-                    AnimatedContent(
+                    AxisTransition(
                         route,
-                        transitionSpec = {
-                            if (reducedMotion) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(Motion.normal)) togetherWith fadeOut(tween(Motion.fast))
+                        forward = { from, to ->
+                            val fromTab = tabs.indexOfFirst { it.route == from }
+                            val toTab = tabs.indexOfFirst { it.route == to }
+                            when {
+                                fromTab >= 0 && toTab >= 0 -> toTab > fromTab
+                                toTab >= 0 -> false
+                                fromTab >= 0 -> true
+                                else -> to.startsWith(TEXT)
+                            }
                         },
-                        label = "route",
                     ) { shown ->
                         when {
                             shown == HOME -> HomeScreen(link, resumeCount, open)
@@ -152,13 +160,9 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                             else -> FeaturePageScreen(link, shown, open, if (routes.size > 1) back else null)
                         }
                     }
-                    message?.let {
-                        Surface(
-                            color = Duet.colors.text,
-                            shape = Shapes.medium,
-                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Space.l).semantics { liveRegion = LiveRegionMode.Polite },
-                        ) {
-                            Text(it, style = TypeScale.label, color = Duet.colors.background, modifier = Modifier.padding(horizontal = Space.l, vertical = Space.m))
+                    Appear(message != null, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Space.l)) {
+                        Surface(color = Duet.colors.text, shape = Shapes.medium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                            StatusText(message ?: lastMessage, TypeScale.label, Duet.colors.background, Modifier.padding(horizontal = Space.l, vertical = Space.m))
                         }
                     }
                 }
@@ -220,24 +224,28 @@ private fun NavRail(tabs: List<Tab>, selected: String, select: (String) -> Unit)
 
 @Composable
 private fun TabItem(tab: Tab, chosen: Boolean, select: (String) -> Unit, modifier: Modifier) {
+    val source = remember { MutableInteractionSource() }
+    val pill by animateColorAsState(if (chosen) Duet.colors.accentSoft else Color.Transparent, motion(Motion.fast), label = "pill")
+    val ink by animateColorAsState(if (chosen) Duet.colors.text else Duet.colors.textMuted, motion(Motion.fast), label = "ink")
     Column(
         modifier
+            .pressFeedback(source, null)
             .clip(Shapes.medium)
-            .selectable(chosen, role = Role.Tab) { select(tab.route) }
+            .selectable(chosen, interactionSource = source, indication = null, role = Role.Tab) { select(tab.route) }
             .padding(horizontal = Space.xs, vertical = Space.s),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Box(
-            Modifier.clip(CircleShape).background(if (chosen) Duet.colors.accentSoft else Duet.colors.surface).padding(horizontal = Space.l, vertical = Space.xs),
+            Modifier.clip(CircleShape).background(pill).padding(horizontal = Space.l, vertical = Space.xs),
             contentAlignment = Alignment.Center,
         ) {
-            DuetIcon(tab.icon, tint = if (chosen) Duet.colors.text else Duet.colors.textMuted)
+            DuetIcon(tab.icon, tint = ink)
             if (tab.badge > 0) Box(Modifier.align(Alignment.TopEnd).padding(end = Space.xs).size(8.dp).background(Duet.colors.warning, CircleShape))
         }
         BasicText(
             tab.title,
-            style = TypeScale.caption.copy(color = if (chosen) Duet.colors.text else Duet.colors.textMuted, fontWeight = if (chosen) FontWeight.Medium else FontWeight.Normal),
+            style = TypeScale.caption.copy(color = ink, fontWeight = if (chosen) FontWeight.Medium else FontWeight.Normal),
             maxLines = 1,
             autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = TypeScale.caption.fontSize),
         )

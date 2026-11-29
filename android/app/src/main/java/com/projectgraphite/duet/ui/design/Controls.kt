@@ -1,15 +1,11 @@
 package com.projectgraphite.duet.ui.design
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +19,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -56,7 +56,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -72,10 +73,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.Dialog
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.Tone
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -109,9 +112,10 @@ fun DuetButton(
         !enabled -> if (style == ButtonStyle.Quiet) Color.Transparent else colors.surfaceRaised
         style == ButtonStyle.Primary -> colors.accent
         style == ButtonStyle.Secondary -> colors.surfaceRaised
-        style == ButtonStyle.Danger -> colors.danger.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
+    val fill by animateColorAsState(background, motion(Motion.fast), label = "fill")
+    val source = remember { MutableInteractionSource() }
     val content = when {
         !enabled -> colors.textFaint
         style == ButtonStyle.Primary -> colors.onAccent
@@ -123,9 +127,10 @@ fun DuetButton(
         modifier
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = if (compact) 40.dp else Size.touch)
+            .pressFeedback(source, null)
             .clip(Shapes.medium)
-            .background(background)
-            .clickable(interactionSource = null, indication = ripple(color = content), enabled = enabled, role = Role.Button, onClick = onClick)
+            .drawBehind { drawRect(fill) }
+            .clickable(interactionSource = source, indication = ripple(color = content), enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { description?.let { contentDescription = it } }
             .padding(horizontal = if (compact) Space.m else Space.l, vertical = Space.s),
         horizontalArrangement = Arrangement.Center,
@@ -135,7 +140,7 @@ fun DuetButton(
             DuetIcon(it, tint = content, size = Size.iconSmall)
             Spacer(Modifier.width(Space.s))
         }
-        Text(label, style = if (compact) TypeScale.label else TypeScale.bodyStrong, color = content, textAlign = TextAlign.Center)
+        StatusText(label, (if (compact) TypeScale.label else TypeScale.bodyStrong).copy(textAlign = TextAlign.Center), content)
     }
 }
 
@@ -144,9 +149,9 @@ fun IconAction(icon: ImageVector, description: String, modifier: Modifier = Modi
     Box(
         modifier
             .size(Size.touch)
+            .pressable(CircleShape, enabled, onClickLabel = description, onClick = onClick)
             .clip(CircleShape)
             .background(if (filled) Duet.colors.surfaceRaised else Color.Transparent)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { DuetIcon(icon, tint = if (enabled) tint else Duet.colors.textFaint) }
@@ -184,8 +189,8 @@ fun toneColor(tone: Tone) = when (tone) {
 
 @Composable
 fun Chevron(degrees: Float, modifier: Modifier = Modifier, size: Dp = Size.iconSmall, color: Color = Duet.colors.textMuted) {
-    val angle by animateFloatAsState(degrees, tween(Motion.normal, easing = Motion.easing), label = "chevron")
-    DuetIcon(DuetIcons.chevron, modifier.rotate(angle), color, size)
+    val angle by animateFloatAsState(degrees, motion(), label = "chevron")
+    DuetIcon(DuetIcons.chevron, modifier.graphicsLayer { rotationZ = angle }, color, size)
 }
 
 @Composable
@@ -211,10 +216,9 @@ fun NavRow(title: String, value: String?, badge: (@Composable () -> Unit)? = nul
 @Composable
 fun NavCard(title: String, value: String?, accent: Color? = null, badge: (@Composable () -> Unit)? = null, icon: ImageVector? = null, onClick: () -> Unit) {
     Surface(
-        onClick = onClick,
-        color = accent?.copy(alpha = 0.10f) ?: Duet.colors.surface,
+        color = accent?.copy(alpha = ACCENT_FILL) ?: Duet.colors.surface,
         shape = Shapes.large,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().pressable(Shapes.large, onClick = onClick),
     ) {
         Box(Modifier.padding(horizontal = Space.l, vertical = Space.s)) { NavRow(title, value, badge, icon, null) }
     }
@@ -230,37 +234,34 @@ fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Bool
                 (maxWidth - TRACK_INSET * 2).roundToPx(), TRACK_INSET.roundToPx(), Space.s.roundToPx(),
             )
         }
-        if (fits) Segments(title, options, selected, enabled, onPick) else PickerRow(title, options, selected, enabled, onPick)
+        if (fits) Segments(title, options, selected, enabled, maxWidth, onPick) else PickerRow(title, options, selected, enabled, onPick)
     }
 }
 
 @Composable
-private fun Segments(title: String, options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+private fun Segments(title: String, options: List<String>, selected: Int, enabled: Boolean, width: Dp, onPick: (Int) -> Unit) {
     val colors = Duet.colors
+    val slot = (width - TRACK_INSET * (options.size + 1)) / options.size
+    val position by animateFloatAsState(selected.toFloat(), motion(), label = "segment")
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
-        Row(
-            Modifier.fillMaxWidth().clip(Shapes.medium).background(colors.surfaceRaised).padding(TRACK_INSET).selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(TRACK_INSET),
-        ) {
-            options.forEachIndexed { index, option ->
-                val chosen = index == selected
-                val fill by animateColorAsState(if (chosen) colors.surface else Color.Transparent, tween(Motion.fast), label = "segment")
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 40.dp)
-                        .clip(SEGMENT_SHAPE)
-                        .background(fill)
-                        .selectable(chosen, enabled = enabled, role = Role.RadioButton) { onPick(index) }
-                        .padding(horizontal = Space.s),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(option, style = TypeScale.label, maxLines = 1, color = when {
-                        !enabled -> colors.textFaint
-                        chosen -> colors.text
-                        else -> colors.textMuted
-                    })
+        Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(Shapes.medium).background(colors.surfaceRaised).padding(TRACK_INSET)) {
+            if (selected >= 0) Box(Modifier.offset { IntOffset(((slot + TRACK_INSET).toPx() * position).roundToInt(), 0) }.width(slot).fillMaxHeight().background(if (enabled) colors.accent else colors.accent.copy(alpha = DISABLED_FILL), SEGMENT_SHAPE))
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(TRACK_INSET)) {
+                options.forEachIndexed { index, option ->
+                    val chosen = index == selected
+                    val ink by animateColorAsState(if (chosen) colors.onAccent else colors.textMuted, motion(Motion.fast), label = "ink")
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 40.dp)
+                            .clip(SEGMENT_SHAPE)
+                            .selectable(chosen, enabled = enabled, role = Role.RadioButton) { onPick(index) }
+                            .padding(horizontal = Space.s),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(option, style = TypeScale.label, maxLines = 1, color = if (enabled || chosen) ink else colors.textFaint)
+                    }
                 }
             }
         }
@@ -335,13 +336,14 @@ fun RadioRow(label: String, chosen: Boolean, onClick: () -> Unit) {
 
 @Composable
 fun StatusBadge(text: String, tone: Color) {
+    val color by animateColorAsState(tone, motion(Motion.fast), label = "tone")
     Row(
-        Modifier.heightIn(min = 24.dp).clip(CircleShape).background(tone.copy(alpha = 0.14f)).padding(horizontal = Space.s, vertical = Space.xxs),
+        Modifier.heightIn(min = 24.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(horizontal = Space.s, vertical = Space.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(6.dp).background(tone, CircleShape))
+        Box(Modifier.size(6.dp).background(color, CircleShape))
         Spacer(Modifier.width(6.dp))
-        Text(text, style = TypeScale.caption, color = tone, maxLines = 1)
+        StatusText(text, TypeScale.caption, color, maxLines = 1)
     }
 }
 
@@ -356,10 +358,10 @@ fun SectionTitle(title: String, description: String? = null) {
 @Composable
 fun Card(modifier: Modifier = Modifier, accent: Color? = null, content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        color = accent?.copy(alpha = 0.10f) ?: Duet.colors.surface,
+        color = accent?.copy(alpha = ACCENT_FILL) ?: Duet.colors.surface,
         shape = Shapes.large,
-        border = accent?.let { BorderStroke(1.dp, it.copy(alpha = 0.45f)) },
-        modifier = modifier.fillMaxWidth(),
+        border = accent?.let { BorderStroke(1.dp, it.copy(alpha = ACCENT_BORDER)) },
+        modifier = modifier.fillMaxWidth().animatedSize(),
     ) {
         Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m), content = content)
     }
@@ -424,16 +426,19 @@ fun ToggleRow(title: String, detail: String?, checked: Boolean, enabled: Boolean
 @Composable
 private fun DuetSwitch(checked: Boolean, enabled: Boolean) {
     val colors = Duet.colors
-    val track by animateColorAsState(if (checked) colors.accent else colors.surfaceOverlay, tween(Motion.fast), label = "track")
-    val thumb by animateColorAsState(if (checked) colors.onAccent else colors.textMuted, tween(Motion.fast), label = "thumb")
-    val position by animateDpAsState(if (checked) 22.dp else 4.dp, tween(Motion.normal, easing = Motion.easing), label = "position")
+    val track by animateColorAsState(if (checked) colors.accent else Color.Transparent, motion(Motion.fast), label = "track")
+    val rim by animateColorAsState(if (checked) colors.accent else colors.textFaint, motion(Motion.fast), label = "rim")
+    val thumb by animateColorAsState(if (checked) colors.onAccent else colors.textMuted, motion(Motion.fast), label = "thumb")
+    val position by animateDpAsState(if (checked) 22.dp else 4.dp, motion(), label = "position")
     Box(
         Modifier
             .size(width = 44.dp, height = 26.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else DISABLED_FILL }
             .clip(CircleShape)
-            .background(if (enabled) track else track.copy(alpha = 0.4f)),
+            .background(track)
+            .border(2.dp, rim, CircleShape),
     ) {
-        Box(Modifier.offset(x = position, y = 4.dp).size(18.dp).background(thumb, CircleShape))
+        Box(Modifier.offset { IntOffset(position.roundToPx(), 4.dp.roundToPx()) }.size(18.dp).background(thumb, CircleShape))
     }
 }
 
@@ -456,7 +461,7 @@ fun Expandable(title: String, expanded: Boolean, onToggle: () -> Unit, style: Te
             }
             Chevron(if (expanded) 180f else 0f)
         }
-        AnimatedVisibility(expanded, enter = expandVertically(tween(Motion.normal)) + fadeIn(tween(Motion.normal)), exit = shrinkVertically(tween(Motion.fast)) + fadeOut(tween(Motion.fast))) {
+        Reveal(expanded) {
             Column(Modifier.fillMaxWidth().padding(top = Space.s, bottom = Space.m), verticalArrangement = Arrangement.spacedBy(Space.m), content = content)
         }
     }
@@ -472,7 +477,7 @@ fun NeedRow(title: String, why: String, optional: Boolean, note: String?, label:
 
 @Composable
 fun WidgetFrame(title: String, icon: ImageVector, modifier: Modifier = Modifier, onOpen: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = modifier.fillMaxWidth().clip(Shapes.large).then(if (onOpen == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onOpen))) {
+    Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = modifier.fillMaxSize().then(if (onOpen == null) Modifier else Modifier.pressable(Shapes.large, onClick = onOpen)).animatedSize()) {
         Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DuetIcon(icon, tint = Duet.colors.textMuted, size = Size.iconSmall)
@@ -505,3 +510,6 @@ const val CONFIRM_MILLIS = 1_600L
 private val TRACK_INSET = 3.dp
 private val SEGMENT_SHAPE = RoundedCornerShape(10.dp)
 private const val MAX_SEGMENTS = 4
+private const val ACCENT_FILL = 0.08f
+private const val DISABLED_FILL = 0.4f
+private const val ACCENT_BORDER = 0.30f

@@ -12,7 +12,7 @@ namespace Duet
         static string Row(int i) => @"
 <Border x:Name='Row" + i + @"' Padding='0,5' Visibility='Collapsed'>
   <StackPanel>
-    <Button x:Name='Open" + i + @"' Style='{StaticResource Tap}'>
+    <Button x:Name='Open" + i + @"' Style='{DynamicResource RowButton}'>
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
         <StackPanel>
@@ -46,12 +46,6 @@ namespace Duet
 
         static readonly string Layout = @"
 <StackPanel>
-  <StackPanel.Resources>
-    <Style x:Key='Tap' TargetType='Button'>
-      <Setter Property='Cursor' Value='Hand'/><Setter Property='HorizontalContentAlignment' Value='Stretch'/><Setter Property='FocusVisualStyle' Value='{DynamicResource FocusRing}'/>
-      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border Background='Transparent' CornerRadius='8'><ContentPresenter/></Border></ControlTemplate></Setter.Value></Setter>
-    </Style>
-  </StackPanel.Resources>
   <ContentControl x:Name='Nothing' Style='{DynamicResource Empty}'/>"
             + MessagesView.Skeletons("Loading", Rows)
             + string.Concat(Enumerable.Range(0, Rows).Select(Row)) + @"

@@ -26,7 +26,7 @@ namespace Duet
     {
         const string Layout = @"
 <Grid x:Name='Scrim' Background='{DynamicResource Scrim}'>
-  <Border MaxWidth='560' VerticalAlignment='Top' Margin='16,72,16,16' Padding='8' Background='{DynamicResource SurfaceRaised}' BorderBrush='{DynamicResource OutlineStrong}' BorderThickness='1' CornerRadius='12'>
+  <Border x:Name='Card' MaxWidth='560' VerticalAlignment='Top' Margin='16,72,16,16' Padding='8' Background='{DynamicResource SurfaceRaised}' BorderBrush='{DynamicResource OutlineStrong}' BorderThickness='1' CornerRadius='12'>
     <DockPanel>
       <TextBox x:Name='Query' DockPanel.Dock='Top' Style='{DynamicResource Field}' Tag='Search pages, actions and your phone' Margin='0,0,0,8' AutomationProperties.Name='Search'/>
       <ContentControl x:Name='Nothing' DockPanel.Dock='Top' Style='{DynamicResource Empty}' Content='Nothing matches' Tag='Try a page, an action or part of a name.' Visibility='Collapsed'/>
@@ -94,6 +94,8 @@ namespace Duet
             previousFocus = Keyboard.FocusedElement;
             Query.Text = "";
             Visibility = Visibility.Visible;
+            Design.Enter((UIElement)root.FindName("Scrim"));
+            Design.Pop((UIElement)root.FindName("Card"));
             Fill();
             Query.Focus();
         }

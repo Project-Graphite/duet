@@ -18,10 +18,19 @@ namespace Duet
       <Button x:Name='EndChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.HangUp}' Content='End'/>
     </WrapPanel>
   </StackPanel>
-  <WrapPanel x:Name='IdlePanel'>"
-            + string.Concat(Enumerable.Range(0, Recents).Select(i => "<Button x:Name='Recent" + i + "' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Call}' Visibility='Collapsed'/>")) + @"
-    <Button x:Name='DialChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Dialpad}' Content='Dial'/>
-  </WrapPanel>
+  <StackPanel x:Name='IdlePanel'>"
+            + string.Concat(Enumerable.Range(0, Recents).Select(i => @"
+    <Button x:Name='Recent" + i + @"' Style='{DynamicResource RowButton}' Margin='0,5' Visibility='Collapsed'>
+      <DockPanel>
+        <Path DockPanel.Dock='Right' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Call}' Margin='8,0,0,0' VerticalAlignment='Center'/>
+        <StackPanel>
+          <TextBlock x:Name='RecentName" + i + @"' Style='{DynamicResource BodyStrong}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
+          <TextBlock x:Name='RecentDetail" + i + @"' Style='{DynamicResource Muted}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
+        </StackPanel>
+      </DockPanel>
+    </Button>")) + @"
+    <Button x:Name='DialChip' Style='{DynamicResource Chip}' Margin='0,8,0,0' HorizontalAlignment='Left' duet:Design.Glyph='{DynamicResource Icon.Dialpad}' Content='Dial'/>
+  </StackPanel>
 </StackPanel>";
 
         readonly CallsFeature calls;
@@ -40,8 +49,6 @@ namespace Duet
             }
         }
 
-        static string Short(string text) => text.Length > 14 ? text.Substring(0, 13) + "…" : text;
-
         protected override void Shown() => _ = calls.LoadLog();
 
         public override void Render()
@@ -57,13 +64,14 @@ namespace Duet
             var recent = calls.History.GroupBy(entry => entry.Number).Select(group => group.First()).Take(Recents).ToList();
             for (var i = 0; i < Recents; i++)
             {
-                var chip = Find<Button>("Recent" + i);
+                var row = Find<Button>("Recent" + i);
                 Show("Recent" + i, i < recent.Count);
                 if (i >= recent.Count) continue;
-                chip.Content = Short(recent[i].Title);
-                chip.Tag = recent[i].Number;
-                chip.ToolTip = recent[i].Detail;
-                System.Windows.Automation.AutomationProperties.SetName(chip, "Call " + recent[i].Title);
+                Text("RecentName" + i, recent[i].Title);
+                Text("RecentDetail" + i, recent[i].Detail);
+                Find<TextBlock>("RecentDetail" + i).SetResourceReference(TextBlock.ForegroundProperty, recent[i].IsMissed ? "Danger" : "TextMuted");
+                row.Tag = recent[i].Number;
+                System.Windows.Automation.AutomationProperties.SetName(row, "Call " + recent[i].Title);
             }
         }
     }

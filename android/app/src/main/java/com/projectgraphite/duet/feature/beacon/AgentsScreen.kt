@@ -159,7 +159,7 @@ private fun AgentSession(feature: BeaconFeature, sessionId: String, back: (() ->
         onDispose { feature.open(null) }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        TopBar(session?.name ?: "Session", back, true) {
+        TopBar(session?.name ?: "Session", back, { 1f }) {
             if (session != null && canAcknowledge(session.state)) {
                 DuetButton("Acknowledge", ButtonStyle.Quiet, true, compact = true) {
                     feature.acknowledge(sessionId)
@@ -199,18 +199,18 @@ private fun AgentSession(feature: BeaconFeature, sessionId: String, back: (() ->
 private fun LazyListScope.stepRows(steps: List<AgentStep>, earlier: Boolean, showEarlier: () -> Unit) {
     val hidden = if (earlier) 0 else (steps.size - RECENT_STEPS).coerceAtLeast(0)
     if (hidden > 0) item("earlier") { DuetButton("Show earlier ($hidden)", ButtonStyle.Quiet, true, compact = true, onClick = showEarlier) }
-    items(steps.drop(hidden).withIndex().toList(), key = { "step" + (it.index + hidden) }) { (_, step) -> StepRow(step) }
+    items(steps.drop(hidden).withIndex().toList(), key = { "step" + (it.index + hidden) }) { (_, step) -> StepRow(step, if (Duet.reducedMotion) Modifier else Modifier.animateItem()) }
 }
 
 @Composable
-private fun StepRow(step: AgentStep) {
+private fun StepRow(step: AgentStep, modifier: Modifier) {
     val (glyph, colour) = when (step.status) {
         "running" -> "•" to Duet.colors.text
         "failed" -> "✕" to Duet.colors.danger
         "stopped" -> "–" to Duet.colors.textFaint
         else -> "✓" to Duet.colors.textMuted
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 28.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.Top) {
+    Row(modifier.fillMaxWidth().heightIn(min = 28.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.Top) {
         Text(glyph, style = TypeScale.small, color = colour, modifier = Modifier.width(20.dp))
         Text(step.label.ifEmpty { step.kind }, style = TypeScale.small, color = if (step.status == "running") Duet.colors.text else Duet.colors.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         step.durationMs?.let { Text(duration(it), style = TypeScale.caption, color = Duet.colors.textFaint, modifier = Modifier.padding(start = Space.s)) }
@@ -431,7 +431,7 @@ private fun PlanDialog(plan: String, open: Boolean, approve: () -> Unit, reject:
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = Duet.colors.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
-                TopBar("Plan", close, true)
+                TopBar("Plan", close, { 1f })
                 SelectionContainer(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.m)) {
                     Text(plan, style = TypeScale.body, modifier = Modifier.padding(bottom = Space.xl))
                 }

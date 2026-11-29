@@ -231,6 +231,7 @@ namespace Duet
             current?.Detach();
             current = page;
             Find<ContentControl>("PageHost").Content = page;
+            Design.Enter(Find<ContentControl>("PageHost"), 8);
             Find<ScrollViewer>("Scroller").ScrollToTop();
             page.Attach();
             Render();
@@ -249,6 +250,7 @@ namespace Duet
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
             var badge = Find<ContentControl>("StatusBadge");
             var state = link.State;
+            if (!Equals(badge.Content, LinkText.State(link))) Design.Settle(badge);
             badge.Content = LinkText.State(link);
             badge.SetResourceReference(ForegroundProperty, LinkText.Tone(link));
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }

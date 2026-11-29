@@ -104,7 +104,7 @@ namespace Duet.E2E
                 await PcSent("callLog after the call ends", message => message.Str("t") == "callLog");
 
                 Navigate(window, "Overview");
-                Expect(PageInner<FrameworkElement>(widget, "IdlePanel").Visibility == Visibility.Visible && PageInner<Button>(widget, "Recent0").Content.ToString() == "Ada Lovelace" && PageInner<Button>(widget, "Recent1").Content.ToString() == "+15550102" && PageInner<Button>(widget, "Recent2").Content.ToString() == "Grace Hopper", "the widget's call-back chips, one per number");
+                Expect(PageInner<FrameworkElement>(widget, "IdlePanel").Visibility == Visibility.Visible && PageInner<TextBlock>(widget, "RecentName0").Text == "Ada Lovelace" && PageInner<TextBlock>(widget, "RecentName1").Text == "+15550102" && PageInner<TextBlock>(widget, "RecentName2").Text == "Grace Hopper", "the widget's call-back chips, one per number");
                 Click(PageInner<Button>(widget, "Recent1"));
                 await PcSent("call from a widget chip", message => message.Str("t") == "call" && message.Str("number") == "+15550102");
                 Click(PageInner<Button>(widget, "DialChip"));

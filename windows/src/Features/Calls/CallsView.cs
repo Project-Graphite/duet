@@ -13,7 +13,7 @@ namespace Duet
     sealed class CallsView : Page
     {
         static string Digit(string label) => @"
-<Button Style='{DynamicResource Chip}' Tag='" + label + @"' HorizontalAlignment='Center' AutomationProperties.Name='" + label + @"'><TextBlock Text='" + label + @"' Width='28' TextAlignment='Center' FontSize='16'/></Button>";
+<Button Style='{DynamicResource Button}' Tag='" + label + @"' HorizontalAlignment='Stretch' Height='44' Margin='4' AutomationProperties.Name='" + label + @"'><TextBlock Text='" + label + @"' TextAlignment='Center' FontSize='18'/></Button>";
 
         static readonly string Layout = ViewFrame.Xaml("Calls", @"
   <StackPanel.Resources>
@@ -63,10 +63,10 @@ namespace Duet
           <TextBlock Style='{DynamicResource Headline}' Text='Dial' VerticalAlignment='Center' Margin='4,0,0,0'/>
         </DockPanel>
         <TextBox x:Name='NumberField' Style='{DynamicResource Field}' Tag='Number' MaxLength='40' AutomationProperties.Name='Number'/>
-        <UniformGrid x:Name='Keypad' Columns='3' MaxWidth='240' HorizontalAlignment='Left' Margin='0,12,0,0'>"
+        <UniformGrid x:Name='Keypad' Columns='3' Width='240' HorizontalAlignment='Center' Margin='0,8,0,8'>"
             + string.Concat("123456789+0".Select(key => Digit(key.ToString()))) + @"
         </UniformGrid>
-        <Button x:Name='CallButton' Style='{DynamicResource AccentButton}' HorizontalAlignment='Stretch' Margin='0,4,0,0' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Call'/>
+        <Button x:Name='CallButton' Style='{DynamicResource AccentButton}' HorizontalAlignment='Stretch' duet:Design.Glyph='{DynamicResource Icon.Call}' Content='Call'/>
         <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Margin='0,12,0,0' TextWrapping='Wrap' Text='The call&apos;s audio stays on the phone.'/>
       </StackPanel>
     </Border>

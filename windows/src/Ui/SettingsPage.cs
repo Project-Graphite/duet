@@ -23,7 +23,8 @@ namespace Duet
       <TextBlock x:Name='ConnectNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
             + ViewFrame.SettingRow("Appearance", ViewFrame.Segments("ThemeOptions")) + @"
       <Border Style='{DynamicResource SettingRow}'><ToggleButton x:Name='LockSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Stop when the PC locks or sleeps'/></Border>
-      <Border Style='{DynamicResource SettingRow}' BorderThickness='0'><ToggleButton x:Name='StartupSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Start Duet when I sign in'/></Border>
+      <Border Style='{DynamicResource SettingRow}'><ToggleButton x:Name='StartupSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Start Duet when I sign in'/></Border>
+      <StackPanel x:Name='SectionsHost'/>
     </StackPanel>
   </Border>
   <Border Style='{DynamicResource Panel}'>
@@ -37,7 +38,6 @@ namespace Duet
       </StackPanel>
     </Expander>
   </Border>
-  <StackPanel x:Name='SectionsHost'/>
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <TextBlock Style='{DynamicResource BodyStrong}' Text='Phone'/>
@@ -144,7 +144,7 @@ namespace Duet
             var radio = Link.BluetoothRadio;
             foreach (var item in popupSwitches) item.Item2.IsChecked = Popups.Allows(settings, item.Item1);
             Find<Button>("PopupsOffButton").IsEnabled = !Popups.AllOff(settings);
-            Find<Expander>("PopupsDisclosure").Header = "Pop-ups · " + popupSwitches.Count(item => item.Item2.IsChecked == true) + " of " + popupSwitches.Count + " on";
+            Find<Expander>("PopupsDisclosure").Tag = popupSwitches.Count(item => item.Item2.IsChecked == true) + " of " + popupSwitches.Count + " on";
             Text("PairedText", phone == null ? "No phone paired" : phone.Name + (string.IsNullOrEmpty(phone.Model) || phone.Model == phone.Name ? "" : " · " + phone.Model));
             Show("ForgetButton", phone != null);
             Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";

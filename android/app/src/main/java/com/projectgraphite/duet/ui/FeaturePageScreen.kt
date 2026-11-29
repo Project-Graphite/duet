@@ -13,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.Item
+import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.PageNavigation
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.ui.design.Card
@@ -29,6 +30,7 @@ import com.projectgraphite.duet.ui.design.toneColor
 @Composable
 fun FeaturePageScreen(link: Link, route: String, open: (String) -> Unit, back: (() -> Unit)?) {
     val homes by link.homes.collectAsState(null)
+    val status by link.status.collectAsState()
     val page = homes?.flatMap(FeatureHome::pages)?.firstOrNull { it.id == route.substringBefore('/') }
     val watching = page?.watching
     DisposableEffect(watching) {
@@ -41,6 +43,7 @@ fun FeaturePageScreen(link: Link, route: String, open: (String) -> Unit, back: (
         val items = page?.blocks?.filterIsInstance<Item>().orEmpty()
         when {
             homes != null && page == null -> EmptyState(DuetIcons.link, "Not available right now", "This page is back once your PC is connected.")
+            items.isEmpty() && status.state != LinkState.Connected -> EmptyState(DuetIcons.link, "Not connected", "This page fills in once your PC is connected.")
             items.isEmpty() -> Card { Skeleton(listOf(0.5f, 1f, 0.8f, 1f, 0.6f)) }
             else -> CardRows(items.map { item ->
                 {

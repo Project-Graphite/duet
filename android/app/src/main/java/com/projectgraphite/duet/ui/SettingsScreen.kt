@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.projectgraphite.duet.core.Appearance
 import com.projectgraphite.duet.core.ExtraState
 import com.projectgraphite.duet.core.FeatureHome
@@ -36,7 +38,10 @@ import com.projectgraphite.duet.ui.design.ChoiceRow
 import com.projectgraphite.duet.ui.design.ConfirmDialog
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetButton
+import com.projectgraphite.duet.ui.design.DuetIcon
 import com.projectgraphite.duet.ui.design.DuetIcons
+import com.projectgraphite.duet.ui.design.Size
+import com.projectgraphite.duet.ui.design.animatedSize
 import com.projectgraphite.duet.ui.design.Expandable
 import com.projectgraphite.duet.ui.design.ItemRow
 import com.projectgraphite.duet.ui.design.NavRow
@@ -68,7 +73,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
         }
         Group("Connection") {
             ToggleRow("Stay available", "Keeps Duet reachable in the background.", stayAvailable) { link.preferences.stayAvailable.set(it) }
-            link.settings.declared("link.stopOnLock")?.let { SettingRow(it, values[it.id], connected) { value -> link.settings.change(it.id, value) } }
+            link.settings.declared("link.stopOnLock")?.let { SettingRow(it, values[it.id], connected, "Connect to your PC to change this.".takeIf { !connected }) { value -> link.settings.change(it.id, value) } }
             pcs.forEach { paired ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -81,13 +86,15 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             if (pcs.isEmpty()) Text("No paired PC yet.", style = TypeScale.small, color = Duet.colors.textMuted)
         }
         Group("Notification") {
-            link.settings.declared(NOTIFICATION_BUTTON)?.let { SettingRow(it, values[it.id], true) { value -> link.settings.change(it.id, value) } }
-            Text("Duet's notification shows this button while connected, next to Stop for whatever is running.", style = TypeScale.small, color = Duet.colors.textMuted)
+            Column {
+                link.settings.declared(NOTIFICATION_BUTTON)?.let { SettingRow(it, values[it.id], true) { value -> link.settings.change(it.id, value) } }
+                Text("Shown in Duet's notification.", style = TypeScale.small, color = Duet.colors.textMuted)
+            }
         }
         Group("Permissions") {
             needs.all.forEach { need ->
                 val granted = need !in needs.missing
-                ItemRow(need.title, if (granted) null else need.why, badge = { StatusBadge(if (granted) "On" else "Off", Duet.colors.textMuted) }) {
+                ItemRow(need.title, if (granted) null else need.why, badge = { if (granted) DuetIcon(DuetIcons.check, Modifier.semantics { contentDescription = "On" }, Duet.colors.textMuted, Size.iconSmall) else StatusBadge("Off", Duet.colors.warning) }) {
                     if (!granted) DuetButton(needs.label(need), ButtonStyle.Secondary, true, compact = true, description = "${needs.label(need)}: ${need.title}") { needs.answer(need) }
                 }
             }
@@ -102,7 +109,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                         extra.title, more, { setMore(!more) },
                         badge = {
                             when (extra.state) {
-                                ExtraState.On -> StatusBadge("On", Duet.colors.textMuted)
+                                ExtraState.On -> DuetIcon(DuetIcons.check, Modifier.semantics { contentDescription = "On" }, Duet.colors.textMuted, Size.iconSmall)
                                 ExtraState.Off -> StatusBadge("Off", Duet.colors.textMuted)
                                 ExtraState.Reset -> StatusBadge("Turned off", Duet.colors.warning)
                             }
@@ -143,7 +150,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
 private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         SectionTitle(title)
-        Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = Modifier.fillMaxWidth().animatedSize()) {
             Column(Modifier.padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.m), content = content)
         }
     }

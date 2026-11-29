@@ -46,9 +46,7 @@ namespace Duet
     sealed class UpdateSettings : Page
     {
         const string Layout = @"
-<Border Style='{DynamicResource SettingsSheet}' Margin='0,0,0,12'>
-  <Border Style='{DynamicResource SettingRow}' BorderThickness='0'><ToggleButton x:Name='AutomaticSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Check for updates automatically'/></Border>
-</Border>";
+<Border Style='{DynamicResource SettingRow}' BorderThickness='0'><ToggleButton x:Name='AutomaticSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Check for updates automatically'/></Border>";
 
         public UpdateSettings(PhoneLink link) : base(link, new Feature[0], Layout)
         {

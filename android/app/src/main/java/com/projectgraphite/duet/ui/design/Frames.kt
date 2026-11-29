@@ -1,6 +1,5 @@
 package com.projectgraphite.duet.ui.design
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -8,7 +7,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,17 +36,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -75,8 +72,8 @@ fun BrandMark(size: Dp = 28.dp) {
 }
 
 @Composable
-fun TopBar(title: String?, back: (() -> Unit)?, collapsed: Boolean, actions: (@Composable RowScope.() -> Unit)? = null) {
-    val shown by animateFloatAsState(if (collapsed) 1f else 0f, tween(if (Duet.reducedMotion) 0 else Motion.fast), label = "title")
+fun TopBar(title: String?, back: (() -> Unit)?, progress: () -> Float, actions: (@Composable RowScope.() -> Unit)? = null) {
+    val collapsed by remember { derivedStateOf { progress() >= 1f } }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) IconAction(DuetIcons.back, "Back", onClick = back) else Spacer(Modifier.width(Space.m))
@@ -87,13 +84,13 @@ fun TopBar(title: String?, back: (() -> Unit)?, collapsed: Boolean, actions: (@C
                         style = TypeScale.headline,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = shown }.then(if (collapsed) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics { }),
+                        modifier = Modifier.graphicsLayer { alpha = progress() }.then(if (collapsed) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics { }),
                     )
                 }
             }
             actions?.invoke(this)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = shown }.background(Duet.colors.outline))
+        Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = progress() }.background(Duet.colors.outline))
     }
 }
 
@@ -106,15 +103,15 @@ fun LargeTitle(title: String, modifier: Modifier = Modifier) {
 fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     val threshold = with(LocalDensity.current) { COLLAPSE.roundToPx() }
-    val collapsed by remember { derivedStateOf { scroll.value > threshold } }
+    val progress = { (scroll.value / threshold.toFloat()).coerceIn(0f, 1f) }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth()) {
-            TopBar(title, back, collapsed, header)
+            TopBar(title, back, progress, header)
             Column(
                 Modifier.fillMaxWidth().verticalScroll(scroll).padding(start = Space.l, end = Space.l, bottom = Space.xxl),
                 verticalArrangement = Arrangement.spacedBy(Space.l),
             ) {
-                title?.let { LargeTitle(it) }
+                title?.let { LargeTitle(it, Modifier.graphicsLayer { alpha = 1f - progress() }) }
                 content()
             }
         }
@@ -124,17 +121,17 @@ fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowSc
 @Composable
 fun ListScaffold(title: String?, back: (() -> Unit)?, actions: (@Composable RowScope.() -> Unit)? = null, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
     val threshold = with(LocalDensity.current) { COLLAPSE.roundToPx() }
-    val collapsed by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > threshold } }
+    val progress = { if (state.firstVisibleItemIndex > 0) 1f else (state.firstVisibleItemScrollOffset / threshold.toFloat()).coerceIn(0f, 1f) }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth()) {
-            TopBar(title, back, collapsed, actions)
+            TopBar(title, back, progress, actions)
             LazyColumn(
                 Modifier.fillMaxWidth(),
                 state = state,
                 contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xxl),
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                title?.let { item("title") { LargeTitle(it) } }
+                title?.let { item("title") { LargeTitle(it, Modifier.graphicsLayer { alpha = 1f - progress() }) } }
                 content()
             }
         }
@@ -143,12 +140,11 @@ fun ListScaffold(title: String?, back: (() -> Unit)?, actions: (@Composable RowS
 
 @Composable
 fun ListRow(icon: ImageVector?, title: String, detail: String?, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = modifier.fillMaxWidth()) {
+    Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.pressable(Shapes.large, onClick = onClick))) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 64.dp)
-                .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
                 .padding(horizontal = Space.l, vertical = Space.m),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.m),
@@ -182,14 +178,13 @@ fun EmptyState(icon: ImageVector, title: String, detail: String? = null, modifie
 @Composable
 fun Skeleton(widths: List<Float>, modifier: Modifier = Modifier) {
     val pulse = if (Duet.reducedMotion) {
-        PULSE_LOW
+        remember { mutableFloatStateOf(PULSE_LOW) }
     } else {
-        val transition = rememberInfiniteTransition(label = "skeleton")
-        transition.animateFloat(PULSE_LOW, 1f, infiniteRepeatable(tween(SKELETON_MILLIS), RepeatMode.Reverse), label = "pulse").value
+        rememberInfiniteTransition(label = "skeleton").animateFloat(PULSE_LOW, 1f, infiniteRepeatable(tween(SKELETON_MILLIS), RepeatMode.Reverse), label = "pulse")
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         widths.forEach { fraction ->
-            Box(Modifier.fillMaxWidth(fraction).height(14.dp).alpha(pulse).background(Duet.colors.surfaceOverlay, Shapes.small))
+            Box(Modifier.fillMaxWidth(fraction).height(14.dp).graphicsLayer { alpha = pulse.value }.background(Duet.colors.surfaceOverlay, Shapes.small))
         }
     }
 }

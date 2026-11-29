@@ -8,11 +8,8 @@ namespace Duet
         static readonly string Layout = ViewFrame.Xaml("Camera", @"
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
-      <DockPanel>
-        <ContentControl x:Name='StateBadge' DockPanel.Dock='Right' Style='{DynamicResource Pill}' Margin='12,0,0,0'/>
-        <TextBlock x:Name='StatusText' Style='{DynamicResource Body}' VerticalAlignment='Center'/>
-      </DockPanel>
-      <ToggleButton x:Name='CameraSwitch' Style='{DynamicResource Switch}' Margin='0,16,0,0' Content='Offer the phone as a camera' Tag='Pick “Duet” as the camera in any app.'/>
+      <Border x:Name='StatusRow' Margin='0,0,0,16'>" + ViewFrame.StatusLine + @"</Border>
+      <ToggleButton x:Name='CameraSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Offer the phone as a camera' Tag='Pick “Duet” as the camera in any app.'/>
     </StackPanel>
   </Border>", null, ViewFrame.SettingRow("Which camera", ViewFrame.Segments("FacingOptions"))
             + ViewFrame.SettingRow("Orientation", ViewFrame.Segments("OrientationOptions"))
@@ -35,8 +32,8 @@ namespace Duet
         public override void Render()
         {
             var streaming = camera.State == CameraState.Streaming;
-            Badge("StateBadge", streaming ? "In use" : camera.State == CameraState.Off ? "Off" : camera.State == CameraState.Unavailable ? "Unavailable" : "Ready", streaming ? "Positive" : "TextMuted");
-            Text("StatusText", camera.Status);
+            Show("StatusRow", camera.State != CameraState.Off);
+            Status(camera.Status, streaming ? "Positive" : "TextMuted");
             var missing = new[] { "back", "front" }.Where(facing => camera.Facings != null && !camera.Facings.Contains(facing)).ToList();
             Allow("FacingOptions", 0, !missing.Contains("back"));
             Allow("FacingOptions", 1, !missing.Contains("front"));

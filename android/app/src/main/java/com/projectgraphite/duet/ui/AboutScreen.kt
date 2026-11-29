@@ -5,6 +5,7 @@ import com.projectgraphite.duet.ui.design.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.Modifier
@@ -76,11 +77,11 @@ fun DisclosureScreen(link: Link, back: () -> Unit) {
         if (agreed) {
             Text("You agreed.", style = TypeScale.small, color = Duet.colors.textMuted)
         } else {
-            DuetButton("I agree", ButtonStyle.Primary, true) {
+            DuetButton("I agree", ButtonStyle.Primary, true, Modifier.fillMaxWidth()) {
                 link.disclosure.agree()
                 back()
             }
-            DuetButton("Not now", ButtonStyle.Quiet, true, onClick = back)
+            DuetButton("Not now", ButtonStyle.Quiet, true, Modifier.fillMaxWidth(), onClick = back)
         }
     }
 }

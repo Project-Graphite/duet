@@ -16,8 +16,8 @@ namespace Duet
     <Grid>
       <Image Source='{Binding Image}' Stretch='UniformToFill' Margin='1'/>
       <Path x:Name='placeholder' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Image}' Stroke='{DynamicResource TextFaint}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
-      <Border Visibility='{Binding Mark}' HorizontalAlignment='Left' VerticalAlignment='Bottom' Margin='6' Padding='3' CornerRadius='6' Background='{DynamicResource Scrim}'>
-        <Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Scissors}' Stroke='White'/>
+      <Border Visibility='{Binding Mark}' HorizontalAlignment='Left' VerticalAlignment='Bottom' Margin='6' Padding='4' CornerRadius='6' Background='{DynamicResource Scrim}'>
+        <Viewbox Width='14' Height='14'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Scissors}' Stroke='White'/></Viewbox>
       </Border>
     </Grid>
   </Border>
