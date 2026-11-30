@@ -18,7 +18,7 @@ import javax.net.ssl.SSLSocket
 
 const val LOG_TAG = "Duet"
 
-enum class RouteKind(val label: String) { WiFi("Wi-Fi"), Bluetooth("Bluetooth"), Relay("Away") }
+enum class RouteKind(val label: String) { WiFi("Wi-Fi"), Bluetooth("Bluetooth"), Away("Away") }
 
 interface FeatureHost {
     val context: Context
@@ -44,7 +44,7 @@ class Connection(val socket: SSLSocket, val input: InputStream, val output: Outp
 
 class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, val stopAction: String)
 
-class QuickAction(val id: String, val label: String, val shownBy: String? = null, val needsLocal: Boolean = false, val open: (Context) -> PendingIntent)
+class QuickAction(val id: String, val label: String, val shownBy: String? = null, val open: (Context) -> PendingIntent)
 
 class Copied(val manual: Boolean)
 

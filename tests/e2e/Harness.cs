@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
@@ -29,6 +30,7 @@ namespace Duet.E2E
         readonly List<Tuple<string, string, string>> toasts = new List<Tuple<string, string, string>>();
         readonly List<Toast> richToasts = new List<Toast>();
         public readonly List<Exception> Unhandled = new List<Exception>();
+        readonly FakeAwayPortMapper awayMapper = new FakeAwayPortMapper();
         PhoneLink link;
         Features features;
         DiscoveryRelay relay;
@@ -74,7 +76,7 @@ namespace Duet.E2E
             ["fake-popups"] = FakePopups,
             ["settings-compat"] = SettingsCompat,
             ["fake-reinstalled"] = FakeReinstalled,
-            ["fake-relay"] = FakeRelayRoute,
+            ["fake-away"] = FakeAwayRoute,
             ["phone-pair-decline"] = PhonePairDecline,
             ["phone-pair-busy"] = PhonePairBusy,
             ["phone-pair-cancel"] = PhonePairCancel,
@@ -117,7 +119,9 @@ namespace Duet.E2E
             if (names.Contains("fake-camera") || names.Contains("phone-windows-camera")) throw new ArgumentException("The camera scenarios stay off until DuetMedia.dll can start the virtual camera on the test pipe: DuetCameraStart only opens the product pipe, which the installed Duet holds.");
             WatchBindings();
             var startup = System.Diagnostics.Stopwatch.StartNew();
-            link = new PhoneLink(dispatcher);
+            if (phone != null) awayMapper.Endpoint = null;
+            link = new PhoneLink(dispatcher, awayMapper, new IPEndPoint(IPAddress.Loopback, 0),
+                port => phone == null ? new[] { "[2001:db8::10]:" + port } : new string[0]);
             link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
             features = new Features(link, pcScreenHost);
             startupMs = startup.Elapsed.TotalMilliseconds;

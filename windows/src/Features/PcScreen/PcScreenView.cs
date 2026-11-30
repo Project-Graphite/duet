@@ -38,7 +38,7 @@ namespace Duet
             ShowAction("Stop", screen.StopAction);
             Show("QualityRows", screen.Enabled);
             Text("AwayNote", PcScreenFeature.AwayNote);
-            Show("AwayNote", Link.OverRelay);
+            Show("AwayNote", Link.OverAway);
         }
 
         public static IDisposable ShowIndicator(string phone, Action stop)

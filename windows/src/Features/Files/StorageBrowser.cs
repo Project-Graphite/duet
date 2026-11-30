@@ -145,7 +145,7 @@ namespace Duet
 
         public void EnsureLoaded()
         {
-            if (link.IsConnected && !link.OverRelay && !Loaded && !Busy) _ = Refresh();
+            if (link.IsConnected && !Loaded && !Busy) _ = Refresh();
         }
 
         static string Explain(string reason) =>
@@ -172,7 +172,7 @@ namespace Duet
 
         async Task Work(string busy, Func<Task<string>> job)
         {
-            if (Busy || !link.IsConnected || link.OverRelay) return;
+            if (Busy || !link.IsConnected) return;
             Busy = true;
             Notice = busy;
             changed();
@@ -276,7 +276,6 @@ namespace Duet
 
         public Task CopyToPc(IReadOnlyList<StorageItem> items)
         {
-            if (link.OverRelay) return Task.CompletedTask;
             string folder;
             string single = null;
             if (items.Count == 1)
@@ -302,7 +301,6 @@ namespace Duet
 
         public Task UploadChosen()
         {
-            if (link.OverRelay) return Task.CompletedTask;
             var chosen = ChooseUploads();
             return chosen == null ? Task.CompletedTask : Upload(chosen);
         }

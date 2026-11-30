@@ -11,7 +11,7 @@ if (-not $Scenarios) {
         "phone-notification", "phone-screen-tier0", "phone-requests", "phone-setup", "phone-screen-tier1", "phone-audio", "phone-stop", "phone-camera",
         "phone-windows-camera", "phone-away", "phone-pc-screen", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
     } else {
-        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-pc-screen", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-safety", "fake-contract", "ui-gallery", "perf", "fake-beacon", "fake-update", "fake-popups", "fake-malformed", "fake-relay", "fake-reinstalled", "shutdown"
+        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-pc-screen", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-safety", "fake-contract", "ui-gallery", "perf", "fake-beacon", "fake-update", "fake-popups", "fake-malformed", "fake-away", "fake-reinstalled", "shutdown"
     }
 }
 

@@ -2,7 +2,6 @@ package com.projectgraphite.duet.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
@@ -51,9 +50,8 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
     val needs = rememberNeeds(link, resumeCount, homes)
     var settingsOpen by remember { mutableStateOf(false) }
     val module = feature?.module
-    val needsLocal = status.away && card?.state == NEEDS_LOCAL
     PageScaffold(module?.title, back, header = {
-        if (feature != null && feature.settings.isNotEmpty() && !needsLocal) IconAction(DuetIcons.settings, "${module?.title} settings") { settingsOpen = true }
+        if (feature != null && feature.settings.isNotEmpty()) IconAction(DuetIcons.settings, "${module?.title} settings") { settingsOpen = true }
     }) {
         if (module == null || card == null) {
             EmptyState(DuetIcons.link, "Not available right now", "This module is back once your PC is connected.")
@@ -63,7 +61,7 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 DuetIcon(module.icon, tint = tone)
-                StatusText(card.actions.firstOrNull()?.unavailable ?: card.state, if (needsLocal) TypeScale.small else TypeScale.bodyStrong, if (needsLocal) Duet.colors.textMuted else tone, Modifier.weight(1f))
+                StatusText(card.actions.firstOrNull()?.unavailable ?: card.state, TypeScale.bodyStrong, tone, Modifier.weight(1f))
             }
             card.detail?.let { Text(it, style = TypeScale.body, color = Duet.colors.textMuted) }
             card.actions.filter { it.unavailable == null }.forEachIndexed { position, action ->
@@ -71,9 +69,9 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
             }
         }
         val missing = home.needs.filter { it in needs.missing }
-        if (!needsLocal && missing.isNotEmpty()) Section("Before you start", needs.hint(missing), missing.map { need -> { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } })
+        if (missing.isNotEmpty()) Section("Before you start", needs.hint(missing), missing.map { need -> { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } })
     }
-    if (settingsOpen && feature != null && !needsLocal) {
+    if (settingsOpen && feature != null) {
         val values by link.settings.values.collectAsState()
         val connected = status.state == LinkState.Connected
         Sheet("${module?.title} settings", { settingsOpen = false }) {

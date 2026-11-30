@@ -29,14 +29,12 @@ namespace Duet
         readonly MessagesFeature feature;
         ImageSource picture;
         bool requested;
-        bool needsLocal;
 
         public SmsPart(MessagesFeature feature, string id, long stamp)
         {
             this.feature = feature;
             Id = id;
             Stamp = stamp;
-            needsLocal = feature.OverRelay;
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -44,28 +42,17 @@ namespace Duet
         public string Id { get; }
         public long Stamp { get; }
 
-        public string Availability => needsLocal ? LinkText.NeedsLocal : null;
-
-        public void ApplyRoute(bool away)
-        {
-            if (needsLocal == away) return;
-            needsLocal = away;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Availability)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Picture)));
-        }
 
         public ImageSource Picture
         {
             get
             {
-                if (needsLocal || feature.OverRelay) return null;
                 if (!requested)
                 {
                     requested = true;
                     feature.FetchPicture(Id, Stamp).ContinueWith(fetched =>
                     {
                         picture = fetched.Result;
-                        if (picture == null && feature.OverRelay) requested = false;
                         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Picture"));
                     }, TaskScheduler.FromCurrentSynchronizationContext());
                 }
@@ -156,7 +143,6 @@ namespace Duet
         public string SendError { get; private set; }
 
         public override string Title => "Messages";
-        public bool OverRelay => Link.OverRelay;
         public override string Glyph => "Message";
         public override string WidgetSize => "tall";
 
@@ -398,7 +384,6 @@ namespace Duet
 
         public async Task<ImageSource> FetchPicture(string partId, long stamp)
         {
-            if (Link.OverRelay) return null;
             var phoneId = Link.Phone?.Id;
             var key = partId + "|" + stamp;
             try

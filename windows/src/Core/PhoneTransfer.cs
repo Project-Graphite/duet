@@ -13,8 +13,7 @@ namespace Duet
 
     sealed class TransferRefused : IOException
     {
-        public TransferRefused(string reason) : base(reason == "needs-local" ? LinkText.NeedsLocal
-            : reason == "disconnected" || reason == "no-session" ? "The phone has not finished connecting to this PC. Try again in a moment." : "The phone refused the transfer: " + reason)
+        public TransferRefused(string reason) : base(reason == "disconnected" || reason == "no-session" ? "The phone has not finished connecting to this PC. Try again in a moment." : "The phone refused the transfer: " + reason)
         {
             Reason = reason;
         }
@@ -28,10 +27,9 @@ namespace Duet
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");
             if (!link.IsConnected) throw new IOException("The phone is not connected");
-            var route = link.Route;
             first["pcId"] = link.PcId;
             first["token"] = phone.Token;
-            using (var channel = TlsChannel.OpenTransfer(phone, route))
+            using (var channel = link.TransferOpener(phone, first.Str("t"))())
             {
                 channel.WriteLine(first);
                 var header = Json.Read(ReadLine(channel.Stream) ?? throw new IOException("The phone closed the transfer")) ?? throw new IOException("The phone sent an unreadable header");
@@ -64,10 +62,9 @@ namespace Duet
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");
             if (!link.IsConnected) throw new IOException("The phone is not connected");
-            var route = link.Route;
             first["pcId"] = link.PcId;
             first["token"] = phone.Token;
-            using (var channel = TlsChannel.OpenTransfer(phone, route))
+            using (var channel = link.TransferOpener(phone, first.Str("t"))())
             {
                 channel.WriteLine(first);
                 try

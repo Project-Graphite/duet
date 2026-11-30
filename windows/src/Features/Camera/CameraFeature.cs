@@ -123,7 +123,6 @@ namespace Duet
         {
             get
             {
-                if (Link.OverRelay) return LinkText.NeedsLocal;
                 switch (State)
                 {
                     case CameraState.Off: return "Off";
@@ -146,7 +145,7 @@ namespace Duet
             }
         }
 
-        public override FeatureAction MainAction => !Link.OverRelay && State == CameraState.Off ? new FeatureAction("Camera", () => Enabled.Set(true)) : null;
+        public override FeatureAction MainAction => State == CameraState.Off ? new FeatureAction("Camera", () => Enabled.Set(true)) : null;
 
         public override System.Windows.FrameworkElement CreateView() => new CameraView(Link, this);
 
@@ -229,7 +228,7 @@ namespace Duet
                 Set(CameraState.Idle, null);
                 return;
             }
-            if (!Link.IsConnected || Link.OverBluetooth || Link.OverRelay)
+            if (!Link.IsConnected || Link.OverBluetooth)
             {
                 retry.Stop();
                 StopStream("no-phone");

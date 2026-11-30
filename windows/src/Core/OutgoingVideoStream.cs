@@ -26,11 +26,11 @@ namespace Duet
 
         public bool IsClosed => closed != null;
 
-        public void Start(Dictionary<string, object> opening, Route route, string fingerprint, Action ready,
+        public void Start(Dictionary<string, object> opening, Func<CancellationToken, TlsChannel> open, Action ready,
             Action<Dictionary<string, object>> input, Action<string> ended)
         {
             this.ended = ended;
-            new Thread(() => Run(opening, route, fingerprint, ready, input))
+            new Thread(() => Run(opening, open, ready, input))
                 { IsBackground = true, Name = "PC screen stream" }.Start();
         }
 
@@ -103,12 +103,12 @@ namespace Duet
             ended?.Invoke(reason);
         }
 
-        void Run(Dictionary<string, object> opening, Route route, string fingerprint, Action ready,
+        void Run(Dictionary<string, object> opening, Func<CancellationToken, TlsChannel> open, Action ready,
             Action<Dictionary<string, object>> input)
         {
             try
             {
-                using (var channel = TlsChannel.Open(route, Route.SessionService, fingerprint, 4000, dialling.Token, 30000))
+                using (var channel = open(dialling.Token))
                 {
                     lock (gate)
                     {
@@ -135,6 +135,10 @@ namespace Duet
                     new Thread(() => ReadControls(channel, input)) { IsBackground = true, Name = "PC screen controls" }.Start();
                     WritePackets(channel);
                 }
+            }
+            catch (TransferRefused error)
+            {
+                Close(error.Reason);
             }
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is SocketException || error is AuthenticationException ||
                 error is InvalidDataException || error is ArgumentException || error is InvalidOperationException || error is FormatException || error is OverflowException)

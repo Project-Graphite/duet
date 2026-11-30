@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkStatusTest {
@@ -19,12 +20,12 @@ class LinkStatusTest {
     }
 
     @Test
-    fun relayShowsAwayAndKeepsControlActionsAvailable() {
-        val status = linkStatus(waiting.copy(route = RouteKind.Relay, localNetwork = false, awayEnabled = true))
+    fun awayShowsTheDirectLinkAndKeepsActionsAvailable() {
+        val status = linkStatus(waiting.copy(route = RouteKind.Away, localNetwork = false, awayEnabled = true))
         assertEquals("Connected · Away", status.label)
-        assertEquals("Over the internet. Audio, phone screen, camera and files need the same network.", status.detail)
+        assertEquals("Directly over the internet. May use mobile data.", status.detail)
         assertEquals(null, status.unavailable)
-        assertEquals("Needs the same network", status.localUnavailable)
+        assertTrue(status.away)
         assertEquals(LinkStatus(LinkState.Waiting), linkStatus(waiting.copy(localNetwork = false, nearbyAllowed = false, awayEnabled = true)))
     }
 

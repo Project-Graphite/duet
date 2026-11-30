@@ -25,68 +25,70 @@ class LinkTest {
 
     @Test
     fun aStreamNeedsACurrentSessionWithTheSamePc() {
-        assertEquals(null, streamRefusal(route = RouteKind.WiFi, type = "screen", disconnected = false, sessionPc = "7f3c", pcId = "7f3c"))
-        assertEquals("no-session", streamRefusal(route = RouteKind.WiFi, type = "screen", disconnected = false, sessionPc = null, pcId = "7f3c"))
-        assertEquals("no-session", streamRefusal(route = RouteKind.WiFi, type = "screen", disconnected = false, sessionPc = "a1b2", pcId = "7f3c"))
-        assertEquals("disconnected", streamRefusal(route = RouteKind.WiFi, type = "screen", disconnected = true, sessionPc = null, pcId = "7f3c"))
-        assertEquals("needs-wifi", streamRefusal(route = RouteKind.Bluetooth, type = "screen", disconnected = false, sessionPc = "7f3c", pcId = "7f3c"))
+        assertEquals(null, streamAdmission(RouteKind.WiFi, false, false, RouteKind.WiFi, false, "7f3c", "7f3c"))
+        assertEquals("no-session", streamAdmission(RouteKind.WiFi, false, false, null, false, null, "7f3c"))
+        assertEquals("no-session", streamAdmission(RouteKind.WiFi, false, false, RouteKind.WiFi, false, "a1b2", "7f3c"))
+        assertEquals("disconnected", streamAdmission(RouteKind.WiFi, false, false, null, true, null, "7f3c"))
+        assertEquals("needs-wifi", streamAdmission(RouteKind.Bluetooth, false, false, RouteKind.Bluetooth, false, "7f3c", "7f3c"))
     }
 
     @Test
-    fun transfersNeedTheLiveSessionButNotWiFi() {
-        assertEquals(null, transferRefusal(route = RouteKind.Bluetooth, disconnected = false, sessionPc = "7f3c", pcId = "7f3c"))
-        assertEquals("disconnected", transferRefusal(route = RouteKind.Bluetooth, disconnected = true, sessionPc = "7f3c", pcId = "7f3c"))
-        assertEquals("no-session", transferRefusal(route = RouteKind.Bluetooth, disconnected = false, sessionPc = null, pcId = "7f3c"))
-        assertEquals("no-session", transferRefusal(route = RouteKind.Bluetooth, disconnected = false, sessionPc = "a1b2", pcId = "7f3c"))
+    fun localTransfersNeedTheLiveSessionAndCanUseBluetooth() {
+        assertEquals(null, transferRefusal(RouteKind.Bluetooth, false, RouteKind.Bluetooth, false, "7f3c", "7f3c"))
+        assertEquals("disconnected", transferRefusal(RouteKind.Bluetooth, false, RouteKind.Bluetooth, true, "7f3c", "7f3c"))
+        assertEquals("no-session", transferRefusal(RouteKind.Bluetooth, false, null, false, null, "7f3c"))
+        assertEquals("no-session", transferRefusal(RouteKind.Bluetooth, false, RouteKind.Bluetooth, false, "a1b2", "7f3c"))
     }
 
     @Test
-    fun relayRefusesPairingDiscoveryTransfersAndLocalStreams() {
-        assertEquals("needs-local", relayOpeningRefusal("pair"))
-        assertEquals("needs-local", relayOpeningRefusal("discover"))
-        assertEquals(null, relayOpeningRefusal("hello"))
-        assertEquals("needs-local", transferRefusal(RouteKind.Relay, false, "7f3c", "7f3c"))
-        listOf("screen", "audio", "camera").forEach { type ->
-            assertEquals("needs-wifi", streamRefusal(RouteKind.Relay, type, false, "7f3c", "7f3c"))
-            assertEquals("needs-local", relayPipeRefusal(type))
+    fun awayRefusesPairingDiscoveryAndUpdatePipes() {
+        assertEquals("needs-local", awayOpeningRefusal("pair"))
+        assertEquals("needs-local", awayOpeningRefusal("discover"))
+        assertEquals(null, awayOpeningRefusal("hello"))
+        assertEquals("needs-local", awayPipeRefusal(RouteKind.Away, "appUpdateGet", true, true))
+    }
+
+    @Test
+    fun onlyKnownAndWantedFeaturesCanOpenPipesOverAway() {
+        listOf("pcScreen", "screen", "audio", "camera", "filePut", "fileGet", "fsPut", "fsGet", "mediaGet").forEach {
+            assertEquals(null, awayPipeRefusal(RouteKind.Away, it, true, true))
         }
+        assertEquals("unsupported", awayPipeRefusal(RouteKind.Away, "unknown", false, true))
+        assertEquals("unavailable", awayPipeRefusal(RouteKind.Away, "pcScreen", true, false))
+        assertEquals("needs-stream-route", awayPipeRefusal(RouteKind.WiFi, "screen", true, true))
     }
 
     @Test
-    fun relayAllowsOnlyTheNamedStreamAndRequiresItsLiveSession() {
-        assertEquals(setOf("pcScreen"), AWAY_STREAMS)
-        assertEquals(null, relayPipeRefusal("pcScreen"))
-        assertEquals(null, streamRefusal(RouteKind.Relay, "pcScreen", false, "7f3c", "7f3c"))
-        assertEquals("no-session", streamRefusal(RouteKind.Relay, "pcScreen", false, "a1b2", "7f3c"))
-
-        val allowed = setOf("harness")
-        assertEquals(null, relayPipeRefusal("harness", allowed))
-        assertEquals(null, streamRefusal(RouteKind.Relay, "harness", false, "7f3c", "7f3c", allowed))
-        assertEquals("needs-wifi", streamRefusal(RouteKind.Relay, "harness", false, "7f3c", "7f3c"))
+    fun awayRetryDelayStopsGrowingAtFiveMinutes() {
+        assertEquals(listOf(5_000L, 15_000L, 30_000L, 60_000L, 300_000L, 300_000L), (0..5).map(::awayRetryDelay))
     }
 
     @Test
-    fun relayRetryDelayStopsGrowingAtFiveMinutes() {
-        assertEquals(listOf(5_000L, 15_000L, 30_000L, 60_000L, 300_000L, 300_000L), (0..5).map(::relayRetryDelay))
+    fun awayStreamsRequireAMatchingPipeAndLiveSession() {
+        assertEquals(null, streamAdmission(RouteKind.Away, true, true, RouteKind.Away, false, "7f3c", "7f3c"))
+        assertEquals(null, streamAdmission(RouteKind.Away, false, true, RouteKind.Away, false, "7f3c", "7f3c"))
+        assertEquals("needs-stream-route", streamAdmission(RouteKind.Away, true, false, RouteKind.Away, false, "7f3c", "7f3c"))
+        assertEquals("needs-wifi", streamAdmission(RouteKind.Away, false, false, RouteKind.Away, false, "7f3c", "7f3c"))
+        assertEquals("no-session", streamAdmission(RouteKind.Away, true, true, RouteKind.Away, false, "a1b2", "7f3c"))
+        assertEquals("needs-stream-route", streamAdmission(RouteKind.Bluetooth, true, false, RouteKind.Bluetooth, false, "7f3c", "7f3c"))
+        assertEquals("needs-stream-route", streamAdmission(RouteKind.WiFi, true, false, RouteKind.Away, false, "7f3c", "7f3c"))
+        assertEquals(null, streamAdmission(RouteKind.WiFi, true, false, RouteKind.WiFi, false, "7f3c", "7f3c"))
     }
 
     @Test
-    fun aSessionBoundStreamIsAcceptedOnAMatchingRelayPipeAndRefusedOnBluetoothOrAWrongSession() {
-        assertEquals(null, streamAdmission(RouteKind.Relay, "pcScreen", true, true, RouteKind.Relay, false, "7f3c", "7f3c"))
-        assertEquals("needs-stream-route", streamAdmission(RouteKind.Relay, "pcScreen", true, false, RouteKind.Relay, false, "7f3c", "7f3c"))
-        assertEquals("no-session", streamAdmission(RouteKind.Relay, "pcScreen", true, true, RouteKind.Relay, false, "a1b2", "7f3c"))
-        assertEquals("needs-wifi", streamAdmission(RouteKind.Relay, "screen", true, true, RouteKind.Relay, false, "7f3c", "7f3c"))
-        assertEquals("needs-stream-route", streamAdmission(RouteKind.Bluetooth, "pcScreen", true, false, RouteKind.Bluetooth, false, "7f3c", "7f3c"))
-        assertEquals("needs-stream-route", streamAdmission(RouteKind.WiFi, "pcScreen", true, false, RouteKind.Relay, false, "7f3c", "7f3c"))
-        assertEquals(null, streamAdmission(RouteKind.WiFi, "pcScreen", true, false, RouteKind.WiFi, false, "7f3c", "7f3c"))
+    fun awayTransfersRequireAMatchingPipeAndLiveSession() {
+        assertEquals(null, transferRefusal(RouteKind.Away, true, RouteKind.Away, false, "7f3c", "7f3c"))
+        assertEquals("needs-stream-route", transferRefusal(RouteKind.Away, false, RouteKind.Away, false, "7f3c", "7f3c"))
+        assertEquals("needs-stream-route", transferRefusal(RouteKind.WiFi, false, RouteKind.Away, false, "7f3c", "7f3c"))
+        assertEquals("no-session", transferRefusal(RouteKind.Away, true, RouteKind.Away, false, "a1b2", "7f3c"))
     }
 
     @Test
-    fun aDisconnectMadeOnThePcNeverStopsThePhoneFromWaitingInTheRelayRoom() {
-        assertEquals(null, disconnectRefusal(false, false, RouteKind.Relay, false))
-        assertEquals("disconnected", disconnectRefusal(true, false, RouteKind.Relay, true))
-        assertEquals("disconnected", disconnectRefusal(true, true, RouteKind.Relay, false))
-        assertEquals(null, disconnectRefusal(true, true, RouteKind.Relay, true))
+    fun aDisconnectMadeOnThePcNeverStopsThePhoneFromDiallingAway() {
+        assertEquals(null, disconnectRefusal(false, false, RouteKind.Away, false))
+        assertEquals("disconnected", disconnectRefusal(true, false, RouteKind.Away, true))
+        assertEquals("disconnected", disconnectRefusal(true, true, RouteKind.Away, false))
+        assertEquals(null, disconnectRefusal(true, true, RouteKind.Away, true))
         assertEquals("disconnected", disconnectRefusal(true, true, RouteKind.WiFi, false))
         assertEquals(null, disconnectRefusal(true, false, RouteKind.WiFi, true))
     }

@@ -1,7 +1,5 @@
 package com.projectgraphite.duet.feature.clipboard
 
-import com.projectgraphite.duet.core.RouteKind
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.app.PendingIntent
 import android.content.ClipData
 import android.graphics.Bitmap
@@ -58,7 +56,6 @@ enum class ClipboardSend(val message: String?) {
     Sensitive("Not sent: marked private"),
     Off("Clipboard sync is off"),
     NotConnected("Not connected to your PC"),
-    NeedsLocal(NEEDS_LOCAL),
     TooLarge("Too long to send. Share it as a file."),
 }
 
@@ -84,7 +81,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
 
     override fun receive(type: String, body: JsonObject) {
         if (type == "clipboardImage") {
-            if (host.connectedRoute.value != RouteKind.Relay) receiveImage(body.decode())
+            receiveImage(body.decode())
             return
         }
         val clipboard = body.decode<Clipboard>()
@@ -108,8 +105,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
                 asked = false
                 if (host.status.value.state == LinkState.Connected && sendsToPc(manual)) {
                     control.readClipboard(manual) { clip ->
-                        val result = sendClip(clip, context, onlyIfChanged = !manual, manual = manual)
-                        if (manual && result == ClipboardSend.NeedsLocal) host.feedback(NEEDS_LOCAL)
+                        sendClip(clip, context, onlyIfChanged = !manual, manual = manual)
                     }
                 }
             }
@@ -142,7 +138,6 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun sendImage(image: Uri, onlyIfChanged: Boolean, manual: Boolean): ClipboardSend {
-        if (host.connectedRoute.value == RouteKind.Relay) return ClipboardSend.NeedsLocal
         if (!sendsToPc(manual)) return ClipboardSend.Off
         val bytes = runCatching { context.contentResolver.openInputStream(image)?.use { it.readBytes() } }.getOrNull()?.takeIf { it.size <= MAX_IMAGE_SOURCE } ?: return ClipboardSend.Empty
         val key = bytes.contentHashCode().toString()
@@ -202,11 +197,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
                         HomeAction("Send clipboard now", link.unavailable, run = ::sendNow),
                         if (needsControl) HomeAction("Accessibility settings") { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else null,
                     ),
-                    when {
-                        link.away -> "Pictures: $NEEDS_LOCAL"
-                        needsControl -> "Automatic phone to PC needs Duet control turned on in Accessibility settings."
-                        else -> null
-                    },
+                    "Automatic phone to PC needs Duet control turned on in Accessibility settings.".takeIf { needsControl },
                 ),
                 quick = listOf(Quick("Send clipboard", DuetIcons.clipboard, unavailable = link.unavailable, run = ::sendNow)),
             )

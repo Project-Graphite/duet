@@ -59,30 +59,39 @@ namespace Duet.E2E
             return new FakeSession(client, stream);
         }
 
-        public async Task<FakeSession> JoinRelay(Uri address, string room, int readyMs)
+        public async Task<FakeSession> JoinAway(IPEndPoint endpoint, byte[] preface)
         {
-            var (transport, stream) = await JoinRelayRaw(address, room, readyMs);
+            var (transport, stream) = await JoinAwayRaw(endpoint, preface);
             return new FakeSession(transport, stream);
         }
 
-        public Task<(IDisposable, SslStream)> JoinRelayRaw(Uri address, string room, int readyMs) => Task.Run(() =>
+        public Task<(IDisposable, SslStream)> JoinAwayRaw(IPEndPoint endpoint, byte[] preface) => Task.Run(() =>
         {
-            var transport = WebSocketStream.Open(address, room, "phone", 4000, readyMs, CancellationToken.None);
-            var stream = new SslStream(transport);
+            var client = new TcpClient(endpoint.AddressFamily) { ReceiveTimeout = 8000, SendTimeout = 4000 };
             try
             {
-                transport.ReadTimeout = 4000;
-                transport.WriteTimeout = 4000;
+                client.Connect(endpoint);
+                var transport = client.GetStream();
+                transport.Write(preface, 0, preface.Length);
+                if (transport.ReadByte() != 1) throw new IOException("The PC refused the Away preface");
+                var stream = new SslStream(transport);
                 stream.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
                 transport.ReadTimeout = Timeout.Infinite;
-                return ((IDisposable)transport, stream);
+                return ((IDisposable)client, stream);
             }
             catch
             {
-                stream.Dispose();
+                client.Dispose();
                 throw;
             }
         });
+
+        public byte[] AwayOpening(byte kind = 0, string id = null, long? time = null, byte[] nonce = null, byte[] key = null)
+        {
+            key = key ?? AwayPreface.Key(Token);
+            return AwayPreface.Create(kind, time ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(), nonce ?? Guid.NewGuid().ToByteArray(),
+                id == null ? AwayPreface.Room(key) : Enumerable.Range(0, 32).Select(i => Convert.ToByte(id.Substring(i * 2, 2), 16)).ToArray(), key);
+        }
 
         public async Task<(FakeSession, Dictionary<string, object>)> AcceptHelloAsync(int seconds)
         {

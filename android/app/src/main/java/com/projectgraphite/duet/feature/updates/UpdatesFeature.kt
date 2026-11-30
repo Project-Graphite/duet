@@ -77,13 +77,13 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     override fun connected(route: RouteKind) {
-        if (route == RouteKind.Relay) stalled(NEEDS_LOCAL)
+        if (route == RouteKind.Away) stalled(NEEDS_LOCAL)
     }
 
     override fun disconnected() = stalled(LinkService.NOT_CONNECTED)
 
     override fun receive(type: String, body: JsonObject) {
-        if (host.connectedRoute.value == RouteKind.Relay) return
+        if (host.connectedRoute.value == RouteKind.Away) return
         val next = offer(body.decode<AppUpdate>(), BuildConfig.VERSION_NAME) ?: return
         if (_state.value?.phase in BUSY) return
         offered = next
@@ -123,7 +123,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     fun update() {
-        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
+        if (host.connectedRoute.value == RouteKind.Away) return host.feedback(NEEDS_LOCAL)
         val next = offered ?: return
         val linkScope = scope ?: return
         waiting?.cancel()
@@ -137,7 +137,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     fun confirm() {
-        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
+        if (host.connectedRoute.value == RouteKind.Away) return host.feedback(NEEDS_LOCAL)
         confirmation?.let(context::startActivity)
     }
 
@@ -177,7 +177,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun install() {
-        if (host.connectedRoute.value == RouteKind.Relay) return
+        if (host.connectedRoute.value == RouteKind.Away) return
         val ready = _state.value?.takeIf { it.phase == UpdatePhase.Ready && !it.confirm } ?: return
         if (!context.packageManager.canRequestPackageInstalls()) {
             _state.value = ready.copy(allowed = false)

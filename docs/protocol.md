@@ -1,7 +1,7 @@
 # Duet protocol, version 1
 
-Duet for Windows (the PC) and Duet for Android (the phone) talk over Wi-Fi, Bluetooth or an internet
-relay. The phone is the TLS server on every route. Every message inside TLS is one UTF-8 JSON object on one line,
+Duet for Windows (the PC) and Duet for Android (the phone) connect directly over Wi-Fi, Bluetooth or
+the internet. The phone is the TLS server on every route. Every message inside TLS is one UTF-8 JSON object on one line,
 ended by `\n`, at most 1 MiB. Every object has a `t` field naming its type. Unknown types are
 ignored and unknown fields are ignored, so either side can add messages later without breaking the
 other. The one exception to JSON lines is a stream, which switches to binary packets once it is
@@ -15,13 +15,13 @@ ready (see Streams).
 | TCP port 47821 | TLS: sessions, file transfers and streams (another port if 47821 is taken; the `announce` says which) | phone |
 | Bluetooth RFCOMM service `6104c8e9-42e7-47b0-a275-6fc77d30f7b7` ("Duet") | TLS: sessions and discovery | phone |
 | Bluetooth RFCOMM service `e9d451b0-46f1-4b20-a9a5-316f9f554f27` ("Duet transfer") | TLS: file transfers | phone |
-| `<relayUrl>/v1/room/<room>?role=<phone|pc>` | WebSocket: pinned TLS for an Away session or a permitted stream | relay |
+| TCP port 47824 | Away preface, then pinned TLS for a session, stream or transfer | PC |
 
 A Bluetooth connection carries exactly the bytes a TCP connection would: the TLS handshake first,
 then JSON lines. The phone pipes every RFCOMM connection it accepts into its own TLS server on
 `127.0.0.1`, so the certificate, the pairing and the token are the same on both transports, and a
 phone paired over one works over the other. The phone accepts a loopback peer only when it is one
-of its own Bluetooth or relay pipes, and records the route accordingly. When the phone's side
+of its own Bluetooth or Away pipes, and records the route accordingly. When the phone's side
 of a pipe ends first, the phone keeps the Bluetooth connection open until the PC closes it, for up
 to 10 seconds, so the last bytes are not lost.
 
@@ -34,59 +34,61 @@ The phone ignores TCP and UDP peers whose address is not private IPv4 or link-lo
 most eight connections that have not identified themselves yet, two per network address, and pipes
 at most four Bluetooth connections per service. The phone recognizes its own loopback pipes by their originating ports.
 
-### Away relay
+### Away mode
 
-The PC prefers Wi-Fi, then Bluetooth, then relay. It dials the relay only for a paired phone when
-`link.away` is enabled, there is no local session and the pair is not disconnected, or it was the
-phone's user who disconnected (see Disconnecting). It waits 12
-seconds after it starts searching, or 6 seconds with Bluetooth disabled or unavailable. Failed
-attempts back off for 15, 30, 60 and 120 seconds, with resets on network change, resume or manual
-reconnect. While connected over the relay, the PC keeps looking for local routes and switches when
-a local session answers `welcome`.
+With `link.away` on, the PC listens on TCP 47824 on all interfaces. The phone dials an advertised
+endpoint, sends the preface and waits for acceptance. The phone then splices the socket to its local
+TLS server on loopback. The PC starts TLS as the client with the existing pinned phone certificate.
+The route preference is Wi-Fi, Bluetooth, then Away. While connected over Away, the PC keeps looking
+for local routes and switches after a local `welcome`. The phone tries the saved endpoints in their
+advertised order. It retries when it has no session, subject to the disconnect rules below.
 
-The phone dials immediately without a local network and waits 20 seconds without a local session
-on Wi-Fi. It joins the control room whenever it is not disconnected or the disconnect was made on
-the PC. It retries after 5, 15, 30, 60 and 300 seconds, resetting on a default network change.
-The relay uses neither a wake lock nor a Wi-Fi lock on the phone.
+The phone sends precisely 93 bytes before TLS:
 
-For the control session, both devices compute the room as the lowercase hexadecimal encoding of
-`HMAC-SHA256(SHA-256(token), ASCII("duet-relay-room-v1"))`, using the raw 32 pairing token bytes.
-The phone already stores the Base64 encoding of `SHA-256(token)`. The relay sees the room name and
-the encrypted frames. It stores nothing and logs neither room names nor payloads.
+| Bytes | Field |
+| :--- | :--- |
+| 0–3 | ASCII `DUA1` |
+| 4 | Kind, `0` for control or `1` for a pipe |
+| 5–12 | Unix time in seconds, signed 64-bit big-endian |
+| 13–28 | A random 16-byte nonce |
+| 29–60 | The 32-byte room for control or the announced 32-byte id for a pipe |
+| 61–92 | HMAC-SHA256 of bytes 0–60 using key `K` |
 
-The relay returns HTTP 400 for a room outside `[0-9a-f]{64}` or a role other than `phone` or `pc`,
-before creating a room. It keeps one socket for each role. A new socket for the same role closes
-the old one with code 4001. Once both roles have joined, the relay sends the text frame
-`{"ready":true}` to both. Only then do the clients start TLS: the phone joins the pipe to its local
-TLS server and the PC authenticates the phone as usual. The clients send TLS bytes in binary
-frames of at most 32 KiB. The relay forwards binary frames in order and preserves their bytes.
+`K` is SHA-256 of the raw 32-byte pairing token. The room is
+`HMAC-SHA256(K, ASCII("duet-away-room-v1"))`, sent as bytes. The PC replies with the single byte
+`0x01` before starting TLS. It closes silently on invalid magic or kind, a preface incomplete after
+five seconds, timestamps more than 120 seconds off, a tag that matches no paired phone, a nonce
+seen in the previous five minutes, a room that does not match the pairing, or a pipe id it is
+not waiting for. The PC reads exactly 93 bytes before making these checks. It admits at most eight
+unfinished prefaces at a time and at most 20 new connections per source address in a minute.
 
-Client text closes the sender with 1003, and binary data before ready closes it with 1002. The
-relay closes a sender whose frame exceeds 64 KiB with 1009, or whose traffic exceeds 600 frames
-or 2 MiB in any two-second window with 4029. A lone socket expires after 10 minutes and an idle
-pair expires after 150 seconds, both with 4008. When a socket in a pair closes, the relay closes
-its peer with 1001. A second TLS session in the same room requires two new sockets.
+The PC sends the endpoints after every `welcome` and whenever the list changes:
 
-Away supports clipboard text, notifications, text messages, calls, now playing, Do Not Disturb,
-ringing, locking the PC, phone status and information, and Beacon agents. Audio, phone screen,
-camera, files, photos, MMS pictures, clipboard pictures, phone storage, updates and Hands-free
-setup need a local route. The relay route refuses `pair`, `discover` and all transfers with
-`needs-local`. Only the `pcScreen` stream is permitted on this route when that feature is available.
-Both apps show the status "Connected · Away" with the detail "Over the internet. Audio, phone screen, camera and files need the
-same network.", and the single line "Needs the same network" on each feature that is unavailable, with its actions
-disabled. The setting is called "Away mode": "Stay connected over the internet when the phone and PC are on different
-networks." The PC's own update check, its setting and its About page work on Away; only handing the
-phone its update needs the same network.
+```json
+{"t":"awayEndpoints","endpoints":["203.0.113.7:47824","[2001:db8::10]:47824"]}
+```
 
-While the `pcScreen` stream runs on Away, the PC caps it at 1280 pixels on the longest side, 15
-frames a second and an encoder target of 1.5 Mbit/s, whatever the request and the PC's settings
-allow. Both apps show the note "Away: lower quality, may use mobile data."
+The order is the PC's custom address if set, the router's public external IPv4 address and mapped
+port, then the PC's global non-temporary IPv6 addresses with port 47824. The PC uses Windows UPnP to
+map external TCP 47824 or a free external port to TCP 47824 on the PC. It refreshes the mapping while
+Away is on and removes it when Away is turned off or Duet exits. The phone saves the list per paired
+PC. Away off closes the listener and publishes an empty list. If the home address changes while the
+phone is away, it learns the new address the next time it connects at home.
+
+Pairing, discovery, Hands-free setup, USB and wireless scrcpy, and the phone update hand-off require
+a local route. The PC's own update check remains available. Control messages, streams and transfers
+use their usual authentication and protocol on Away. Video on Away is capped at 1280 pixels on the
+longest side, 30 frames a second and an encoder target of 3 Mbit/s. Audio keeps its normal format.
+
+Both apps show "Connected · Away" with "Directly over the internet. May use mobile data." The switch
+is "Away mode" with "Stay connected when the phone and PC are on different networks. Opens one port
+on your router."
 
 ## Discovery
 
 On Wi-Fi the PC sends `discover` to the broadcast address of every IPv4 interface that is up, every
 3 seconds, from an ephemeral port. It does so while it has no session, while its pairing view is
-open, and while its session runs over the relay or over Bluetooth and it is allowed to move to Wi-Fi. It does not probe when it
+open, and while its session runs over Away or over Bluetooth and it is allowed to move to Wi-Fi. It does not probe when it
 is set to connect over Bluetooth only:
 
 ```json
@@ -177,7 +179,7 @@ A paired PC opens every session with:
 
 `resume` is true from when the PC's user chose Connect until the phone answers `welcome` or the
 user disconnects again. The phone answers `rejected` (`reason`: `unknown-pc`, `bad-token`,
-`disconnected` while disconnected and `resume` is false (on the relay, unless the disconnect was
+`disconnected` while disconnected and `resume` is false (on Away, unless the disconnect was
 made on the PC and `resume` is true; see Disconnecting), or `malformed` for a first line of a known
 type that is missing a field) and closes, or:
 
@@ -187,17 +189,16 @@ type that is missing a field) and closes, or:
 
 followed by `bluetooth`, `settings` (the settings the phone owns), `battery`, `ringState` and
 `grants`, in that order, then `phoneInfo` and, when the phone wants agent updates, `beaconWatch`.
-The PC answers `welcome` with `screenState`, `audioState`, `pcRingState`, `pcInfo`, `beacon` (when
+The PC answers `welcome` with `awayEndpoints`, `screenState`, `audioState`, `pcRingState`, `pcInfo`, `beacon` (when
 there is something to say) and `settings` (the settings the PC owns). The phone holds one session at
-a time; a new authenticated session replaces the old one. That is how the PC moves from Bluetooth to
-Wi-Fi: it opens the Wi-Fi session first and lets go of the Bluetooth one when the phone answers
-`welcome`.
+a time. On a move to a preferred route, the PC opens the new session first and closes the previous
+one when the phone answers `welcome`.
 
 ## Heartbeat
 
 The PC sends `{"t":"ping"}` every 5 seconds and the phone answers `{"t":"pong"}`. The PC closes the
 session after 15 seconds without receiving anything (30 seconds over Bluetooth), and the phone
-after 15 seconds. On the relay route the PC pings every 45 seconds and both sides close after 105
+after 15 seconds. On the Away route the PC pings every 45 seconds and both sides close after 105
 seconds without receiving anything.
 
 ## Phone to PC
@@ -237,7 +238,7 @@ seconds without receiving anything.
 | `{"t":"pcRingState","ringing":true}` | Whether the PC is ringing. Sent after `welcome` and whenever it starts or stops |
 | `beacon`, `beaconResult` | The Beacon extension (see Beacon extension) |
 | `{"t":"unpair"}` | Forget this PC; the phone closes the session |
-| `{"t":"unpaired"}` | Phone to PC: the phone's user forgot this PC. Sent on the authenticated session just before the phone drops its trust and closes. The PC handles it like `rejected` / `unknown-pc`: it forgets the phone, stops every retry including the relay, and offers to pair again |
+| `{"t":"unpaired"}` | Phone to PC: the phone's user forgot this PC. Sent on the authenticated session just before the phone drops its trust and closes. The PC handles it like `rejected` / `unknown-pc`: it forgets the phone, stops every retry, and offers to pair again |
 | `{"t":"disconnect"}` | The PC's user disconnected; the phone closes the session (see Disconnecting) |
 | `{"t":"enableWirelessDebugging"}` / `{"t":"disableWirelessDebugging"}` | Only for the wireless debugging migration (see Wireless debugging migration) |
 
@@ -279,18 +280,16 @@ ignored.
 | `notifications.mirror` | PC | `true`, `false` | `true` |
 | `link.stopOnLock` | PC | `true`, `false` | `true` |
 | `link.away` | PC | `true`, `false` | `false` |
-| `link.relayUrl` | PC, never from the phone | Relay base URL or an empty string | `""` |
+| `link.awayAddress` | PC, never from the phone | Custom host name or IP address with optional port (defaults to 47824), or an empty string | `""` |
 | `phone.bankingSafe` | phone only | `true`, `false` | `true` |
 | `notification.quickAction` | phone | `"audio"`, `"screen"`, `"clipboard"`, `"ring"`, `"none"` | `"audio"` |
 
 `phone.bankingSafe` is announced in the phone's `settings` and is read-only on the PC. The phone
 ignores PC `setSetting` requests for this id.
 
-The phone learns these Away settings from the PC's `settings` message and remembers them for that
-PC. The PC ignores a `setSetting` for `link.relayUrl` from the phone, whatever its value: the
-address is written only on the PC's Settings page, so a paired phone cannot choose where the PC
-connects. `link.away` stays changeable from the phone. Without a relay address the Away switch is disabled. Relay URLs use `wss://`, with
-`ws://` accepted for loopback addresses and for `10.0.2.2` in debug builds of the phone app.
+The phone remembers `link.away` per paired PC and can change it from the phone, including while
+disconnected. The PC ignores a `setSetting` for `link.awayAddress` from the phone. The custom
+address is edited on the PC and included in the advertised endpoints.
 
 `notification.quickAction` is the button on the phone's own ongoing notification ("Notification
 button" in its Settings): Play audio, Show screen, Send clipboard or Ring PC. It is hidden while the
@@ -355,16 +354,14 @@ reconnecting, the phone answers `hello` and the first line of a stream with `rej
 - When the phone's user disconnects with no session open, its `announce` carries
   `"disconnected": true`. The PC learns it from the `rejected` / `disconnected` answer to its next
   `hello`, not from the flag.
-- Each device knows where the disconnect was made. A device stops dialling the relay only when the
-  disconnect was made on that device. When the other side disconnected, it keeps waiting in the
-  relay room, so Connect on the side that disconnected is enough. After a restart the PC no longer
-  knows which side disconnected; with Away on it then says "Connect on both devices while away."
-  and does not dial.
-- On the relay the phone refuses a `hello` with `rejected` / `disconnected` unless it is not
-  disconnected, or the disconnect was made on the PC and the `hello` carries `"resume": true`. An
-  accepted `hello` with `"resume": true`, on any route, clears the phone's flag. A PC that gets
-  `disconnected` while the phone's user disconnected treats it as "still disconnected on the phone"
-  and backs off calmly; it is not an error.
+- On Away the phone stops dialling when its user disconnected. When the PC disconnected, the phone
+  keeps dialling, and the PC refuses until its user connects again. When the phone reconnects after
+  its user disconnected, the PC accepts the new connection. After a restart the PC loses the
+  origin of a saved disconnect and says "Connect on both devices while away."
+- On Away the phone accepts a `hello` while disconnected only when the disconnect was made on the
+  PC and the `hello` carries `"resume": true`. An accepted `hello` with `"resume": true`, on any
+  route, clears the phone's flag.
+
 - PC Connect clears the PC's flag. Every `hello` then carries `"resume": true`, which clears the
   phone's flag, until the phone answers `welcome` or the PC's user disconnects again.
 - Phone Connect clears the phone's flag; its `announce` carries `"resume": true` until its next
@@ -374,8 +371,8 @@ reconnecting, the phone answers `hello` and the first line of a stream with `rej
 
 ## File transfers
 
-A transfer is its own TLS connection: to the session port on Wi-Fi, to the Duet transfer service
-over Bluetooth. The first line authenticates and says what follows:
+A transfer is its own TLS connection. It uses the session port on Wi-Fi, the Duet transfer service
+over Bluetooth or an Away pipe. The first line authenticates and says what follows:
 
 ```json
 {"t":"fileGet","pcId":"7f3c…","token":"<base64>","id":"c2…"}
@@ -401,7 +398,7 @@ Both sides give up on a transfer after 30 seconds without progress.
 
 Duet for Windows downloads each release from GitHub, checks every file against the SHA-256 in the
 asset's `digest`, and offers the phone app to the phone when it holds a verified APK newer than the
-`app` in `welcome`. Development builds (`0.0.0`) are never offered an update.
+`app` in `welcome`. The hand-off runs on a local route. Development builds (`0.0.0`) are never offered an update.
 
 | Direction | Message | Meaning |
 | :--- | :--- | :--- |
@@ -415,32 +412,30 @@ installing.
 
 ## Streams
 
-A stream is its own TLS connection for live media. This section describes the three phone-to-PC
-kinds, which use Wi-Fi. The kinds implemented here are
-`camera`, `screen` and `audio` (see Camera stream, Screen stream and Audio stream), and the phone
-runs at most one stream of each kind at a time. A fourth kind, `pcScreen`, carries media from the PC
-to the phone (see PC screen stream) and has its own rules, including its use of the relay. The PC opens a stream to the session port, at the
-address of its current session, and only while that session runs over Wi-Fi: there are no streams
-over Bluetooth. Both sides set TCP no-delay on the connection, the phone holds a Wi-Fi lock while a
-stream runs, and neither side sends `ping` on it.
+A stream is its own TLS connection for live media. The phone-to-PC kinds are `camera`, `screen`
+and `audio`. The phone runs at most one of each at a time. A fourth kind, `pcScreen`, carries
+video from the PC to the phone (see PC screen stream). On Wi-Fi the PC opens streams at the session
+address and port. On Away it requests a pipe. Bluetooth has no TLS media streams. Both sides set
+TCP no-delay and neither sends `ping` on the stream.
 
-On Away, the PC refuses these three streams locally with `needs-wifi`. When opening an allowed
-stream, the PC generates a fresh room from 32 cryptographically random bytes encoded as lowercase
-hexadecimal, sends the request on the control session and joins the room as `pc`:
+### Away pipes
+
+For each stream or transfer, the PC creates a fresh 32-byte random id and sends it as 64 lowercase
+hexadecimal characters on the Away control session:
 
 ```json
-{"t":"relayPipe","room":"<64 hex>","stream":"pcScreen"}
-{"t":"relayPipeRefused","room":"<64 hex>","reason":"needs-local"}
+{"t":"awayPipe","id":"<64 hex>","for":"pcScreen"}
+{"t":"awayPipeRefused","id":"<64 hex>","reason":"unavailable"}
 ```
 
-The phone joins as `phone` for an allowed stream, splices the pipe to its local TLS server and
-checks the stream's normal authenticated first line against the request. It sends
-`relayPipeRefused` on the control session for an unsupported stream. Both sides wait for the
-relay's ready frame before starting TLS in the new room. The phone accepts a `relayPipe` only when
-it has no pipe outstanding and its PC screen feature holds an approved request that has not joined a
-stream yet; otherwise it answers `relayPipeRefused` with `unavailable`, which the PC reports as
-`unavailable`. A stream pipe waits 30 seconds for its peer; the control room keeps its long wait. The
-PC forgets a pipe when its stream closes. Extra pipes close with the control route.
+`for` is the type of the normal first line, such as `screen`, `pcScreen`, `filePut` or `mediaGet`.
+The PC waits up to 30 seconds for a preface of kind 1 with that id. The phone tries the endpoints
+in order. It accepts requests from a live authenticated Away control session for that PC and checks
+the first line on the pipe against the announced type and the ordinary Wi-Fi rules. An unsupported,
+unavailable or unapproved request gets `awayPipeRefused` on the control session with its id and
+reason. A PC screen pipe still requires an approved request that has not joined its stream. The PC
+stops waiting when the request is refused, the session closes, or the route moves. Pipe ids are
+single use.
 
 The first line authenticates like a file transfer, and its type names the kind of stream:
 
@@ -482,7 +477,7 @@ Then it writes exactly one of `{"t":"streamReady",…}`, whose other fields belo
 | Reason | Meaning |
 | :--- | :--- |
 | `needs-wifi` | The connection came through one of the phone's Bluetooth pipes (a stream of the legacy kinds) |
-| `needs-stream-route` | The same for a `pcScreen` stream: the connection's route cannot carry streams, a relay pipe is old or unmatched, or a local stream arrives while the control session is on the relay |
+| `needs-stream-route` | The same for a `pcScreen` stream: the connection's route cannot carry streams, an Away pipe is old or unmatched, or a local stream arrives while the control session is on Away |
 | `disconnected` | The phone's user has disconnected (see Disconnecting) |
 | `no-session` | The phone has no session with this PC right now |
 | `busy` | The phone already runs a stream of this kind, for this PC or another |
@@ -923,7 +918,7 @@ leaves the setup over a USB cable.
 ## Beacon extension
 
 Beacon is a separate app that runs Claude agents on the PC. With the extension on, Duet for Windows
-relays a reduced view of Beacon to the paired phone over the session, on Wi-Fi or Bluetooth. It is
+sends a reduced view of Beacon to the paired phone over the session, on Wi-Fi, Bluetooth or Away. It is
 off by default and only the PC's person can switch it on, under Settings › Extensions; the phone
 cannot. Duet for Windows talks to Beacon only through Beacon's local control pipe, with the token
 Beacon writes to `%LOCALAPPDATA%\Beacon\endpoint`; it never sends or logs that token.
@@ -957,7 +952,7 @@ PC to phone:
 differs from the last one, and once after `welcome`. With `available:false`, `reason` is `off`,
 `not-installed` or `not-running`. A pending request's `kind` is `tool`, `question` or `plan`;
 questions carry `questions`, each with `question`, `options` and `multi`, and plans carry `plan`.
-Fields Beacon leaves empty are left out. The PC caps what it relays: 50 sessions and 50 pending
+Fields Beacon leaves empty are left out. The PC caps what it sends: 50 sessions and 50 pending
 requests; 1 KiB for titles, projects, activities, previews, folders and question texts; 16 KiB for
 a last message; 256 bytes for tool names and option labels; 8 questions with 12 options each; and
 64 KiB for a pending request with its plan.
@@ -985,7 +980,10 @@ repeats. The phone checks and caps everything the PC sends and answers an empty 
 when Android's permission for that module is missing; the first such request shows the
 permission prompt on the phone, with one sentence of why.
 
-Every transfer connection (`fileGet`, `filePut`, `appUpdateGet`, `mediaGet`, `fsGet`, `fsPut`) is refused with `{"t":"rejected","reason":"disconnected"}` or `"no-session"` unless that PC has the current session, as for streams. Transfers can use Bluetooth. On Away, the PC refuses them locally with `needs-local` before opening a connection. The phone drops, and logs, any message of its own that would not fit on one line.
+Every transfer connection (`fileGet`, `filePut`, `appUpdateGet`, `mediaGet`, `fsGet`, `fsPut`) is
+refused with `{"t":"rejected","reason":"disconnected"}` or `"no-session"` unless that PC has the current
+session. Transfers use Wi-Fi, Bluetooth or Away pipes. The update transfer `appUpdateGet` uses Wi-Fi
+or Bluetooth. The phone drops and logs any message of its own that would not fit on one line.
 
 Transfers that return bytes (`mediaGet`, `fsGet`) answer with one JSON line `{"size":N,"mime":"…"}`
 or `{"error":"…"}`, then exactly `size` bytes. Caps: thumbnails 256 KiB (JPEG, 256 px), full images

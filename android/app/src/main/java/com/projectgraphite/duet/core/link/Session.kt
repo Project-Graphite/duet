@@ -31,19 +31,21 @@ internal class Session(private val socket: SSLSocket, private val output: Output
     private val pipesJob = Job(scope.coroutineContext[Job])
     private val pipes = CoroutineScope(scope.coroutineContext + pipesJob)
 
-    private val pipeRooms = ConcurrentHashMap<String, Job>()
+    private val pipeJobs = ConcurrentHashMap<String, Pair<String, Job>>()
 
-    val hasPipe get() = pipeRooms.isNotEmpty()
-
-    fun openPipe(room: String, bridge: suspend () -> Unit) {
-        if (pipeRooms.containsKey(room)) return
+    fun openPipe(id: String, type: String, bridge: suspend () -> Unit): Job? {
         val pipe = pipes.launch(start = CoroutineStart.LAZY) { bridge() }
-        pipeRooms[room] = pipe
-        pipe.invokeOnCompletion { pipeRooms.remove(room, pipe) }
+        val opening = type to pipe
+        if (pipeJobs.size >= AWAY_MAX_PIPES || pipeJobs.putIfAbsent(id, opening) != null) {
+            pipe.cancel()
+            return null
+        }
+        pipe.invokeOnCompletion { pipeJobs.remove(id, opening) }
         pipe.start()
+        return pipe
     }
 
-    fun cancelPipes() = pipeRooms.values.forEach { it.cancel() }
+    fun cancelPipes(type: String) = pipeJobs.values.filter { it.first == type }.forEach { it.second.cancel() }
 
     val endedBy: String? get() = cause.get()
 

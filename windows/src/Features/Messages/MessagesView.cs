@@ -56,10 +56,7 @@ namespace Duet
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Border Background='{DynamicResource SurfaceOverlay}' CornerRadius='10' MinWidth='160' MinHeight='120' Margin='0,0,0,4' HorizontalAlignment='Left'>
-                      <Grid>
-                        <Image Source='{Binding Picture}' MaxWidth='260' MaxHeight='260' Stretch='Uniform'/>
-                        <TextBlock Text='{Binding Availability}' VerticalAlignment='Center' Margin='10'/>
-                      </Grid>
+                    <Image Source='{Binding Picture}' MaxWidth='260' MaxHeight='260' Stretch='Uniform'/>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -217,7 +214,6 @@ namespace Duet
         public override void Render()
         {
             var connected = Link.IsConnected;
-            foreach (var part in messages.Messages.SelectMany(message => message.Pictures)) part.ApplyRoute(Link.OverRelay);
             var open = messages.OpenAddress != null;
             narrow = ActualWidth > 0 && ActualWidth < NarrowWidth;
             var listShown = !narrow || !open;

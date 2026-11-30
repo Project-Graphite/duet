@@ -70,7 +70,7 @@ namespace Duet
 
         public Announce Ask(Route route, string pinnedFingerprint)
         {
-            if (route.Kind == RouteKind.Relay) throw new IOException("Discovery needs a local connection");
+            if (route.Kind == RouteKind.Away) throw new IOException("Discovery needs a local connection");
             using (var channel = TlsChannel.Open(route, Route.SessionService, pinnedFingerprint, 4000))
             {
                 channel.Stream.ReadTimeout = 10000;

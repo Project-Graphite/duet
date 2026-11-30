@@ -1,7 +1,5 @@
 package com.projectgraphite.duet.feature.photos
 
-import com.projectgraphite.duet.core.RouteKind
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -88,15 +86,10 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
 
     override fun receive(type: String, body: JsonObject) {
         val linkScope = scope ?: return
-        val away = host.connectedRoute.value == RouteKind.Relay
-        if (!away && !allowed()) asked.value = true
+        if (!allowed()) asked.value = true
         when (type) {
             "photos" -> {
                 val request = body.decode<PhotosRequest>()
-                if (away) {
-                    host.post(PhotoList(request.request, emptyList(), error = "needs-local"))
-                    return
-                }
                 val after = request.cursor?.let(PageCursor::parse)
                 if (request.cursor != null && after == null) {
                     host.post(PhotoList(request.request, emptyList(), error = "invalid"))
@@ -109,7 +102,7 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
             }
             "photoDelete" -> {
                 val request = body.decode<PhotoDelete>()
-                linkScope.launch { host.post(if (away) PhotoResult(request.request, false, "needs-local") else delete(request)) }
+                linkScope.launch { host.post(delete(request)) }
             }
         }
     }
@@ -124,14 +117,13 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
             card = FeatureCard(
                 "Photos",
                 when {
-                    link.away -> NEEDS_LOCAL
                     !allowed -> "Needs access"
                     partial() -> "Selected photos only"
                     link.state != LinkState.Connected -> "Not connected"
                     else -> "Shared with your PC"
                 },
-                if (allowed && link.state == LinkState.Connected && !link.away) Tone.Live else Tone.Calm,
-                detail = "Your PC shows recent photos and screenshots and can save or delete them. Photos stay on this phone until your PC asks for one.".takeUnless { link.away },
+                if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
+                detail = "Your PC shows recent photos and screenshots and can save or delete them. Photos stay on this phone until your PC asks for one.",
             ),
             needs = listOf(Need("Photos", "Lets your PC show this phone's recent photos and screenshots.", PERMISSIONS, onFirstUse = true, wanted = wanted && !allowed)),
         )
@@ -162,7 +154,6 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
     private fun latest() = list(null, 1).first.firstOrNull()
 
     private fun announceNewest() {
-        if (host.connectedRoute.value == RouteKind.Relay) return
         if (!allowed() || host.status.value.state != LinkState.Connected) return
         val photo = latest() ?: return
         val id = photo.id.toLong()

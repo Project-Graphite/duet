@@ -7,10 +7,14 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.DisplayMetrics
 import android.view.Display
+import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.capture.ScreenCapture
+import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_FPS
+import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_SIDE
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.media.VideoEncoder
 import com.projectgraphite.duet.core.media.VideoSize
+import com.projectgraphite.duet.core.media.fitVideo
 import com.projectgraphite.duet.core.protocol.BitrateControl
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +61,7 @@ class ScreenSession(
         val refresh = display.supportedModes.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
             .maxOf { it.refreshRate }.roundToInt()
         fps = min(request.fps, refresh)
+        if (stream.route == RouteKind.Away) fps = fps.coerceAtMost(AWAY_MAX_VIDEO_FPS)
         val surface = next.configure(fitted, fps, bitrate, REPEAT_MICROS) ?: return false
         stream.ready(ScreenReady("h264", fitted.width, fitted.height, fps, controlActive, refresh))
         next.start()
@@ -115,7 +120,11 @@ class ScreenSession(
     private fun fit(display: Display, encoder: VideoEncoder): VideoSize {
         val real = Point().also(display::getRealSize)
         val video = encoder.capabilities.videoCapabilities!!
-        return fitScreen(VideoSize(real.x, real.y), request.maxSize, max(video.widthAlignment, video.heightAlignment))
+        return fitVideo(
+            VideoSize(real.x, real.y),
+            if (stream.route == RouteKind.Away) request.maxSize.coerceAtMost(AWAY_MAX_VIDEO_SIDE) else request.maxSize,
+            max(video.widthAlignment, video.heightAlignment),
+        )
     }
 
     @Suppress("DEPRECATION")

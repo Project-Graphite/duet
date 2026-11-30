@@ -489,6 +489,8 @@ namespace Duet.E2E
                     && old.HandsFreePhones != null && old.HandsFreePhones.Count == 0, "every setting of a settings.json from before the split to load unchanged, with no phone set up");
                 File.WriteAllText(file, "{\"AudioOver\":0}");
                 Expect(Settings.Load().AudioOver == AudioOver.WiFi, "the old Wi-Fi or USB audio value to mean the Wi-Fi stream");
+                File.WriteAllText(file, "{\"Away\":true,\"RelayUrl\":\"wss://retired.example\"}");
+                Expect(Settings.Load().Away && Settings.Load().AwayAddress == "", "an upgraded Away switch to retain its value with no custom address");
             }
             finally
             {

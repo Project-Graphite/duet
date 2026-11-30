@@ -32,7 +32,7 @@ namespace Duet
             }
         }
 
-        public static string Fetch(PairedPhone phone, string pcId, Route route, string id, string name, long size)
+        public static string Fetch(PairedPhone phone, string pcId, Func<TlsChannel> open, string id, string name, long size)
         {
             lock (OneAtATime)
             {
@@ -44,7 +44,7 @@ namespace Duet
                 try
                 {
                     using (file)
-                    using (var channel = TlsChannel.OpenTransfer(phone, route))
+                    using (var channel = open())
                     {
                         channel.WriteLine(Json.Message("fileGet", "pcId", pcId, "token", phone.Token, "id", id));
                         var buffer = new byte[81920];
@@ -70,12 +70,12 @@ namespace Duet
             }
         }
 
-        public static string Send(PairedPhone phone, string pcId, Route route, string path)
+        public static string Send(PairedPhone phone, string pcId, Func<TlsChannel> open, string path)
         {
             lock (OneAtATime)
             {
                 var info = new FileInfo(path);
-                using (var channel = TlsChannel.OpenTransfer(phone, route))
+                using (var channel = open())
                 {
                     channel.WriteLine(Json.Message("filePut", "pcId", pcId, "token", phone.Token, "name", info.Name, "size", info.Length, "mime", System.Web.MimeMapping.GetMimeMapping(info.Name)));
                     using (var file = info.OpenRead()) file.CopyTo(channel.Stream, 81920);

@@ -62,7 +62,7 @@ namespace Duet.E2E
             ShowRail(window, 1024);
         }
 
-        async Task RenderRelaySettings(string state, string address, bool open = false)
+        async Task RenderAwaySettings(string state, string address, bool open = false)
         {
             layoutFailures.Clear();
             try
@@ -75,11 +75,11 @@ namespace Duet.E2E
                     {
                         Navigate(window, "Settings");
                         await Task.Yield();
-                        if (address != null) OnPage<TextBox>(window, "RelayAddress").Text = address;
-                        if (open) OnPage<Expander>(window, "RelayDisclosure").IsExpanded = true;
-                        Snapshot(window, "relay-settings-" + state + "-" + theme + "-1024", 1024, 768);
-                        if (theme == "dark") Snapshot(window, "relay-settings-" + state + "-" + theme + "-760", 760, 768);
-                        CheckLayout(window, "Settings relay " + state, theme);
+                        if (address != null) OnPage<TextBox>(window, "AwayAddress").Text = address;
+                        if (open) OnPage<Expander>(window, "AwayDisclosure").IsExpanded = true;
+                        Snapshot(window, "away-settings-" + state + "-" + theme + "-1024", 1024, 768);
+                        if (theme == "dark") Snapshot(window, "away-settings-" + state + "-" + theme + "-760", 760, 768);
+                        CheckLayout(window, "Settings Away " + state, theme);
                     }
                     finally
                     {
