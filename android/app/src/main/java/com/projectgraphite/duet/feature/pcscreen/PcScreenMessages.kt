@@ -15,6 +15,7 @@ internal data class PcScreenState(
     val monitors: List<PcMonitor> = emptyList(),
     val request: Long? = null,
     val error: String? = null,
+    val elevated: Boolean = false,
 )
 
 @Serializable
@@ -52,6 +53,9 @@ internal data class PcScreenReady(val t: String = "streamReady")
 
 @Serializable
 internal data class PcScreenKeyframe(val t: String = "keyframe")
+
+@Serializable
+internal data class PcSas(val t: String = "sas")
 
 @Serializable
 internal data class PcCursorMode(val local: Boolean, val t: String = "cursor")

@@ -49,6 +49,7 @@ Get-ChildItem (Join-Path $unpacked "scrcpy-win64-v$scrcpyVersion") -File | Where
 if (-not $SkipNative) { & (Join-Path $PSScriptRoot "native\build.ps1") -Version $Version }
 $native = Join-Path $PSScriptRoot "native\bin"
 Copy-Item (Join-Path $native "DuetMedia.dll") $out
+Copy-Item (Join-Path $native "DuetService.exe"), (Join-Path $native "DuetDesktopHost.exe") $out
 New-Item -ItemType Directory -Force (Join-Path $out "camera") | Out-Null
 Copy-Item (Join-Path $native "DuetCamera.dll") (Join-Path $out "camera")
 $legal = Join-Path $out "legal"
@@ -56,7 +57,7 @@ New-Item -ItemType Directory -Force $legal | Out-Null
 $repository = Split-Path $PSScriptRoot
 "LICENSE", "NOTICE", "PRIVACY.md", "TERMS.md" | ForEach-Object { Copy-Item (Join-Path $repository $_) $legal }
 Copy-Item (Join-Path $repository "legal\*") $legal
-Write-Output "Built $out (Duet.exe $Version, DuetMedia.dll, camera\DuetCamera.dll and scrcpy $scrcpyVersion in engine)"
+Write-Output "Built $out (Duet.exe $Version, DuetMedia.dll, DuetService.exe, DuetDesktopHost.exe, camera\DuetCamera.dll and scrcpy $scrcpyVersion in engine)"
 
 if ($Setup) {
     $iscc = @(

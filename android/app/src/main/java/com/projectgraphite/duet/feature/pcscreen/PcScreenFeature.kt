@@ -51,6 +51,7 @@ internal data class PcScreenStatus(
     val away: Boolean = false,
 ) {
     val monitors get() = advertisement?.monitors.orEmpty()
+    val elevated get() = advertisement?.elevated == true
 }
 
 internal class PcScreenAuthorization(val peer: Session, val monitor: PcMonitor, private val pairing: String) {
@@ -233,6 +234,11 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         val viewing = current?.takeIf { it.owner === owner } ?: return
         val outbox = viewing.outbox ?: return
         if (status.value.showing && !outbox.offer(line)) lost(notifyPc = true)
+    }
+
+    @Synchronized
+    fun sas(owner: Any) {
+        if (status.value.elevated) send(owner, PcSas())
     }
 
     @Synchronized

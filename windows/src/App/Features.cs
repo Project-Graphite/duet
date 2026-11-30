@@ -14,7 +14,7 @@ namespace Duet
                 {
                     new StatusFeature(link),
                     new ScreenFeature(link),
-                    new PcScreenFeature(link, NativeMedia.Headless ? pcScreenHost : new WindowsPcScreenHost()),
+                    new PcScreenFeature(link, NativeMedia.Headless ? pcScreenHost : ServicePcScreenHost.Windows(new WindowsPcScreenHost())),
                     new AudioFeature(link),
                     new MediaFeature(link),
                     new CameraFeature(link)

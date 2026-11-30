@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -46,6 +47,7 @@ namespace Duet
         const int AwayFps = 15;
         const int AwayBitrate = 1500000;
         readonly IPcScreenHost host;
+        readonly IPcScreenService service;
         readonly DispatcherTimer desktopWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         PcScreenMonitor[] monitors = new PcScreenMonitor[0];
         Session current;
@@ -60,6 +62,7 @@ namespace Duet
         public PcScreenFeature(PhoneLink link, IPcScreenHost host) : base(link)
         {
             this.host = host;
+            service = host as IPcScreenService;
             Fps = link.Share("pcScreen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.PcScreenFps),
                 value => Save(() => link.Settings.PcScreenFps = value.ToString()));
             Size = link.Share("pcScreen.size", StreamQuality.AcceptsSize, () => StreamQuality.Stored(link.Settings.PcScreenSize),
@@ -102,6 +105,10 @@ namespace Duet
         public override bool Active => State == StreamState.On;
         public override bool HoldsRoute => current != null;
         public bool Enabled => Link.Phone?.PcScreenAllowed == true;
+        public bool CanSetElevated => service?.Installed == true;
+        public bool Elevated => service?.Enabled == true;
+        public bool ChangingElevated { get; private set; }
+        bool ElevatedNow => current?.Elevated ?? service?.Available == true;
         public StreamState State { get; private set; }
         public override string Status => error == null || !Enabled
             ? State == StreamState.On ? Link.Phone?.Name + " is viewing this PC" : State == StreamState.Connecting ? "Connecting…" : Enabled ? "Ready" : "Off"
@@ -123,17 +130,32 @@ namespace Duet
             else Stop(current, "disabled");
         }
 
+        public async void SetElevated(bool enabled)
+        {
+            if (!CanSetElevated || !Enabled || ChangingElevated || enabled == Elevated) return;
+            ChangingElevated = true;
+            Stop(current, "stopped-on-pc");
+            Notify();
+            try { await Task.Run(() => service.SetEnabled(enabled)); }
+            finally
+            {
+                ChangingElevated = false;
+                RefreshMonitors();
+            }
+        }
+
         void Save(Action change)
         {
             change();
             Link.Settings.Save();
         }
 
-        string DesktopError() => locked || sleeping ? "locked" : host?.DesktopError();
+        string DesktopError() => sleeping || (locked && !ElevatedNow) ? "locked" : ElevatedNow ? null : host?.DesktopError();
 
         void RefreshMonitors()
         {
-            monitors = Enabled && DesktopError() == null ? host?.Monitors() ?? new PcScreenMonitor[0] : new PcScreenMonitor[0];
+            monitors = !Enabled || DesktopError() != null ? new PcScreenMonitor[0] :
+                locked && ElevatedNow ? monitors : host?.Monitors() ?? new PcScreenMonitor[0];
             var session = current;
             if (session != null)
             {
@@ -152,6 +174,7 @@ namespace Duet
             if (Link.IsConnected)
             {
                 var message = Json.Message("pcScreenState", "enabled", Enabled, "state", State.ToString().ToLowerInvariant());
+                if (Enabled && ElevatedNow) message["elevated"] = true;
                 if (Enabled) message["monitors"] = monitors.Select(monitor => new
                 {
                     id = monitor.Id, name = monitor.Name, width = monitor.Width, height = monitor.Height, primary = monitor.Primary
@@ -181,7 +204,7 @@ namespace Duet
             var maxSize = message.Int("maxSize", 2, 8192);
             var maxFps = message.Int("maxFps", 1, 120);
             error = !Enabled ? "disabled" : !Link.HasStreamRoute ? "needs-stream-route" :
-                host == null ? "unavailable" : DesktopError() ?? (monitor == null ? "monitor-lost" :
+                host == null || ChangingElevated ? "unavailable" : DesktopError() ?? (monitor == null ? "monitor-lost" :
                 !maxSize.HasValue || !maxFps.HasValue ? "unavailable" : null);
             if (error != null)
             {
@@ -279,6 +302,7 @@ namespace Duet
 
             public readonly long Request;
             public readonly PcScreenMonitor Monitor;
+            public readonly bool Elevated;
             public readonly OutgoingVideoStream Stream = new OutgoingVideoStream();
             public IDisposable Indicator;
 
@@ -287,6 +311,7 @@ namespace Duet
                 Request = request;
                 Monitor = monitor;
                 this.isCurrent = isCurrent;
+                Elevated = sink is IPcScreenSas;
                 input = new PcScreenInput(sink);
             }
 

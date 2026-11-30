@@ -11,6 +11,17 @@ import org.junit.Test
 
 class PcScreenMessagesTest {
     @Test
+    fun elevatedDefaultsOffAndSasHasOnlyItsType() {
+        val (_, normal) = requireNotNull(parseMessage("""{"t":"pcScreenState","enabled":true,"state":"idle"}"""))
+        val (_, elevated) = requireNotNull(parseMessage("""{"t":"pcScreenState","enabled":true,"state":"on","elevated":true}"""))
+        assertEquals(false, normal.decode<PcScreenState>().elevated)
+        assertTrue(elevated.decode<PcScreenState>().elevated)
+        val (type, sas) = requireNotNull(parseMessage(DuetJson.encodeToString(PcSas())))
+        assertEquals("sas", type)
+        assertEquals(setOf("t"), sas.keys)
+    }
+
+    @Test
     fun startAndStopHaveTheSpecifiedFields() {
         val (startType, start) = requireNotNull(parseMessage(DuetJson.encodeToString(PcScreenStart(7, "1", 1920, 60))))
         val (stopType, stop) = requireNotNull(parseMessage(DuetJson.encodeToString(PcScreenStop(7))))

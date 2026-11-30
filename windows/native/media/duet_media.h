@@ -26,6 +26,10 @@ enum {
 };
 
 enum {
+    DUET_DESKTOP_SECURE = 1
+};
+
+enum {
     DUET_VIDEO_SHOW_INACTIVE = 1,
     DUET_VIDEO_HIDDEN = 2
 };
@@ -89,6 +93,8 @@ DUET_MEDIA_API int32_t DuetDesktopMonitors(DuetDesktopMonitorCallback callback);
 DUET_MEDIA_API int32_t DuetDesktopStatus(const DuetDesktopMonitor* monitor);
 DUET_MEDIA_API int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
     DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture);
+DUET_MEDIA_API int32_t DuetDesktopStartEx(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
+    uint32_t flags, DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture);
 DUET_MEDIA_API void DuetDesktopKeyFrame(DuetDesktopCapture* capture);
 DUET_MEDIA_API void DuetDesktopLocalCursor(DuetDesktopCapture* capture, int32_t local);
 DUET_MEDIA_API void DuetDesktopStop(DuetDesktopCapture* capture);

@@ -71,6 +71,8 @@ Source: "{#SourceDir}\DuetMedia.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs
 Source: "{#SourceDir}\camera\DuetCamera.dll"; DestDir: "{app}\camera"; Tasks: camera; Flags: ignoreversion regserver
 Source: "{#SourceDir}\legal\*"; DestDir: "{app}\legal"; Flags: ignoreversion
+Source: "{#SourceDir}\DuetService.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\DuetDesktopHost.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AssetDir}\phone-qr.bmp"; Flags: dontcopy
 
 [InstallDelete]
@@ -85,12 +87,16 @@ Name: "{autodesktop}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android p
 
 [Run]
 Filename: "{app}\Duet.exe"; Parameters: "--remove-per-user-install"; Flags: runasoriginaluser
+Filename: "{app}\DuetService.exe"; Parameters: "--install"; Flags: runhidden
 Filename: "{app}\Duet.exe"; Parameters: "--start-at-sign-in"; Tasks: startup; Flags: runasoriginaluser
 Filename: "{app}\Duet.exe"; Description: "Open Duet"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Duet.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [UninstallDelete]
 Type: files; Name: "{userstartup}\Duet.lnk"
+
+[UninstallRun]
+Filename: "{app}\DuetService.exe"; Parameters: "--uninstall"; RunOnceId: "DuetServiceUninstall"; Flags: runhidden
 
 [Code]
 const
@@ -180,6 +186,8 @@ var
 begin
   Result := True;
   if not DirExists(ExpandConstant('{app}')) then Exit;
+  if FileExists(ExpandConstant('{app}\DuetService.exe')) then
+    Exec(ExpandConstant('{app}\DuetService.exe'), '--stop', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
   if FileExists(ExpandConstant('{app}\Duet.exe')) then
   begin
     Exec(ExpandConstant('{app}\Duet.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
