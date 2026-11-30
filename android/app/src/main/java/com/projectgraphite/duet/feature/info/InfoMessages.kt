@@ -1,6 +1,33 @@
 package com.projectgraphite.duet.feature.info
 
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
+
+@Serializable
+data class PcBattery(val level: Int, val charging: Boolean) {
+    init {
+        if (level !in 0..100) throw SerializationException("battery level out of range")
+    }
+}
+
+@Serializable
+data class PcStatus(
+    val locked: Boolean,
+    val idleSeconds: Long,
+    val cpu: Int,
+    val memoryUsed: Long,
+    val memoryTotal: Long,
+    val diskFree: Long,
+    val diskTotal: Long,
+    val battery: PcBattery? = null,
+    val network: String,
+) {
+    init {
+        if (idleSeconds !in 0..MAX_IDLE_SECONDS || cpu !in 0..100 || memoryUsed !in 0..memoryTotal || diskFree !in 0..diskTotal) throw SerializationException("status out of range")
+    }
+}
+
+private const val MAX_IDLE_SECONDS = 315_360_000L
 
 @Serializable
 data class PhoneBattery(val level: Int, val charging: Boolean, val temperature: Double, val health: String)

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -11,6 +12,7 @@ namespace Duet
     static class ClipboardText
     {
         const int Attempts = 10;
+        const uint Bitmap = 2;
         const uint DeviceIndependentBitmap = 8;
 
         static readonly uint PngFormat = RegisterClipboardFormat("PNG");
@@ -38,8 +40,13 @@ namespace Duet
         [DllImport("kernel32.dll")]
         static extern UIntPtr GlobalSize(IntPtr memory);
 
-        static readonly uint Excluded = RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing");
-        static readonly uint[] Permissions = { RegisterClipboardFormat("CanIncludeInClipboardHistory"), RegisterClipboardFormat("CanUploadToCloudClipboard") };
+        static readonly string[] PrivacyFormats = { "ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory", "CanUploadToCloudClipboard" };
+        static readonly uint[] PrivacyIds = PrivacyFormats.Select(RegisterClipboardFormat).ToArray();
+
+        public static void MarkPrivate(DataObject data)
+        {
+            foreach (var format in PrivacyFormats) data.SetData(format, new MemoryStream(new byte[4]), false);
+        }
 
         public static void Watch(Action copied)
         {
@@ -56,6 +63,7 @@ namespace Duet
             var data = GetClipboardData(format);
             if (data == IntPtr.Zero || (ulong)GlobalSize(data) < 4) return false;
             var pointer = GlobalLock(data);
+            if (pointer == IntPtr.Zero) return false;
             try
             {
                 return Marshal.ReadInt32(pointer) == 0;
@@ -66,8 +74,11 @@ namespace Duet
             }
         }
 
-        static T Shareable<T>(uint[] formats, Func<T> read) where T : class
+        public static bool TryGet(out string text, out BitmapSource image, out bool isPrivate, bool includeImage = true)
         {
+            text = "";
+            image = null;
+            isPrivate = false;
             for (int attempt = 0; attempt < Attempts; attempt++)
             {
                 if (!OpenClipboard(Owner.Handle))
@@ -77,16 +88,31 @@ namespace Duet
                 }
                 try
                 {
-                    if (IsClipboardFormatAvailable(Excluded) || Permissions.Any(format => IsClipboardFormatAvailable(format) && Forbidden(format)) || !formats.Any(IsClipboardFormatAvailable)) return null;
-                    return read();
+                    isPrivate = IsClipboardFormatAvailable(PrivacyIds[0]) || PrivacyIds.Skip(1).Any(format => IsClipboardFormatAvailable(format) && Forbidden(format));
+                    text = ReadText();
+                    if (includeImage && text.Length == 0) image = ReadImage();
+                    return true;
                 }
                 finally
                 {
                     CloseClipboard();
                 }
             }
-            Log.Write("clipboard stayed busy while watching");
-            return null;
+            Log.Write("clipboard stayed busy while reading");
+            return false;
+        }
+
+        static BitmapSource ReadImage()
+        {
+            var image = IsClipboardFormatAvailable(PngFormat) ? ClipboardImage.TryDecode(Bytes(PngFormat)) : null;
+            if (image == null && IsClipboardFormatAvailable(DeviceIndependentBitmap))
+                image = ClipboardImage.TryDecode(ClipboardImage.FromDib(Bytes(DeviceIndependentBitmap)));
+            if (image != null) return image;
+            var bitmap = GetClipboardData(Bitmap);
+            if (bitmap == IntPtr.Zero) return null;
+            image = new WriteableBitmap(Imaging.CreateBitmapSourceFromHBitmap(bitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()));
+            image.Freeze();
+            return image;
         }
 
         static byte[] Bytes(uint format)
@@ -94,6 +120,7 @@ namespace Duet
             var data = GetClipboardData(format);
             if (data == IntPtr.Zero) return new byte[0];
             var pointer = GlobalLock(data);
+            if (pointer == IntPtr.Zero) return new byte[0];
             try
             {
                 var bytes = new byte[(int)GlobalSize(data)];
@@ -106,11 +133,12 @@ namespace Duet
             }
         }
 
-        public static string TryGetShareable() => Shareable(new[] { UnicodeText }, () =>
+        static string ReadText()
         {
             var data = GetClipboardData(UnicodeText);
-            if (data == IntPtr.Zero) return null;
+            if (data == IntPtr.Zero) return "";
             var pointer = GlobalLock(data);
+            if (pointer == IntPtr.Zero) return "";
             try
             {
                 return Marshal.PtrToStringUni(pointer);
@@ -119,9 +147,7 @@ namespace Duet
             {
                 GlobalUnlock(data);
             }
-        });
-
-        public static BitmapSource TryGetShareableImage() => Shareable(new[] { PngFormat, DeviceIndependentBitmap }, () => ClipboardImage.TryDecode(IsClipboardFormatAvailable(PngFormat) ? Bytes(PngFormat) : ClipboardImage.FromDib(Bytes(DeviceIndependentBitmap))));
+        }
 
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool OpenClipboard(IntPtr window);
@@ -147,7 +173,7 @@ namespace Duet
         [DllImport("kernel32.dll")]
         static extern IntPtr GlobalFree(IntPtr memory);
 
-        public static bool TrySet(string text)
+        public static bool TrySet(string text, bool isPrivate = false)
         {
             for (int attempt = 0; attempt < Attempts; attempt++)
             {
@@ -158,15 +184,11 @@ namespace Duet
                 }
                 try
                 {
-                    EmptyClipboard();
-                    var memory = GlobalAlloc(Moveable, (UIntPtr)((text.Length + 1) * 2));
-                    var pointer = GlobalLock(memory);
-                    Marshal.Copy(text.ToCharArray(), 0, pointer, text.Length);
-                    Marshal.WriteInt16(pointer, text.Length * 2, 0);
-                    GlobalUnlock(memory);
-                    if (SetClipboardData(UnicodeText, memory) != IntPtr.Zero) return true;
-                    GlobalFree(memory);
-                    return false;
+                    if (!EmptyClipboard()) return false;
+                    if (isPrivate && !PrivacyIds.All(format => Place(format, new byte[4]))) return false;
+                    var bytes = new byte[(text.Length + 1) * 2];
+                    Buffer.BlockCopy(text.ToCharArray(), 0, bytes, 0, text.Length * 2);
+                    return Place(UnicodeText, bytes);
                 }
                 finally
                 {
@@ -177,21 +199,21 @@ namespace Duet
             return false;
         }
 
-        public static string TryGet()
+        static bool Place(uint format, byte[] bytes)
         {
-            for (int attempt = 0; attempt < Attempts; attempt++)
+            var memory = GlobalAlloc(Moveable, (UIntPtr)bytes.Length);
+            if (memory == IntPtr.Zero) return false;
+            var pointer = GlobalLock(memory);
+            if (pointer != IntPtr.Zero)
             {
-                try
-                {
-                    return Clipboard.ContainsText() ? Clipboard.GetText() : "";
-                }
-                catch (COMException error)
-                {
-                    Log.Write("clipboard busy while reading: " + Log.Describe(error));
-                    Thread.Sleep(100);
-                }
+                Marshal.Copy(bytes, 0, pointer, bytes.Length);
+                GlobalUnlock(memory);
+                if (SetClipboardData(format, memory) != IntPtr.Zero) return true;
             }
-            return null;
+            GlobalFree(memory);
+            return false;
         }
+
+        public static string TryGet() => TryGet(out var text, out _, out _, includeImage: false) ? text : null;
     }
 }

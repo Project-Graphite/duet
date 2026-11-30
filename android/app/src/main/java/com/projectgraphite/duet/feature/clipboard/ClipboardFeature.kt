@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -55,7 +56,6 @@ enum class ClipboardSend(val message: String?) {
     Sent("Sent to your PC"),
     Unchanged(null),
     Empty("Clipboard is empty"),
-    Sensitive("Not sent: marked private"),
     Off("Clipboard sync is off"),
     NotConnected("Not connected to your PC"),
     NeedsLocal(NEEDS_LOCAL),
@@ -65,7 +65,8 @@ enum class ClipboardSend(val message: String?) {
 class ClipboardFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val mainHandler = Handler(Looper.getMainLooper())
-    @Volatile private var lastSeen: String? = null
+    @Volatile private var lastText: Pair<String, Boolean>? = null
+    @Volatile private var lastImage: Pair<Int, Boolean>? = null
     private val bankingSafe get() = host.settings.isOn(BANKING_SAFE)
 
     override val messageTypes = setOf("clipboard", "clipboardImage")
@@ -89,12 +90,8 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         }
         val clipboard = body.decode<Clipboard>()
         if (!mode().takesFromPc(clipboard.manual)) return
-        lastSeen = clipboard.text
-        mainHandler.post {
-            val clip = ClipData.newPlainText("Duet", clipboard.text)
-            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true) }
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-        }
+        lastText = clipboard.text to clipboard.isPrivate
+        mainHandler.post { place(ClipData.newPlainText("Duet", clipboard.text), clipboard.isPrivate) }
     }
 
     override fun start(scope: CoroutineScope) {
@@ -131,29 +128,28 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         val clip = primary?.takeIf { it.itemCount > 0 }
         val image = clip?.getItemAt(0)?.uri?.takeIf { clip.description.hasMimeType("image/*") }
         val text = if (image == null) clip?.getItemAt(0)?.coerceToText(context)?.toString() else null
+        val isPrivate = clip.isPrivateClip()
         return when {
-            image != null && clip.description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true -> ClipboardSend.Sensitive
-            image != null -> sendImage(image, onlyIfChanged, manual)
+            image != null -> sendImage(image, onlyIfChanged, manual, isPrivate)
             text.isNullOrEmpty() -> ClipboardSend.Empty
-            clip?.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true -> ClipboardSend.Sensitive
-            onlyIfChanged && text == lastSeen -> ClipboardSend.Unchanged
-            else -> send(text, manual).also { if (it == ClipboardSend.Sent) lastSeen = text }
+            onlyIfChanged && lastText == (text to isPrivate) -> ClipboardSend.Unchanged
+            else -> send(text, manual, isPrivate)
         }
     }
 
-    private fun sendImage(image: Uri, onlyIfChanged: Boolean, manual: Boolean): ClipboardSend {
+    private fun sendImage(image: Uri, onlyIfChanged: Boolean, manual: Boolean, isPrivate: Boolean): ClipboardSend {
         if (host.connectedRoute.value == RouteKind.Relay) return ClipboardSend.NeedsLocal
         if (!sendsToPc(manual)) return ClipboardSend.Off
         val bytes = runCatching { context.contentResolver.openInputStream(image)?.use { it.readBytes() } }.getOrNull()?.takeIf { it.size <= MAX_IMAGE_SOURCE } ?: return ClipboardSend.Empty
-        val key = bytes.contentHashCode().toString()
-        if (onlyIfChanged && key == lastSeen) return ClipboardSend.Unchanged
+        val key = bytes.contentHashCode() to isPrivate
+        if (onlyIfChanged && key == lastImage) return ClipboardSend.Unchanged
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return ClipboardSend.Empty
         val line = generateSequence(bitmap) { it.scale((it.width * 3 / 4).coerceAtLeast(1), (it.height * 3 / 4).coerceAtLeast(1)) }
             .take(MAX_SHRINKS)
-            .map { scaled -> DuetJson.encodeToString(ClipboardImage(Base64.encodeToString(ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), Base64.NO_WRAP), manual)) }
+            .map { scaled -> DuetJson.encodeToString(ClipboardImage(Base64.encodeToString(ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), Base64.NO_WRAP), manual, isPrivate)) }
             .firstOrNull(::fitsOnOneLine) ?: return ClipboardSend.TooLarge
         if (!host.send(line)) return ClipboardSend.NotConnected
-        lastSeen = key
+        lastImage = key
         return ClipboardSend.Sent
     }
 
@@ -164,29 +160,46 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         val file = File(folder, "clip-${System.currentTimeMillis()}.png")
         folder.listFiles().orEmpty().forEach(File::delete)
         file.writeBytes(bytes)
-        lastSeen = bytes.contentHashCode().toString()
+        lastImage = bytes.contentHashCode() to image.isPrivate
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.clips", file)
-        mainHandler.post {
-            val clip = ClipData.newUri(context.contentResolver, "Duet", uri)
-            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true) }
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        mainHandler.post { place(ClipData.newUri(context.contentResolver, "Duet", uri), image.isPrivate) }
+    }
+
+    private fun place(clip: ClipData, isPrivate: Boolean) {
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_REMOTE_DEVICE, true)
+            if (isPrivate) putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
         }
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     }
 
-    private fun send(text: String, manual: Boolean): ClipboardSend {
+    private fun send(text: String, manual: Boolean, isPrivate: Boolean): ClipboardSend {
         if (!sendsToPc(manual)) return ClipboardSend.Off
-        val line = DuetJson.encodeToString(Clipboard(text, manual))
+        val line = DuetJson.encodeToString(Clipboard(text, manual, isPrivate))
         if (!fitsOnOneLine(line)) return ClipboardSend.TooLarge
-        return if (host.send(line)) ClipboardSend.Sent else ClipboardSend.NotConnected
+        if (!host.send(line)) return ClipboardSend.NotConnected
+        lastText = text to isPrivate
+        return ClipboardSend.Sent
     }
 
-    fun copyToPc(text: String) {
-        send(text, manual = true).takeIf { it != ClipboardSend.Sent }?.message?.let(host::feedback)
+    fun copyToPc(text: String, isPrivate: Boolean) {
+        send(text, manual = true, isPrivate = isPrivate).takeIf { it != ClipboardSend.Sent }?.message?.let(host::feedback)
     }
 
     override fun share(context: Context, intent: Intent): Boolean {
-        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return false
-        send(text, manual = true).message?.let(host::feedback)
+        val isPrivate = intent.hasPrivateClip()
+        if (isPrivate && intent.action == Intent.ACTION_SEND &&
+            (intent.type?.startsWith("image/") == true || intent.clipData?.description?.hasMimeType("image/*") == true)
+        ) {
+            val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            (uri?.let { sendImage(it, onlyIfChanged = false, manual = true, isPrivate = true) } ?: ClipboardSend.Empty).message?.let(host::feedback)
+            return true
+        }
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+            ?: intent.clipData?.takeIf { isPrivate && it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+            ?: return false
+        send(text, manual = true, isPrivate = isPrivate).message?.let(host::feedback)
         return true
     }
 
@@ -229,3 +242,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         const val MAX_SHRINKS = 8
     }
 }
+
+internal fun Intent.hasPrivateClip() = getBooleanExtra(ClipDescription.EXTRA_IS_SENSITIVE, false) || clipData.isPrivateClip()
+
+private fun ClipData?.isPrivateClip() = this?.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
