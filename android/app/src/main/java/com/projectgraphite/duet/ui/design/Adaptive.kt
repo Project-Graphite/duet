@@ -40,11 +40,11 @@ fun TwoColumns(blocks: List<@Composable () -> Unit>) {
 fun Beside(modifier: Modifier = Modifier, gap: Dp = Space.m, start: @Composable () -> Unit, end: @Composable () -> Unit) {
     Layout({ Box { start() }; Box { end() } }, modifier) { measurables, constraints ->
         val (first, last) = measurables
-        val gapPx = gap.roundToPx()
         val total = constraints.maxWidth
         val loose = Constraints(maxWidth = total)
         val startMin = first.minIntrinsicWidth(Constraints.Infinity)
         val endWidth = last.maxIntrinsicWidth(Constraints.Infinity)
+        val gapPx = if (endWidth > 0) gap.roundToPx() else 0
         if (startMin + endWidth + gapPx <= total) {
             val endPlaceable = last.measure(Constraints(maxWidth = endWidth))
             val startPlaceable = first.measure(Constraints(maxWidth = total - endPlaceable.width - gapPx))
