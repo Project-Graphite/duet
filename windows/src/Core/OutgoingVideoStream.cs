@@ -16,6 +16,7 @@ namespace Duet
         readonly object gate = new object();
         readonly Queue<byte[]> packets = new Queue<byte[]>();
         byte[] config;
+        byte[] cursorShape;
         bool recovering = true;
         long congestedAt;
         volatile string closed;
@@ -44,6 +45,12 @@ namespace Duet
             lock (gate)
             {
                 if (closed != null) return false;
+                if (flags == PacketFlags.CursorShape)
+                {
+                    cursorShape = Frame(flags, pts, payload);
+                    Monitor.Pulse(gate);
+                    return false;
+                }
                 if (flags == PacketFlags.Config)
                 {
                     if (config != null && !config.SequenceEqual(payload)) Recover();
@@ -187,13 +194,14 @@ namespace Duet
                 string reason;
                 lock (gate)
                 {
-                    while (closed == null && packets.Count == 0)
+                    while (closed == null && packets.Count == 0 && cursorShape == null)
                     {
                         congestedAt = 0;
                         Monitor.Wait(gate);
                     }
                     reason = closed;
-                    next = reason == null ? packets.Dequeue() : Frame(PacketFlags.End, 0, Encoding.UTF8.GetBytes(reason));
+                    next = reason == null ? cursorShape ?? packets.Dequeue() : Frame(PacketFlags.End, 0, Encoding.UTF8.GetBytes(reason));
+                    cursorShape = null;
                 }
                 channel.WriteFrame(next);
                 if (reason != null) return;

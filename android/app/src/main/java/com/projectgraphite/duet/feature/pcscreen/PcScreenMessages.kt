@@ -54,16 +54,41 @@ internal data class PcScreenReady(val t: String = "streamReady")
 internal data class PcScreenKeyframe(val t: String = "keyframe")
 
 @Serializable
+internal data class PcCursorMode(val local: Boolean, val t: String = "cursor")
+
+@Serializable
 internal data class PcPointer(val action: String, val button: String, val x: Float, val y: Float, val t: String = "pointer")
 
 @Serializable
-internal data class PcScroll(val x: Float, val y: Float, val dx: Int, val dy: Int, val t: String = "scroll")
+internal data class PcScroll(val x: Float, val y: Float, val dx: Float, val dy: Float, val t: String = "scroll")
 
 @Serializable
 internal data class PcKey(val key: String, val modifiers: List<String>, val t: String = "key")
 
 @Serializable
 internal data class PcText(val value: String, val t: String = "text")
+
+internal class PcCursorShape(val width: Int, val height: Int, val hotX: Int, val hotY: Int, val argb: IntArray) {
+    companion object {
+        fun parse(bytes: ByteArray): PcCursorShape? {
+            if (bytes.size < 8) return null
+            val buffer = java.nio.ByteBuffer.wrap(bytes)
+            val width = buffer.short.toInt() and 0xffff
+            val height = buffer.short.toInt() and 0xffff
+            val hotX = buffer.short.toInt() and 0xffff
+            val hotY = buffer.short.toInt() and 0xffff
+            if (width !in 1..128 || height !in 1..128 || hotX >= width || hotY >= height ||
+                buffer.remaining() != width * height * 4) return null
+            return PcCursorShape(width, height, hotX, hotY, IntArray(width * height) {
+                val b = buffer.get().toInt() and 0xff
+                val g = buffer.get().toInt() and 0xff
+                val r = buffer.get().toInt() and 0xff
+                val a = buffer.get().toInt() and 0xff
+                (a shl 24) or (r shl 16) or (g shl 8) or b
+            })
+        }
+    }
+}
 
 const val PC_SCREEN_AWAY_NOTE = "Away: lower quality, may use mobile data."
 

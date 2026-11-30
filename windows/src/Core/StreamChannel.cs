@@ -10,7 +10,7 @@ using System.Threading;
 namespace Duet
 {
     [Flags]
-    enum PacketFlags : byte { None = 0, Config = 1, KeyFrame = 2, End = 4 }
+    enum PacketFlags : byte { None = 0, Config = 1, KeyFrame = 2, End = 4, CursorShape = 8 }
 
     enum StreamState { Idle, Connecting, On }
 

@@ -1,86 +1,278 @@
 package com.projectgraphite.duet.feature.pcscreen
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PcScreenGesturesTest {
-    private val viewport = PcScreenViewport(100, 100, 200, 100)
+    private val viewport = PcScreenViewport().apply { resize(100, 100, 200, 100) }
     private val pointers = mutableListOf<PcPointer>()
     private val scrolls = mutableListOf<PcScroll>()
-    private val gesture = PcScreenGestures(viewport, 5f, 8f, { pointers += it }, { scrolls += it }) {}
+    private val keyboard = mutableListOf<Boolean>()
+    private val flings = mutableListOf<Pair<Float, Float>>()
+    private val gesture = PcScreenGestures(viewport, 5f, 8f, 8f, 30f, object : PcGestureOutput {
+        override fun pointer(action: String, button: String, x: Float, y: Float) {
+            pointers += PcPointer(action, button, x, y)
+        }
+
+        override fun scroll(x: Float, y: Float, dx: Float, dy: Float) {
+            scrolls += PcScroll(x, y, dx, dy)
+        }
+
+        override fun fling(vx: Float, vy: Float) {
+            flings += vx to vy
+        }
+
+        override fun keyboard(up: Boolean) {
+            keyboard += up
+        }
+
+        override fun redraw() = Unit
+    })
 
     @Test
     fun rejectsLetterboxingAndInvertsZoomAndPan() {
-        assertNull(viewport.locate(PcPoint(50f, 24f)))
-        assertEquals(PcPoint(1f, 1f), viewport.locate(PcPoint(100f, 75f)))
-        val center = PcPoint(50f, 50f)
-        viewport.transform(center, center, 2f)
-        assertEquals(PcPoint(-50f, 0f), viewport.origin)
-        assertEquals(PcPoint(0.25f, 0f), viewport.locate(PcPoint(0f, 0f)))
-        viewport.transform(center, PcPoint(250f, -150f))
-        assertEquals(PcPoint(0f, 0f), viewport.origin)
-        assertEquals(PcPoint(0.25f, 0.5f), viewport.locate(center))
-        assertEquals(PcPoint(1f, 0f), viewport.locate(PcPoint(300f, -100f), clamp = true))
+        assertFalse(viewport.contains(50f, 24f))
+        assertTrue(viewport.contains(100f, 75f))
+        assertEquals(1f, viewport.x(100f), 0f)
+        assertEquals(1f, viewport.y(75f), 0f)
+        viewport.transform(50f, 50f, 50f, 50f, 2f)
+        assertOrigin(-50f, 0f)
+        assertEquals(0.25f, viewport.x(0f), 0f)
+        assertEquals(0f, viewport.y(0f), 0f)
+        viewport.transform(50f, 50f, 250f, -150f, 1f)
+        assertOrigin(0f, 0f)
+        assertEquals(0.25f, viewport.x(50f), 0f)
+        assertEquals(0.5f, viewport.y(50f), 0f)
+        assertEquals(1f, viewport.x(300f), 0f)
+        assertEquals(0f, viewport.y(-100f), 0f)
     }
 
     @Test
-    fun tapAndLongPressSendExactlyOneClickEach() {
-        val center = PcPoint(50f, 50f)
-        gesture.down(PcPoint(50f, 20f))
-        gesture.up(center)
-        gesture.down(center)
-        gesture.up(center)
-        gesture.down(center)
+    fun touchTapAndLongPressSendExactlyOneClickEach() {
+        gesture.mode(PcInputMode.Touch)
+        gesture.down(50f, 20f)
+        gesture.lift(50f, 50f, 10)
+        gesture.down(50f, 50f)
+        gesture.lift(50f, 50f, 20)
+        gesture.down(50f, 50f)
         gesture.longPress()
-        gesture.up(center)
+        gesture.lift(50f, 50f, 600)
         assertEquals(listOf("down left", "up left", "down right", "up right"), actions())
         assertTrue(pointers.all { it.x == 0.5f && it.y == 0.5f })
     }
 
     @Test
-    fun dragStartsAtTouchDownAndCancelsWhenPinchTakesOver() {
-        gesture.down(PcPoint(25f, 50f))
-        gesture.move(PcPoint(27f, 50f), 16)
+    fun touchDragStartsAtTouchDownAndCancelsWhenPinchTakesOver() {
+        gesture.mode(PcInputMode.Touch)
+        gesture.down(25f, 50f)
+        gesture.move(27f, 50f, 0f, 16)
         assertTrue(pointers.isEmpty())
-        gesture.move(PcPoint(40f, 50f), 32)
+        gesture.move(40f, 50f, 0f, 32)
         assertEquals(0.25f, pointers.first().x, 0f)
-        gesture.beginMulti(PcPoint(50f, 50f), 30f)
-        gesture.moveMulti(PcPoint(50f, 50f), 60f)
-        gesture.up(PcPoint(80f, 50f))
+        gesture.addFinger(2, 50f, 50f, 30f, 40)
+        gesture.move(50f, 50f, 60f, 48)
+        gesture.lift(80f, 50f, 64)
         assertEquals(listOf("down left", "move left", "cancel left"), actions())
         assertEquals(2f, viewport.zoom, 0f)
     }
 
     @Test
-    fun twoFingerTranslationScrollsAndPanMovesOnlyTheViewport() {
-        gesture.beginMulti(PcPoint(50f, 58f), 30f)
-        gesture.moveMulti(PcPoint(46f, 50f), 30f)
-        gesture.moveMulti(PcPoint(42f, 50f), 30f)
-        assertEquals(listOf(0 to 1, 1 to 0), scrolls.map { it.dx to it.dy })
+    fun trackpadScrollIsFractionalAndFlingsOnBothAxes() {
+        gesture.down(50f, 58f)
+        gesture.addFinger(2, 50f, 58f, 30f, 10)
+        gesture.move(46f, 50f, 30f, 26)
+        gesture.move(42f, 48f, 30f, 42)
+        gesture.lift(42f, 48f, 50)
+        assertEquals(listOf(0.5f to 1f, 0.5f to 0.25f), scrolls.map { it.dx to it.dy })
+        assertEquals(listOf(-250f to -125f), flings)
         assertEquals(1f, viewport.zoom, 0f)
-        gesture.cancel()
-        viewport.transform(PcPoint(50f, 50f), PcPoint(50f, 50f), 2f)
-        gesture.pan = true
-        gesture.down(PcPoint(40f, 50f))
-        gesture.move(PcPoint(65f, 50f), 48)
-        gesture.up(PcPoint(65f, 50f))
-        assertEquals(PcPoint(-25f, 0f), viewport.origin)
         assertTrue(pointers.isEmpty())
     }
 
     @Test
-    fun dragReleaseClampsAtTheEdgeAndCancelReleasesOnlyOnce() {
-        gesture.down(PcPoint(20f, 50f))
-        gesture.move(PcPoint(50f, 50f), 16)
-        gesture.up(PcPoint(120f, 86f))
+    fun touchTwoFingerPanMovesOnlyTheViewport() {
+        gesture.mode(PcInputMode.Touch)
+        viewport.transform(50f, 50f, 50f, 50f, 2f)
+        gesture.down(40f, 50f)
+        gesture.addFinger(2, 40f, 50f, 30f, 10)
+        gesture.move(65f, 50f, 30f, 48)
+        gesture.lift(65f, 50f, 64)
+        assertOrigin(-25f, 0f)
+        assertTrue(pointers.isEmpty())
+        assertTrue(scrolls.isEmpty())
+        assertTrue(flings.isEmpty())
+    }
+
+    @Test
+    fun touchDragReleaseClampsAtTheEdgeAndCancelReleasesOnlyOnce() {
+        gesture.mode(PcInputMode.Touch)
+        gesture.down(20f, 50f)
+        gesture.move(50f, 50f, 0f, 16)
+        gesture.lift(120f, 86f, 32)
         assertEquals(PcPointer("up", "left", 1f, 1f), pointers.last())
-        gesture.down(PcPoint(20f, 50f))
-        gesture.move(PcPoint(50f, 50f), 32)
+        gesture.down(20f, 50f)
+        gesture.move(50f, 50f, 0f, 48)
         gesture.cancel()
         gesture.cancel()
         assertEquals(listOf("down left", "move left", "up left", "down left", "move left", "cancel left"), actions())
+    }
+
+    @Test
+    fun trackpadMovesByDeltaAndClicksAtTheCursor() {
+        gesture.down(20f, 20f)
+        gesture.move(30f, 25f, 0f, 16)
+        gesture.lift(30f, 25f, 24)
+        assertEquals(PcPointer("move", "left", 0.6f, 0.6f), pointers.single())
+        for (time in listOf(30L, 100L)) {
+            gesture.down(20f, 20f)
+            gesture.lift(20f, 20f, time)
+        }
+        tapWith(2)
+        tapWith(3)
+        assertEquals(listOf("move left", "down left", "up left", "down left", "up left",
+            "down right", "up right", "down middle", "up middle"), actions())
+        assertTrue(pointers.all { it.x == 0.6f && it.y == 0.6f })
+    }
+
+    @Test
+    fun touchTwoFingerTapRightClicksAtItsCenter() {
+        gesture.mode(PcInputMode.Touch)
+        tapWith(2, 40f)
+        assertEquals(listOf(PcPointer("down", "right", 0.4f, 0.5f), PcPointer("up", "right", 0.4f, 0.5f)), pointers)
+    }
+
+    @Test
+    fun trackpadHoldDrawsIndicatorThenDragsUntilLift() {
+        gesture.down(20f, 20f)
+        gesture.longPress()
+        assertTrue(gesture.held)
+        assertEquals(PcPointer("down", "left", 0.5f, 0.5f), pointers.single())
+        gesture.move(30f, 20f, 0f, 520)
+        gesture.lift(35f, 20f, 536)
+        assertEquals(0.65f, pointers.last().x, 0.0001f)
+        assertEquals(0.5f, pointers.last().y, 0f)
+        assertEquals(listOf("down left", "move left", "move left", "up left"), actions())
+        assertFalse(gesture.held)
+    }
+
+    @Test
+    fun pinchUsesTheFocusAndFollowsTheCursorAcrossTheZoomedPicture() {
+        gesture.down(40f, 50f)
+        gesture.addFinger(2, 40f, 50f, 20f, 10)
+        gesture.move(40f, 50f, 60f, 26)
+        assertEquals(3f, viewport.zoom, 0f)
+        assertEquals(0.4f, viewport.x(40f), 0f)
+        gesture.move(40f, 50f, 200f, 42)
+        assertEquals(5f, viewport.zoom, 0f)
+        gesture.lift(40f, 50f, 50)
+        gesture.down(20f, 50f)
+        gesture.move(500f, 50f, 0f, 66)
+        assertEquals(1f, gesture.cursorX, 0f)
+        assertEquals(100f, viewport.left + viewport.pictureWidth * gesture.cursorX, 0f)
+        viewport.resize(200, 100, 200, 100)
+        gesture.follow()
+        assertEquals(5f, viewport.zoom, 0f)
+        assertEquals(200f, viewport.left + viewport.pictureWidth * gesture.cursorX, 0f)
+        viewport.fit()
+        assertOrigin(0f, 0f)
+        assertEquals(1f, viewport.zoom, 0f)
+        assertTrue(scrolls.isEmpty())
+    }
+
+    @Test
+    fun threeFingerVerticalSwipesAndEdgeExclusion() {
+        threeFingerSwipe(50f, 15f)
+        threeFingerSwipe(50f, 85f)
+        threeFingerSwipe(2f, 15f)
+        gesture.down(98f, 50f)
+        gesture.move(60f, 50f, 0f, 16)
+        gesture.longPress()
+        gesture.lift(60f, 50f, 50)
+        assertEquals(listOf(true, false), keyboard)
+        assertTrue(pointers.isEmpty())
+    }
+
+    @Test
+    fun touchTapAtTheScreenEdgeClicksButAnEdgeSwipeIsIgnored() {
+        gesture.mode(PcInputMode.Touch)
+        gesture.down(98f, 50f)
+        gesture.lift(98f, 50f, 20)
+        assertEquals(listOf("down left", "up left"), actions())
+        pointers.clear()
+        gesture.down(98f, 50f)
+        gesture.move(60f, 50f, 0f, 16)
+        gesture.lift(60f, 50f, 30)
+        assertTrue(pointers.isEmpty())
+    }
+
+    @Test
+    fun pinchingAwayFromTheCursorKeepsTheFocusOnScreen() {
+        gesture.down(10f, 50f)
+        gesture.addFinger(2, 10f, 50f, 20f, 10)
+        gesture.move(10f, 50f, 100f, 26)
+        assertEquals(5f, viewport.zoom, 0f)
+        assertEquals(0.1f, viewport.x(10f), 0.0001f)
+    }
+
+    @Test
+    fun fingersLandingWithDriftStillTap() {
+        gesture.down(50f, 50f)
+        gesture.move(60f, 50f, 0f, 16)
+        gesture.addFinger(2, 60f, 50f, 20f, 20)
+        gesture.lift(60f, 50f, 30)
+        assertEquals(listOf("down right", "up right"), actions().drop(1))
+    }
+
+    @Test
+    fun aSecondFingerEndsADragWithoutClicking() {
+        gesture.down(20f, 20f)
+        gesture.longPress()
+        gesture.addFinger(2, 20f, 20f, 20f, 10)
+        gesture.lift(20f, 20f, 30)
+        assertEquals(listOf("down left", "cancel left"), actions())
+    }
+
+    @Test
+    fun trackpadFlushesTheLastThrottledMoveOnLift() {
+        gesture.down(20f, 20f)
+        gesture.move(40f, 20f, 0f, 16)
+        gesture.move(55f, 20f, 0f, 24)
+        gesture.lift(55f, 20f, 28)
+        assertEquals("move left", actions().last())
+        assertEquals(0.85f, pointers.last().x, 0.0001f)
+    }
+
+    @Test
+    fun aHeldDragMovesWithinTheSlop() {
+        gesture.down(20f, 20f)
+        gesture.longPress()
+        gesture.move(24f, 20f, 0f, 520)
+        gesture.lift(24f, 20f, 536)
+        assertEquals(0.54f, gesture.cursorX, 0.0001f)
+        assertEquals("up left", actions().last())
+    }
+
+    private fun threeFingerSwipe(x: Float, toY: Float) {
+        gesture.down(x, 50f)
+        gesture.addFinger(2, x, 50f, 20f, 10)
+        gesture.addFinger(3, x, 50f, 0f, 20)
+        gesture.move(x, toY, 0f, 40)
+        gesture.lift(x, toY, 50)
+    }
+
+    private fun tapWith(count: Int, x: Float = 50f) {
+        gesture.down(x, 50f)
+        gesture.addFinger(2, x, 50f, 20f, 10)
+        if (count == 3) gesture.addFinger(3, x, 50f, 0f, 20)
+        gesture.lift(x, 50f, 30)
+        gesture.lift(x, 50f, 40)
+    }
+
+    private fun assertOrigin(x: Float, y: Float) {
+        assertEquals(x, viewport.left, 0f)
+        assertEquals(y, viewport.top, 0f)
     }
 
     private fun actions() = pointers.map { "${it.action} ${it.button}" }

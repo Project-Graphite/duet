@@ -63,6 +63,16 @@ namespace Duet.E2E
             await phone.TapAsync("Close");
         }
 
+        async Task RecoverPcScreen(PcScreenFeature screen)
+        {
+            var interrupted = pcScreenHost.Encoded;
+            interrupted.DropConnection();
+            await Until("a fresh synthetic capture without another unlock", () =>
+                pcScreenHost.Encoded != interrupted && screen.State == StreamState.On, 20);
+            await WaitForPhoneLog("a decoded frame after reconnecting",
+                log => Regex.Matches(log, "PC screen: first frame decoded").Count >= 2, 15);
+        }
+
         async Task PhonePcScreen()
         {
             var screen = Of<PcScreenFeature>();
@@ -85,6 +95,7 @@ namespace Duet.E2E
                 await ViewPcScreen(screen, true);
                 var local = pcScreenHost.LastStart;
                 Console.WriteLine("  PC capture over Wi-Fi: " + string.Join("x", local.Take(2)) + " at " + local[2] + " fps, " + local[3] + " bit/s");
+                await RecoverPcScreen(screen);
                 await StopPcScreenOnPc(screen);
 
                 var repository = System.IO.Path.GetFullPath(System.IO.Path.Combine(nativeTools, "..", "..", ".."));
@@ -101,6 +112,7 @@ namespace Duet.E2E
                         Expect(Math.Max(away[0], away[1]) <= 1280 && away[2] <= 15 && away[3] <= 1500000, "the Away caps of 1280, 15 fps and 1.5 Mbit/s on the PC capture");
                         var decoded = Regex.Match(await PhoneLog(), @"Video decoder configured: \S+ (\d+)x(\d+)");
                         Expect(decoded.Success && Math.Max(int.Parse(decoded.Groups[1].Value), int.Parse(decoded.Groups[2].Value)) <= 1280, "the phone's decoder to be configured for at most 1280 over Away, got " + decoded.Value);
+                        await RecoverPcScreen(screen);
                         await StopPcScreenOnPc(screen);
                         await LeaveAway();
                     }

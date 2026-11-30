@@ -16,6 +16,7 @@ namespace Duet.E2E
         static readonly byte[] PcConfig = { 0, 0, 0, 1, 0x67, 0x10, 0, 0, 0, 1, 0x68, 0x20 };
         static readonly byte[] PcIdr = { 0, 0, 0, 1, 0x65, 0x30 };
         static readonly byte[] PcDelta = { 0, 0, 0, 1, 0x41, 0x40 };
+        internal static readonly byte[] PcCursor = { 0, 1, 0, 1, 0, 0, 0, 0, 10, 20, 30, 255 };
 
         static Dictionary<string, object> PcRequest(long request, bool on = true) => on
             ? Json.Message("pcScreenRequest", "request", request, "on", true, "monitor", TestDisplay, "maxSize", 1280, "maxFps", 45)
@@ -68,7 +69,7 @@ namespace Duet.E2E
                 Expect(pcScreenHost.Sink.Events == 1, "malformed lines, out-of-range coordinates and non-allowlisted keys are ignored");
                 WritePcFrame(stream, Line(Json.Message("scroll", "x", 0.25, "y", 0.75, "dx", 100, "dy", -100)));
                 await Until("wheel deltas bounded by the PC", () => pcScreenHost.Sink.Events == 2, 5);
-                Expect(pcScreenHost.Sink.Wheel == 10, "wheel input is clamped");
+                Expect(pcScreenHost.Sink.Wheel == 1200, "wheel input is clamped to ten detents");
                 WritePcFrame(stream, Line(Json.Message("key", "key", "tab", "modifiers", new[] { "alt" })));
                 await Until("a modifier chord", () => pcScreenHost.Sink.Events == 3, 5);
                 Expect(pcScreenHost.Sink.Chord.SequenceEqual(new ushort[] { 0xA4 }), "a chord carries only its own modifiers");
@@ -85,6 +86,7 @@ namespace Duet.E2E
                 fakeSession.Write(PcRequest(1, false));
                 await Task.Delay(100);
                 Expect(screen.Active && pcScreenHost.Sink.Held, "an old stop cannot end the active request");
+                await CheckPcViewerControls(stream);
 
                 var stopOnLock = link.Settings.StopOnLock;
                 try
@@ -291,6 +293,42 @@ namespace Duet.E2E
             Expect(wire.Count == before + 4, "nothing is left to release");
         }
 
+        async Task CheckPcViewerControls(SslStream stream)
+        {
+            WritePcFrame(stream, Line(Json.Message("cursor", "local", true)));
+            var shape = await ReadPcPacket(stream);
+            Expect(pcScreenHost.Capture.DrawLocalCursor && shape.Flags == PacketFlags.CursorShape &&
+                shape.Payload.SequenceEqual(PcCursor), "local mode sends the current cursor separately");
+            WritePcFrame(stream, Line(Json.Message("cursor", "local", false)));
+            await Until("the fake capture to composite the cursor again", () => !pcScreenHost.Capture.DrawLocalCursor, 5);
+
+            var sink = pcScreenHost.Sink;
+            WritePcFrame(stream, Line(Json.Message("pointer", "action", "up", "button", "left", "x", 0.25, "y", 0.75)));
+            await Until("the initial left button to be released", () => !sink.Held, 5);
+            WritePcFrame(stream, Line(Json.Message("pointer", "action", "down", "button", "middle", "x", 0.5, "y", 0.5)));
+            await Until("a middle press in the input sink", () => sink.LastButton == 3, 5);
+            WritePcFrame(stream, Line(Json.Message("pointer", "action", "up", "button", "middle", "x", 0.5, "y", 0.5)));
+            await Until("a middle release in the input sink", () => !sink.Held, 5);
+            var before = sink.Events;
+            for (var i = 0; i < 3; i++)
+                WritePcFrame(stream, Line(Json.Message("scroll", "x", 0.5, "y", 0.5, "dx", 0.003, "dy", -0.003)));
+            WritePcFrame(stream, Line(Json.Message("key", "key", "power")));
+            WritePcFrame(stream, Line(Json.Message("key", "key", "printscreen")));
+            await Until("Print Screen in the input sink", () => sink.LastKey == 0x2C, 5);
+            Expect(sink.Events == before + 2 && sink.TotalWheelX == 1201 && sink.TotalWheelY == -1201,
+                "sub-unit deltas accumulate on both axes and unknown keys are ignored");
+            foreach (var pair in new Dictionary<string, ushort>
+            {
+                ["home"] = 0x24, ["end"] = 0x23, ["pageup"] = 0x21, ["pagedown"] = 0x22, ["insert"] = 0x2D
+            }.Concat(Enumerable.Range(1, 12).Select(index => new KeyValuePair<string, ushort>("f" + index, (ushort)(0x6F + index)))))
+            {
+                WritePcFrame(stream, Line(Json.Message("key", "key", pair.Key)));
+                await Until(pair.Key + " in the input sink", () => sink.LastKey == pair.Value, 5);
+            }
+            WritePcFrame(stream, Line(Json.Message("pointer", "action", "down", "button", "left", "x", 0.25, "y", 0.75)));
+            await Until("a held button for the lock cleanup", () => sink.Held, 5);
+        }
+
         async Task CheckPcBackpressure()
         {
             var stream = new OutgoingVideoStream();
@@ -415,6 +453,7 @@ namespace Duet.E2E
             long time;
 
             public bool Disposed { get; private set; }
+            public volatile bool DrawLocalCursor;
 
             public FakeCaptureSource(Func<PacketFlags, long, byte[], bool> send, Action<string> ended)
             {
@@ -423,6 +462,11 @@ namespace Duet.E2E
             }
 
             public void KeyFrame() => send(PacketFlags.KeyFrame, Interlocked.Add(ref time, 33333), PcIdr);
+            public void LocalCursor(bool local)
+            {
+                DrawLocalCursor = local;
+                if (local) send(PacketFlags.CursorShape, 0, PcCursor);
+            }
             public void LoseMonitor() => ended("monitor-lost");
             public void Dispose() => Disposed = true;
         }
@@ -432,6 +476,9 @@ namespace Duet.E2E
             public volatile bool Held;
             public volatile int Events;
             public int Wheel;
+            public int TotalWheelX, TotalWheelY;
+            public volatile int LastButton;
+            public volatile ushort LastKey;
             public ushort[] Chord;
             public string LastText;
             public volatile int Presses;
@@ -441,14 +488,17 @@ namespace Duet.E2E
             public string Check(PcScreenMonitor monitor) => null;
             public void Pointer(double x, double y, int button, bool? down, int dx, int dy)
             {
-                if (down.HasValue) Held = down.Value;
                 if (down == true) Presses++;
                 LastX = x;
                 LastY = y;
                 Wheel = dx;
+                TotalWheelX += dx;
+                TotalWheelY += dy;
                 Events++;
+                LastButton = button;
+                if (down.HasValue) Held = down.Value;
             }
-            public void Key(ushort key, ushort[] modifiers) { Events++; Chord = modifiers; }
+            public void Key(ushort key, ushort[] modifiers) { Chord = modifiers; Events++; LastKey = key; }
             public void Text(string text) { Events++; LastText = text; }
             public void Release() => Held = false;
         }

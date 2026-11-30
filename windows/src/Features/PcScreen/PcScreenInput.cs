@@ -27,7 +27,12 @@ namespace Duet
         {
             ["escape"] = 0x1B, ["tab"] = 9, ["enter"] = 13, ["backspace"] = 8, ["space"] = 32,
             ["left"] = 0x25, ["up"] = 0x26, ["right"] = 0x27, ["down"] = 0x28, ["delete"] = 0x2E,
-            ["insert"] = 0x2D, ["home"] = 0x24, ["end"] = 0x23, ["pageup"] = 0x21, ["pagedown"] = 0x22
+            ["insert"] = 0x2D, ["home"] = 0x24, ["end"] = 0x23, ["pageup"] = 0x21, ["pagedown"] = 0x22,
+            ["printscreen"] = 0x2C, ["capslock"] = 0x14, ["numlock"] = 0x90, ["scrolllock"] = 0x91,
+            ["pause"] = 0x13, ["menu"] = 0x5D, ["minus"] = 0xBD, ["equals"] = 0xBB,
+            ["leftbracket"] = 0xDB, ["rightbracket"] = 0xDD, ["backslash"] = 0xDC,
+            ["semicolon"] = 0xBA, ["apostrophe"] = 0xDE, ["comma"] = 0xBC, ["period"] = 0xBE,
+            ["slash"] = 0xBF, ["grave"] = 0xC0
         };
         static PcScreenInput()
         {
@@ -38,6 +43,7 @@ namespace Duet
 
         readonly IPcScreenInputSink sink;
         long lastMove;
+        double wheelX, wheelY;
 
         public PcScreenInput(IPcScreenInputSink sink) { this.sink = sink; }
 
@@ -58,7 +64,7 @@ namespace Duet
                     }
                     if (!Position(message, out var x, out var y)) return null;
                     var name = message.Str("button");
-                    var button = name == "left" ? 1 : name == "right" ? 2 : 0;
+                    var button = name == "left" ? 1 : name == "right" ? 2 : name == "middle" ? 3 : 0;
                     if ((action == "down" || action == "up") && button != 0)
                         sink.Pointer(x, y, button, action == "down", 0, 0);
                     if (action == "move" && Stopwatch.GetTimestamp() - lastMove >= Stopwatch.Frequency / 120)
@@ -68,8 +74,12 @@ namespace Duet
                     }
                     break;
                 case "scroll":
-                    if (Position(message, out var sx, out var sy) && Delta(message, "dx", out var dx) && Delta(message, "dy", out var dy) && (dx != 0 || dy != 0))
-                        sink.Pointer(sx, sy, 0, null, dx, dy);
+                    if (Position(message, out var sx, out var sy) && Number(message, "dx", out var dx) && Number(message, "dy", out var dy))
+                    {
+                        var horizontal = WheelUnits(ref wheelX, dx);
+                        var vertical = WheelUnits(ref wheelY, dy);
+                        if (horizontal != 0 || vertical != 0) sink.Pointer(sx, sy, 0, null, horizontal, vertical);
+                    }
                     break;
                 case "key":
                     var keyName = message.Str("key");
@@ -102,12 +112,12 @@ namespace Duet
             return Number(message, "y", out y) && y >= 0 && y <= 1 && validX;
         }
 
-        static bool Delta(Dictionary<string, object> message, string field, out int value)
+        static int WheelUnits(ref double remainder, double detents)
         {
-            value = 0;
-            if (!Number(message, field, out var number) || number != Math.Truncate(number)) return false;
-            value = (int)Math.Max(-10, Math.Min(10, number));
-            return true;
+            remainder += Math.Max(-10, Math.Min(10, detents)) * 120;
+            var units = (int)remainder;
+            remainder -= units;
+            return units;
         }
 
         static bool Number(Dictionary<string, object> message, string field, out double number)
@@ -217,8 +227,8 @@ namespace Duet
             var events = new List<Input> { move };
             var transition = down.HasValue && buttons.Contains(button) != down.Value;
             if (transition) events.Add(Mouse(ButtonFlags(button, down.Value)));
-            if (dx != 0) events.Add(Mouse(0x1000, dx * 120));
-            if (dy != 0) events.Add(Mouse(0x0800, -dy * 120));
+            AddWheel(events, 0x1000, dx);
+            AddWheel(events, 0x0800, -dy);
             var sent = send(events.ToArray());
             if (transition && sent >= 2)
             {
@@ -227,7 +237,15 @@ namespace Duet
             }
         }
 
-        static uint ButtonFlags(int button, bool down) => button == 1 ? (down ? 2u : 4u) : (down ? 8u : 16u);
+        static uint ButtonFlags(int button, bool down) => (down ? 2u : 4u) << (2 * (button - 1));
+
+        static void AddWheel(List<Input> events, uint flag, int delta)
+        {
+            if (delta == 0) return;
+            var partial = delta % 120;
+            if (delta != partial) events.Add(Mouse(flag, delta - partial));
+            if (partial != 0) events.Add(Mouse(flag, partial));
+        }
 
         static Input Mouse(uint flags, int data = 0) => new Input { Data = new InputData { Mouse = new MouseInput { Flags = flags, Data = data } } };
 
@@ -235,7 +253,8 @@ namespace Duet
             new Input { Type = 1, Data = new InputData { Key = new KeyInput { Key = key, Scan = scan, Flags = flags } } };
 
         public void Key(ushort key, ushort[] modifiers) => SendKeys(modifiers.Concat(new[] { key })
-            .Select(code => Keyboard(code, 0, code == 0x5B || (code >= 0x21 && code <= 0x28) || code == 0x2D || code == 0x2E ? 1u : 0u)).ToArray(), true);
+            .Select(code => Keyboard(code, 0, code == 0x5B || code == 0x5D || code == 0x90 ||
+                (code >= 0x21 && code <= 0x28) || (code >= 0x2C && code <= 0x2E) ? 1u : 0u)).ToArray(), true);
 
         public void Text(string text) => SendKeys(text.Select(character => Keyboard(0, character, 4)).ToArray(), false);
 

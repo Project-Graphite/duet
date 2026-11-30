@@ -801,7 +801,22 @@ whenever it drops frames or the phone sends `keyframe`. While the picture does n
 repeats the last frame at least once a second, so the phone's 15-second silence timeout holds. The
 PC ends the view with an end packet whose payload is the reason (`stopped-on-pc`, `disabled`,
 `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `timeout` or `unavailable`) and
-closes; end of file also ends it.
+closes. End of file or `connection-lost` starts recovery if the stream was accepted and the viewer
+is still in the foreground. The viewer keeps the last picture and attempts a fresh request every
+two seconds, for up to 30 seconds, when the same paired PC has a control session and offers the
+display. An explicit disconnect, unpair or any other end reason ends the session. A new viewing
+session requires phone authentication. Within the same foreground session, recovery and display
+or quality changes use fresh request IDs without another screen lock prompt.
+
+Trackpad mode draws the cursor on the phone. The phone stores `pcScreen.trackpad` locally, with
+Trackpad as the default and Touch when it is false. This preference is sent as a `cursor` line
+when the stream starts and when the mode changes. With `local: true`, the PC suppresses its cursor
+composition and sends the current cursor shape and subsequent changes as packets. A shape packet
+has flags `8`, PTS `0`, and a payload of four unsigned, big-endian, 16-bit values for width, height,
+hotspot X and hotspot Y, followed by exactly width × height × 4 bytes of straight-alpha BGRA in row
+order. Both dimensions are 1 to 128 and the hotspot lies inside the bitmap. The phone ignores
+invalid shapes and handles valid shapes independently of video decoding. With `local: false`,
+the PC composites its cursor as it does before receiving any cursor line.
 
 On this stream `streamReady` is the phone's only JSON line before the media: PC to phone carries
 binary packets, and phone to PC carries JSON lines for the rest of the connection's life, so a PC
@@ -815,9 +830,10 @@ out-of-range lines are ignored.
 | Line | Meaning |
 | :--- | :--- |
 | `{"t":"keyframe"}` | Send a codec configuration and a key frame |
-| `{"t":"pointer","action":"down","button":"left","x":0.44,"y":0.71}` | `action`: `down`, `move`, `up` or `cancel`; `button`: `left` or `right`. `x` and `y` are fractions of the picture from 0 to 1 over the selected monitor, from its top-left corner; a value outside is ignored. `cancel` releases every button the PC holds |
-| `{"t":"scroll","x":0.44,"y":0.71,"dx":0,"dy":-2}` | Wheel notches at `x`, `y`; `dx` and `dy` are whole numbers, clamped to -10 to 10. Positive `dy` means the fingers moved up, so content further down comes into view (the PC sends a negative wheel delta of 120 per notch). This is the opposite of `scroll` on the screen stream, where positive `dy` moves the finger down. Positive `dx` means the fingers moved left, showing what is to the right |
-| `{"t":"key","key":"tab","modifiers":["alt"]}` | One press and release, with the `modifiers` held for that key only. `key` is one of `a` to `z`, `0` to `9`, `f1` to `f12`, `escape`, `tab`, `enter`, `backspace`, `space`, `left`, `up`, `right`, `down`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `ctrl`, `alt`, `shift` or `win`; `modifiers` is a list of `ctrl`, `alt`, `shift` and `win`, without repeats. Any other key is ignored |
+| `{"t":"cursor","local":true}` | Choose local cursor rendering in Trackpad mode. Touch mode sends `false` |
+| `{"t":"pointer","action":"down","button":"left","x":0.44,"y":0.71}` | Actions are `down`, `move`, `up` and `cancel`. Buttons are `left`, `right` and `middle`. A click is a down/up pair. `x` and `y` are fractions of the selected monitor from 0 to 1, starting at the top-left. Trackpad mode sends the local cursor position. The PC limits moves to 120 per second and `cancel` releases every button it holds |
+| `{"t":"scroll","x":0.44,"y":0.71,"dx":0.25,"dy":-0.5}` | Wheel detents at `x`, `y`. The PC clamps each axis to -10 to 10, converts detents to Windows wheel units at 120 per detent, and carries sub-unit remainders. Windows receives whole detents and any remaining wheel units separately. Positive `dy` corresponds to fingers moving up and a negative Windows wheel delta. Positive `dx` corresponds to fingers moving left and a positive horizontal wheel delta |
+| `{"t":"key","key":"tab","modifiers":["alt"]}` | One press and release, with the `modifiers` held for that key only. Allowed keys are `a` to `z`, `0` to `9`, `f1` to `f12`, `escape`, `tab`, `enter`, `backspace`, `space`, `left`, `up`, `right`, `down`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `printscreen`, `ctrl`, `alt`, `shift`, `win`, `capslock`, `numlock`, `scrolllock`, `pause`, `menu`, `minus`, `equals`, `leftbracket`, `rightbracket`, `backslash`, `semicolon`, `apostrophe`, `comma`, `period`, `slash` and `grave`. Modifiers are `ctrl`, `alt`, `shift` and `win`, without repeats |
 | `{"t":"text","value":"Hello"}` | Typed text, 1 to 256 characters, no control characters |
 
 The PC ends the stream at once, and releases every held button and key, when Stop is pressed on

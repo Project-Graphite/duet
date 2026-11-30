@@ -114,6 +114,7 @@ class Stream(input: InputStream, output: OutputStream, private val connection: C
         const val CODEC_CONFIG = 1
         const val KEY_FRAME = 2
         const val END_OF_STREAM = 4
+        const val CURSOR_SHAPE = 8
         internal const val MAX_PACKET_BYTES = 4 * 1024 * 1024
     }
 }

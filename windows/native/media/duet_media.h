@@ -21,7 +21,8 @@ typedef struct DuetEncoder DuetEncoder;
 
 enum {
     DUET_PACKET_CODEC_CONFIG = 1,
-    DUET_PACKET_KEY_FRAME = 2
+    DUET_PACKET_KEY_FRAME = 2,
+    DUET_PACKET_CURSOR_SHAPE = 8
 };
 
 enum {
@@ -89,6 +90,7 @@ DUET_MEDIA_API int32_t DuetDesktopStatus(const DuetDesktopMonitor* monitor);
 DUET_MEDIA_API int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
     DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture);
 DUET_MEDIA_API void DuetDesktopKeyFrame(DuetDesktopCapture* capture);
+DUET_MEDIA_API void DuetDesktopLocalCursor(DuetDesktopCapture* capture, int32_t local);
 DUET_MEDIA_API void DuetDesktopStop(DuetDesktopCapture* capture);
 
 DUET_MEDIA_API int32_t DuetEncoderOpen(int32_t width, int32_t height, int32_t fps, int32_t bitrate, DuetEncoder** encoder);

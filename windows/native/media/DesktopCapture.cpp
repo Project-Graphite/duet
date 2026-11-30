@@ -147,6 +147,73 @@ private:
     ComPtr<ID3D11VideoProcessor> processor_;
 };
 
+std::vector<BYTE> CursorPacket(UINT width, UINT height, UINT hotX, UINT hotY)
+{
+    std::vector<BYTE> packet(8 + size_t{width} * height * 4);
+    const UINT fields[] = {width, height, std::min(hotX, width - 1), std::min(hotY, height - 1)};
+    for (size_t i = 0; i < 4; ++i) {
+        packet[2 * i] = static_cast<BYTE>(fields[i] >> 8);
+        packet[2 * i + 1] = static_cast<BYTE>(fields[i]);
+    }
+    return packet;
+}
+
+void SendSystemCursor(HCURSOR cursor, DuetDesktopPacketCallback send)
+{
+    struct Drawing {
+        ICONINFO icon{};
+        HDC dc = nullptr;
+        HBITMAP bitmap = nullptr;
+        HGDIOBJ previous = nullptr;
+        ~Drawing()
+        {
+            if (previous != nullptr && previous != HGDI_ERROR) SelectObject(dc, previous);
+            if (dc != nullptr) DeleteDC(dc);
+            if (bitmap != nullptr) DeleteObject(bitmap);
+            if (icon.hbmColor != nullptr) DeleteObject(icon.hbmColor);
+            if (icon.hbmMask != nullptr) DeleteObject(icon.hbmMask);
+        }
+    } drawing;
+    if (!GetIconInfo(cursor, &drawing.icon)) return;
+    BITMAP source{};
+    if (!GetObjectW(drawing.icon.hbmColor != nullptr ? drawing.icon.hbmColor : drawing.icon.hbmMask,
+        sizeof source, &source)) return;
+    const LONG width = source.bmWidth;
+    const LONG height = drawing.icon.hbmColor != nullptr ? source.bmHeight : source.bmHeight / 2;
+    if (width < 1 || width > 128 || height < 1 || height > 128) return;
+    drawing.dc = CreateCompatibleDC(nullptr);
+    if (drawing.dc == nullptr) return;
+    BITMAPINFO dib{};
+    dib.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    dib.bmiHeader.biWidth = width;
+    dib.bmiHeader.biHeight = -height;
+    dib.bmiHeader.biPlanes = 1;
+    dib.bmiHeader.biBitCount = 32;
+    void* bits = nullptr;
+    drawing.bitmap = CreateDIBSection(drawing.dc, &dib, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (drawing.bitmap == nullptr) return;
+    drawing.previous = SelectObject(drawing.dc, drawing.bitmap);
+    if (drawing.previous == nullptr || drawing.previous == HGDI_ERROR) return;
+    auto packet = CursorPacket(static_cast<UINT>(width), static_cast<UINT>(height), drawing.icon.xHotspot, drawing.icon.yHotspot);
+    const size_t bytes = packet.size() - 8;
+    std::memset(bits, 0, bytes);
+    if (!DrawIconEx(drawing.dc, 0, 0, cursor, width, height, 0, nullptr, DI_NORMAL)) return;
+    GdiFlush();
+    std::memcpy(packet.data() + 8, bits, bytes);
+    std::memset(bits, 255, bytes);
+    if (!DrawIconEx(drawing.dc, 0, 0, cursor, width, height, 0, nullptr, DI_NORMAL)) return;
+    GdiFlush();
+    const auto* white = static_cast<const BYTE*>(bits);
+    for (size_t i = 0; i < bytes; i += 4) {
+        auto* pixel = packet.data() + 8 + i;
+        const int alpha = std::min(255, 255 - (static_cast<int>(white[i]) - pixel[0]));
+        for (size_t channel = 0; channel < 3; ++channel)
+            pixel[channel] = alpha == 0 ? 0 : static_cast<BYTE>(std::min(255, (pixel[channel] * 255 + alpha / 2) / alpha));
+        pixel[3] = static_cast<BYTE>(alpha);
+    }
+    send(DUET_PACKET_CURSOR_SHAPE, 0, packet.data(), static_cast<int32_t>(packet.size()));
+}
+
 class Cursor {
 public:
     HRESULT Update(IDXGIOutputDuplication* duplication, const DXGI_OUTDUPL_FRAME_INFO& frame)
@@ -158,11 +225,44 @@ public:
             UINT required = 0;
             RETURN_IF_FAILED(duplication->GetFramePointerShape(static_cast<UINT>(shape_.size()), shape_.data(), &required, &info_));
             shape_.resize(required);
+            ++revision;
         }
         return S_OK;
     }
 
     bool Visible() const { return position_.Visible && !shape_.empty(); }
+
+    uint64_t revision = 0;
+
+    void SendShape(DuetDesktopPacketCallback send) const
+    {
+        const bool monochrome = info_.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME;
+        const UINT width = info_.Width;
+        const UINT height = monochrome ? info_.Height / 2 : info_.Height;
+        if (width == 0 || width > 128 || height == 0 || height > 128 ||
+            info_.Pitch < (monochrome ? (width + 7) / 8 : width * 4) ||
+            shape_.size() < size_t{info_.Pitch} * info_.Height) return;
+        auto packet = CursorPacket(width, height, static_cast<UINT>(std::max(0L, info_.HotSpot.x)),
+            static_cast<UINT>(std::max(0L, info_.HotSpot.y)));
+        for (UINT y = 0; y < height; ++y) {
+            const auto* row = shape_.data() + size_t{y} * info_.Pitch;
+            for (UINT x = 0; x < width; ++x) {
+                auto* pixel = packet.data() + 8 + (size_t{y} * width + x) * 4;
+                if (monochrome) {
+                    const BYTE bit = static_cast<BYTE>(0x80u >> (x % 8));
+                    const bool keep = (row[x / 8] & bit) != 0;
+                    const bool invert = (row[size_t{info_.Pitch} * height + x / 8] & bit) != 0;
+                    pixel[0] = pixel[1] = pixel[2] = invert ? 255 : 0;
+                    pixel[3] = keep && !invert ? 0 : 255;
+                } else {
+                    std::memcpy(pixel, row + size_t{x} * 4, 4);
+                    if (info_.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MASKED_COLOR)
+                        pixel[3] = pixel[3] != 0 && (pixel[0] | pixel[1] | pixel[2]) == 0 ? 0 : 255;
+                }
+            }
+        }
+        send(DUET_PACKET_CURSOR_SHAPE, 0, packet.data(), static_cast<int32_t>(packet.size()));
+    }
 
     HRESULT Draw(ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Texture2D* desktop, LONG width, LONG height)
     {
@@ -274,7 +374,10 @@ public:
 
     ID3D11Device* Device() const { return device_.Get(); }
 
-    HRESULT Acquire(bool& changed)
+    const Cursor& Pointer() const { return cursor_; }
+    bool HasImage() const { return imaged_; }
+
+    HRESULT Acquire(bool localCursor, bool& changed)
     {
         DXGI_OUTDUPL_FRAME_INFO frame{};
         ComPtr<IDXGIResource> resource;
@@ -291,7 +394,7 @@ public:
                     imaged_ = true;
                     changed = true;
                 }
-            } else if (imaged_ && (frame.LastMouseUpdateTime.QuadPart != 0 || frame.PointerShapeBufferSize != 0)) {
+            } else if (!localCursor && imaged_ && (frame.LastMouseUpdateTime.QuadPart != 0 || frame.PointerShapeBufferSize != 0)) {
                 changed = true;
             }
         }
@@ -299,17 +402,18 @@ public:
         return FAILED(copied) ? copied : released;
     }
 
-    HRESULT Convert(bool gpu, IMFMediaBuffer** buffer)
+    HRESULT Convert(bool gpu, bool localCursor, IMFMediaBuffer** buffer)
     {
         auto* picture = raw_.Get();
+        const bool drawCursor = !localCursor && cursor_.Visible();
         if (rotated_) {
             RETURN_IF_FAILED(rotate_.Blit(raw_.Get(), working_.Get()));
             picture = working_.Get();
-        } else if (cursor_.Visible()) {
+        } else if (drawCursor) {
             context_->CopyResource(working_.Get(), raw_.Get());
             picture = working_.Get();
         }
-        if (cursor_.Visible()) RETURN_IF_FAILED(cursor_.Draw(device_.Get(), context_.Get(), picture, desktopWidth_, desktopHeight_));
+        if (drawCursor) RETURN_IF_FAILED(cursor_.Draw(device_.Get(), context_.Get(), picture, desktopWidth_, desktopHeight_));
 
         ComPtr<ID3D11Texture2D> encoded;
         if (gpu) {
@@ -370,6 +474,7 @@ struct DuetDesktopCapture {
 
     std::atomic<bool> stopping{false};
     std::atomic<bool> keyFrame{true};
+    std::atomic<bool> localCursor{false};
     std::thread worker;
 
     HRESULT Run()
@@ -381,7 +486,9 @@ struct DuetDesktopCapture {
         std::unique_ptr<DesktopSource> source;
         std::unique_ptr<H264Encoder> encoder;
         bool changed = false;
-        bool hasImage = false;
+        uint64_t sentShape = 0;
+        HCURSOR sentSystemCursor = nullptr;
+        bool local = false;
         const auto origin = Clock::now();
         auto lastOpened = origin;
         const auto open = [&]() -> HRESULT {
@@ -392,7 +499,8 @@ struct DuetDesktopCapture {
             RETURN_IF_FAILED(encoder->Initialize(width, height, fps, bitrate, source->Device()));
             keyFrame = true;
             changed = false;
-            hasImage = false;
+            sentShape = 0;
+            sentSystemCursor = nullptr;
             lastOpened = Clock::now();
             return S_OK;
         };
@@ -408,20 +516,37 @@ struct DuetDesktopCapture {
                 RETURN_IF_FAILED(CurrentState(monitor));
                 checkedAt = now;
             }
-            const HRESULT captured = source->Acquire(changed);
+            const HRESULT captured = source->Acquire(local, changed);
             if (FAILED(captured)) {
                 RETURN_IF_FAILED(CurrentState(monitor));
                 if (captured != DXGI_ERROR_ACCESS_LOST || now - lastOpened < 500ms) return captured;
                 RETURN_IF_FAILED(open());
                 continue;
             }
-            hasImage |= changed;
+            const bool requestedCursor = localCursor.load();
+            if (requestedCursor != local) {
+                local = requestedCursor;
+                sentShape = 0;
+                sentSystemCursor = nullptr;
+                changed = true;
+            }
+            if (local && sentShape != source->Pointer().revision) {
+                source->Pointer().SendShape(send);
+                sentShape = source->Pointer().revision;
+            } else if (local && sentShape == 0) {
+                CURSORINFO cursor{};
+                cursor.cbSize = sizeof cursor;
+                if (GetCursorInfo(&cursor) && cursor.hCursor != nullptr && cursor.hCursor != sentSystemCursor) {
+                    SendSystemCursor(cursor.hCursor, send);
+                    sentSystemCursor = cursor.hCursor;
+                }
+            }
             RETURN_IF_FAILED(encoder->Poll(packets));
             const bool force = keyFrame.load();
-            if (hasImage && encoder->CanAccept() && now - lastFrame >= interval &&
+            if (source->HasImage() && encoder->CanAccept() && now - lastFrame >= interval &&
                 (changed || force || now - lastFrame >= 1s)) {
                 ComPtr<IMFMediaBuffer> frame;
-                RETURN_IF_FAILED(source->Convert(encoder->UsesTextures(), &frame));
+                RETURN_IF_FAILED(source->Convert(encoder->UsesTextures(), local, &frame));
                 if (keyFrame.exchange(false)) RETURN_IF_FAILED(encoder->ForceKeyFrame());
                 const auto ticks = std::chrono::duration_cast<std::chrono::nanoseconds>(now - origin).count() / 100;
                 RETURN_IF_FAILED(encoder->Encode(frame.Get(), ticks, packets));
@@ -517,6 +642,11 @@ int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32_t width, int32
 void DuetDesktopKeyFrame(DuetDesktopCapture* capture)
 {
     if (capture != nullptr) capture->keyFrame = true;
+}
+
+void DuetDesktopLocalCursor(DuetDesktopCapture* capture, int32_t local)
+{
+    if (capture != nullptr) capture->localCursor = local != 0;
 }
 
 void DuetDesktopStop(DuetDesktopCapture* capture)

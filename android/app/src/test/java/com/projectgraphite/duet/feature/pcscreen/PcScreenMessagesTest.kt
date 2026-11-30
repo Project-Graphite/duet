@@ -4,6 +4,8 @@ import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,5 +33,42 @@ class PcScreenMessagesTest {
         ))
         assertEquals(7L, terminal.decode<PcScreenState>().request)
         assertEquals("needs-stream-route", terminal.decode<PcScreenState>().error)
+    }
+
+    @Test
+    fun decodesStraightAlphaBgraAndTheHotspot() {
+        val bytes = byteArrayOf(0, 2, 0, 1, 0, 1, 0, 0, 0x76, 0x54, 0x32, 0x10, 3, 2, 1, -1)
+        val shape = requireNotNull(PcCursorShape.parse(bytes))
+        assertEquals(2, shape.width)
+        assertEquals(1, shape.height)
+        assertEquals(1, shape.hotX)
+        assertEquals(0, shape.hotY)
+        assertArrayEquals(intArrayOf(0x10325476, 0xff010203.toInt()), shape.argb)
+    }
+
+    @Test
+    fun sendsCursorModeAndFractionalDetents() {
+        val (mode, cursor) = requireNotNull(parseMessage(DuetJson.encodeToString(PcCursorMode(false))))
+        assertEquals("cursor", mode)
+        assertEquals(false, cursor.decode<PcCursorMode>().local)
+        val (scroll, wheel) = requireNotNull(parseMessage(DuetJson.encodeToString(PcScroll(0.5f, 0.5f, 0.25f, -0.5f))))
+        assertEquals("scroll", scroll)
+        assertEquals(0.25f, wheel.decode<PcScroll>().dx, 0f)
+        assertEquals(-0.5f, wheel.decode<PcScroll>().dy, 0f)
+    }
+
+    @Test
+    fun boundsCursorDimensionsHotspotAndExactPayloadLength() {
+        assertNull(PcCursorShape.parse(ByteArray(7)))
+        val pixel = byteArrayOf(0, 1, 0, 1, 0, 0, 0, 0, 1, 2, 3, 4)
+        assertNull(PcCursorShape.parse(pixel.copyOf(11)))
+        assertNull(PcCursorShape.parse(pixel.copyOf(13)))
+        assertNull(PcCursorShape.parse(pixel.clone().apply { this[5] = 1 }))
+        assertNull(PcCursorShape.parse(pixel.clone().apply { this[7] = 1 }))
+        assertNull(PcCursorShape.parse(pixel.clone().apply { this[1] = 0 }))
+        val maximum = ByteArray(8 + 128 * 128 * 4).apply { this[1] = -128; this[3] = -128 }
+        assertEquals(128 * 128, requireNotNull(PcCursorShape.parse(maximum)).argb.size)
+        assertNull(PcCursorShape.parse(maximum.clone().apply { this[1] = -127 }))
+        assertNull(PcCursorShape.parse(maximum.clone().apply { this[3] = -127 }))
     }
 }
