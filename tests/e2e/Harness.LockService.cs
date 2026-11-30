@@ -248,11 +248,20 @@ namespace Duet.E2E
             }
         }
 
-        async Task ExpectLockEnd(PcPump pump, long request, string reason, string what)
+        async Task ExpectLockEnd(PcPump pump, long request, string reason, string what, PcPump sound = null, long soundRequest = 0)
         {
             await Until("the end of " + what, () => pump.EndReason != null, 8);
             Expect(pump.EndReason == reason, what + " to end the stream with " + reason + ", got " + pump.EndReason);
-            Expect((await PcState(request)).Str("error") == reason && !pcScreenHost.IndicatorVisible, what + " to report " + reason + " and remove the indicator");
+            System.Collections.Generic.Dictionary<string, object> state, soundState = null;
+            if (sound == null) state = await PcState(request);
+            else
+            {
+                await Until("the end of the sound at " + what, () => sound.EndReason != null, 8);
+                (state, soundState) = await BothPcStates(request, soundRequest, "idle");
+            }
+            Expect(state.Str("error") == reason && !pcScreenHost.IndicatorVisible, what + " to report " + reason + " and remove the indicator");
+            Expect(sound == null || sound.EndReason == reason && soundState.Str("error") == reason && pcAudioHost.Capture.Disposed,
+                what + " to end the PC sound with " + reason + " and close its capture, got " + sound?.EndReason + " and " + soundState?.Str("error"));
             await Until("the helper session of " + what + " to stop", () => HostTest.Record(lockHost).Contains("stop\n"), 5);
         }
 
@@ -492,6 +501,7 @@ namespace Duet.E2E
                 var warning = OnPage<FrameworkElement>(window, "ElevatedWarning");
                 Expect(toggle.IsEnabled && toggle.IsChecked != true && OnPage<FrameworkElement>(window, "ElevatedRows").Visibility == Visibility.Visible &&
                     warning.Visibility != Visibility.Visible, "the lock screen switch to show off, with no warning");
+                await RenderPages("pcscreen-elevated-off", "PC screen");
                 toggle.IsChecked = true;
                 Click(toggle);
                 await Until("the one administrator approval", () => lockApprovals == 1 && !screen.ChangingElevated, 5);
@@ -502,8 +512,10 @@ namespace Duet.E2E
 
                 var launched = HostTest.DuetHostTestLaunched(lockHost);
                 using (var stream = await OpenLockCapture(20))
+                using (var sound = await OpenPcAudio(100))
                 {
                     var pump = new PcPump(stream);
+                    var soundPump = new PcPump(sound);
                     await Until("config, key frame and delta frames", () => pump.After(0).Any(p => p.Flags == PacketFlags.Config) &&
                         pump.After(0).Any(p => p.Flags == PacketFlags.KeyFrame) && pump.After(0).Any(p => p.Flags == PacketFlags.None), 5);
                     var first = pump.After(0);
@@ -574,18 +586,24 @@ namespace Duet.E2E
                     link.SetDesktopState(true, false);
                     await Task.Delay(800);
                     Expect(screen.Active && pump.EndReason == null && !HostTest.Record(lockHost).Contains("stop\n"), "locking the PC not to end an elevated session");
+                    var soundMark = soundPump.Count;
+                    await Task.Delay(500);
+                    Expect(screen.AudioState == StreamState.On && soundPump.EndReason == null && soundPump.After(soundMark).Count(p => p.Flags == PacketFlags.None) >= 20,
+                        "PC sound to keep flowing while the PC is locked in an elevated session");
                     link.SetDesktopState(false, true);
-                    await ExpectLockEnd(pump, 20, "locked", "sleep");
+                    await ExpectLockEnd(pump, 20, "locked", "sleep", soundPump, 100);
                     Expect(HostTest.Record(lockHost).Contains("release\n"), "the end of the session to release held input");
                     link.SetDesktopState(false, false);
                 }
 
                 using (var stream = await OpenLockCapture(21))
+                using (var sound = await OpenPcAudio(101))
                 {
                     var pump = new PcPump(stream);
+                    var soundPump = new PcPump(sound);
                     await Until("the second session's picture", () => pump.After(0).Any(p => p.Flags == PacketFlags.KeyFrame), 5);
                     HostTest.Set(lockHost, true, 0x7FFF);
-                    await ExpectLockEnd(pump, 21, "locked", "a console session change");
+                    await ExpectLockEnd(pump, 21, "locked", "a console session change", soundPump, 101);
                     HostTest.Set(lockHost, true, 0);
                 }
 
@@ -655,13 +673,20 @@ namespace Duet.E2E
                     await ExpectPcEnd(stream, 25, "secure-desktop");
                     pcScreenHost.SecureDesktop = false;
                 }
+                using (var stream = await OpenPcCapture(26))
+                using (var sound = await OpenPcAudio(102))
+                {
+                    link.SetDesktopState(true, false);
+                    await ExpectPcScreenAndAudioEnd(stream, sound, 26, 102, "locked", "locked");
+                    link.SetDesktopState(false, false);
+                }
                 Expect(HostTest.DuetHostTestLaunched(lockHost) == launched, "with the switch off, PC screen to behave as before and never start a helper");
 
                 toggle.IsChecked = true;
                 Click(toggle);
                 await Until("the third administrator approval", () => lockApprovals == 3 && !screen.ChangingElevated && screen.Elevated, 5);
                 launched = HostTest.DuetHostTestLaunched(lockHost);
-                var fallbackRequest = 26;
+                var fallbackRequest = 27;
                 foreach (var outside in new[] { true, false })
                 {
                     lockConsole = !outside;

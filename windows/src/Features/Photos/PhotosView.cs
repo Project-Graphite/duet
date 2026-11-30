@@ -13,7 +13,6 @@ namespace Duet
     {
         static readonly string Layout = ViewFrame.Xaml("Photos", @"
 <DockPanel x:Name='Gallery' Height='520'>
-  <TextBlock x:Name='CountText' DockPanel.Dock='Top' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
   <StackPanel x:Name='ActionBar' DockPanel.Dock='Top'>
   <StackPanel x:Name='Actions' Margin='0,8,0,0' Visibility='Collapsed'>
     <WrapPanel x:Name='ActionChips'>
@@ -24,16 +23,18 @@ namespace Duet
       <Button x:Name='DeleteButton' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Trash}' ToolTip='Delete' AutomationProperties.Name='Delete'/>
     </WrapPanel>
     <TextBlock x:Name='PhoneConfirmText' Style='{DynamicResource BodyStrong}' Text='Confirm on your phone'/>
-    <WrapPanel x:Name='ConfirmRow'>
-      <TextBlock x:Name='ConfirmText' Style='{DynamicResource BodyStrong}' VerticalAlignment='Center' Margin='0,0,12,8'/>
-      <Button x:Name='ConfirmButton' Style='{DynamicResource DangerButton}' Margin='0,0,8,8' Content='Delete'/>
-      <Button x:Name='CancelButton' Style='{DynamicResource Button}' Margin='0,0,8,8' Content='Cancel'/>
-    </WrapPanel>
+    <DockPanel x:Name='ConfirmRow' Margin='0,0,0,8'>
+      <Button x:Name='CancelButton' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='Cancel'/>
+      <Button x:Name='ConfirmButton' DockPanel.Dock='Right' Style='{DynamicResource DangerButton}' Margin='0,0,8,0' Content='Delete'/>
+      <TextBlock x:Name='ConfirmText' Style='{DynamicResource BodyStrong}' VerticalAlignment='Center' TextWrapping='Wrap' Margin='0,0,12,0'/>
+    </DockPanel>
   </StackPanel>
   </StackPanel>
   <Grid x:Name='PreviewSplit'>
   <Grid x:Name='TilesPane' ClipToBounds='True'>
-    <ListBox x:Name='Grid' AutomationProperties.Name='Photos and videos' Background='Transparent' BorderThickness='0' VirtualizingPanel.IsVirtualizing='True' VirtualizingPanel.VirtualizationMode='Recycling' ScrollViewer.HorizontalScrollBarVisibility='Disabled'>
+    <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition/></Grid.RowDefinitions>
+    <TextBlock x:Name='CountText' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
+    <ListBox x:Name='Grid' Grid.Row='1' AutomationProperties.Name='Photos and videos' Background='Transparent' BorderThickness='0' VirtualizingPanel.IsVirtualizing='True' VirtualizingPanel.VirtualizationMode='Recycling' ScrollViewer.HorizontalScrollBarVisibility='Disabled'>
       <ListBox.Template>
         <ControlTemplate TargetType='ListBox'><ScrollViewer Style='{DynamicResource Scroller}' Focusable='False'><ItemsPresenter/></ScrollViewer></ControlTemplate>
       </ListBox.Template>
@@ -52,7 +53,7 @@ namespace Duet
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <WrapPanel x:Name='GridSkeleton' Visibility='Collapsed' VerticalAlignment='Top'>"
+    <WrapPanel x:Name='GridSkeleton' Grid.Row='1' Visibility='Collapsed' VerticalAlignment='Top'>"
             + string.Concat(Enumerable.Repeat("<Border Style='{DynamicResource Skeleton}' Width='140' Height='140' CornerRadius='9' Margin='0,0,6,6'/>", 12)) + @"
     </WrapPanel>
   </Grid>

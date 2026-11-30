@@ -24,7 +24,7 @@ namespace Duet.E2E
                             await Task.Yield();
                             var file = name + "-" + page.ToLowerInvariant().Replace(' ', '-') + "-" + theme;
                             Snapshot(window, file + "-1024", 1024, 768);
-                            if (theme == "dark") Snapshot(window, file + "-760", 760, 768);
+                            Snapshot(window, file + "-760", 760, 768);
                             CheckLayout(window, name + " " + page, theme);
                         }
                     }
@@ -78,7 +78,7 @@ namespace Duet.E2E
                         if (address != null) OnPage<TextBox>(window, "AwayAddress").Text = address;
                         if (open) OnPage<Expander>(window, "AwayDisclosure").IsExpanded = true;
                         Snapshot(window, "away-settings-" + state + "-" + theme + "-1024", 1024, 768);
-                        if (theme == "dark") Snapshot(window, "away-settings-" + state + "-" + theme + "-760", 760, 768);
+                        Snapshot(window, "away-settings-" + state + "-" + theme + "-760", 760, 768);
                         CheckLayout(window, "Settings Away " + state, theme);
                     }
                     finally

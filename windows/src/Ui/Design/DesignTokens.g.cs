@@ -214,5 +214,6 @@ namespace Duet
         public const string Dialpad = "M6 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM6 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM6 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 20a1 1 0 1 0 0 2 1 1 0 0 0 0-2z";
         public const string Reply = "M10 8 4 13l6 5M4 13h10a6 6 0 0 1 6 6";
         public const string Pin = "M9 4h6l-1 6 4 3v1H6v-1l4-3zM12 14v7";
+        public const string File = "M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M9 13h6M9 17h6";
     }
 }

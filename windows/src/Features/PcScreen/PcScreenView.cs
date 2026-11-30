@@ -12,9 +12,10 @@ namespace Duet
         static readonly string Layout = ViewFrame.Xaml("PC screen", ViewFrame.Sheet(
             ViewFrame.SwitchRow("Allow", Permission, "The phone asks for its screen lock before each session. A small window on this PC shows while it is viewing.", true)
             + "<StackPanel x:Name='ElevatedRows' Visibility='Collapsed'>"
-            + ViewFrame.SwitchRow("Elevated", "Also at the lock screen and administrator prompts", null, true)
-            + "<TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' TextWrapping='Wrap' Margin='0,0,0,12' Visibility='Collapsed' "
-            + "Text='While this is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC. Turn it on only on a PC you trust.'/></StackPanel>"
+            + ViewFrame.SwitchRow("Elevated", "Also at the lock screen and administrator prompts", null, true,
+                "<TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' Foreground='{DynamicResource Text}' TextWrapping='Wrap' Margin='0,2,56,0' Visibility='Collapsed' "
+                + "Text='While this is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC. Turn it on only on a PC you trust.'/>")
+            + "</StackPanel>"
             + "<Border x:Name='QualityRows' BorderThickness='0,1,0,0' BorderBrush='{DynamicResource Outline}'><StackPanel>"
             + ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))

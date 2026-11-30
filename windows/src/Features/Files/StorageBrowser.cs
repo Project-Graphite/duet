@@ -39,7 +39,7 @@ namespace Duet
             get
             {
                 var kind = PreviewFile.KindOf(System.IO.Path.GetExtension(DisplayName));
-                return (Geometry)Design.Shared["Icon." + (IsFolder ? "Folder" : kind == PreviewKind.Picture ? "Image" : kind == PreviewKind.Media ? "Play" : "Copy")];
+                return (Geometry)Design.Shared["Icon." + (IsFolder ? "Folder" : kind == PreviewKind.Picture ? "Image" : kind == PreviewKind.Media ? "Play" : "File")];
             }
         }
     }
