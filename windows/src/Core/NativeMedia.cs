@@ -13,6 +13,8 @@ namespace Duet
         public const uint VideoShowInactive = 1;
         public const uint VideoHidden = 2;
         public const uint AudioMuted = 1;
+        public const uint AudioCaptureAac = 1;
+        public const uint AudioCaptureSynthetic = 2;
 
         public const int VideoPointerDown = 1;
         public const int VideoPointerUp = 2;
@@ -159,5 +161,26 @@ namespace Duet
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void DuetAudioClose(IntPtr audio);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate int AudioPacketCallback(byte flags, long pts, IntPtr data, int size);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void AudioEndedCallback(int reason, int result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAudioCaptureStart(uint flags, int bitrate, AudioPacketCallback packet, AudioEndedCallback ended, out IntPtr capture);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void DuetAudioCaptureStop(IntPtr capture);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAacEncoderOpen(int sampleRate, int channels, int bitrate, out IntPtr encoder);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAacEncoderEncode(IntPtr encoder, byte[] pcm, int size, long ptsMicroseconds, AudioPacketCallback packet);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void DuetAacEncoderClose(IntPtr encoder);
     }
 }

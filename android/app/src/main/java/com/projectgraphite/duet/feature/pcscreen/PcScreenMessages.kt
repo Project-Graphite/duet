@@ -105,3 +105,54 @@ internal fun pcScreenReason(reason: String) = when (reason) {
     "stopped-on-pc" -> "PC screen stopped on your PC."
     else -> "PC screen is unavailable."
 }
+
+internal val AUDIO_BITRATES = 32_000..320_000
+
+@Serializable
+internal data class PcAudioState(
+    val state: String,
+    val enabled: Boolean = true,
+    val request: Long? = null,
+    val error: String? = null,
+)
+
+@Serializable
+internal data class PcAudioRequest(
+    val request: Long,
+    val on: Boolean,
+    val t: String = "pcAudioRequest",
+)
+
+@Serializable
+internal data class PcAudioOpen(
+    val request: Long,
+    val codec: String,
+    val sampleRate: Int,
+    val channels: Int,
+    val bitrate: Int? = null,
+) {
+    init {
+        val valid = when (codec) {
+            "pcm" -> sampleRate == 48_000 && channels == 2 && bitrate == null
+            "aac" -> sampleRate == 48_000 && channels == 2 && (bitrate == null || bitrate in AUDIO_BITRATES)
+            else -> false
+        }
+        if (!valid) throw SerializationException("pcAudio format out of range")
+    }
+}
+
+internal const val PC_AUDIO_NOISY_NOTE = "Sound stopped when the headphones were unplugged."
+
+internal const val PC_AUDIO_ECHO_NOTE = "Not while the phone's sound plays on the PC"
+
+internal fun pcAudioReason(reason: String) = when (reason) {
+    "disabled" -> "Allow PC screen on your PC."
+    "needs-stream-route" -> "PC sound needs a connection that supports streaming."
+    "no-session" -> "Your phone is not connected to this PC."
+    "busy" -> PC_AUDIO_ECHO_NOTE
+    "timeout" -> "PC sound timed out."
+    "capture-lost" -> "PC sound stopped."
+    "connection-lost" -> "Connection to PC sound lost."
+    "stopped-on-pc" -> "PC sound stopped on your PC."
+    else -> "PC sound is unavailable."
+}

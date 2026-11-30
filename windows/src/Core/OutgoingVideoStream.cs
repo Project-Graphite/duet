@@ -13,17 +13,24 @@ namespace Duet
 {
     sealed class OutgoingVideoStream
     {
+        readonly bool audio;
         readonly object gate = new object();
         readonly Queue<byte[]> packets = new Queue<byte[]>();
         byte[] config;
         byte[] cursorShape;
-        bool recovering = true;
+        bool recovering;
         long congestedAt;
         volatile string closed;
         readonly CancellationTokenSource dialling = new CancellationTokenSource();
         TlsChannel channel;
         bool established;
         Action<string> ended;
+
+        public OutgoingVideoStream(bool audio = false)
+        {
+            this.audio = audio;
+            recovering = !audio;
+        }
 
         public bool IsClosed => closed != null;
 
@@ -32,7 +39,7 @@ namespace Duet
         {
             this.ended = ended;
             new Thread(() => Run(opening, open, ready, input))
-                { IsBackground = true, Name = "PC screen stream" }.Start();
+                { IsBackground = true, Name = audio ? "PC audio stream" : "PC screen stream" }.Start();
         }
 
         public bool Push(PacketFlags flags, long pts, byte[] payload)
@@ -45,6 +52,23 @@ namespace Duet
             lock (gate)
             {
                 if (closed != null) return false;
+                if (audio)
+                {
+                    if (flags != PacketFlags.Config && packets.Count >= 25)
+                    {
+                        if (congestedAt == 0) congestedAt = Stopwatch.GetTimestamp();
+                        if (SecondsSince(congestedAt) >= 5)
+                        {
+                            Close("timeout");
+                            return false;
+                        }
+                        if ((packets.Peek()[0] & (byte)PacketFlags.Config) == 0) packets.Dequeue();
+                        else return false;
+                    }
+                    packets.Enqueue(Frame(flags, pts, payload));
+                    Monitor.Pulse(gate);
+                    return false;
+                }
                 if (flags == PacketFlags.CursorShape)
                 {
                     cursorShape = Frame(flags, pts, payload);
@@ -129,7 +153,7 @@ namespace Duet
                     if (reply?.Str("t") != "streamReady")
                     {
                         var reason = reply?.Str("reason");
-                        Close(reason == "declined" || reason == "timeout" || reason == "needs-stream-route" || reason == "no-session" ? reason : "unavailable");
+                        Close(reason == "declined" || reason == "timeout" || reason == "needs-stream-route" || reason == "no-session" || reason == "busy" ? reason : "unavailable");
                         return;
                     }
                     lock (gate)
@@ -139,7 +163,7 @@ namespace Duet
                     }
                     channel.Stream.ReadTimeout = Timeout.Infinite;
                     ready();
-                    new Thread(() => ReadControls(channel, input)) { IsBackground = true, Name = "PC screen controls" }.Start();
+                    new Thread(() => ReadControls(channel, input)) { IsBackground = true, Name = audio ? "PC audio controls" : "PC screen controls" }.Start();
                     WritePackets(channel);
                 }
             }
@@ -150,7 +174,7 @@ namespace Duet
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is SocketException || error is AuthenticationException ||
                 error is InvalidDataException || error is ArgumentException || error is InvalidOperationException || error is FormatException || error is OverflowException)
             {
-                Log.Write("PC screen stream closed: " + error.GetType().Name);
+                Log.Write((audio ? "PC audio" : "PC screen") + " stream closed: " + error.GetType().Name);
                 Close(error is IOException && (error.InnerException as SocketException)?.SocketErrorCode == SocketError.TimedOut
                     ? "timeout" : "connection-lost");
             }
@@ -179,7 +203,7 @@ namespace Duet
                     {
                         continue;
                     }
-                    if (message != null) input(message);
+                    if (message != null) input?.Invoke(message);
                 }
             }
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is SocketException || error is InvalidDataException || error is InvalidOperationException)

@@ -66,6 +66,7 @@ import com.projectgraphite.duet.ui.design.IconAction
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.StatusText
+import com.projectgraphite.duet.ui.design.ToggleRow
 import com.projectgraphite.duet.ui.design.TypeScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -470,6 +471,13 @@ class PcScreenActivity : ComponentActivity() {
                         }
                     }
                 }
+                val soundOn by screen.sound.state.collectAsState()
+                ToggleRow(
+                    title = "Sound",
+                    detail = if (state.audioBlocked) PC_AUDIO_ECHO_NOTE else state.audioLine,
+                    checked = soundOn && !state.audioBlocked,
+                    enabled = !state.audioBlocked,
+                ) { screen.setSound(this@PcScreenActivity, it) }
                 DuetButton("Disconnect", ButtonStyle.Danger, true, compact = true) { finish() }
                 if (state.away) Text(PC_SCREEN_AWAY_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
             }

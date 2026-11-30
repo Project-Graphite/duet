@@ -51,6 +51,7 @@ internal class VideoDecoder(
     private val width: Int,
     private val height: Int,
     private val surface: Surface,
+    private val syncPacer: VideoSyncPacer? = null,
     private val rendered: () -> Unit,
 ) : AvcSink, Closeable {
     private var codec: MediaCodec? = null
@@ -92,7 +93,8 @@ internal class VideoDecoder(
         var index = decoder.dequeueOutputBuffer(info, timeout)
         while (index >= 0 || index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || index == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
             if (index >= 0) {
-                decoder.releaseOutputBuffer(index, true)
+                val renderNs = syncPacer?.renderTimeNs(info.presentationTimeUs)
+                if (renderNs == null) decoder.releaseOutputBuffer(index, true) else decoder.releaseOutputBuffer(index, renderNs)
                 rendered()
             }
             index = decoder.dequeueOutputBuffer(info, 0)

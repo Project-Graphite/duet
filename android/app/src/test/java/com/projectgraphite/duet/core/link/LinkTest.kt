@@ -50,7 +50,7 @@ class LinkTest {
 
     @Test
     fun onlyKnownAndWantedFeaturesCanOpenPipesOverAway() {
-        listOf("pcScreen", "screen", "audio", "camera", "filePut", "fileGet", "fsPut", "fsGet", "mediaGet").forEach {
+        listOf("pcScreen", "pcAudio", "screen", "audio", "camera", "filePut", "fileGet", "fsPut", "fsGet", "mediaGet").forEach {
             assertEquals(null, awayPipeRefusal(RouteKind.Away, it, true, true))
         }
         assertEquals("unsupported", awayPipeRefusal(RouteKind.Away, "unknown", false, true))

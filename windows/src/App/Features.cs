@@ -6,16 +6,21 @@ namespace Duet
     {
         public readonly Feature[][] Groups;
 
-        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null)
+        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null)
         {
+            AudioFeature audio = null;
+            PcScreenFeature pcScreen = null;
             Groups = new[]
             {
                 new Feature[]
                 {
                     new StatusFeature(link),
                     new ScreenFeature(link),
-                    new PcScreenFeature(link, NativeMedia.Headless ? pcScreenHost : new WindowsPcScreenHost()),
-                    new AudioFeature(link),
+                    pcScreen = new PcScreenFeature(link,
+                        NativeMedia.Headless ? pcScreenHost : new WindowsPcScreenHost(),
+                        NativeMedia.Headless ? pcAudioHost : new WindowsPcAudioHost(),
+                        () => audio != null && audio.State != StreamState.Idle),
+                    audio = new AudioFeature(link),
                     new MediaFeature(link),
                     new CameraFeature(link)
                 },
@@ -43,6 +48,7 @@ namespace Duet
                     new UpdateFeature(link)
                 }
             };
+            audio.Changed += pcScreen.OnPhoneAudioChanged;
         }
 
         public Feature[] All => Groups.SelectMany(group => group).ToArray();

@@ -548,8 +548,7 @@ struct DuetDesktopCapture {
                 ComPtr<IMFMediaBuffer> frame;
                 RETURN_IF_FAILED(source->Convert(encoder->UsesTextures(), local, &frame));
                 if (keyFrame.exchange(false)) RETURN_IF_FAILED(encoder->ForceKeyFrame());
-                const auto ticks = std::chrono::duration_cast<std::chrono::nanoseconds>(now - origin).count() / 100;
-                RETURN_IF_FAILED(encoder->Encode(frame.Get(), ticks, packets));
+                RETURN_IF_FAILED(encoder->Encode(frame.Get(), NowMicroseconds() * 10, packets));
                 lastFrame = now;
                 changed = false;
             }
