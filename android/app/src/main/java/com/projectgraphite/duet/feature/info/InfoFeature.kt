@@ -26,6 +26,8 @@ import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Page
 import com.projectgraphite.duet.core.link.DeviceInfo
 import com.projectgraphite.duet.core.post
+import com.projectgraphite.duet.core.protocol.decode
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,14 +39,16 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 class InfoFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val pc = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    private val status = MutableStateFlow<PcStatus?>(null)
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var reporting: Job? = null
 
-    override val messageTypes = setOf("pcInfo")
+    override val messageTypes = setOf("pcInfo", "pcStatus")
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
@@ -67,17 +71,23 @@ class InfoFeature(private val host: FeatureHost) : Feature {
     override fun disconnected() {
         reporting?.cancel()
         pc.value = emptyList()
+        status.value = null
     }
 
     override fun receive(type: String, body: JsonObject) {
-        pc.value = pcRows(body)
+        when (type) {
+            "pcInfo" -> pc.value = pcRows(body)
+            "pcStatus" -> status.value = body.decode<PcStatus>()
+        }
     }
 
-    override val home: Flow<FeatureHome> = combine(host.status, host.connectedPc, pc) { link, paired, rows ->
+    override val home: Flow<FeatureHome> = combine(host.status, host.connectedPc, pc, status) { link, paired, rows, status ->
+        val details = if (status == null) rows else rows.filterNot { it.first == "Battery" } + status.rows()
+        val summary = status?.homeLines() ?: if (rows.isEmpty()) emptyList() else listOf("Status unavailable")
         FeatureHome(
-            widgets = if (link.state == LinkState.Connected && paired != null) listOf(DashWidget("pc", "PC", true) { PcWidget(rows, it) }) else emptyList(),
+            widgets = if (link.state == LinkState.Connected && paired != null) listOf(DashWidget("pc", "PC", true) { PcWidget(summary, it) }) else emptyList(),
             pages = if (link.state != LinkState.NotPaired) {
-                listOf(Page("pc", "PC", paired?.name.orEmpty(), DuetIcons.monitor, rows.map { (label, value) -> Item(label, value) }))
+                listOf(Page("pc", "PC", paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label, value) }))
             } else {
                 emptyList()
             },
@@ -98,6 +108,43 @@ fun pcRows(body: JsonObject): List<Pair<String, String>> = listOfNotNull(
     body.text("uptimeSeconds")?.toLongOrNull()?.let { "Up for" to uptime(it) },
     body.text("app")?.let { "Duet" to it },
 )
+
+internal fun PcStatus.homeLines() = listOf(
+    "${desktopState()} · " + when {
+        idleSeconds < 60 -> "active now"
+        idleSeconds < 3600 -> "idle ${idleSeconds / 60} min"
+        idleSeconds < 86400 -> "idle ${idleSeconds / 3600} h"
+        else -> "idle ${idleSeconds / 86400} d"
+    },
+    listOfNotNull(
+        battery?.let { "Battery ${it.level}%" },
+        "CPU $cpu%",
+        memoryPercent()?.let { "Memory $it%" },
+        "${(diskFree / BYTES_PER_GB).roundToLong()} GB free".takeIf { diskTotal > 0 },
+    ).joinToString(" · "),
+)
+
+private fun PcStatus.rows() = listOfNotNull(
+    "State" to desktopState(),
+    "Idle time" to if (idleSeconds < 60) "$idleSeconds sec" else uptime(idleSeconds),
+    "CPU" to "$cpu%",
+    memoryPercent()?.let { "Memory" to "${gb(memoryUsed)} of ${gb(memoryTotal)} ($it%)" },
+    ("System drive" to "${gb(diskFree)} free of ${gb(diskTotal)}").takeIf { diskTotal > 0 },
+    battery?.let { "Battery" to ("${it.level}%" + if (it.charging) ", charging" else "") },
+    "Network" to when (network) {
+        "ethernet" -> "Ethernet"
+        "wifi" -> "Wi-Fi"
+        else -> "None"
+    },
+)
+
+private fun PcStatus.desktopState() = if (locked) "Locked" else "Unlocked"
+
+private fun PcStatus.memoryPercent() = if (memoryTotal > 0) (100.0 * memoryUsed / memoryTotal).roundToInt() else null
+
+private fun gb(bytes: Long) = String.format(Locale.getDefault(), "%.1f GB", bytes / BYTES_PER_GB)
+
+private const val BYTES_PER_GB = 1_073_741_824.0
 
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.content?.take(MAX_VALUE)?.filter { !it.isISOControl() }?.ifEmpty { null }
 

@@ -30,32 +30,43 @@ namespace Duet.E2E
             link.Settings.Save();
 
             var clipboard = Of<ClipboardFeature>();
-            var placed = new List<string>();
+            var placed = new List<(string text, bool isPrivate)>();
             var place = clipboard.Place;
-            clipboard.Place = text =>
+            clipboard.Place = (text, isPrivate) =>
             {
-                placed.Add(text);
+                placed.Add((text, isPrivate));
                 return true;
             };
             try
             {
                 foreach (var mode in new[] { "off", "pcToPhone", "phoneToPc", "both" })
                 {
+                    var privateAutomatic = mode == "both";
+                    var privateManual = !privateAutomatic;
                     fakeSession.Write(Json.Message("setSetting", "id", "clipboard.mode", "value", mode));
                     await PcSettings("clipboard.mode " + mode, changed => changed.Str("clipboard.mode") == mode);
-                    clipboard.Copied("auto-" + mode);
-                    clipboard.Pasted("paste-" + mode);
+                    clipboard.Copied("auto-" + mode, privateAutomatic);
+                    clipboard.Pasted("paste-" + mode, privateManual);
                     var first = await PcSent("a clipboard message in " + mode, message => message.Str("t") == "clipboard");
                     if (mode == "pcToPhone" || mode == "both")
                     {
                         Expect(first.Str("text") == "auto-" + mode && !first.ContainsKey("manual"), "a copy on the PC sent automatically in " + mode + ", got " + Json.Write(first));
+                        Expect(first.ContainsKey("private") == privateAutomatic && first.Bool("private") == privateAutomatic, "automatic text carries privacy only when marked, in " + mode);
                         first = await PcSent("the paste clip in " + mode, message => message.Str("t") == "clipboard");
                     }
                     Expect(first.Str("text") == "paste-" + mode && first.Bool("manual"), "only the manual paste clip in " + mode + ", got " + Json.Write(first));
-                    fakeSession.Write(Json.Message("clipboard", "text", "phone-auto-" + mode));
-                    fakeSession.Write(Json.Message("clipboard", "text", "phone-manual-" + mode, "manual", true));
-                    await Until("the phone's manual clip in " + mode, () => placed.Contains("phone-manual-" + mode), 5);
-                    Expect(placed.Contains("phone-auto-" + mode) == (mode == "phoneToPc" || mode == "both"), "an automatic clip from the phone set only when the mode includes phone to PC, in " + mode);
+                    Expect(first.ContainsKey("private") == privateManual && first.Bool("private") == privateManual, "manual text carries privacy only when marked, in " + mode);
+                    var automatic = Json.Message("clipboard", "text", "phone-auto-" + mode);
+                    if (privateAutomatic) automatic["private"] = true;
+                    var manual = Json.Message("clipboard", "text", "phone-manual-" + mode, "manual", true);
+                    if (privateManual) manual["private"] = true;
+                    fakeSession.Write(automatic);
+                    fakeSession.Write(manual);
+                    await Until("the phone's manual clip in " + mode, () => placed.Contains(("phone-manual-" + mode, privateManual)), 5);
+                    if (privateManual && (mode == "off" || mode == "pcToPhone"))
+                        Expect(clipboard.ResultLine.EndsWith("Copied to the clipboard."), "private text reports only that it was copied");
+                    Expect(placed.Any(clip => clip.text == "phone-auto-" + mode) == (mode == "phoneToPc" || mode == "both"), "an automatic clip from the phone set only when the mode includes phone to PC, in " + mode);
+                    Expect(placed.Where(clip => clip.text == "phone-auto-" + mode).All(clip => clip.isPrivate == privateAutomatic), "automatic text is placed with its privacy flag, in " + mode);
                     Expect(clipboard.Status == (mode == "both" ? "Both ways" : mode == "pcToPhone" ? "PC to phone" : mode == "phoneToPc" ? "Phone to PC" : "Off"), "the card status for " + mode + ", got " + clipboard.Status);
                 }
                 fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", false));
@@ -79,13 +90,33 @@ namespace Duet.E2E
             link.Reconnect();
             await AcceptFakeReconnect();
             var seen = new Dictionary<string, Dictionary<string, object>>();
-            while (!(seen.ContainsKey("pcInfo") && seen.ContainsKey("settings") && seen.ContainsKey("pcRingState")))
+            var initialTypes = new[] { "pcInfo", "settings", "pcRingState", "pcStatus" };
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (DateTime.UtcNow < deadline && !initialTypes.All(seen.ContainsKey))
             {
                 var message = await fakeSession.ReadAsync(10);
                 seen[message.Str("t")] = message;
             }
+            Expect(initialTypes.All(seen.ContainsKey), "pcInfo, settings, pcRingState and pcStatus after the welcome");
             var info = seen["pcInfo"];
             Expect(info.Str("name") == Environment.MachineName && info.Str("windows").StartsWith("Windows") && info.Long("uptimeSeconds") > 0 && info.Str("app") == AppInfo.Version, "pcInfo with name, Windows version, uptime and app version, got " + Json.Write(info));
+            var status = seen["pcStatus"];
+            Expect(status["locked"] is bool && status.Number("idleSeconds", 0, uint.MaxValue).HasValue && status.Int("cpu", 0, 100).HasValue &&
+                status.Long("memoryTotal") > 0 && status.Number("memoryUsed", 0, status.Long("memoryTotal")).HasValue &&
+                status.Long("diskTotal") > 0 && status.Number("diskFree", 0, status.Long("diskTotal")).HasValue &&
+                new[] { "ethernet", "wifi", "none" }.Contains(status.Str("network")), "pcStatus with state and machine statistics after the welcome");
+            if (status.TryGetValue("battery", out var battery))
+                Expect(battery is Dictionary<string, object> power && power.Int("level", 0, 100).HasValue && power["charging"] is bool, "pcStatus battery with level and charging state");
+            var locked = link.DesktopLocked;
+            link.SetDesktopState(!locked, false);
+            try
+            {
+                await PcSent("pcStatus after the desktop lock state changes", message => message.Str("t") == "pcStatus" && message.Bool("locked") != locked);
+            }
+            finally
+            {
+                link.SetDesktopState(locked, false);
+            }
             var values = Values(seen["settings"]);
             Expect(new[] { "link.stopOnLock", "audio.over", "camera.enabled", "camera.facing", "camera.orientation", "camera.quality", "camera.fps", "clipboard.mode", "notifications.mirror", "screen.fps", "screen.quality", "screen.size" }.All(values.ContainsKey) && !values.ContainsKey("audio.silencePhone") && !values.ContainsKey("phone.bankingSafe"),
                 "every PC-owned setting and no phone-owned one in settings, got " + Json.Write(values));

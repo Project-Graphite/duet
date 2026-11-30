@@ -3,6 +3,22 @@ package com.projectgraphite.duet.feature.info
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class PcBattery(val level: Int, val charging: Boolean)
+
+@Serializable
+data class PcStatus(
+    val locked: Boolean,
+    val idleSeconds: Long,
+    val cpu: Int,
+    val memoryUsed: Long,
+    val memoryTotal: Long,
+    val diskFree: Long,
+    val diskTotal: Long,
+    val battery: PcBattery? = null,
+    val network: String,
+)
+
+@Serializable
 data class PhoneBattery(val level: Int, val charging: Boolean, val temperature: Double, val health: String)
 
 @Serializable

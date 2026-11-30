@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Threading;
@@ -9,7 +10,11 @@ namespace Duet
 {
     sealed class InfoFeature : Feature
     {
-        readonly DispatcherTimer every = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        readonly DispatcherTimer every = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        readonly Stopwatch clock = Stopwatch.StartNew();
+        readonly PcStatusReader status = new PcStatusReader();
+        PcStatus lastStatus;
+        TimeSpan lastReport, lastInfo;
 
         [DllImport("kernel32.dll")]
         static extern ulong GetTickCount64();
@@ -23,12 +28,24 @@ namespace Duet
             });
             link.Connected += () =>
             {
+                lastStatus = null;
+                status.Reset();
                 SendPcInfo();
+                SendPcStatus(true);
                 every.Start();
             };
-            link.SessionClosed += every.Stop;
+            link.SessionClosed += Shutdown;
             link.Forgotten += () => Phone = null;
-            every.Tick += (s, e) => SendPcInfo();
+            link.DesktopStateChanged += (locked, sleeping) =>
+            {
+                if (!sleeping && lastStatus?.Locked != locked) SendPcStatus(true);
+            };
+            every.Tick += (s, e) =>
+            {
+                if (!Link.IsConnected) return;
+                SendPcStatus(false);
+                if (clock.Elapsed - lastInfo >= TimeSpan.FromMinutes(1)) SendPcInfo();
+            };
         }
 
         public Dictionary<string, object> Phone { get; private set; }
@@ -49,6 +66,7 @@ namespace Duet
 
         void SendPcInfo()
         {
+            lastInfo = clock.Elapsed;
             var message = Json.Message("pcInfo", "name", Environment.MachineName, "windows", WindowsVersion(), "uptimeSeconds", (long)(GetTickCount64() / 1000), "app", AppInfo.Version);
             var power = SystemInformation.PowerStatus;
             if (!power.BatteryChargeStatus.HasFlag(BatteryChargeStatus.NoSystemBattery) && !power.BatteryChargeStatus.HasFlag(BatteryChargeStatus.Unknown))
@@ -56,6 +74,22 @@ namespace Duet
             Link.Send(message);
         }
 
-        public override void Shutdown() => every.Stop();
+        void SendPcStatus(bool immediately)
+        {
+            if (!Link.IsConnected) return;
+            var now = clock.Elapsed;
+            if (!immediately && lastStatus != null && now - lastReport < TimeSpan.FromSeconds(10)) return;
+            var next = status.Read(Link.DesktopLocked);
+            if (!immediately && lastStatus != null && !next.ChangedFrom(lastStatus)) return;
+            if (!Link.Send(next.Message())) return;
+            lastStatus = next;
+            lastReport = now;
+        }
+
+        public override void Shutdown()
+        {
+            every.Stop();
+            status.Close();
+        }
     }
 }

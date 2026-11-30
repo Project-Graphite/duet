@@ -8,7 +8,7 @@ import com.projectgraphite.duet.feature
 class CopyToPcActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.let { feature<ClipboardFeature>().copyToPc(it) }
+        intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.let { feature<ClipboardFeature>().copyToPc(it, intent.hasPrivateClip()) }
         finish()
     }
 }

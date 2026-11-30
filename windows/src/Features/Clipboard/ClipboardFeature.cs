@@ -18,14 +18,14 @@ namespace Duet
 
         const int MaxPngBytes = (1024 * 1024 - 128) / 4 * 3;
 
-        string received;
-        string sent;
-        string receivedImage;
-        string sentImage;
+        (string content, bool isPrivate) received;
+        (string content, bool isPrivate) sent;
+        (string content, bool isPrivate) receivedImage;
+        (string content, bool isPrivate) sentImage;
 
         public ClipboardFeature(PhoneLink link) : base(link)
         {
-            link.On("clipboard", message => OnClipboard(message.Str("text"), message.Bool("manual")));
+            link.On("clipboard", message => OnClipboard(message.Str("text"), message.Bool("manual"), message.Bool("private")));
             Mode = link.Share("clipboard.mode", value => value is string mode && Array.IndexOf(Modes, mode) >= 0, () => link.Settings.ClipboardMode, value =>
             {
                 link.Settings.ClipboardMode = (string)value;
@@ -35,7 +35,7 @@ namespace Duet
             link.Share("clipboard.sync", value => value is bool, () => link.Settings.ClipboardMode != "off", value => Mode.Set((bool)value ? "both" : "off"));
             Migrate(link.Settings);
             if (!Mode.Valid) link.Settings.ClipboardMode = "both";
-            link.On("clipboardImage", message => OnClipboardImage(message.Str("png"), message.Bool("manual")));
+            link.On("clipboardImage", message => OnClipboardImage(message.Str("png"), message.Bool("manual"), message.Bool("private")));
             ClipboardText.Watch(() => OfferClipboard(false));
             link.PasteRequested += () => OfferClipboard(true);
         }
@@ -50,7 +50,7 @@ namespace Duet
 
         public SharedSetting Mode { get; }
 
-        public Func<string, bool> Place { get; set; } = ClipboardText.TrySet;
+        public Func<string, bool, bool> Place { get; set; } = ClipboardText.TrySet;
 
         public Func<ClipImage, bool> PlaceImage { get; set; } = ClipboardImage.TrySet;
 
@@ -77,29 +77,29 @@ namespace Duet
 
         static bool Fits(Dictionary<string, object> message) => Encoding.UTF8.GetByteCount(Json.Write(message)) < 1024 * 1024;
 
-        public void Copied(string text) => Offer(() => text, false);
+        public void Copied(string text, bool isPrivate = false) => Offer(text, false, isPrivate);
 
-        public void Pasted(string text) => Offer(() => text, true);
+        public void Pasted(string text, bool isPrivate = false) => Offer(text, true, isPrivate);
 
-        public void CopiedImage(BitmapSource image) => OfferImage(image, false, null);
+        public void CopiedImage(BitmapSource image, bool isPrivate = false) => OfferImage(image, false, isPrivate, null);
 
-        public void PastedImage(BitmapSource image) => OfferImage(image, true, null);
+        public void PastedImage(BitmapSource image, bool isPrivate = false) => OfferImage(image, true, isPrivate, null);
 
-        public void SendImage(BitmapSource image) => OfferImage(image, true, sent =>
+        public void SendImage(BitmapSource image, bool isPrivate = false) => OfferImage(image, true, isPrivate, sent =>
         {
-            if (sent) ReportDone("Sent to " + Link.Phone.Name, "The clipboard picture is on your phone.");
+            if (sent) ReportDone("Sent to " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The clipboard picture is on your phone.");
             else ReportError("Picture too large to send", "Even resized it doesn't fit. Save it to a file and send the file instead.");
         });
 
         void OfferClipboard(bool manual)
         {
             if (!Link.IsConnected || (!manual && !PcSends)) return;
-            var text = ClipboardText.TryGetShareable();
-            if (!string.IsNullOrEmpty(text)) Offer(() => text, manual);
-            else OfferImage(ClipboardText.TryGetShareableImage(), manual, null);
+            if (!ClipboardText.TryGet(out var text, out var image, out var isPrivate)) return;
+            if (text.Length != 0) Offer(text, manual, isPrivate);
+            else OfferImage(image, manual, isPrivate, null);
         }
 
-        void OfferImage(BitmapSource image, bool manual, Action<bool> finished)
+        void OfferImage(BitmapSource image, bool manual, bool isPrivate, Action<bool> finished)
         {
             if (image == null || !Link.IsConnected || (!manual && !PcSends)) return;
             if (Link.OverRelay)
@@ -107,6 +107,7 @@ namespace Duet
                 if (manual) ReportError("Could not send the picture", LinkText.NeedsLocal);
                 return;
             }
+            var route = Link.Route;
             Task.Run(() => ClipboardImage.Encode(image, MaxPngBytes)).ContinueWith(encoded => Link.OnUi(() =>
             {
                 if (encoded.IsFaulted)
@@ -115,74 +116,74 @@ namespace Duet
                     return;
                 }
                 var clip = encoded.Result;
-                if (!Link.IsConnected || Link.OverRelay) return;
+                if (!Link.IsConnected || Link.Route != route) return;
                 if (clip.Png == null)
                 {
                     finished?.Invoke(false);
                     return;
                 }
-                if (!manual && (clip.Hash == receivedImage || clip.Hash == sentImage)) return;
-                var message = Json.Message("clipboardImage", "png", Convert.ToBase64String(clip.Png));
-                if (manual) message["manual"] = true;
-                sentImage = clip.Hash;
+                if (!manual && (receivedImage.Equals((clip.Hash, isPrivate)) || sentImage.Equals((clip.Hash, isPrivate)))) return;
+                var message = Message("clipboardImage", "png", Convert.ToBase64String(clip.Png), manual, isPrivate);
+                sentImage = (clip.Hash, isPrivate);
                 if (Link.Send(message)) finished?.Invoke(true);
             }));
         }
 
-        void OnClipboardImage(string base64, bool manual)
+        void OnClipboardImage(string base64, bool manual, bool isPrivate)
         {
             if (Link.OverRelay || string.IsNullOrEmpty(base64) || base64.Length > 1024 * 1024 || (!manual && !PhoneSends)) return;
+            var route = Link.Route;
             Task.Run(() =>
             {
                 var png = Convert.FromBase64String(base64);
                 var image = ClipboardImage.Decode(png);
-                return new ClipImage { Png = png, Hash = ClipboardImage.Hash(image), Image = image };
+                return new ClipImage { Png = png, Hash = ClipboardImage.Hash(image), Image = image, IsPrivate = isPrivate };
             }).ContinueWith(decoded => Link.OnUi(() =>
             {
-                if (!Link.IsConnected || Link.OverRelay) return;
+                if (!Link.IsConnected || Link.Route != route) return;
                 if (decoded.IsFaulted)
                 {
                     Log.Write("clipboard image from the phone: " + Log.Describe(decoded.Exception));
                     return;
                 }
-                receivedImage = decoded.Result.Hash;
+                receivedImage = (decoded.Result.Hash, isPrivate);
                 if (!PlaceImage(decoded.Result))
                 {
                     ReportError("Could not copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
                     return;
                 }
-                if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, "The picture is on the clipboard.");
+                if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The picture is on the clipboard.");
             }));
         }
 
-        void Offer(Func<string> read, bool manual)
+        void Offer(string text, bool manual, bool isPrivate)
         {
             if (!Link.IsConnected || (!manual && !PcSends)) return;
-            var text = read();
-            if (string.IsNullOrEmpty(text) || (!manual && (text == received || text == sent))) return;
-            var message = Message(text, manual);
+            if (string.IsNullOrEmpty(text) || (!manual && (received.Equals((text, isPrivate)) || sent.Equals((text, isPrivate))))) return;
+            var message = Message("clipboard", "text", text, manual, isPrivate);
             if (!Fits(message)) return;
-            sent = text;
+            sent = (text, isPrivate);
             Link.Send(message);
         }
 
-        static Dictionary<string, object> Message(string text, bool manual)
+        static Dictionary<string, object> Message(string type, string key, string value, bool manual, bool isPrivate)
         {
-            var message = Json.Message("clipboard", "text", text);
+            var message = Json.Message(type, key, value);
             if (manual) message["manual"] = true;
+            if (isPrivate) message["private"] = true;
             return message;
         }
 
-        void OnClipboard(string text, bool manual)
+        void OnClipboard(string text, bool manual, bool isPrivate)
         {
             if (string.IsNullOrEmpty(text) || (!manual && !PhoneSends)) return;
-            received = text;
-            if (!Place(text))
+            received = (text, isPrivate);
+            if (!Place(text, isPrivate))
             {
                 ReportError("Could not copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
                 return;
             }
-            if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, text.Length + (text.Length == 1 ? " character is" : " characters are") + " on the clipboard.");
+            if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : text.Length + (text.Length == 1 ? " character is" : " characters are") + " on the clipboard.");
         }
 
         public override FeatureAction Quick => new FeatureAction("Send clipboard", SendClipboard);
@@ -190,28 +191,26 @@ namespace Duet
         public void SendClipboard()
         {
             if (!Link.IsConnected) return;
-            var text = ClipboardText.TryGet();
-            if (text == null)
+            if (!ClipboardText.TryGet(out var text, out var image, out var isPrivate))
             {
                 ReportError("Could not read the clipboard", "Another app is holding the clipboard. Try again.");
                 return;
             }
             if (text.Length == 0)
             {
-                var image = ClipboardImage.TryGet();
                 if (image == null) ReportError("Nothing to send", "The clipboard has no text or picture.");
-                else SendImage(image);
+                else SendImage(image, isPrivate);
                 return;
             }
-            var message = Message(text, true);
+            var message = Message("clipboard", "text", text, true, isPrivate);
             if (!Fits(message))
             {
                 ReportError("Too much text to send", "Save the text to a file and send the file instead.");
                 return;
             }
-            sent = text;
+            sent = (text, isPrivate);
             Link.Send(message);
-            ReportDone("Sent to " + Link.Phone.Name, "The clipboard text is on your phone.");
+            ReportDone("Sent to " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The clipboard text is on your phone.");
         }
     }
 }

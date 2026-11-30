@@ -28,8 +28,8 @@ import com.projectgraphite.duet.core.LinkState
 
 @Composable
 fun UpdateRow(state: UpdateState, card: Boolean = false, onClick: () -> Unit) {
-    val value = state.version.takeIf { state.phase != UpdatePhase.Offered }
-    if (card) NavCard(headline(state), value, onClick = onClick) else NavRow(headline(state), value, onClick = onClick)
+    if (card) NavCard(if (state.phase == UpdatePhase.Offered) "Update available" else headline(state), null, onClick = onClick)
+    else NavRow(headline(state), state.version.takeIf { state.phase != UpdatePhase.Offered }, onClick = onClick)
 }
 
 @Composable

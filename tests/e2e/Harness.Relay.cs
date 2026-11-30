@@ -141,7 +141,7 @@ namespace Duet.E2E
             var image = clipboard.PlaceImage;
             var text = "";
             var pictures = 0;
-            clipboard.Place = value => { text = value; return true; };
+            clipboard.Place = (value, _) => { text = value; return true; };
             clipboard.PlaceImage = value => { pictures++; return true; };
             try
             {

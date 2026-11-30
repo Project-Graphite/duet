@@ -209,7 +209,7 @@ seconds without receiving anything.
 | `{"t":"grants","projectMedia":false,"overlay":true,"secureSettings":false,"accessibility":false,"legacyWireless":false}` | The one-time grants and the control service (see One-time grants). Sent at session start, in answer to `checkGrants`, and whenever a value changes |
 | `{"t":"notification","key":"0\|com.whatsapp\|…","package":"com.whatsapp","app":"WhatsApp","title":"Sam","text":"On my way","time":1795000000000}` | A new or updated notification, when mirroring is on. Ongoing notifications, group summaries, notifications with no title and no text, and Duet's own are not sent |
 | `{"t":"notificationRemoved","key":"…"}` | The notification was dismissed on the phone |
-| `{"t":"clipboard","text":"…","manual":true}` | Put this text on the PC clipboard (see Clipboard). `manual` is present on a send the person asked for. Either side refuses to send text whose line would reach 1 MiB |
+| `{"t":"clipboard","text":"…","manual":true,"private":true}` | Put this text on the PC clipboard (see Clipboard). `manual` is present on a send the person asked for. `private` is present when the source marked the clip private. Either side refuses to send text whose line would reach 1 MiB |
 | `{"t":"phoneInfo",…}` | Facts about the phone for the PC's Phone page (see Device information). Sent at session start and every 60 seconds |
 | `{"t":"ringPc"}` / `{"t":"stopRingPc"}` | Ring the PC, or stop it (see Find my device) |
 | `{"t":"lockPc"}` | Lock the PC (Windows' Lock, like Windows+L) |
@@ -232,8 +232,9 @@ seconds without receiving anything.
 | `{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
-| `{"t":"clipboard","text":"…","manual":true}` | Put this text on the phone clipboard (see Clipboard) |
+| `{"t":"clipboard","text":"…","manual":true,"private":true}` | Put this text on the phone clipboard (see Clipboard) |
 | `{"t":"pcInfo",…}` | Facts about the PC for the phone's PC page (see Device information). Sent after `welcome` and every minute |
+| `{"t":"pcStatus",…}` | Live status for the phone's Home and PC page (see Device information) |
 | `{"t":"pcRingState","ringing":true}` | Whether the PC is ringing. Sent after `welcome` and whenever it starts or stops |
 | `beacon`, `beaconResult` | The Beacon extension (see Beacon extension) |
 | `{"t":"unpair"}` | Forget this PC; the phone closes the session |
@@ -301,12 +302,14 @@ a version that kept this switch on the phone, set to off, asks the PC once to tu
 
 ## Device information
 
-The phone sends `phoneInfo` at session start and every 60 seconds; the PC sends `pcInfo` after
-`welcome` and every minute. Each side only shows them.
+The phone sends `phoneInfo` at session start and every 60 seconds. The PC sends `pcInfo` after
+`welcome` and every minute. It sends `pcStatus` after `welcome` and whenever the PC locks or
+unlocks, and otherwise on a meaningful change, at most once every 10 seconds while connected.
 
 ```json
 {"t":"phoneInfo","android":"16","securityPatch":"2026-11-01","model":"samsung SM-S921B","battery":{"level":81,"charging":true,"temperature":31.5,"health":"good"},"storage":{"free":64000000000,"total":256000000000},"memory":{"free":3000000000,"total":8000000000},"display":{"width":1080,"height":2340,"refresh":120},"network":{"type":"wifi","address":"192.168.1.20","linkMbps":866},"uptimeSeconds":93600,"app":"1.3.0"}
 {"t":"pcInfo","name":"DESKTOP-AMR","windows":"Windows 11 25H2 (build 26200)","battery":{"level":64,"charging":false},"uptimeSeconds":5400,"app":"1.3.0"}
+{"t":"pcStatus","locked":false,"idleSeconds":42,"cpu":17,"memoryUsed":9123456789,"memoryTotal":34359738368,"diskFree":120034123776,"diskTotal":511101108224,"battery":{"level":80,"charging":true},"network":"ethernet"}
 ```
 
 In `phoneInfo`, `model` is the manufacturer and model; `battery` may be missing; `health` is
@@ -315,6 +318,11 @@ In `phoneInfo`, `model` is the manufacturer and model; `battery` may be missing;
 `other` or `none`, and `address` and `linkMbps` may be `null`. In `pcInfo`, `battery` appears only
 on a PC with a battery. The phone keeps at most 120 characters of each value and drops control
 characters.
+
+In `pcStatus`, `locked` is the desktop session lock state, `idleSeconds` is time since the
+last desktop input, and `cpu` is whole-system utilization in percent. Memory values describe
+physical RAM in bytes. Disk values describe the Windows system drive in bytes. `battery` is omitted
+on PCs without a battery reading, and `network` is `ethernet`, `wifi` or `none`.
 
 ## Find my device
 
@@ -329,20 +337,27 @@ stops. `lockPc` locks the PC.
 an older `ClipboardSync` setting as `both` (on) or `off`. It also publishes `clipboard.sync` and accepts
 it in `setSetting`; both are kept for phones on Duet 1.4.2 and older.
 
-- PC to phone, in `pcToPhone` and `both`: the PC watches its clipboard and sends new text at once, without a notification. It
-  skips text it has just received or sent, text that apps marked to stay out of clipboard history,
-  cloud clipboard or clipboard monitors (as password managers do), and text whose line would reach
-  1 MiB.
+- PC to phone, in `pcToPhone` and `both`: the PC watches its clipboard and sends new text or
+  pictures without a notification. It skips clips it has just received or sent and sends only
+  messages that fit within the line limit.
 - Phone to PC, in `phoneToPc` and `both`: when `phone.bankingSafe` is false, the phone sends its
   clipboard automatically when Duet comes to the front or the control service notices a copy.
-  When `phone.bankingSafe` is true, only manual sends are allowed from the phone. The phone never
-  sends a clip Android marks as sensitive, and automatic routes skip text it has just received or sent.
+  When `phone.bankingSafe` is true, only manual sends are allowed from the phone. Automatic routes
+  skip clips the phone has just received or sent.
 
 A send the person asked for carries `"manual": true`: Send clipboard now on either side, the
 phone's notification action, share sheet and shortcut, `copy` or `cut` from the mirror window, and
 the PC's clip before `paste`. Each side puts a manual clip on its clipboard in every mode, and an
 automatic one only when the mode includes that direction. The PC shows a notification for a manual
 clip from the phone when the mode does not include phone to PC.
+
+Both `clipboard` and `clipboardImage` carry `"private": true` when the source marks a clip private.
+Omitting the field means false. Android reads and writes the clip description's
+`android.content.extra.IS_SENSITIVE` flag. Windows treats the exclusion format or either history
+or cloud permission with DWORD zero as private. On receipt, Windows writes
+`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` (DWORD zero)
+and `CanUploadToCloudClipboard` (DWORD zero). Duet omits private content from its feedback
+and logs. Duet 2.5 receivers ignore the new field.
 
 ## Disconnecting
 
@@ -1067,4 +1082,4 @@ reported as `allFiles` in `grants`.
 
 | Direction | Message | Meaning |
 | :--- | :--- | :--- |
-| either | `{"t":"clipboardImage","png":"<base64 PNG>","manual":true}` | Follows `clipboard.mode` like text. The whole line must fit in 1 MiB, so the PNG is at most about 760 KiB; the phone scales its images down until it fits |
+| either | `{"t":"clipboardImage","png":"<base64 PNG>","manual":true,"private":true}` | Follows `clipboard.mode` and carries the same optional flags as text. The whole line must fit in 1 MiB, so the PNG is at most about 760 KiB. Both sides scale down images as needed |

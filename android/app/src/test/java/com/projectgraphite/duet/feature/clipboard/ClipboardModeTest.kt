@@ -56,4 +56,15 @@ class ClipboardModeTest {
         assertFalse(parseMessage("""{"t":"clipboard","text":"hi"}""")!!.second.decode<Clipboard>().manual)
         assertTrue(parseMessage("""{"t":"clipboard","text":"hi","manual":true}""")!!.second.decode<Clipboard>().manual)
     }
+
+    @Test
+    fun privateTextAndPicturesCarryTheFlag() {
+        assertEquals("""{"text":"hi","private":true,"t":"clipboard"}""", DuetJson.encodeToString(Clipboard("hi", isPrivate = true)))
+        assertEquals("""{"png":"AAAA","manual":true,"private":true,"t":"clipboardImage"}""", DuetJson.encodeToString(ClipboardImage("AAAA", manual = true, isPrivate = true)))
+        assertEquals("""{"png":"AAAA","t":"clipboardImage"}""", DuetJson.encodeToString(ClipboardImage("AAAA")))
+        assertFalse(parseMessage("""{"t":"clipboard","text":"hi"}""")!!.second.decode<Clipboard>().isPrivate)
+        assertFalse(parseMessage("""{"t":"clipboardImage","png":"AAAA"}""")!!.second.decode<ClipboardImage>().isPrivate)
+        assertTrue(parseMessage("""{"t":"clipboard","text":"hi","private":true}""")!!.second.decode<Clipboard>().isPrivate)
+        assertTrue(parseMessage("""{"t":"clipboardImage","png":"AAAA","private":true}""")!!.second.decode<ClipboardImage>().isPrivate)
+    }
 }

@@ -81,6 +81,7 @@ namespace Duet
         public bool OverBluetooth => Route?.Kind == RouteKind.Bluetooth;
         public bool OverRelay => Route?.Kind == RouteKind.Relay;
         public bool IsConnected => session != null && State == LinkState.Connected;
+        public bool DesktopLocked => desktopLocked;
         public bool AddingPhone { get; set; }
         bool AllowsWiFi => Settings.ConnectOver != ConnectOver.Bluetooth;
         bool AllowsBluetooth => Settings.ConnectOver != ConnectOver.WiFi;

@@ -14,6 +14,7 @@ namespace Duet
         public byte[] Png;
         public string Hash;
         public BitmapSource Image;
+        public bool IsPrivate;
     }
 
     static class ClipboardImage
@@ -112,29 +113,10 @@ namespace Duet
             }
         }
 
-        public static BitmapSource TryGet()
-        {
-            for (int attempt = 0; attempt < Attempts; attempt++)
-            {
-                try
-                {
-                    if (!Clipboard.ContainsImage()) return null;
-                    var copy = new WriteableBitmap(Clipboard.GetImage());
-                    copy.Freeze();
-                    return copy;
-                }
-                catch (COMException error)
-                {
-                    Log.Write("clipboard busy while reading a picture: " + Log.Describe(error));
-                    Thread.Sleep(100);
-                }
-            }
-            return null;
-        }
-
         public static bool TrySet(ClipImage clip)
         {
             var data = new DataObject();
+            if (clip.IsPrivate) ClipboardText.MarkPrivate(data);
             data.SetImage(clip.Image);
             data.SetData("PNG", new MemoryStream(clip.Png));
             for (int attempt = 0; attempt < Attempts; attempt++)
