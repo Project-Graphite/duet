@@ -11,9 +11,6 @@ namespace Duet
 {
     sealed class StorageItem
     {
-        static readonly string[] Pictures = { ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".bmp" };
-        static readonly string[] Sounds = { ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".aac", ".opus" };
-
         public StorageItem(string folder, Dictionary<string, object> entry)
         {
             Name = entry.Str("name", 255);
@@ -31,7 +28,9 @@ namespace Duet
         public long Modified { get; }
         public string Path { get; }
 
-        public string SizeText => IsFolder ? "" : Size < 1000 ? Size + " B" : Size < 1000000 ? (Size / 1e3).ToString("0") + " KB" : Size < 1000000000 ? (Size / 1e6).ToString("0.0") + " MB" : (Size / 1e9).ToString("0.0") + " GB";
+        public string SizeText => IsFolder ? "" : FileTransfer.FormatSize(Size);
+
+        public string CacheKey => Path + "|" + Size + "|" + Modified;
 
         public string DateText => Modified > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(Modified).LocalDateTime.ToString("d MMM yyyy") : "";
 
@@ -39,8 +38,8 @@ namespace Duet
         {
             get
             {
-                var extension = System.IO.Path.GetExtension(DisplayName).ToLowerInvariant();
-                return (Geometry)Design.Shared["Icon." + (IsFolder ? "Folder" : Array.IndexOf(Pictures, extension) >= 0 ? "Image" : Array.IndexOf(Sounds, extension) >= 0 ? "Music" : "Copy")];
+                var kind = PreviewFile.KindOf(System.IO.Path.GetExtension(DisplayName));
+                return (Geometry)Design.Shared["Icon." + (IsFolder ? "Folder" : kind == PreviewKind.Picture ? "Image" : kind == PreviewKind.Media ? "Play" : "Copy")];
             }
         }
     }
@@ -255,15 +254,16 @@ namespace Duet
         public Task Open(StorageItem item)
         {
             if (item.IsFolder) return Navigate(item.Path);
-            if (item.Size > OpenCap) return Reject(item.DisplayName + " is too big to open from here. Copy it to this PC instead.");
             var phoneId = link.Phone?.Id;
+            var preview = Preview(item);
+            var cached = !preview.Sniff && preview.Kind != PreviewKind.Text ? preview.Cached(phoneId, false) : null;
+            if (item.Size > OpenCap && cached == null) return Reject(item.DisplayName + " is too big to open from here. Copy it to this PC instead.");
             return Work("Opening " + item.DisplayName + "…", async () =>
             {
                 var extension = Path.GetExtension(item.DisplayName);
-                var key = item.Path + "|" + item.Size + "|" + item.Modified;
                 var reporter = Reporter("Opening " + item.DisplayName, item.Size);
-                var file = DiskCache.Find(phoneId, "phone-files", key, extension) ?? await Task.Run(() =>
-                    DiskCache.Store(phoneId, "phone-files", key, extension, target => PhoneTransfer.Fetch(link, Json.Message("fsGet", "path", item.Path), new ProgressStream(target, reporter), OpenCap)));
+                var file = cached ?? DiskCache.Find(phoneId, "phone-files", item.CacheKey, extension) ?? await Task.Run(() =>
+                    DiskCache.Store(phoneId, "phone-files", item.CacheKey, extension, target => PhoneTransfer.Fetch(link, Json.Message("fsGet", "path", item.Path), new ProgressStream(target, reporter), OpenCap)));
                 if (!FileSafety.IsDangerous(item.DisplayName))
                 {
                     OpenFile(file);
@@ -272,6 +272,27 @@ namespace Duet
                 RevealFile(file);
                 return "Duet won't run " + item.DisplayName + " from the phone, because programs and scripts can harm this PC. Its folder is open with the file selected.";
             });
+        }
+
+        public PreviewFile Preview(StorageItem item)
+        {
+            var extension = PreviewFile.SafeExtension(item.DisplayName);
+            var kind = PreviewFile.KindOf(extension);
+            var sniff = kind == PreviewKind.Other && (Path.GetExtension(item.DisplayName).Length == 0 || !FileSafety.IsDangerous(item.DisplayName));
+            return new PreviewFile
+            {
+                Key = "files|" + item.CacheKey,
+                Extension = kind == PreviewKind.Text || sniff || FileSafety.IsDangerous(item.DisplayName) ? ".bin" : extension,
+                Name = item.DisplayName,
+                Size = item.Size,
+                Modified = item.Modified > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(item.Modified).LocalDateTime : (DateTime?)null,
+                Kind = kind,
+                Sniff = sniff,
+                Request = _ => Json.Message("fsGet", "path", item.Path),
+                FindExisting = (id, _) => DiskCache.Find(id, "phone-files", item.CacheKey, Path.GetExtension(item.DisplayName)),
+                Open = () => _ = Open(item),
+                Save = () => _ = CopyToPc(new[] { item })
+            };
         }
 
         public Task CopyToPc(IReadOnlyList<StorageItem> items)

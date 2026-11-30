@@ -21,7 +21,8 @@ namespace Duet
         }
 
         static readonly string Layout = ViewFrame.Xaml("Files", @"
-<Border x:Name='BrowserPanel' Style='{DynamicResource Panel}' AllowDrop='True' Height='520'>
+<Grid x:Name='PreviewSplit' Height='520'>
+<Border x:Name='BrowserPanel' Style='{DynamicResource Panel}' AllowDrop='True'>
   <DockPanel>
     <DockPanel DockPanel.Dock='Top'>
       <Button x:Name='RefreshButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Refresh}' AutomationProperties.Name='Refresh'/>
@@ -33,6 +34,7 @@ namespace Duet
       <Button x:Name='UploadChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Upload}' Content='Upload here'/>
       <Button x:Name='NewFolderChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Plus}' Content='New folder'/>
       <WrapPanel x:Name='SelectionChips' Visibility='Collapsed'>
+        <Button x:Name='PreviewChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Eye}' Content='Preview'/>
         <Button x:Name='OpenChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Eye}' Content='Open'/>
         <Button x:Name='CopyChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Download}' Content='Copy to PC'/>
         <Button x:Name='RenameChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Edit}' Content='Rename'/>
@@ -58,7 +60,7 @@ namespace Duet
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width='30'/><ColumnDefinition/><ColumnDefinition Width='84'/><ColumnDefinition Width='110'/></Grid.ColumnDefinitions>
               <Path Data='{Binding Glyph}' Style='{DynamicResource Icon}' HorizontalAlignment='Left'/>
-              <TextBlock Grid.Column='1' Text='{Binding DisplayName}' Style='{DynamicResource Body}' TextTrimming='CharacterEllipsis'/>
+              <TextBlock Grid.Column='1' Text='{Binding DisplayName}' Style='{DynamicResource Body}' TextWrapping='NoWrap' TextTrimming='CharacterEllipsis'/>
               <TextBlock Grid.Column='2' Text='{Binding SizeText}' Style='{DynamicResource Muted}' TextAlignment='Right'/>
               <TextBlock Grid.Column='3' Text='{Binding DateText}' Style='{DynamicResource Muted}' TextAlignment='Right'/>
             </Grid>
@@ -69,12 +71,14 @@ namespace Duet
       <ContentControl x:Name='EmptyFolder' Style='{DynamicResource Empty}' VerticalAlignment='Center' IsHitTestVisible='False'/>
     </Grid>
   </DockPanel>
-</Border>", "ChooseButton", ViewFrame.SettingRow("Received files", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Content='Open folder'/>", true)
+</Border>
+</Grid>", "ChooseButton", ViewFrame.SettingRow("Received files", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Content='Open folder'/>", true)
             + "<TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' Margin='0,0,0,12' TextWrapping='Wrap'/>", "Files settings");
 
         readonly StorageBrowser storage;
         readonly ListBox list;
         readonly TextBox field;
+        readonly PreviewPane preview;
         Editing editing;
         string crumbsFor;
 
@@ -83,6 +87,10 @@ namespace Duet
             storage = files.Storage;
             list = Find<ListBox>("StorageList");
             field = Find<TextBox>("NameField");
+            var split = Find<Grid>("PreviewSplit");
+            var browser = Find<Border>("BrowserPanel");
+            preview = new PreviewPane(link, split, browser, () => list.Focus());
+            Fill(split);
             Find<Button>("ChooseButton").Content = "Send files";
             Find<Button>("ChooseButton").ToolTip = Design.Tip("Send files to Downloads/Duet on your phone", null);
             Design.SetGlyph(Find<Button>("ChooseButton"), (Geometry)Design.Shared["Icon.Upload"]);
@@ -102,6 +110,7 @@ namespace Duet
                 if (e.VerticalChange > 0 && e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 2) _ = storage.LoadMore();
             }));
             On("UpButton", Up);
+            On("PreviewChip", () => preview.Toggle());
             On("OpenChip", () => _ = storage.Open(Selected[0]));
             On("CopyChip", () => _ = storage.CopyToPc(Selected));
             On("UploadChip", () => _ = storage.UploadChosen());
@@ -131,8 +140,6 @@ namespace Duet
                 if (Selected.Count == 1) _ = storage.Open(Selected[0]);
             };
             PreviewKeyDown += Keys;
-            var browser = Find<Border>("BrowserPanel");
-            Fill(browser);
             browser.DragOver += (s, e) =>
             {
                 e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
@@ -147,6 +154,8 @@ namespace Duet
 
         protected override void Shown() => storage.Stale();
 
+        protected override void Hidden() => preview.Select(null);
+
         void Up() => _ = storage.Navigate(storage.Folder.Substring(0, Math.Max(1, storage.Folder.LastIndexOf('/'))));
 
         void Keys(object sender, KeyEventArgs e)
@@ -154,8 +163,15 @@ namespace Duet
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (key == Key.F5 && Find<Button>("RefreshButton").IsEnabled) _ = storage.Refresh();
             else if (key == Key.Up && Keyboard.Modifiers == ModifierKeys.Alt && Find<Button>("UpButton").IsEnabled) Up();
-            else return;
+            else if (editing != Editing.None || !preview.HandleKey(e, MoveSelection)) return;
             e.Handled = true;
+        }
+
+        void MoveSelection(int step)
+        {
+            if (list.Items.Count == 0) return;
+            list.SelectedIndex = Math.Max(0, Math.Min(list.Items.Count - 1, list.SelectedIndex + step));
+            list.ScrollIntoView(list.SelectedItem);
         }
 
         List<StorageItem> Selected => list.SelectedItems.Cast<StorageItem>().ToList();
@@ -212,7 +228,11 @@ namespace Duet
         {
             var connected = Link.IsConnected;
             Show("ChooseButton", connected && !Link.OverRelay);
-            if (!RequireLocal()) return;
+            if (!RequireLocal())
+            {
+                preview.Select(null);
+                return;
+            }
             if (connected) ShowEmpty(null);
             else ShowEmpty(LinkText.State(Link), "Connect your phone to browse its storage and send files.", "Folder");
 
@@ -220,6 +240,8 @@ namespace Duet
             if (!ReferenceEquals(list.ItemsSource, storage.Items)) list.ItemsSource = storage.Items;
             if (crumbsFor != storage.Folder) BuildCrumbs();
             var selected = Selected;
+            var previewable = connected && selected.Count == 1 && !selected[0].IsFolder;
+            preview.Select(previewable ? storage.Preview(selected[0]) : null);
             var idle = connected && !storage.Busy;
             var notice = connected ? storage.Notice : LinkText.State(Link);
             Text("BrowserNotice", notice ?? "");
@@ -227,6 +249,7 @@ namespace Duet
             Find<Button>("RefreshButton").IsEnabled = idle;
             Find<Button>("UpButton").IsEnabled = idle && storage.Folder != "/";
             Find<Button>("OpenChip").IsEnabled = idle && selected.Count == 1;
+            Show("PreviewChip", previewable);
             Find<Button>("CopyChip").IsEnabled = idle && selected.Count > 0 && selected.All(item => !item.IsFolder);
             Find<Button>("UploadChip").IsEnabled = idle;
             Find<Button>("RenameChip").IsEnabled = idle && selected.Count == 1;

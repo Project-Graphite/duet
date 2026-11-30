@@ -1,15 +1,9 @@
 package com.projectgraphite.duet.feature.photos
 
-import com.projectgraphite.duet.core.RouteKind
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.ContentUris
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
-import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -21,8 +15,6 @@ import android.util.Size
 import androidx.core.app.NotificationCompat
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.Connection
-import com.projectgraphite.duet.core.PopupKind
-import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
@@ -30,7 +22,12 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.NEEDS_LOCAL
 import com.projectgraphite.duet.core.Need
+import com.projectgraphite.duet.core.PageCursor
+import com.projectgraphite.duet.core.PopupKind
+import com.projectgraphite.duet.core.Popups
+import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
@@ -49,13 +46,12 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
-import com.projectgraphite.duet.core.PageCursor
 
 class PhotosFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val resolver = context.contentResolver
     private val notifications = FeatureNotifications(context, this)
-    private val access = MutableStateFlow(allowed())
+    private val access = MutableStateFlow(currentAccess())
     private val asked = MutableStateFlow(false)
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var newest = 0L
@@ -70,10 +66,10 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
         }
     }
 
-
     override fun start(scope: CoroutineScope) {
         this.scope = scope
         resolver.registerContentObserver(IMAGES, true, observer)
+        resolver.registerContentObserver(VIDEOS, true, observer)
         scope.launch { newest = latest()?.id?.toLong() ?: 0L }
     }
 
@@ -83,13 +79,14 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
     }
 
     override fun refresh() {
-        access.value = allowed()
+        access.value = currentAccess()
     }
 
     override fun receive(type: String, body: JsonObject) {
         val linkScope = scope ?: return
         val away = host.connectedRoute.value == RouteKind.Relay
-        if (!away && !allowed()) asked.value = true
+        val state = currentAccess()
+        if (!away && !state.allowed) asked.value = true
         when (type) {
             "photos" -> {
                 val request = body.decode<PhotosRequest>()
@@ -103,7 +100,7 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
                     return
                 }
                 linkScope.launch {
-                    val (items, next) = if (allowed()) list(after, request.limit.coerceIn(1, MAX_LIMIT)) else emptyList<Photo>() to null
+                    val (items, next) = if (state.allowed) list(state, after, request.limit.coerceIn(1, MAX_LIMIT)) else emptyList<Photo>() to null
                     host.post(PhotoList(request.request, items, next?.toString()))
                 }
             }
@@ -119,83 +116,120 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
         return { send(it, request) }
     }
 
-    override val home: Flow<FeatureHome> = combine(host.status, access, asked) { link, allowed, wanted ->
+    override val home: Flow<FeatureHome> = combine(host.status, access, asked) { link, state, wanted ->
         FeatureHome(
             card = FeatureCard(
                 "Photos",
                 when {
                     link.away -> NEEDS_LOCAL
-                    !allowed -> "Needs access"
-                    partial() -> "Selected photos only"
+                    !state.allowed -> "Needs access"
+                    state.partial -> "Selected photos and videos only"
                     link.state != LinkState.Connected -> "Not connected"
                     else -> "Shared with your PC"
                 },
-                if (allowed && link.state == LinkState.Connected && !link.away) Tone.Live else Tone.Calm,
-                detail = "Your PC shows recent photos and screenshots and can save or delete them. Photos stay on this phone until your PC asks for one.".takeUnless { link.away },
+                if (state.allowed && link.state == LinkState.Connected && !link.away) Tone.Live else Tone.Calm,
+                detail = "Your PC shows recent photos, videos and screenshots and can save or delete them. They stay on this phone until your PC asks for one.".takeUnless { link.away },
             ),
-            needs = listOf(Need("Photos", "Lets your PC show this phone's recent photos and screenshots.", PERMISSIONS, onFirstUse = true, wanted = wanted && !allowed)),
+            needs = listOf(
+                Need(
+                    "Photos",
+                    "Lets your PC show this phone's recent photos, videos and screenshots.",
+                    PERMISSIONS,
+                    onFirstUse = true,
+                    wanted = wanted && !state.allowed,
+                ),
+            ),
         )
     }
 
-    private fun allowed() = PERMISSIONS.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } || partial()
-
-    private fun partial() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-        context.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED &&
-        context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
-
-    private fun list(after: PageCursor?, limit: Int): Pair<List<Photo>, PageCursor?> {
-        val added = MediaStore.Images.Media.DATE_ADDED
-        val id = MediaStore.Images.Media._ID
-        val selection = after?.let { "$added < ? OR ($added = ? AND $id < ?)" }
-        val args = after?.let { arrayOf(it.date.toString(), it.date.toString(), it.id.toString()) }
-        return resolver.query(IMAGES, COLUMNS, selection, args, "$added DESC, $id DESC")?.use { cursor ->
-            val items = mutableListOf<Photo>()
-            var last: PageCursor? = null
-            while (items.size < limit && cursor.moveToNext()) {
-                items += photo(cursor)
-                last = PageCursor(cursor.getLong(2), 0, cursor.getLong(0))
-            }
-            items to last.takeIf { cursor.moveToNext() }
-        } ?: (emptyList<Photo>() to null)
+    private fun currentAccess() = photoAccess(Build.VERSION.SDK_INT) {
+        context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun latest() = list(null, 1).first.firstOrNull()
+    private fun list(state: PhotoAccess, after: PageCursor?, limit: Int): Pair<List<Photo>, PageCursor?> {
+        val selection = after?.let { "${MediaStore.MediaColumns.DATE_ADDED} < ? OR (${MediaStore.MediaColumns.DATE_ADDED} = ? AND ${MediaStore.MediaColumns._ID} < ?)" }
+        val args = after?.let { arrayOf(it.date.toString(), it.date.toString(), it.id.toString()) }
+        val max = limit + 1
+        val images = if (state.images) queryImages(selection, args, max) else emptyList()
+        val videos = if (state.videos) queryVideos(selection, args, max) else emptyList()
+        return mergePhotoPage(images, videos, limit)
+    }
+
+    private fun queryImages(selection: String?, args: Array<String>?, max: Int): List<PagedPhoto> =
+        resolver.query(IMAGES, IMAGE_COLUMNS, selection, args, SORT_ORDER)?.use { cursor ->
+            val items = mutableListOf<PagedPhoto>()
+            while (items.size < max && cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                val added = cursor.getLong(2)
+                items += PagedPhoto(
+                    added,
+                    id,
+                    imagePhoto(id, cursor.getLong(1), added, cursor.getInt(3), cursor.getInt(4), cursor.getString(5).orEmpty(), cursor.getLong(6), cursor.getString(7).orEmpty()),
+                )
+            }
+            items
+        }.orEmpty()
+
+    private fun queryVideos(selection: String?, args: Array<String>?, max: Int): List<PagedPhoto> =
+        resolver.query(VIDEOS, VIDEO_COLUMNS, selection, args, SORT_ORDER)?.use { cursor ->
+            val items = mutableListOf<PagedPhoto>()
+            while (items.size < max && cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                val added = cursor.getLong(2)
+                items += PagedPhoto(
+                    added,
+                    id,
+                    videoPhoto(id, cursor.getLong(1), added, cursor.getInt(3), cursor.getInt(4), cursor.getString(5).orEmpty(), cursor.getLong(6), cursor.getLong(7)),
+                )
+            }
+            items
+        }.orEmpty()
+
+    private fun latest(): Photo? {
+        val state = currentAccess()
+        return if (state.allowed) list(state, null, 1).first.firstOrNull() else null
+    }
 
     private fun announceNewest() {
         if (host.connectedRoute.value == RouteKind.Relay) return
-        if (!allowed() || host.status.value.state != LinkState.Connected) return
+        if (host.status.value.state != LinkState.Connected) return
         val photo = latest() ?: return
         val id = photo.id.toLong()
         if (id <= newest) return
         newest = id
-        host.post(PhotoNew(photo.id, photo.screenshot))
+        host.post(PhotoNew(photo.id, photo.screenshot, photo.kind, photo.durationMs))
     }
 
-    private fun photo(cursor: Cursor): Photo {
-        val path = cursor.getString(6).orEmpty()
-        return Photo(
-            id = cursor.getLong(0).toString(),
-            date = cursor.getLong(1).takeIf { it > 0 } ?: cursor.getLong(2) * 1000,
-            width = cursor.getInt(3),
-            height = cursor.getInt(4),
-            mime = cursor.getString(5).orEmpty(),
-            size = cursor.getLong(7),
-            screenshot = path.contains("Screenshots", ignoreCase = true),
-        )
+    private class MediaTarget(val id: Long, val uri: Uri, val video: Boolean)
+
+    private fun findMedia(state: PhotoAccess, id: Long): MediaTarget? {
+        if (state.images) {
+            val uri = ContentUris.withAppendedId(IMAGES, id)
+            if (exists(uri)) return MediaTarget(id, uri, false)
+        }
+        if (state.videos) {
+            val uri = ContentUris.withAppendedId(VIDEOS, id)
+            if (exists(uri)) return MediaTarget(id, uri, true)
+        }
+        return null
     }
+
+    private fun exists(uri: Uri) =
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } == true
 
     private fun delete(request: PhotoDelete): PhotoResult {
         val id = request.id.toLongOrNull() ?: return PhotoResult(request.request, false, "invalid")
-        if (!allowed()) return PhotoResult(request.request, false, "no-access")
-        val uri = ContentUris.withAppendedId(IMAGES, id)
+        val state = currentAccess()
+        if (!state.allowed) return PhotoResult(request.request, false, "no-access")
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return PhotoResult(request.request, false, "unsupported")
+        val target = findMedia(state, id) ?: return PhotoResult(request.request, false, "gone")
         notifications.show(
             id.toInt(),
             NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Photos))
                 .setSmallIcon(R.drawable.ic_stat_duet)
-                .setContentTitle("Your PC wants to delete a photo")
+                .setContentTitle(if (target.video) "Your PC wants to delete a video" else "Your PC wants to delete a photo")
                 .setContentText("Tap to review it.")
-                .setContentIntent(MediaStore.createDeleteRequest(resolver, listOf(uri)))
+                .setContentIntent(MediaStore.createDeleteRequest(resolver, listOf(target.uri)))
                 .setAutoCancel(true)
                 .build(),
         )
@@ -203,21 +237,28 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun send(connection: Connection, request: MediaGet) {
-        val id = request.id.toLongOrNull()
-        when {
-            id == null -> connection.refuse("invalid")
-            request.variant == "mms" -> mms(connection, id)
-            !allowed() -> connection.refuse("no-access")
-            request.variant == "thumb" -> thumbnail(ContentUris.withAppendedId(IMAGES, id))?.let { connection.sendBytes("image/jpeg", it.size.toLong(), ByteArrayInputStream(it)) } ?: connection.refuse("gone")
-            request.variant == "full" -> full(connection, ContentUris.withAppendedId(IMAGES, id))
+        val id = request.id.toLongOrNull() ?: return connection.refuse("invalid")
+        if (request.variant == "mms") return mms(connection, id)
+        val state = currentAccess()
+        if (!state.allowed) return connection.refuse("no-access")
+        when (request.variant) {
+            "thumb" -> {
+                val target = findMedia(state, id) ?: return connection.refuse("gone")
+                thumbnail(target)?.let { connection.sendBytes("image/jpeg", it.size.toLong(), ByteArrayInputStream(it)) } ?: connection.refuse("gone")
+            }
+            "full" -> {
+                val target = findMedia(state, id) ?: return connection.refuse("gone")
+                full(connection, target)
+            }
             else -> connection.refuse("invalid")
         }
     }
 
-    private fun full(connection: Connection, uri: Uri) {
-        val descriptor = runCatching { resolver.openAssetFileDescriptor(uri, "r") }.getOrNull() ?: return connection.refuse("gone")
-        val size = descriptor.length.takeIf { it in 1..MAX_FULL_BYTES } ?: return connection.refuse("too-large").also { descriptor.close() }
-        connection.sendBytes(resolver.getType(uri) ?: "image/jpeg", size, descriptor.createInputStream())
+    private fun full(connection: Connection, target: MediaTarget) {
+        val descriptor = runCatching { resolver.openAssetFileDescriptor(target.uri, "r") }.getOrNull() ?: return connection.refuse("gone")
+        val cap = if (target.video) MAX_VIDEO_BYTES else MAX_FULL_BYTES
+        val size = descriptor.length.takeIf { it in 1..cap } ?: return connection.refuse("too-large").also { descriptor.close() }
+        connection.sendBytes(resolver.getType(target.uri) ?: if (target.video) "video/mp4" else "image/jpeg", size, descriptor.createInputStream())
     }
 
     private fun mms(connection: Connection, id: Long) {
@@ -247,14 +288,19 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
         }
     }
 
-    private fun thumbnail(uri: Uri): ByteArray? {
-        val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching { resolver.loadThumbnail(uri, Size(THUMB_PIXELS, THUMB_PIXELS), null) }.getOrNull()
-        } else {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            val sample = generateSequence(1) { it * 2 }.first { maxOf(bounds.outWidth, bounds.outHeight) / it <= THUMB_PIXELS * 2 }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+    private fun thumbnail(target: MediaTarget): ByteArray? {
+        val bitmap = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                runCatching { resolver.loadThumbnail(target.uri, Size(THUMB_PIXELS, THUMB_PIXELS), null) }.getOrNull()
+            target.video -> @Suppress("DEPRECATION") runCatching {
+                MediaStore.Video.Thumbnails.getThumbnail(resolver, target.id, MediaStore.Video.Thumbnails.MINI_KIND, null)
+            }.getOrNull()
+            else -> {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                resolver.openInputStream(target.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                val sample = generateSequence(1) { it * 2 }.first { maxOf(bounds.outWidth, bounds.outHeight) / it <= THUMB_PIXELS * 2 }
+                resolver.openInputStream(target.uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+            }
         } ?: return null
         return generateSequence(THUMB_QUALITY) { it - 15 }.takeWhile { it > 20 }
             .map { quality -> ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray() }
@@ -263,19 +309,23 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
 
     private companion object {
         val IMAGES: Uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val COLUMNS = arrayOf(
+        val VIDEOS: Uri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val IMAGE_COLUMNS = arrayOf(
             MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_TAKEN, MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media.WIDTH,
-            MediaStore.Images.Media.HEIGHT, MediaStore.Images.Media.MIME_TYPE, if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.Images.Media.RELATIVE_PATH else @Suppress("DEPRECATION") MediaStore.Images.Media.DATA, MediaStore.Images.Media.SIZE,
+            MediaStore.Images.Media.HEIGHT, MediaStore.Images.Media.MIME_TYPE, MediaStore.Images.Media.SIZE,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) MediaStore.Images.Media.RELATIVE_PATH else @Suppress("DEPRECATION") MediaStore.Images.Media.DATA,
         )
-        val PERMISSIONS = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> listOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> listOf(Manifest.permission.READ_MEDIA_IMAGES)
-            else -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
+        val VIDEO_COLUMNS = arrayOf(
+            MediaStore.Video.Media._ID, MediaStore.Video.Media.DATE_TAKEN, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.MIME_TYPE, MediaStore.Video.Media.SIZE, MediaStore.Video.Media.DURATION,
+        )
+        val SORT_ORDER = "${MediaStore.MediaColumns.DATE_ADDED} DESC, ${MediaStore.MediaColumns._ID} DESC"
+        val PERMISSIONS = photoPermissions(Build.VERSION.SDK_INT)
         const val MAX_LIMIT = 200
         const val THUMB_PIXELS = 256
         const val THUMB_QUALITY = 85
         const val MAX_THUMB_BYTES = 256 * 1024
         const val MAX_FULL_BYTES = 64L * 1024 * 1024
+        const val MAX_VIDEO_BYTES = 4L * 1024 * 1024 * 1024
     }
 }

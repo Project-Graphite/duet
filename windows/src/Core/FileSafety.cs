@@ -22,7 +22,8 @@ namespace Duet
         {
             { "image/jpeg", ".jpg" }, { "image/jpg", ".jpg" }, { "image/png", ".png" }, { "image/gif", ".gif" }, { "image/webp", ".webp" }, { "image/heic", ".heic" },
             { "image/heif", ".heif" }, { "image/avif", ".avif" }, { "image/bmp", ".bmp" }, { "video/mp4", ".mp4" }, { "video/3gpp", ".3gp" }, { "video/webm", ".webm" },
-            { "video/quicktime", ".mov" }
+            { "video/quicktime", ".mov" }, { "video/x-matroska", ".mkv" }, { "video/x-msvideo", ".avi" },
+            { "video/mpeg", ".mpeg" }, { "video/x-ms-wmv", ".wmv" }, { "video/3gpp2", ".3g2" }, { "video/x-m4v", ".m4v" }
         };
 
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]

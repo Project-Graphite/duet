@@ -10,6 +10,9 @@ namespace Duet
 {
     static class FileTransfer
     {
+        public static string FormatSize(long size) => size < 1000 ? size + " B" : size < 1000000 ? (size / 1e3).ToString("0") + " KB"
+            : size < 1000000000 ? (size / 1e6).ToString("0.0") + " MB" : (size / 1e9).ToString("0.0") + " GB";
+
         static readonly Guid DownloadsFolderId = new Guid("374DE290-123F-4565-9164-39C4925E467B");
         static readonly object OneAtATime = new object();
 

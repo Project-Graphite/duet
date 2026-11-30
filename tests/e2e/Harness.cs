@@ -68,6 +68,7 @@ namespace Duet.E2E
             ["fake-messages"] = FakeMessages,
             ["fake-calls"] = FakeCalls,
             ["fake-photos"] = FakePhotos,
+            ["fake-previews"] = FakePreviews,
             ["fake-safety"] = FakeSafety,
             ["fake-contract"] = FakeContract,
             ["fake-beacon"] = FakeBeacon,

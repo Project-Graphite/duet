@@ -1,0 +1,351 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Duet
+{
+    sealed class PreviewPane : Border
+    {
+        readonly PhoneLink link;
+        readonly Grid split;
+        readonly FrameworkElement list;
+        readonly Action restoreFocus;
+        readonly ContentControl body = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+        readonly TextBlock title = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        readonly ProgressBar progress = new ProgressBar { Height = 4, Maximum = 1, BorderThickness = new Thickness(0), Margin = new Thickness(0, 8, 0, 8) };
+        readonly Button download = Button("Download", true);
+        readonly Button cancel = Button("Cancel");
+        readonly Button open = Button("Open");
+        readonly Button copy = Button("Copy to PC");
+        readonly bool fileActions;
+        PreviewFile file;
+        PreviewPlayer player;
+        string temporary;
+        CancellationTokenSource loading;
+        PairedPhone phone;
+        long approvedSize;
+        long pendingSize;
+        bool shown;
+        bool fullPicture;
+
+        public PreviewPane(PhoneLink link, Grid split, FrameworkElement list, Action restoreFocus, bool fileActions = true)
+        {
+            this.link = link;
+            this.split = split;
+            this.list = list;
+            this.restoreFocus = restoreFocus;
+            this.fileActions = fileActions;
+            Focusable = true;
+            AutomationProperties.SetName(this, "Preview");
+            SetResourceReference(StyleProperty, "Panel");
+            title.SetResourceReference(StyleProperty, "BodyStrong");
+            status.SetResourceReference(StyleProperty, "Muted");
+            progress.SetResourceReference(Control.ForegroundProperty, "Accent");
+            progress.SetResourceReference(Control.BackgroundProperty, "SurfaceOverlay");
+            var close = new Button { VerticalAlignment = VerticalAlignment.Center, ToolTip = Design.Tip("Close preview", null) };
+            close.SetResourceReference(StyleProperty, "IconButton");
+            Design.SetGlyph(close, (Geometry)Design.Shared["Icon.Close"]);
+            AutomationProperties.SetName(close, "Close preview");
+            open.Click += (s, e) => file?.Open();
+            copy.Click += (s, e) => file?.Save();
+            close.Click += (s, e) =>
+            {
+                Close();
+                this.restoreFocus();
+            };
+            cancel.Click += (s, e) =>
+            {
+                StopLoading();
+                ShowStatus("Download canceled", allowRetry: true);
+            };
+            download.Click += (s, e) =>
+            {
+                approvedSize = pendingSize;
+                Load(fullPicture);
+            };
+            var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+            DockPanel.SetDock(close, Dock.Right);
+            header.Children.Add(close);
+            header.Children.Add(title);
+            var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            foreach (var button in new[] { download, open, copy, cancel }) buttons.Children.Add(button);
+            var content = new DockPanel();
+            Add(content, header, Dock.Top);
+            Add(content, buttons, Dock.Bottom);
+            Add(content, status, Dock.Bottom);
+            Add(content, progress, Dock.Bottom);
+            content.Children.Add(body);
+            Child = content;
+            split.ColumnDefinitions.Add(new ColumnDefinition());
+            split.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid.SetColumn(this, 1);
+            split.Children.Add(this);
+            split.SizeChanged += (s, e) => ArrangePanes();
+            ArrangePanes();
+        }
+
+        public bool IsOpen => shown && file != null;
+        public PreviewKind Kind { get; private set; }
+        public bool Downloading => loading != null;
+        public double DownloadProgress => progress.Value;
+        public string StatusText => status.Text;
+        public bool HasContent => body.Content != null;
+
+        internal static Button Button(string text, bool primary = false)
+        {
+            var button = new Button { Content = text, Margin = new Thickness(0, 0, 8, 0) };
+            button.SetResourceReference(StyleProperty, primary ? "AccentButton" : "Button");
+            return button;
+        }
+
+        static void Add(DockPanel panel, UIElement child, Dock dock)
+        {
+            DockPanel.SetDock(child, dock);
+            panel.Children.Add(child);
+        }
+
+        void ArrangePanes()
+        {
+            var narrow = split.ActualWidth > 0 && split.ActualWidth < 720;
+            var hideList = IsOpen && narrow;
+            var moveFocus = hideList && list.IsKeyboardFocusWithin;
+            Visibility = IsOpen ? Visibility.Visible : Visibility.Collapsed;
+            if (moveFocus) Focus();
+            list.Visibility = hideList ? Visibility.Collapsed : Visibility.Visible;
+            split.ColumnDefinitions[0].Width = IsOpen && narrow ? new GridLength(0) : new GridLength(IsOpen ? 1.2 : 1, GridUnitType.Star);
+            split.ColumnDefinitions[1].Width = IsOpen ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            Margin = new Thickness(narrow ? 0 : 12, 0, 0, 0);
+        }
+
+        public void Select(PreviewFile next)
+        {
+            if (next == null && file == null || next != null && file?.Key == next.Key && ReferenceEquals(phone, link.Phone)) return;
+            var returnFocus = next == null && IsKeyboardFocusWithin;
+            ClearContent();
+            file = next;
+            phone = link.Phone;
+            approvedSize = 0;
+            pendingSize = 0;
+            fullPicture = false;
+            shown = next != null;
+            ArrangePanes();
+            if (returnFocus) restoreFocus();
+            if (IsOpen)
+            {
+                title.Text = file.Name;
+                title.ToolTip = file.Name;
+                Load(false);
+            }
+        }
+
+        public bool Toggle()
+        {
+            if (file == null) return false;
+            if (IsOpen) Close();
+            else
+            {
+                shown = true;
+                ArrangePanes();
+                Load(fullPicture);
+            }
+            return true;
+        }
+
+        public bool HandleKey(KeyEventArgs e, Action<int> move)
+        {
+            if (Keyboard.Modifiers != ModifierKeys.None) return false;
+            if (e.Key == Key.Escape && IsOpen)
+            {
+                Close();
+                restoreFocus();
+                return true;
+            }
+            if (e.Key == Key.Space && !(Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) && !(Keyboard.FocusedElement is Slider) && !(Keyboard.FocusedElement is TextBox) && Toggle())
+            {
+                if (!IsOpen) restoreFocus();
+                return true;
+            }
+            if ((!IsKeyboardFocusWithin && !list.IsKeyboardFocusWithin) || Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is Slider) return false;
+            if (e.Key == Key.Left || e.Key == Key.Up) move(-1);
+            else if (e.Key == Key.Right || e.Key == Key.Down) move(1);
+            else return false;
+            return true;
+        }
+
+        public void Close()
+        {
+            shown = false;
+            ClearContent();
+            ArrangePanes();
+        }
+
+        void StopLoading()
+        {
+            var previous = loading;
+            loading = null;
+            previous?.Cancel();
+        }
+
+        void ClearContent()
+        {
+            StopLoading();
+            player?.Close();
+            player = null;
+            body.Content = null;
+            DiskCache.DeleteTemporaryPreview(temporary);
+            temporary = null;
+        }
+
+        void ShowStatus(string text, bool busy = false, bool allowRetry = false)
+        {
+            status.Text = text ?? "";
+            status.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+            progress.Visibility = cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+            download.Visibility = allowRetry ? Visibility.Visible : Visibility.Collapsed;
+            open.Visibility = copy.Visibility = fileActions && !busy ? Visibility.Visible : Visibility.Collapsed;
+            open.SetResourceReference(StyleProperty, Kind == PreviewKind.Media || allowRetry ? "Button" : "AccentButton");
+        }
+
+        void Confirm(long size)
+        {
+            pendingSize = size;
+            ShowStatus("Download " + FileTransfer.FormatSize(size) + " to preview?", allowRetry: true);
+        }
+
+        async void Load(bool full)
+        {
+            var chosen = file;
+            var paired = phone;
+            if (chosen == null || paired == null) return;
+            var upgrading = full && body.Content is PreviewPicture;
+            if (!upgrading) ClearContent();
+            else StopLoading();
+            fullPicture = full;
+            Kind = chosen.Kind;
+            if (Kind == PreviewKind.Other && !chosen.Sniff)
+            {
+                ShowOther(chosen);
+                return;
+            }
+            var thumbnail = chosen.HasThumbnail && !full;
+            var path = chosen.Cached(paired.Id, thumbnail);
+            if (path == null && !thumbnail && !chosen.PrefixOnly && chosen.Size > PreviewFile.Large && chosen.Size > approvedSize)
+            {
+                Confirm(chosen.Size);
+                return;
+            }
+            using (var operation = new CancellationTokenSource())
+            {
+                loading = operation;
+                progress.Value = 0;
+                progress.IsIndeterminate = true;
+                ShowStatus(path == null ? "Downloading…" : "Preparing preview…", busy: true);
+                try
+                {
+                    if (path == null)
+                    {
+                        var size = approvedSize;
+                        var reporter = new Progress<double>(value =>
+                        {
+                            if (loading != operation) return;
+                            progress.IsIndeterminate = false;
+                            progress.Value = value;
+                        });
+                        path = await Task.Run(() => chosen.Fetch(link, paired, thumbnail, size, operation.Token,
+                            (done, total) => ((IProgress<double>)reporter).Report(total == 0 ? 1 : (double)done / total), allowTemporary: true), operation.Token);
+                    }
+                    operation.Token.ThrowIfCancellationRequested();
+                    switch (Kind)
+                    {
+                        case PreviewKind.Picture:
+                            var image = await Images.Decode(path, 0, true);
+                            operation.Token.ThrowIfCancellationRequested();
+                            if (body.Content is PreviewPicture picture) picture.Source = image;
+                            else body.Content = new PreviewPicture(image, () =>
+                            {
+                                if (thumbnail && loading == null && !fullPicture) Load(true);
+                            });
+                            break;
+                        case PreviewKind.Media:
+                            player = new PreviewPlayer(path, () => ShowStatus("This PC cannot play this file"));
+                            body.Content = player;
+                            break;
+                        case PreviewKind.Pdf:
+                            var pages = await Task.Run(() => PreviewFile.ReadPdf(path, operation.Token), operation.Token);
+                            operation.Token.ThrowIfCancellationRequested();
+                            var stack = new StackPanel();
+                            foreach (var page in pages) stack.Children.Add(new Image { Source = page, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(0, 0, 0, 8) });
+                            body.Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                            break;
+                        default:
+                            var text = await Task.Run(() => PreviewFile.BreakLongLines(PreviewFile.ReadText(path, chosen.Kind == PreviewKind.Text)), operation.Token);
+                            operation.Token.ThrowIfCancellationRequested();
+                            if (text == null)
+                            {
+                                ShowOther(chosen);
+                                return;
+                            }
+                            Kind = PreviewKind.Text;
+                            var view = new TextBox
+                            {
+                                Text = text, IsReadOnly = true, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Padding = new Thickness(10),
+                                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+                            };
+                            view.SetResourceReference(Control.BackgroundProperty, "SurfaceRaised");
+                            view.SetResourceReference(Control.ForegroundProperty, "Text");
+                            view.SetResourceReference(System.Windows.Controls.Primitives.TextBoxBase.SelectionBrushProperty, "Accent");
+                            body.Content = view;
+                            break;
+                    }
+                    if (DiskCache.IsTemporaryPreview(path)) temporary = path;
+                    ShowStatus(null);
+                }
+                catch (Exception error) when (operation.IsCancellationRequested || error is OperationCanceledException)
+                {
+                    return;
+                }
+                catch (PreviewSizeChanged changed)
+                {
+                    Confirm(changed.Size);
+                }
+                catch (Exception error) when (Images.Unreadable(error) || error is System.Security.Authentication.AuthenticationException || error is System.Net.Sockets.SocketException)
+                {
+                    if (thumbnail && (!(error is TransferRefused refusal) || refusal.Reason == "gone"))
+                    {
+                        Load(true);
+                        return;
+                    }
+                    Log.Write("preview: " + Log.Describe(error));
+                    ShowStatus(Kind == PreviewKind.Media && path != null ? "This PC cannot play this file"
+                        : path == null ? error.Message : "This PC cannot preview this file", allowRetry: path == null);
+                }
+                finally
+                {
+                    if (path != temporary) DiskCache.DeleteTemporaryPreview(path);
+                    if (loading == operation) loading = null;
+                }
+            }
+        }
+
+        void ShowOther(PreviewFile chosen)
+        {
+            Kind = PreviewKind.Other;
+            var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var icon = new System.Windows.Shapes.Path { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
+            icon.SetResourceReference(StyleProperty, "Icon");
+            icon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, "Icon.Copy");
+            details.Children.Add(icon);
+            details.Children.Add(new TextBlock { Text = FileTransfer.FormatSize(chosen.Size), HorizontalAlignment = HorizontalAlignment.Center });
+            if (chosen.Modified is DateTime date)
+                details.Children.Add(new TextBlock { Text = date.ToString("g"), HorizontalAlignment = HorizontalAlignment.Center });
+            body.Content = details;
+            ShowStatus(null);
+        }
+    }
+}

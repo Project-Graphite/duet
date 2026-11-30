@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace Duet
 {
@@ -24,15 +25,19 @@ namespace Duet
 
     static class PhoneTransfer
     {
-        public static TransferHeader Fetch(PhoneLink link, Dictionary<string, object> first, Stream target, long cap, Action<long> accept = null)
+        public static TransferHeader Fetch(PhoneLink link, Dictionary<string, object> first, Stream target, long cap,
+            Action<long> accept = null, CancellationToken stop = default(CancellationToken), long prefix = long.MaxValue, PairedPhone expectedPhone = null)
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");
-            if (!link.IsConnected) throw new IOException("The phone is not connected");
+            if (expectedPhone != null && !ReferenceEquals(phone, expectedPhone)) throw new IOException("The paired phone changed");
             var route = link.Route;
+            if (!link.IsConnected || route == null) throw new IOException("The phone is not connected");
             first["pcId"] = link.PcId;
             first["token"] = phone.Token;
-            using (var channel = TlsChannel.OpenTransfer(phone, route))
+            using (var channel = TlsChannel.OpenTransfer(phone, route, stop))
+            using (stop.Register(channel.Dispose))
             {
+                stop.ThrowIfCancellationRequested();
                 channel.WriteLine(first);
                 var header = Json.Read(ReadLine(channel.Stream) ?? throw new IOException("The phone closed the transfer")) ?? throw new IOException("The phone sent an unreadable header");
                 if (header.Str("t") == "rejected") throw new TransferRefused(header.Str("reason"));
@@ -40,8 +45,9 @@ namespace Duet
                 var size = header.Number("size", 0, Math.Min(cap, FileSafety.MaxDownload)) ?? throw new IOException("The phone offered a size that is missing, negative or more than " + cap);
                 accept?.Invoke(size);
                 var buffer = new byte[81920];
-                for (var remaining = size; remaining > 0;)
+                for (var remaining = Math.Min(size, prefix); remaining > 0;)
                 {
+                    stop.ThrowIfCancellationRequested();
                     var read = channel.Stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
                     if (read <= 0) throw new IOException("The phone stopped with " + remaining + " bytes left");
                     target.Write(buffer, 0, read);
@@ -63,8 +69,8 @@ namespace Duet
         public static Dictionary<string, object> Put(PhoneLink link, Dictionary<string, object> first, Stream source)
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");
-            if (!link.IsConnected) throw new IOException("The phone is not connected");
             var route = link.Route;
+            if (!link.IsConnected || route == null) throw new IOException("The phone is not connected");
             first["pcId"] = link.PcId;
             first["token"] = phone.Token;
             using (var channel = TlsChannel.OpenTransfer(phone, route))

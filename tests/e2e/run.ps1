@@ -11,7 +11,7 @@ if (-not $Scenarios) {
         "phone-notification", "phone-screen-tier0", "phone-requests", "phone-setup", "phone-screen-tier1", "phone-audio", "phone-stop", "phone-camera",
         "phone-windows-camera", "phone-away", "phone-pc-screen", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
     } else {
-        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-pc-screen", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-safety", "fake-contract", "ui-gallery", "perf", "fake-beacon", "fake-update", "fake-popups", "fake-malformed", "fake-relay", "fake-reinstalled", "shutdown"
+        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-pc-screen", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "perf", "fake-beacon", "fake-update", "fake-popups", "fake-malformed", "fake-relay", "fake-reinstalled", "shutdown"
     }
 }
 
@@ -41,7 +41,7 @@ try {
             }
         }
         & $adb -s $Serial shell pm clear com.projectgraphite.duet | Out-Null
-        foreach ($permission in "POST_NOTIFICATIONS", "BLUETOOTH_CONNECT", "READ_SMS", "RECEIVE_SMS", "SEND_SMS", "READ_CALL_LOG", "READ_CONTACTS", "READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_MEDIA_IMAGES", "READ_MEDIA_VISUAL_USER_SELECTED") { & $adb -s $Serial shell pm grant com.projectgraphite.duet "android.permission.$permission" }
+        foreach ($permission in "POST_NOTIFICATIONS", "BLUETOOTH_CONNECT", "READ_SMS", "RECEIVE_SMS", "SEND_SMS", "READ_CALL_LOG", "READ_CONTACTS", "READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED") { & $adb -s $Serial shell pm grant com.projectgraphite.duet "android.permission.$permission" }
         & $adb -s $Serial shell input keyevent KEYCODE_WAKEUP
         & $adb -s $Serial shell wm dismiss-keyguard
         & $adb -s $Serial logcat -c

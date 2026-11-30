@@ -155,6 +155,7 @@ namespace Duet.E2E
                 await Until("the root again", () => storage.Folder == "/" && !storage.Busy && storage.Items.Count == 4, 5);
 
                 list.SelectedItem = storage.Items[2];
+                await ServeFsGet("/notes.txt", notes);
                 Expect(OnPage<Button>(window, "RenameChip").IsEnabled, "Rename on with one item selected");
                 Click(OnPage<Button>(window, "RenameChip"));
                 var field = OnPage<TextBox>(window, "NameField");
@@ -173,6 +174,7 @@ namespace Duet.E2E
                 await Until("the new folder", () => !storage.Busy && storage.Items.Any(item => item.Name == "Projects"), 5);
 
                 list.SelectedItem = storage.Items.First(item => item.Name == "ideas.txt");
+                await ServeFsGet("/ideas.txt", notes);
                 Click(OnPage<Button>(window, "DeleteChip"));
                 Expect(OnPage<DockPanel>(window, "DeleteRow").Visibility == System.Windows.Visibility.Visible && OnPage<TextBlock>(window, "DeleteText").Text.Contains(".Duet recycle"), "an inline confirmation naming the recycle folder");
                 Snapshot(window, "files-delete-confirm");
@@ -186,8 +188,8 @@ namespace Duet.E2E
 
                 list.SelectedItem = storage.Items.First(item => item.Name == "photo.jpg");
                 Expect(OnPage<Button>(window, "OpenChip").IsEnabled && OnPage<Button>(window, "CopyChip").IsEnabled, "Open and Copy to PC on for a file");
-                Click(OnPage<Button>(window, "OpenChip"));
                 await ServeFsGet("/photo.jpg", photo);
+                Click(OnPage<Button>(window, "OpenChip"));
                 await Until("the photo to be handed to the opener", () => opened.Count == 1 && !storage.Busy, 5);
                 Expect(Path.GetExtension(opened[0]) == ".jpg" && File.ReadAllBytes(opened[0]).SequenceEqual(photo) && opened[0].StartsWith(Log.DataDir), "the photo fetched under the data folder with its extension, got " + opened[0]);
                 Click(OnPage<Button>(window, "OpenChip"));
@@ -230,6 +232,7 @@ namespace Duet.E2E
                 var refresh = storage.Refresh();
                 await Listing("/", scratch.Concat(new[] { StorageEntry("upload.bin", false, 5000), StorageEntry("Download", true, 0), StorageEntry("DCIM", true, 0), StorageEntry("Projects", true, 0) }).ToArray());
                 await refresh;
+                DiskCache.Store(link.Phone.Id, "phone-files", storage.Items.First(item => item.Name == "a.bin").CacheKey, ".bin", target => target.WriteByte(0));
                 list.SelectedItem = storage.Items.First(item => item.Name == "a.bin");
                 try
                 {

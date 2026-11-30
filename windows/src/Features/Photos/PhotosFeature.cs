@@ -19,13 +19,34 @@ namespace Duet
         public string Stamp = "new";
         public string Mime;
         public bool Screenshot;
+        public bool IsVideo;
+        public long DurationMs;
+        public long Size;
 
         public DateTime Time => DateTimeOffset.FromUnixTimeMilliseconds(Date).LocalDateTime;
 
+        public string Name => (IsVideo ? "Video " : "Photo ") + Time.ToString("yyyy-MM-dd HHmmss") + FileSafety.ExtensionOf(Mime);
+
+        public string Duration
+        {
+            get
+            {
+                var time = TimeSpan.FromMilliseconds(DurationMs);
+                return time.TotalHours >= 1 ? (int)time.TotalHours + time.ToString(@"\:mm\:ss") : time.ToString(@"m\:ss");
+            }
+        }
+
         public static Photo From(Dictionary<string, object> item) =>
             item.Str("id", 200) is string id && item.Number("date", 0, 32503680000000) is long date
-                ? new Photo { Id = id, Date = date, Stamp = (item.Number("size", 0, FileSafety.MaxDownload) ?? 0) + "|" + date, Mime = item.Str("mime", 100), Screenshot = item.Bool("screenshot") }
+                ? From(item, id, date, item.Number("size", 0, 1L << 50) ?? 0)
                 : null;
+
+        static Photo From(Dictionary<string, object> item, string id, long date, long size) => new Photo
+        {
+            Id = id, Date = date, Stamp = size + "|" + date, Size = size, Mime = item.Str("mime", 100),
+            IsVideo = item.Str("kind") == "video", DurationMs = item.Number("durationMs", 0, int.MaxValue) ?? 0,
+            Screenshot = item.Str("kind") != "video" && item.Bool("screenshot")
+        };
     }
 
     sealed class PhotosFeature : Feature
@@ -39,6 +60,7 @@ namespace Duet
         readonly SemaphoreSlim thumbnailGate = new SemaphoreSlim(3);
         readonly Dictionary<string, Task<string>> running = new Dictionary<string, Task<string>>();
         bool loaded;
+        bool refreshForVideo;
         int viewers;
         string next;
 
@@ -49,6 +71,7 @@ namespace Duet
             link.Connected += () =>
             {
                 loaded = false;
+                refreshForVideo = false;
                 Items.Clear();
                 Selected = null;
                 Revision++;
@@ -58,6 +81,7 @@ namespace Duet
             link.Forgotten += () =>
             {
                 loaded = false;
+                refreshForVideo = false;
                 Items.Clear();
                 Selected = null;
                 Revision++;
@@ -95,9 +119,12 @@ namespace Duet
 
         public Func<string, string> ChooseSavePath { get; set; } = name =>
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog { FileName = name, Filter = "Photo|*" + Path.GetExtension(name) };
+            var dialog = new Microsoft.Win32.SaveFileDialog { FileName = name, Filter = "File|*" + Path.GetExtension(name) };
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         };
+
+        public Action<string> CopyFile { get; set; } = path =>
+            Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { path });
 
         public override string Title => "Photos";
         public override string Glyph => "Image";
@@ -106,7 +133,8 @@ namespace Duet
         public override string WidgetEmpty => Link.OverRelay ? LinkText.NeedsLocal : Items.Count == 0 && !Loading ? "No photos yet" : null;
         public override int Unread => Link.IsConnected && !Link.OverRelay ? NewScreenshots : 0;
 
-        public override string Status => Link.OverRelay ? LinkText.NeedsLocal : !Link.IsConnected ? null : Items.Count == 0 ? "Ready" : Items.Count + (HasMore ? "+" : "") + " photos";
+        public override string Status => Link.OverRelay ? LinkText.NeedsLocal : !Link.IsConnected ? null : Items.Count == 0 ? "Ready"
+            : Items.Count + (HasMore ? "+" : "") + (Items.Any(photo => photo.IsVideo) ? " items" : " photos");
 
         public override FrameworkElement CreateView() => new PhotosView(Link, this);
 
@@ -164,6 +192,12 @@ namespace Duet
             }
             else loaded = more;
             Notify();
+            if (refreshForVideo)
+            {
+                refreshForVideo = false;
+                loaded = false;
+                if (viewers > 0) EnsureLoaded();
+            }
         }
 
         void OnPhotoNew(Dictionary<string, object> message)
@@ -171,6 +205,16 @@ namespace Duet
             if (Link.OverRelay) return;
             var id = message.Str("id");
             if (id == null) return;
+            if (message.Str("kind") == "video")
+            {
+                if (Loading) refreshForVideo = true;
+                else
+                {
+                    loaded = false;
+                    if (viewers > 0) EnsureLoaded();
+                }
+                return;
+            }
             var photo = new Photo { Id = id, Date = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Mime = "image/jpeg", Screenshot = message.Bool("screenshot") };
             if (loaded && Items.All(known => known.Id != id))
             {
@@ -217,7 +261,7 @@ namespace Duet
                 if (reply.Bool("confirm")) ListAgainSoon(photo.Id);
                 else Remove(photo.Id);
             }
-            else ReportError("Could not delete the photo", reply == null ? "The phone didn't answer." : "The phone kept it.");
+            else ReportError(photo.IsVideo ? "Could not delete the video" : "Could not delete the photo", reply == null ? "The phone didn't answer." : "The phone kept it.");
             Notify();
         }
 
@@ -255,9 +299,39 @@ namespace Duet
             return task;
         }
 
-        Task<string> ThumbnailFile(Photo photo) => Cached("thumb", photo, ".jpg", ThumbnailCap, thumbnailGate);
+        public PreviewFile Preview(Photo photo)
+        {
+            var extension = FileSafety.ExtensionOf(photo.Mime);
+            return new PreviewFile
+            {
+                Key = "photos|" + photo.Id + "|" + photo.Stamp, Name = photo.Name, Kind = photo.IsVideo ? PreviewKind.Media : PreviewKind.Picture,
+                Extension = extension, Size = photo.Size, Modified = photo.Time, HasThumbnail = !photo.IsVideo,
+                Request = thumbnail => Json.Message("mediaGet", "id", photo.Id, "variant", thumbnail ? "thumb" : "full"),
+                FindExisting = (id, thumbnail) => DiskCache.Find(id, Bucket, (thumbnail ? "thumb/" : "full/") + photo.Id + "|" + photo.Stamp, thumbnail ? ".jpg" : extension)
+            };
+        }
 
-        public Task<string> Full(Photo photo) => Cached("full", photo, FileSafety.ExtensionOf(photo.Mime), FullCap, null);
+        Task<string> ThumbnailFile(Photo photo)
+        {
+            var cached = Preview(photo).Cached(Link.Phone?.Id, true);
+            return cached == null ? Cached("thumb", photo, ".jpg", ThumbnailCap, thumbnailGate) : Task.FromResult(cached);
+        }
+
+        public Task<string> Full(Photo photo)
+        {
+            if (Link.OverRelay) return Task.FromException<string>(new TransferRefused("needs-local"));
+            var preview = Preview(photo);
+            var phone = Link.Phone;
+            var cached = preview.Cached(phone?.Id, false);
+            if (cached != null) return Task.FromResult(cached);
+            if (!photo.IsVideo || phone == null) return Cached("full", photo, preview.Extension, FullCap, null);
+            var key = phone.Id + "/" + preview.Key;
+            if (running.TryGetValue(key, out var existing)) return existing;
+            var task = Task.Run(() => preview.Fetch(Link, phone, false, FileSafety.MaxDownload, CancellationToken.None, null));
+            running[key] = task;
+            task.ContinueWith(_ => Link.OnUi(() => running.Remove(key)));
+            return task;
+        }
         public async Task<ImageSource> Thumbnail(Photo photo, int width) => await Images.Decode(await ThumbnailFile(photo), width);
 
         void Use(Photo photo, Action<string> use) => Use(photo, path =>
@@ -277,30 +351,80 @@ namespace Duet
             catch (Exception error)
             {
                 Log.Write("photo: " + Log.Describe(error));
-                ReportError("Could not use the photo", error.Message);
+                ReportError(photo.IsVideo ? "Could not use the video" : "Could not use the photo", error.Message);
             }
         }
 
-        public void Open(Photo photo) => Use(photo, path => Launch(path));
+        public void Open(Photo photo)
+        {
+            if (FileSafety.IsDangerous(photo.Name))
+            {
+                ReportError("Could not open the file", "Duet won't run programs or scripts from the phone.");
+                return;
+            }
+            Use(photo, path => Launch(path));
+        }
 
-        public void EditInSnippingTool(Photo photo) => Use(photo, path => Launch("ms-screensketch:edit?isTemporary=false&filePath=" + Uri.EscapeDataString(path)));
+        public void EditInSnippingTool(Photo photo)
+        {
+            if (photo.Screenshot) Use(photo, path => Launch("ms-screensketch:edit?isTemporary=false&filePath=" + Uri.EscapeDataString(path)));
+        }
 
         public void Copy(Photo photo) => Use(photo, async path =>
         {
-            if (!CopyImage(path, await Images.Decode(path, 0))) ReportError("Could not copy the photo", "Another app is using the clipboard.");
+            if (photo.IsVideo) CopyFile(path);
+            else if (!CopyImage(path, await Images.Decode(path, 0))) ReportError("Could not copy the photo", "Another app is using the clipboard.");
         });
 
-        public void SaveAs(Photo photo)
+        public async void SaveAs(Photo photo)
         {
             if (Link.OverRelay) return;
-            var target = ChooseSavePath("Photo " + photo.Time.ToString("yyyy-MM-dd HHmmss") + FileSafety.ExtensionOf(photo.Mime));
+            var target = ChooseSavePath(photo.Name);
             if (target == null) return;
-            Use(photo, path =>
+            try
             {
-                File.Copy(path, target, true);
+                if (photo.IsVideo && Preview(photo).Cached(Link.Phone?.Id, false) == null)
+                {
+                    var paired = Link.Phone;
+                    await Task.Run(() => SaveVideo(photo, paired, target));
+                }
+                else
+                {
+                    var source = await Full(photo);
+                    await Task.Run(() => SaveAtomically(target, partial => File.Copy(source, partial), new FileInfo(source).Length));
+                }
                 FileSafety.MarkFromInternet(target);
-                ReportDone("Photo saved", Path.GetFileName(target), target);
-            });
+                ReportDone(photo.IsVideo ? "Video saved" : "Photo saved", Path.GetFileName(target), target);
+            }
+            catch (Exception error)
+            {
+                Log.Write("photo save: " + Log.Describe(error));
+                ReportError(photo.IsVideo ? "Could not save the video" : "Could not save the photo", error.Message);
+            }
+        }
+
+        void SaveVideo(Photo photo, PairedPhone paired, string target) => SaveAtomically(target, partial =>
+        {
+            using (var file = new FileStream(partial, FileMode.CreateNew))
+                PhoneTransfer.Fetch(Link, Json.Message("mediaGet", "id", photo.Id, "variant", "full"), file,
+                    FileSafety.MaxDownload, size => FileSafety.EnsureRoom(Path.GetDirectoryName(target), size), expectedPhone: paired);
+        });
+
+        static void SaveAtomically(string target, Action<string> write, long size = 0)
+        {
+            var folder = Path.GetDirectoryName(target);
+            var partial = Path.Combine(folder, Path.GetRandomFileName() + ".part");
+            try
+            {
+                if (size > 0) FileSafety.EnsureRoom(folder, size);
+                write(partial);
+                if (File.Exists(target)) File.Replace(partial, target, null);
+                else File.Move(partial, target);
+            }
+            finally
+            {
+                if (File.Exists(partial)) File.Delete(partial);
+            }
         }
 
         async void Announce(Photo photo)

@@ -1034,7 +1034,8 @@ Every transfer connection (`fileGet`, `filePut`, `appUpdateGet`, `mediaGet`, `fs
 
 Transfers that return bytes (`mediaGet`, `fsGet`) answer with one JSON line `{"size":N,"mime":"…"}`
 or `{"error":"…"}`, then exactly `size` bytes. Caps: thumbnails 256 KiB (JPEG, 256 px), full images
-and MMS parts 64 MiB, files 4 GiB.
+and MMS parts 64 MiB, storage files and full videos 4 GiB. The PC can close a preview transfer
+after cancellation or after reading a 256 KiB text prefix. This uses the same transfer messages.
 
 ### Notifications
 
@@ -1069,12 +1070,19 @@ Needs notification access on the phone.
 | Direction | Message | Meaning |
 | :--- | :--- | :--- |
 | PC to phone | `{"t":"photos","request":N,"cursor":"…","limit":N}` | `limit` 1–200, newest first (by date added, then id). `cursor` is the `next` of the previous page; leave it out for the first page |
-| phone to PC | `{"t":"photoList","request":N,"items":[{"id":"…","date":ms,"width":N,"height":N,"mime":"…","size":N,"screenshot":true}],"next":"…","error":null}` | `next` is an opaque cursor, absent on the last page; `error: "invalid"` for a bad cursor |
-| phone to PC | `{"t":"photoNew","id":"…","screenshot":true}` | A photo or screenshot was added on the phone |
+| phone to PC | `{"t":"photoList","request":N,"items":[{"id":"…","date":ms,"width":N,"height":N,"mime":"…","size":N,"screenshot":false,"kind":"video","durationMs":N}],"next":"…","error":null}` | The list mixes images and videos. `kind` is `image` or `video`. Duet 2.5 omits `kind` and its items are images. Only videos carry `durationMs`. `next` is an opaque cursor, absent on the last page. A bad cursor returns `error: "invalid"`. |
+| phone to PC | `{"t":"photoNew","id":"…","screenshot":false,"kind":"video","durationMs":N}` | An image or video was added on the phone. Images can mark `screenshot: true`. Windows refreshes the list after a video announcement to get its MIME type and size. |
 | PC to phone | `{"t":"photoDelete","request":N,"id":"…"}` → `{"t":"photoResult","request":N,"ok":true,"error":null,"confirm":true}` | `confirm: true` means Android asks on the phone first (a notification opens its dialog). The PC lists again to see it gone |
-| transfer | `{"t":"mediaGet","pcId":"…","token":"…","id":"…","variant":"thumb\|full\|mms"}` | `mms` reads an MMS picture part by its id from `smsMessages`; only image parts are served |
+| transfer | `{"t":"mediaGet","pcId":"…","token":"…","id":"…","variant":"thumb\|full\|mms"}` | `thumb` returns a JPEG thumbnail for an image or video. `full` transfers the original image or video. `mms` reads an image part by its id from `smsMessages`. |
 
-With "Allow limited access" on Android 14 and later the list holds only the photos the person chose.
+On Android 13 and later, Photos requests `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` together.
+On Android 14 and later, "Allow limited access" uses `READ_MEDIA_VISUAL_USER_SELECTED` for the
+photos and videos the person chose.
+
+On Windows, the Photos preview requests `thumb` for an image first and `full` on zoom. Video previews
+request `full`. Files previews use `fsGet`. Windows asks before previewing a download over 300 MB
+and retains up to 2 GiB of completed previews per phone in least-recently-used order. Larger
+previews are temporary. Forgetting the phone clears its preview cache.
 
 ### Messages
 

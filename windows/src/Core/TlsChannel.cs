@@ -49,8 +49,12 @@ namespace Duet
                 : new Socket(route.Host.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try
             {
-                if (!Task.Factory.FromAsync(socket.BeginConnect, socket.EndConnect, route.EndPoint(bluetoothService), null).Wait(bluetooth ? 8000 : timeoutMs)) throw new IOException("Timed out connecting to " + route);
-                return Authenticate(new NetworkStream(socket, true), route, pinnedFingerprint, bluetooth ? BluetoothHandshakeTimeoutMs : timeoutMs);
+                using (stop.Register(socket.Dispose))
+                {
+                    if (stop.IsCancellationRequested) throw new IOException("Connection cancelled");
+                    if (!Task.Factory.FromAsync(socket.BeginConnect, socket.EndConnect, route.EndPoint(bluetoothService), null).Wait(bluetooth ? 8000 : timeoutMs)) throw new IOException("Timed out connecting to " + route);
+                    return Authenticate(new NetworkStream(socket, true), route, pinnedFingerprint, bluetooth ? BluetoothHandshakeTimeoutMs : timeoutMs);
+                }
             }
             catch (AggregateException error)
             {
@@ -82,10 +86,10 @@ namespace Duet
             }
         }
 
-        public static TlsChannel OpenTransfer(PairedPhone phone, Route route)
+        public static TlsChannel OpenTransfer(PairedPhone phone, Route route, CancellationToken stop = default(CancellationToken))
         {
             if (route.Kind == RouteKind.Relay) throw new TransferRefused("needs-local");
-            var channel = Open(route, Route.TransferService, phone.Fingerprint, 10000);
+            var channel = Open(route, Route.TransferService, phone.Fingerprint, 10000, stop);
             channel.Stream.ReadTimeout = 30000;
             channel.Stream.WriteTimeout = 30000;
             return channel;
