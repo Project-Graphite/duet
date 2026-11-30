@@ -17,6 +17,7 @@ import com.projectgraphite.duet.feature.info.InfoFeature
 import com.projectgraphite.duet.feature.notifications.NotificationsFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
 import com.projectgraphite.duet.feature.pcscreen.PcScreenFeature
+import com.projectgraphite.duet.feature.pcremote.PcRemoteFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
 import com.projectgraphite.duet.feature.screen.WirelessSettingsOwner
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
@@ -41,6 +42,7 @@ class DuetApp : Application() {
                 ClipboardFeature(host),
                 NotificationsFeature(host),
                 RingFeature(host),
+                PcRemoteFeature(host),
                 GrantsFeature(host),
                 ControlFeature(host),
                 InfoFeature(host),
