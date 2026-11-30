@@ -289,9 +289,7 @@ namespace Duet
                 Kind = kind,
                 Sniff = sniff,
                 Request = _ => Json.Message("fsGet", "path", item.Path),
-                FindExisting = (id, _) => DiskCache.Find(id, "phone-files", item.CacheKey, Path.GetExtension(item.DisplayName)),
-                Open = () => _ = Open(item),
-                Save = () => _ = CopyToPc(new[] { item })
+                FindExisting = (id, _) => DiskCache.Find(id, "phone-files", item.CacheKey, Path.GetExtension(item.DisplayName))
             };
         }
 

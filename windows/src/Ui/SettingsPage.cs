@@ -51,7 +51,8 @@ namespace Duet
         </WrapPanel>
       </StackPanel>") + @"
   <TextBlock Style='{DynamicResource Section}' Text='Away'/>"
-            + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail) + @"
+            + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail, true) + @"
+      <StackPanel x:Name='AwayDetails'>
       <TextBlock x:Name='AwayReachability' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
       <TextBlock Style='{DynamicResource Muted}' Margin='0,0,0,8' Text='If your home address changes while you are away, your phone cannot learn the new address until it connects at home again. If Duet is closed unexpectedly, the port can stay open on your router until Duet next runs.'/>
       <Border Style='{DynamicResource SettingRow}' BorderThickness='0'>
@@ -64,7 +65,8 @@ namespace Duet
             <TextBlock x:Name='AwayNote' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>
           </StackPanel>
         </Expander>
-      </Border>") + @"
+      </Border>
+      </StackPanel>") + @"
   <Border Style='{DynamicResource SettingsSheet}'>
     <StackPanel>
       <Border Style='{DynamicResource SettingRow}'>
@@ -212,6 +214,7 @@ namespace Duet
             Find<Button>("SaveAwayAddress").IsEnabled = valid && normalized != saved;
             Text("AwayNote", "Enter a host name or IP address, with an optional port.");
             Show("AwayNote", !valid);
+            Show("AwayDetails", Link.Settings.Away);
         }
     }
 }

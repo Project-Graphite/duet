@@ -19,11 +19,11 @@ namespace Duet
         readonly TextBlock title = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         readonly ProgressBar progress = new ProgressBar { Height = 4, Maximum = 1, BorderThickness = new Thickness(0), Margin = new Thickness(0, 8, 0, 8) };
-        readonly Button download = Button("Download", true);
+        readonly Button download = Button("Download");
         readonly Button cancel = Button("Cancel");
-        readonly Button open = Button("Open");
-        readonly Button copy = Button("Copy to PC");
-        readonly bool fileActions;
+        readonly FrameworkElement actions;
+        readonly Panel bar;
+        readonly StackPanel actionSlot = new StackPanel();
         PreviewFile file;
         PreviewPlayer player;
         string temporary;
@@ -34,13 +34,14 @@ namespace Duet
         bool shown;
         bool fullPicture;
 
-        public PreviewPane(PhoneLink link, Grid split, FrameworkElement list, Action restoreFocus, bool fileActions = true)
+        public PreviewPane(PhoneLink link, Grid split, FrameworkElement list, Action restoreFocus, FrameworkElement actions = null, Panel bar = null)
         {
             this.link = link;
             this.split = split;
             this.list = list;
             this.restoreFocus = restoreFocus;
-            this.fileActions = fileActions;
+            this.actions = actions;
+            this.bar = bar;
             Focusable = true;
             AutomationProperties.SetName(this, "Preview");
             SetResourceReference(StyleProperty, "Panel");
@@ -52,8 +53,6 @@ namespace Duet
             close.SetResourceReference(StyleProperty, "IconButton");
             Design.SetGlyph(close, (Geometry)Design.Shared["Icon.Close"]);
             AutomationProperties.SetName(close, "Close preview");
-            open.Click += (s, e) => file?.Open();
-            copy.Click += (s, e) => file?.Save();
             close.Click += (s, e) =>
             {
                 Close();
@@ -74,9 +73,10 @@ namespace Duet
             header.Children.Add(close);
             header.Children.Add(title);
             var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-            foreach (var button in new[] { download, open, copy, cancel }) buttons.Children.Add(button);
+            foreach (var button in new[] { download, cancel }) buttons.Children.Add(button);
             var content = new DockPanel();
             Add(content, header, Dock.Top);
+            Add(content, actionSlot, Dock.Bottom);
             Add(content, buttons, Dock.Bottom);
             Add(content, status, Dock.Bottom);
             Add(content, progress, Dock.Bottom);
@@ -91,16 +91,17 @@ namespace Duet
         }
 
         public bool IsOpen => shown && file != null;
+        public bool HidesList => list.Visibility == Visibility.Collapsed;
         public PreviewKind Kind { get; private set; }
         public bool Downloading => loading != null;
         public double DownloadProgress => progress.Value;
         public string StatusText => status.Text;
         public bool HasContent => body.Content != null;
 
-        internal static Button Button(string text, bool primary = false)
+        internal static Button Button(string text)
         {
             var button = new Button { Content = text, Margin = new Thickness(0, 0, 8, 0) };
-            button.SetResourceReference(StyleProperty, primary ? "AccentButton" : "Button");
+            button.SetResourceReference(StyleProperty, "Button");
             return button;
         }
 
@@ -121,6 +122,12 @@ namespace Duet
             split.ColumnDefinitions[0].Width = IsOpen && narrow ? new GridLength(0) : new GridLength(IsOpen ? 1.2 : 1, GridUnitType.Star);
             split.ColumnDefinitions[1].Width = IsOpen ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             Margin = new Thickness(narrow ? 0 : 12, 0, 0, 0);
+            var home = IsOpen ? actionSlot : bar;
+            if (actions != null && actions.Parent != home)
+            {
+                ((Panel)actions.Parent).Children.Remove(actions);
+                home.Children.Add(actions);
+            }
         }
 
         public void Select(PreviewFile next)
@@ -198,6 +205,7 @@ namespace Duet
             player?.Close();
             player = null;
             body.Content = null;
+            VerticalAlignment = VerticalAlignment.Stretch;
             DiskCache.DeleteTemporaryPreview(temporary);
             temporary = null;
         }
@@ -208,8 +216,6 @@ namespace Duet
             status.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
             progress.Visibility = cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
             download.Visibility = allowRetry ? Visibility.Visible : Visibility.Collapsed;
-            open.Visibility = copy.Visibility = fileActions && !busy ? Visibility.Visible : Visibility.Collapsed;
-            open.SetResourceReference(StyleProperty, Kind == PreviewKind.Media || allowRetry ? "Button" : "AccentButton");
         }
 
         void Confirm(long size)
@@ -336,14 +342,23 @@ namespace Duet
         void ShowOther(PreviewFile chosen)
         {
             Kind = PreviewKind.Other;
-            var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-            var icon = new System.Windows.Shapes.Path { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
+            VerticalAlignment = VerticalAlignment.Top;
+            var details = new StackPanel { Orientation = Orientation.Horizontal };
+            var icon = new System.Windows.Shapes.Path { Margin = new Thickness(0, 0, 12, 0) };
             icon.SetResourceReference(StyleProperty, "Icon");
             icon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, "Icon.Copy");
-            details.Children.Add(icon);
-            details.Children.Add(new TextBlock { Text = FileTransfer.FormatSize(chosen.Size), HorizontalAlignment = HorizontalAlignment.Center });
+            var facts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var size = new TextBlock { Text = FileTransfer.FormatSize(chosen.Size) };
+            size.SetResourceReference(StyleProperty, "Body");
+            facts.Children.Add(size);
             if (chosen.Modified is DateTime date)
-                details.Children.Add(new TextBlock { Text = date.ToString("g"), HorizontalAlignment = HorizontalAlignment.Center });
+            {
+                var modified = new TextBlock { Text = date.ToString("d MMM yyyy HH:mm") };
+                modified.SetResourceReference(StyleProperty, "Muted");
+                facts.Children.Add(modified);
+            }
+            details.Children.Add(icon);
+            details.Children.Add(facts);
             body.Content = details;
             ShowStatus(null);
         }

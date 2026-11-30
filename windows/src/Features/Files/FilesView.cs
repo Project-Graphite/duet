@@ -26,34 +26,33 @@ namespace Duet
   <DockPanel>
     <DockPanel DockPanel.Dock='Top'>
       <Button x:Name='RefreshButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Refresh}' AutomationProperties.Name='Refresh'/>
+      <Button x:Name='NewFolderChip' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Plus}' ToolTip='New folder' AutomationProperties.Name='New folder'/>
+      <Button x:Name='UploadChip' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.ArrowUp}' ToolTip='Upload here' AutomationProperties.Name='Upload here'/>
       <Button x:Name='UpButton' DockPanel.Dock='Left' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Back}' AutomationProperties.Name='Up one folder'/>
       <WrapPanel x:Name='Crumbs' VerticalAlignment='Center' Margin='4,0,0,0'/>
     </DockPanel>
     <TextBlock x:Name='BrowserNotice' DockPanel.Dock='Bottom' Style='{DynamicResource Muted}' Margin='0,8,0,0' TextWrapping='Wrap'/>
-    <WrapPanel DockPanel.Dock='Top' Margin='0,12,0,0'>
-      <Button x:Name='UploadChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Upload}' Content='Upload here'/>
-      <Button x:Name='NewFolderChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Plus}' Content='New folder'/>
-      <WrapPanel x:Name='SelectionChips' Visibility='Collapsed'>
-        <Button x:Name='PreviewChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Eye}' Content='Preview'/>
-        <Button x:Name='OpenChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Eye}' Content='Open'/>
-        <Button x:Name='CopyChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Download}' Content='Copy to PC'/>
-        <Button x:Name='RenameChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Edit}' Content='Rename'/>
-        <Button x:Name='DeleteChip' Style='{DynamicResource Chip}' duet:Design.Glyph='{DynamicResource Icon.Trash}' Content='Delete'/>
-      </WrapPanel>
-    </WrapPanel>
-    <Grid x:Name='EditRow' DockPanel.Dock='Top' Margin='0,0,0,12' Visibility='Collapsed'>
+    <StackPanel x:Name='ActionBar' DockPanel.Dock='Top'>
+      <StackPanel x:Name='ItemActions' Orientation='Horizontal' Margin='0,12,0,0' Visibility='Collapsed'>
+        <Button x:Name='OpenChip' Style='{DynamicResource AccentButton}' Margin='0,0,8,0' Content='Open'/>
+        <Button x:Name='CopyChip' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Copy to PC'/>
+        <Button x:Name='RenameChip' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Edit}' ToolTip='Rename' AutomationProperties.Name='Rename'/>
+        <Button x:Name='DeleteChip' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Trash}' ToolTip='Delete' AutomationProperties.Name='Delete'/>
+      </StackPanel>
+    </StackPanel>
+    <Grid x:Name='EditRow' DockPanel.Dock='Top' Margin='0,12,0,0' Visibility='Collapsed'>
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>
       <TextBox x:Name='NameField' Style='{DynamicResource Field}' AutomationProperties.Name='Name'/>
       <Button x:Name='ConfirmEdit' Grid.Column='1' Style='{DynamicResource Button}' Margin='8,0,0,0'/>
       <Button x:Name='CancelEdit' Grid.Column='2' Style='{DynamicResource SubtleButton}' Content='Cancel'/>
     </Grid>
-    <DockPanel x:Name='DeleteRow' DockPanel.Dock='Top' Margin='0,0,0,12' Visibility='Collapsed'>
+    <DockPanel x:Name='DeleteRow' DockPanel.Dock='Top' Margin='0,12,0,0' Visibility='Collapsed'>
       <Button x:Name='CancelDelete' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='Keep'/>
       <Button x:Name='ConfirmDelete' DockPanel.Dock='Right' Style='{DynamicResource DangerButton}' Content='Move to recycle'/>
       <TextBlock x:Name='DeleteText' Style='{DynamicResource Body}' VerticalAlignment='Center' TextWrapping='Wrap'/>
     </DockPanel>
-    <Button x:Name='MoreChip' DockPanel.Dock='Bottom' Style='{DynamicResource Chip}' HorizontalAlignment='Center' Margin='0,8,0,0' duet:Design.Glyph='{DynamicResource Icon.ArrowUp}' Content='Show more'/>
-    <Grid>
+    <Button x:Name='MoreChip' DockPanel.Dock='Bottom' Style='{DynamicResource Chip}' HorizontalAlignment='Center' Margin='0,8,0,0' duet:Design.Glyph='{DynamicResource Icon.ArrowDown}' Content='Show more'/>
+    <Grid Margin='0,8,0,0'>
       <ListBox x:Name='StorageList' Style='{DynamicResource List}' SelectionMode='Extended' AutomationProperties.Name='Phone storage'>
         <ListBox.ItemTemplate>
           <DataTemplate>
@@ -89,7 +88,7 @@ namespace Duet
             field = Find<TextBox>("NameField");
             var split = Find<Grid>("PreviewSplit");
             var browser = Find<Border>("BrowserPanel");
-            preview = new PreviewPane(link, split, browser, () => list.Focus());
+            preview = new PreviewPane(link, split, browser, () => list.Focus(), Find<FrameworkElement>("ItemActions"), Find<Panel>("ActionBar"));
             Fill(split);
             Find<Button>("ChooseButton").Content = "Send files";
             Find<Button>("ChooseButton").ToolTip = Design.Tip("Send files to Downloads/Duet on your phone", null);
@@ -110,7 +109,6 @@ namespace Duet
                 if (e.VerticalChange > 0 && e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 2) _ = storage.LoadMore();
             }));
             On("UpButton", Up);
-            On("PreviewChip", () => preview.Toggle());
             On("OpenChip", () => _ = storage.Open(Selected[0]));
             On("CopyChip", () => _ = storage.CopyToPc(Selected));
             On("UploadChip", () => _ = storage.UploadChosen());
@@ -179,6 +177,7 @@ namespace Duet
         void Begin(Editing next, string text, string hint, string confirm)
         {
             editing = next;
+            if ((next == Editing.Rename || next == Editing.Delete) && preview.HidesList) preview.Close();
             if (text != null) field.Text = text;
             field.Tag = hint;
             Find<Button>("ConfirmEdit").Content = confirm;
@@ -235,8 +234,7 @@ namespace Duet
             if (!ReferenceEquals(list.ItemsSource, storage.Items)) list.ItemsSource = storage.Items;
             if (crumbsFor != storage.Folder) BuildCrumbs();
             var selected = Selected;
-            var previewable = connected && selected.Count == 1 && !selected[0].IsFolder;
-            preview.Select(previewable ? storage.Preview(selected[0]) : null);
+            preview.Select(connected && selected.Count == 1 && !selected[0].IsFolder ? storage.Preview(selected[0]) : null);
             var idle = connected && !storage.Busy;
             var notice = connected ? storage.Notice : LinkText.State(Link);
             Text("BrowserNotice", notice ?? "");
@@ -244,13 +242,12 @@ namespace Duet
             Find<Button>("RefreshButton").IsEnabled = idle;
             Find<Button>("UpButton").IsEnabled = idle && storage.Folder != "/";
             Find<Button>("OpenChip").IsEnabled = idle && selected.Count == 1;
-            Show("PreviewChip", previewable);
             Find<Button>("CopyChip").IsEnabled = idle && selected.Count > 0 && selected.All(item => !item.IsFolder);
             Find<Button>("UploadChip").IsEnabled = idle;
             Find<Button>("RenameChip").IsEnabled = idle && selected.Count == 1;
             Find<Button>("NewFolderChip").IsEnabled = idle;
             Find<Button>("DeleteChip").IsEnabled = idle && selected.Count > 0;
-            Show("SelectionChips", selected.Count > 0);
+            Show("ItemActions", selected.Count > 0);
             Show("EditRow", editing == Editing.Rename || editing == Editing.NewFolder);
             Show("DeleteRow", editing == Editing.Delete);
             if (editing == Editing.Delete) Text("DeleteText", (selected.Count == 1 ? "Move " + selected[0].DisplayName : "Move " + selected.Count + " items") + " to .Duet recycle on the phone? It stays there until you remove it.");

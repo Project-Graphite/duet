@@ -10,7 +10,7 @@ namespace Duet
     {
         readonly MediaElement media;
         readonly DispatcherTimer timer;
-        readonly Button play = PreviewPane.Button("Play", true);
+        readonly Button play = PreviewPane.Button("Play");
         readonly Slider seek = new Slider { IsEnabled = false, Margin = new Thickness(0, 0, 0, 8) };
         readonly Slider volume = new Slider { Maximum = 1, Value = .7, Width = 96, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock time = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };

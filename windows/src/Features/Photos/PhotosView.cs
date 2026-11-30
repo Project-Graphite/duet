@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 
@@ -13,22 +14,22 @@ namespace Duet
         static readonly string Layout = ViewFrame.Xaml("Photos", @"
 <DockPanel x:Name='Gallery' Height='520'>
   <TextBlock x:Name='CountText' DockPanel.Dock='Top' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
-  <StackPanel x:Name='Actions' DockPanel.Dock='Top' Margin='0,0,0,12' MinHeight='44'>
-    <TextBlock x:Name='PickHint' Style='{DynamicResource Muted}' VerticalAlignment='Center' Margin='0,10,0,0' Text='Pick a photo or video to preview it.'/>
+  <StackPanel x:Name='ActionBar' DockPanel.Dock='Top'>
+  <StackPanel x:Name='Actions' Margin='0,8,0,0' Visibility='Collapsed'>
     <WrapPanel x:Name='ActionChips'>
-      <Button x:Name='PreviewButton' Style='{DynamicResource Button}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Eye}' Content='Preview'/>
-      <Button x:Name='OpenButton' Style='{DynamicResource AccentButton}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Image}' Content='Open'/>
-      <Button x:Name='SaveButton' Style='{DynamicResource Button}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Download}' Content='Save as…'/>
-      <Button x:Name='CopyButton' Style='{DynamicResource Button}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Copy}' Content='Copy'/>
-      <Button x:Name='EditButton' Style='{DynamicResource Button}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Scissors}' Content='Edit in Snipping Tool'/>
-      <Button x:Name='DeleteButton' Style='{DynamicResource DangerButton}' Margin='0,0,8,8' duet:Design.Glyph='{DynamicResource Icon.Trash}' Content='Delete'/>
+      <Button x:Name='OpenButton' Style='{DynamicResource AccentButton}' Margin='0,0,8,0' Content='Open'/>
+      <Button x:Name='SaveButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Save as…'/>
+      <Button x:Name='CopyButton' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Copy}' ToolTip='Copy' AutomationProperties.Name='Copy'/>
+      <Button x:Name='EditButton' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Scissors}' ToolTip='Edit in Snipping Tool' AutomationProperties.Name='Edit in Snipping Tool'/>
+      <Button x:Name='DeleteButton' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Trash}' ToolTip='Delete' AutomationProperties.Name='Delete'/>
     </WrapPanel>
-    <TextBlock x:Name='PhoneConfirmText' Style='{DynamicResource BodyStrong}' Text='Confirm on your phone' Margin='0,10,0,0'/>
+    <TextBlock x:Name='PhoneConfirmText' Style='{DynamicResource BodyStrong}' Text='Confirm on your phone'/>
     <WrapPanel x:Name='ConfirmRow'>
       <TextBlock x:Name='ConfirmText' Style='{DynamicResource BodyStrong}' VerticalAlignment='Center' Margin='0,0,12,8'/>
       <Button x:Name='ConfirmButton' Style='{DynamicResource DangerButton}' Margin='0,0,8,8' Content='Delete'/>
       <Button x:Name='CancelButton' Style='{DynamicResource Button}' Margin='0,0,8,8' Content='Cancel'/>
     </WrapPanel>
+  </StackPanel>
   </StackPanel>
   <Grid x:Name='PreviewSplit'>
   <Grid x:Name='TilesPane' ClipToBounds='True'>
@@ -75,7 +76,7 @@ namespace Duet
         {
             this.photos = photos;
             var grid = Find<ListBox>("Grid");
-            preview = new PreviewPane(link, Find<Grid>("PreviewSplit"), Find<Grid>("TilesPane"), () => grid.Focus(), false);
+            preview = new PreviewPane(link, Find<Grid>("PreviewSplit"), Find<Grid>("TilesPane"), () => grid.Focus(), Find<FrameworkElement>("Actions"), Find<Panel>("ActionBar"));
             grid.ItemsSource = rows;
             new PhotoDrag(grid, photos, tile =>
             {
@@ -89,7 +90,6 @@ namespace Duet
                 if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 2) photos.LoadMore();
             }));
             Fill(Find<DockPanel>("Gallery"));
-            On("PreviewButton", () => preview.Toggle());
             On("OpenButton", () => photos.Open(photos.SelectedPhoto));
             On("SaveButton", () => photos.SaveAs(photos.SelectedPhoto));
             On("CopyButton", () => photos.Copy(photos.SelectedPhoto));
@@ -174,17 +174,19 @@ namespace Duet
             var chosen = photos.SelectedPhoto;
             preview.Select(Link.IsConnected && chosen != null ? photos.Preview(chosen) : null);
             var asking = chosen != null && chosen.Id == confirming;
-            Show("PickHint", chosen == null);
+            Show("Actions", chosen != null);
             var waiting = chosen != null && chosen.Id == photos.Confirming;
             Show("ActionChips", chosen != null && !asking && !waiting);
             Show("EditButton", chosen?.Screenshot == true);
-            Find<Button>("CopyButton").Content = chosen?.IsVideo == true ? "Copy as a file" : "Copy";
+            Find<Button>("CopyButton").ToolTip = chosen?.IsVideo == true ? "Copy as a file" : "Copy";
+            AutomationProperties.SetName(Find<Button>("CopyButton"), (string)Find<Button>("CopyButton").ToolTip);
             Show("PhoneConfirmText", waiting);
             Show("ConfirmRow", asking);
             Text("ConfirmText", chosen?.IsVideo == true ? "Delete this video from your phone?" : "Delete this photo from your phone?");
             Find<Button>("ConfirmButton").IsEnabled = !photos.Deleting;
             Find<Button>("DeleteButton").IsEnabled = !photos.Deleting;
-            Text("CountText", photos.Items.Count == 0 ? "" : photos.Status + (photos.Loading ? " · Loading…" : ""));
+            Text("CountText", photos.Status + (photos.Loading ? " · Loading…" : ""));
+            Show("CountText", photos.Items.Count > 0);
             var empty = photos.Items.Count == 0;
             var loading = empty && Link.IsConnected && photos.Loading;
             if (empty && !loading) ShowEmpty(Link.IsConnected ? "No photos or videos" : LinkText.State(Link), Link.IsConnected ? "Photos and videos on your phone appear here." : null, "Image");

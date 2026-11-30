@@ -36,8 +36,6 @@ namespace Duet
         public bool HasThumbnail;
         public Func<bool, Dictionary<string, object>> Request;
         public Func<string, bool, string> FindExisting;
-        public Action Open;
-        public Action Save;
 
         public static PreviewKind KindOf(string extension)
         {
