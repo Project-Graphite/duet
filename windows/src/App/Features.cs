@@ -6,7 +6,7 @@ namespace Duet
     {
         public readonly Feature[][] Groups;
 
-        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null)
+        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null)
         {
             AudioFeature audio = null;
             PcScreenFeature pcScreen = null;
@@ -44,6 +44,7 @@ namespace Duet
                     new SetupFeature(link),
                     new BatteryFeature(link),
                     new LockFeature(link),
+                    new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener()),
                     new BeaconFeature(link),
                     new UpdateFeature(link)
                 }

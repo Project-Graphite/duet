@@ -226,6 +226,8 @@ seconds without receiving anything.
 | `{"t":"phoneInfo",…}` | Facts about the phone for the PC's Phone page (see Device information). Sent at session start and every 60 seconds |
 | `{"t":"ringPc"}` / `{"t":"stopRingPc"}` | Ring the PC, or stop it (see Find my device) |
 | `{"t":"lockPc"}` | Lock the PC (Windows' Lock, like Windows+L) |
+| `{"t":"pcMediaKey","key":"playPause"}` | Press a media or volume key on the PC (see PC media remote and Open on PC) |
+| `{"t":"openUrl","request":4,"url":"https://example.com/page"}` | Open a link on the PC (see PC media remote and Open on PC) |
 | `beaconWatch`, `beaconDecide`, `beaconPrompt`, `beaconAck`, `beaconDetail` | The Beacon extension (see Beacon extension) |
 | `{"t":"audioRequest","on":true}` | The person asked on the phone (the app, a quick-settings tile, an app shortcut, or Stop in the Duet notification) to start (`true`) or stop (`false`) playing the phone's audio on the PC. With `false` the phone also ends its audio stream itself |
 | `{"t":"screenRequest","on":true}` | The same for showing the phone's screen on the PC |
@@ -253,6 +255,7 @@ seconds without receiving anything.
 | `{"t":"pcInfo",…}` | Facts about the PC for the phone's PC page (see Device information). Sent after `welcome` and every minute |
 | `{"t":"pcStatus",…}` | Live status for the phone's Home and PC page (see Device information) |
 | `{"t":"pcRingState","ringing":true}` | Whether the PC is ringing. Sent after `welcome` and whenever it starts or stops |
+| `{"t":"openUrlResult","request":4,"ok":true}` | The answer to `openUrl` (see PC media remote and Open on PC) |
 | `beacon`, `beaconResult` | The Beacon extension (see Beacon extension) |
 | `{"t":"unpair"}` | Forget this PC; the phone closes the session |
 | `{"t":"unpaired"}` | Phone to PC: the phone's user forgot this PC. Sent on the authenticated session just before the phone drops its trust and closes. The PC handles it like `rejected` / `unknown-pc`: it forgets the phone, stops every retry, and offers to pair again |
@@ -1234,3 +1237,22 @@ reported as `allFiles` in `grants`.
 | Direction | Message | Meaning |
 | :--- | :--- | :--- |
 | either | `{"t":"clipboardImage","png":"<base64 PNG>","manual":true,"private":true}` | Follows `clipboard.mode` and carries the same optional flags as text. The whole line must fit in 1 MiB, so the PNG is at most about 760 KiB. Both sides scale down images as needed |
+
+## PC media remote and Open on PC
+
+Both work on the authenticated session on every route, for any paired phone. They need no switch and
+no PC screen session.
+
+| Direction | Message | Meaning |
+| :--- | :--- | :--- |
+| phone to PC | `{"t":"pcMediaKey","key":"playPause"}` | The PC presses that key once, key down then key up. `key` is `playPause`, `next`, `previous`, `volumeUp`, `volumeDown` or `mute`; anything else, including a value that is not text, is ignored. The PC accepts at most 10 keys a second and drops the rest. No answer is sent |
+| phone to PC | `{"t":"openUrl","request":4,"url":"https://example.com/page"}` | Open the link in the PC's default browser. `request` is a positive number the phone increases for each request; a message without one is ignored and gets no answer |
+| PC to phone | `{"t":"openUrlResult","request":4,"ok":true}` | The link was opened. The PC shows a pop-up "Opened a link from <phone name>" with the host as detail |
+| PC to phone | `{"t":"openUrlResult","request":4,"ok":false,"error":"locked"}` | Nothing was opened. `error`: `invalid`, `locked`, `busy` or `failed` |
+
+The PC opens a link only when all of this holds, checked in this order: the URL is text of at most
+2048 characters with no control characters, is absolute, uses `http` or `https` and has a host
+(otherwise `invalid`); the PC is unlocked (otherwise `locked`); and no other link was opened in the
+last second (otherwise `busy`). It opens the normalised absolute URI, never the raw text. `failed`
+means Windows could not start a handler for the link. The PC writes neither the URL nor the key to
+its log.
