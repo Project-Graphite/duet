@@ -433,6 +433,13 @@ Both sides give up on a transfer after 30 seconds without progress.
 Duet for Windows downloads each release from GitHub, checks every file against the SHA-256 in the
 asset's `digest`, and offers the phone app to the phone when it holds a verified APK newer than the
 `app` in `welcome`. The hand-off runs on a local route. Development builds (`0.0.0`) are never offered an update.
+The automatic check downloads in the background. A check the person asks for on About that finds
+a newer Duet for the PC stops at "Duet X.Y.Z is available" with the release notes and downloads
+nothing until they choose "Download and install", which shows progress, can be cancelled and
+starts the install once the files are verified; the phone is not offered that update before then.
+When only the phone needs the update, the APK is still downloaded straight away. A background
+check (the timer, or a phone that is behind connecting or asking) downloads as before, even while
+About shows the found update. None of this changes the messages below.
 
 | Direction | Message | Meaning |
 | :--- | :--- | :--- |

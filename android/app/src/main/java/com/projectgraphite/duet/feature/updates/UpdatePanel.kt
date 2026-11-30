@@ -54,8 +54,13 @@ fun UpdateCard(feature: UpdatesFeature) {
             Box(Modifier.fillMaxWidth().height(4.dp).background(Duet.colors.surfaceRaised, CircleShape)) {
                 Box(Modifier.fillMaxWidth(update.percent / 100f).fillMaxHeight().background(Duet.colors.text, CircleShape))
             }
+            Text(sizeLine(update.received, update.size), style = TypeScale.small, color = Duet.colors.textMuted)
         }
         update.reason?.takeIf { update.phase == UpdatePhase.Failed }?.let { Text(it, style = TypeScale.small, color = Duet.colors.danger) }
+        if (update.notes.isNotEmpty() && update.phase != UpdatePhase.Updated) {
+            Text("What's new", style = TypeScale.small, color = Duet.colors.textMuted)
+            Text(update.notes, style = TypeScale.small)
+        }
         when {
             update.phase == UpdatePhase.Ready && !update.allowed -> {
                 Text("Allow Duet to install apps, then come back.", style = TypeScale.small)
@@ -65,13 +70,9 @@ fun UpdateCard(feature: UpdatesFeature) {
             }
             update.phase == UpdatePhase.Ready && update.confirm -> DuetButton("Install", ButtonStyle.Primary, true, onClick = feature::confirm)
             update.phase == UpdatePhase.Offered || update.phase == UpdatePhase.Failed -> {
-                DuetButton(if (update.phase == UpdatePhase.Offered) "Update" else "Try again", ButtonStyle.Primary, connected, onClick = feature::update)
+                DuetButton(if (update.phase == UpdatePhase.Offered) "Download and install" else "Try again", ButtonStyle.Primary, connected, onClick = feature::update)
                 if (!connected) Text("Connect to your PC to update.", style = TypeScale.small, color = Duet.colors.textMuted)
             }
-        }
-        if (update.notes.isNotEmpty() && update.phase != UpdatePhase.Updated) {
-            Text("What's new", style = TypeScale.small, color = Duet.colors.textMuted)
-            Text(update.notes, style = TypeScale.small)
         }
     }
 }

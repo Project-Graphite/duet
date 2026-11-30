@@ -87,7 +87,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
         val next = offer(body.decode<AppUpdate>(), BuildConfig.VERSION_NAME) ?: return
         if (_state.value?.phase in BUSY) return
         offered = next
-        _state.value = UpdateState(next.version, next.notes, UpdatePhase.Offered)
+        _state.value = UpdateState(next.version, next.notes, UpdatePhase.Offered, size = next.size)
         if (prefs.getString(NOTIFIED, null) == next.version) return
         prefs.edit { putString(NOTIFIED, next.version) }
         notifications.show(
@@ -128,7 +128,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
         val linkScope = scope ?: return
         waiting?.cancel()
         confirmation = null
-        _state.value = UpdateState(next.version, next.notes, UpdatePhase.Downloading)
+        _state.value = UpdateState(next.version, next.notes, UpdatePhase.Downloading, size = next.size)
         if (!host.post(AppUpdateFetch(next.version))) return fail(LinkService.NOT_CONNECTED)
         waiting = linkScope.launch {
             delay(ANSWER_MILLIS)
@@ -159,7 +159,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
             val matches = file.outputStream().use { output ->
                 copyChecked(connection.input, output, next.size, next.sha256) { received ->
                     val percent = (received * 100 / next.size).toInt()
-                    if (percent != _state.value?.percent) _state.update { it?.copy(percent = percent) }
+                    if (percent != _state.value?.percent) _state.update { it?.copy(percent = percent, received = received) }
                 }
             }
             if (matches) null else "The file didn't match. Nothing was installed."

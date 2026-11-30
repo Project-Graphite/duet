@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -10,6 +11,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 
@@ -21,7 +23,7 @@ namespace Duet
         public string UpdateAnnounced;
     }
 
-    enum UpdateState { NotChecked, Development, Checking, UpToDate, Downloading, Ready, Failed }
+    enum UpdateState { NotChecked, Development, Checking, UpToDate, Found, Downloading, Ready, Failed }
 
     sealed class UpdateSource
     {
@@ -59,12 +61,20 @@ namespace Duet
             Installed = AppInfo.Version
         };
 
+        public static Action<ProcessStartInfo> Starter = info => Process.Start(info)?.Dispose();
+
         static string Folder => System.IO.Path.Combine(Log.DataDir, "updates");
 
         readonly DispatcherTimer schedule = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         Version latest;
         UpdateFile apk;
         string requested;
+        Dictionary<string, object>[] assets;
+        bool needsSetup;
+        bool updating;
+        CancellationTokenSource cancel;
+        long received;
+        int lastReported;
 
         public UpdateFeature(PhoneLink link) : base(link)
         {
@@ -109,15 +119,24 @@ namespace Duet
         public UpdateFile Setup { get; private set; }
         public string Release => Text(latest);
 
+        public long Total { get; private set; }
+
+        public long Received => Interlocked.Read(ref received);
+
+        public bool Cancellable => State == UpdateState.Downloading && needsSetup;
+
+        public string ProgressLine => string.Format(CultureInfo.InvariantCulture, "{0:0.0} of {1:0.0} MB", Received / 1048576.0, Total / 1048576.0);
+
         public bool PhoneUpdatePending => apk != null && Older(Link.PhoneAppVersion, latest);
 
         public string Summary =>
             State == UpdateState.Development ? "Development build"
             : State == UpdateState.Checking ? "Checking…"
             : State == UpdateState.UpToDate ? "Up to date"
+            : State == UpdateState.Found ? "Duet " + Release + " is available"
             : State == UpdateState.Downloading ? "Downloading " + Release + "…"
             : State == UpdateState.Ready ? "Update to " + Release + " ready"
-            : State == UpdateState.Failed ? "Couldn't check: " + Problem
+            : State == UpdateState.Failed ? (updating ? "Couldn't update: " : "Couldn't check: ") + Problem
             : "Not checked yet";
 
         public override string Notice => State == UpdateState.Ready ? "Update to " + Release : null;
@@ -141,7 +160,21 @@ namespace Duet
 
         static bool Older(string installed, Version than) => Parse(installed) is Version version && !Development(version) && version < than;
 
-        public async void Check()
+        public void Check() => Check(false);
+
+        public void CheckNow() => Check(true);
+
+        public void TryAgain()
+        {
+            if (assets == null) CheckNow();
+            else DownloadAndInstall();
+        }
+
+        public void Cancel() => cancel?.Cancel();
+
+        public async void DownloadAndInstall() => await Obtain(true);
+
+        async void Check(bool manual)
         {
             if (State == UpdateState.Checking || State == UpdateState.Downloading) return;
             var running = Parse(Source.Installed);
@@ -151,34 +184,65 @@ namespace Duet
                 return;
             }
             Set(UpdateState.Checking, null);
+            assets = null;
             try
             {
                 var release = await Task.Run(() => Json.Read(Download(Source.Api, new[] { new Uri(Source.Api).Host }, "application/vnd.github+json")));
                 latest = Parse(release?.Str("tag_name")) ?? throw new UpdateProblem("the release has no version");
                 Notes = Plain(release.Str("body"));
-                var forPc = latest > running;
+                needsSetup = latest > running;
                 var forPhone = Older(Link.PhoneAppVersion, latest);
-                Clean(forPc || forPhone ? Release : null);
-                if (!forPc && !forPhone)
+                var keep = needsSetup || forPhone ? Release : null;
+                Clean(keep);
+                if (Setup?.Version != keep) Setup = null;
+                if (apk?.Version != keep) apk = null;
+                if (!needsSetup && !forPhone)
                 {
                     Set(UpdateState.UpToDate, null);
                     return;
                 }
-                Set(UpdateState.Downloading, null);
-                var assets = release.TryGetValue("assets", out var listed) && listed is object[] items ? items.OfType<Dictionary<string, object>>().ToArray() : new Dictionary<string, object>[0];
+                assets = release.TryGetValue("assets", out var listed) && listed is object[] items ? items.OfType<Dictionary<string, object>>().ToArray() : new Dictionary<string, object>[0];
+                if (manual && needsSetup) Set(UpdateState.Found, null);
+                else await Obtain(false);
+            }
+            catch (Exception error) when (Recoverable(error))
+            {
+                requested = null;
+                Setup = null;
+                apk = null;
+                updating = false;
+                Log.Write("update check: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
+                Set(UpdateState.Failed, Reason(error));
+            }
+        }
+
+        async Task Obtain(bool install)
+        {
+            if (State == UpdateState.Downloading || assets == null) return;
+            var source = new CancellationTokenSource();
+            var token = source.Token;
+            cancel = source;
+            var setupName = "Duet-Setup-" + Release + ".exe";
+            var apkName = "Duet-" + Release + ".apk";
+            Interlocked.Exchange(ref received, 0);
+            Total = assets.Where(item => item.Str("name") == apkName || needsSetup && item.Str("name") == setupName).Sum(item => item.Long("size"));
+            Set(UpdateState.Downloading, null);
+            try
+            {
                 var folder = System.IO.Path.Combine(Folder, Release);
-                Setup = forPc ? await Task.Run(() => Fetch(assets, "Duet-Setup-" + Release + ".exe", folder)) : null;
+                Setup = needsSetup ? await Task.Run(() => Fetch(assets, setupName, folder, token, Report)) : null;
                 try
                 {
-                    apk = await Task.Run(() => Fetch(assets, "Duet-" + Release + ".apk", folder));
+                    apk = await Task.Run(() => Fetch(assets, apkName, folder, token, Report));
                 }
-                catch (Exception error) when (forPc && Recoverable(error))
+                catch (Exception error) when (needsSetup && !token.IsCancellationRequested && Recoverable(error))
                 {
                     apk = null;
                     Log.Write("update check: the phone app was not downloaded, " + Reason(error));
                 }
-                Set(forPc ? UpdateState.Ready : UpdateState.UpToDate, null);
-                if (forPc && Link.Settings.UpdateAnnounced != Release)
+                token.ThrowIfCancellationRequested();
+                Set(needsSetup ? UpdateState.Ready : UpdateState.UpToDate, null);
+                if (needsSetup && !install && Link.Settings.UpdateAnnounced != Release)
                 {
                     Link.Settings.UpdateAnnounced = Release;
                     Link.Settings.Save();
@@ -186,15 +250,38 @@ namespace Duet
                 }
                 Offer();
                 if (requested != null) ServeRequested();
+                if (install && needsSetup) Install();
+            }
+            catch (Exception) when (token.IsCancellationRequested)
+            {
+                requested = null;
+                Setup = null;
+                apk = null;
+                Set(needsSetup ? UpdateState.Found : UpdateState.UpToDate, null);
             }
             catch (Exception error) when (Recoverable(error))
             {
                 requested = null;
                 Setup = null;
                 apk = null;
+                updating = install;
                 Log.Write("update check: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
                 Set(UpdateState.Failed, Reason(error));
             }
+            finally
+            {
+                cancel = null;
+                source.Dispose();
+            }
+        }
+
+        void Report(long bytes)
+        {
+            Interlocked.Add(ref received, bytes);
+            var now = Environment.TickCount;
+            if (now - lastReported < 100) return;
+            lastReported = now;
+            schedule.Dispatcher.BeginInvoke(new Action(Notify));
         }
 
         static bool Recoverable(Exception error) => error is UpdateProblem || error is WebException || error is IOException || error is UnauthorizedAccessException
@@ -312,7 +399,7 @@ namespace Duet
                 if ((File.GetAttributes(item) & FileAttributes.ReparsePoint) != 0) throw new UpdateProblem("the updates folder was redirected");
         }
 
-        static UpdateFile Fetch(Dictionary<string, object>[] assets, string name, string folder)
+        static UpdateFile Fetch(Dictionary<string, object>[] assets, string name, string folder, CancellationToken token, Action<long> progress)
         {
             var asset = assets.FirstOrDefault(item => item.Str("name") == name) ?? throw new UpdateProblem("the release has no " + name);
             var expected = Regex.Match(asset.Str("digest") ?? "", "^sha256:([0-9a-fA-F]{64})$").Groups[1].Value.ToLowerInvariant();
@@ -321,11 +408,16 @@ namespace Duet
             Directory.CreateDirectory(folder);
             var target = System.IO.Path.Combine(folder, name);
             RefuseLinks(Folder, folder, target);
-            if (File.Exists(target) && Verified(target, expected)) return new UpdateFile { Path = target, Size = new FileInfo(target).Length, Sha256 = expected, Version = System.IO.Path.GetFileName(folder) };
+            if (File.Exists(target) && Verified(target, expected))
+            {
+                progress(new FileInfo(target).Length);
+                return new UpdateFile { Path = target, Size = new FileInfo(target).Length, Sha256 = expected, Version = System.IO.Path.GetFileName(folder) };
+            }
             var partial = target + ".part";
             try
             {
                 using (var response = Open(asset.Str("browser_download_url") ?? "", Source.AssetHosts, "application/octet-stream"))
+                using (token.Register(response.Close))
                 using (var body = response.GetResponseStream())
                 using (var file = File.Create(partial))
                 using (var sha = SHA256.Create())
@@ -336,10 +428,12 @@ namespace Duet
                     int read;
                     while ((read = body.Read(buffer, 0, buffer.Length)) > 0)
                     {
+                        token.ThrowIfCancellationRequested();
                         total += read;
                         if (total > MaxDownload) throw new UpdateProblem(name + " is too large");
                         file.Write(buffer, 0, read);
                         sha.TransformBlock(buffer, 0, read, null, 0);
+                        progress(read);
                     }
                     sha.TransformFinalBlock(buffer, 0, 0);
                     if (TlsChannel.Hex(sha.Hash) != expected) throw new UpdateProblem(name + " didn't match its checksum");
@@ -395,7 +489,7 @@ namespace Duet
                     var final = FinalPath(held);
                     if (!string.Equals(final, expected, StringComparison.OrdinalIgnoreCase)) throw new UpdateProblem("the updates folder was redirected");
                     if (Hash(held) != Setup.Sha256) throw new UpdateProblem("the downloaded update changed on disk");
-                    Process.Start(new ProcessStartInfo(final, "/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH") { UseShellExecute = true, Verb = "runas" })?.Dispose();
+                    Starter(new ProcessStartInfo(final, "/SILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH") { UseShellExecute = true, Verb = "runas" });
                 }
             }
             catch (Win32Exception error) when (error.NativeErrorCode == 1223)
@@ -406,10 +500,15 @@ namespace Duet
             {
                 Log.Write("update install: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
                 Setup = null;
+                updating = true;
                 Set(UpdateState.Failed, error is UpdateProblem ? error.Message : "the update couldn't start");
             }
         }
 
-        public override void Shutdown() => schedule.Stop();
+        public override void Shutdown()
+        {
+            schedule.Stop();
+            Cancel();
+        }
     }
 }

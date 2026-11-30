@@ -95,8 +95,23 @@ namespace Duet.E2E
                 await Until("the battery to recover", () => Of<BatteryFeature>().Level == 60, 5);
                 PopupsOn(PopupKind.Phone);
                 var mark = toasts.Count;
-                fakeSession.Write(Json.Message("battery", "level", 10, "charging", false));
-                await Toasted("Fake phone battery is low", mark, 5);
+                fakeSession.Write(Json.Message("battery", "level", 15, "charging", false));
+                var low = await Toasted("Fake phone battery is low", mark, 5);
+                Expect(low.Item2 == "15% left." && toasts.Count == mark + 1, "one low battery pop-up at 15%, got " + low.Item2);
+                fakeSession.Write(Json.Message("battery", "level", 14, "charging", false));
+                await Until("the battery to drop to 14%", () => Of<BatteryFeature>().Level == 14, 5);
+                fakeSession.Write(Json.Message("battery", "level", 18, "charging", false));
+                await Until("the battery to rise to 18%", () => Of<BatteryFeature>().Level == 18, 5);
+                await Task.Delay(400);
+                Expect(toasts.Count == mark + 1, "no second low battery pop-up at 14% or after rising to 18%");
+                fakeSession.Write(Json.Message("battery", "level", 16, "charging", true));
+                await Until("the phone to charge", () => Of<BatteryFeature>().Charging, 5);
+                fakeSession.Write(Json.Message("battery", "level", 15, "charging", false));
+                await Until("the pop-up again after charging and dropping", () => toasts.Count == mark + 2, 5);
+                fakeSession.Write(Json.Message("battery", "level", 25, "charging", false));
+                await Until("the battery to pass 20%", () => Of<BatteryFeature>().Level == 25, 5);
+                fakeSession.Write(Json.Message("battery", "level", 12, "charging", false));
+                await Until("the pop-up again after passing 20%", () => toasts.Count == mark + 3 && toasts.Last().Item2 == "12% left.", 5);
                 fakeSession.Write(Json.Message("battery", "level", 60, "charging", false));
 
                 Popups.SetAll(settings, false);
