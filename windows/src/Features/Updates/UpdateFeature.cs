@@ -81,7 +81,7 @@ namespace Duet
             };
             link.On("appUpdateFetch", message =>
             {
-                if (Link.OverRelay) return;
+                if (Link.OverAway) return;
                 requested = message.Str("version");
                 if (apk == null) Check();
                 else ServeRequested();
@@ -92,12 +92,12 @@ namespace Duet
         {
             var version = requested;
             requested = null;
-            if (Link.OverRelay || apk == null || version != apk.Version || !Older(Link.PhoneAppVersion, latest)) return;
+            if (!Link.IsConnected || Link.OverAway || apk == null || version != apk.Version || !Older(Link.PhoneAppVersion, latest)) return;
             var file = apk;
             var phone = Link.Phone;
             var pcId = Link.PcId;
-            var route = Link.Route;
-            Task.Run(() => Serve(file, phone, pcId, route)).ContinueWith(served =>
+            var open = Link.TransferOpener(phone, "appUpdateGet");
+            Task.Run(() => Serve(file, phone, pcId, open)).ContinueWith(served =>
             {
                 if (served.IsFaulted) Log.Write("phone update: " + Log.Describe(served.Exception));
             });
@@ -363,17 +363,17 @@ namespace Duet
 
         void Offer()
         {
-            if (apk == null || !Link.IsConnected || Link.OverRelay || !Older(Link.PhoneAppVersion, latest)) return;
+            if (apk == null || !Link.IsConnected || Link.OverAway || !Older(Link.PhoneAppVersion, latest)) return;
             Link.Send(Json.Message("appUpdate", "version", apk.Version, "size", apk.Size, "sha256", apk.Sha256, "notes", Notes));
         }
 
-        static void Serve(UpdateFile file, PairedPhone phone, string pcId, Route route)
+        static void Serve(UpdateFile file, PairedPhone phone, string pcId, Func<TlsChannel> open)
         {
             using (var source = Hold(file.Path))
             {
                 if (Hash(source) != file.Sha256) throw new UpdateProblem("the downloaded phone app changed on disk");
                 source.Position = 0;
-                using (var channel = TlsChannel.OpenTransfer(phone, route))
+                using (var channel = open())
                 {
                     channel.WriteLine(Json.Message("appUpdateGet", "pcId", pcId, "token", phone.Token, "version", file.Version));
                     source.CopyTo(channel.Stream, 81920);

@@ -98,31 +98,27 @@ namespace Duet.E2E
                 await RecoverPcScreen(screen);
                 await StopPcScreenOnPc(screen);
 
-                var repository = System.IO.Path.GetFullPath(System.IO.Path.Combine(nativeTools, "..", "..", ".."));
-                var room = RelayRoom.Control(link.Phone.Token);
-                using (var server = new LocalRelay(repository))
+                var port = StartPhoneAway();
+                try
                 {
-                    await phone.RunAsync("reverse tcp:" + server.Port + " tcp:" + server.Port);
-                    try
-                    {
-                        await EnterAway(server, room);
-                        await ViewPcScreen(screen, true);
-                        var away = pcScreenHost.LastStart;
-                        Console.WriteLine("  PC capture over Away: " + away[0] + "x" + away[1] + " at " + away[2] + " fps, " + away[3] + " bit/s");
-                        Expect(Math.Max(away[0], away[1]) <= 1280 && away[2] <= 15 && away[3] <= 1500000, "the Away caps of 1280, 15 fps and 1.5 Mbit/s on the PC capture");
-                        var decoded = Regex.Match(await PhoneLog(), @"Video decoder configured: \S+ (\d+)x(\d+)");
-                        Expect(decoded.Success && Math.Max(int.Parse(decoded.Groups[1].Value), int.Parse(decoded.Groups[2].Value)) <= 1280, "the phone's decoder to be configured for at most 1280 over Away, got " + decoded.Value);
-                        await RecoverPcScreen(screen);
-                        await StopPcScreenOnPc(screen);
-                        await LeaveAway();
-                    }
-                    finally
-                    {
-                        link.Away.Set(false);
-                        link.RelayAddress.Set(Settings.DefaultRelayUrl);
-                        await RestoreLocalRoute();
-                        await phone.RunAsync("reverse --remove tcp:" + server.Port);
-                    }
+                    await phone.RunAsync("reverse tcp:" + port + " tcp:" + port);
+                    await EnterAway();
+                    await ViewPcScreen(screen, true);
+                    var away = pcScreenHost.LastStart;
+                    Console.WriteLine("  PC capture over Away: " + away[0] + "x" + away[1] + " at " + away[2] + " fps, " + away[3] + " bit/s");
+                    Expect(Math.Max(away[0], away[1]) <= 1280 && away[2] <= 30 && away[3] <= 3000000, "the Away caps of 1280, 30 fps and 3 Mbit/s on the PC capture");
+                    var decoded = Regex.Match(await PhoneLog(), @"Video decoder configured: \S+ (\d+)x(\d+)");
+                    Expect(decoded.Success && Math.Max(int.Parse(decoded.Groups[1].Value), int.Parse(decoded.Groups[2].Value)) <= 1280, "the phone's decoder to be configured for at most 1280 over Away, got " + decoded.Value);
+                    await RecoverPcScreen(screen);
+                    await StopPcScreenOnPc(screen);
+                    await LeaveAway();
+                }
+                finally
+                {
+                    link.Away.Set(false);
+                    link.AwayAddress.Set("");
+                    await RestoreLocalRoute();
+                    await phone.RunAsync("reverse --remove tcp:" + port);
                 }
             }
             finally

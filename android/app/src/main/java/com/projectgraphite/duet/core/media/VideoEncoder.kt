@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
+import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_BITRATE
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.link.summary
 import java.io.IOException
@@ -54,12 +56,13 @@ class VideoEncoder(private val stream: Stream, private val lost: (cause: String)
         if (!capabilities.videoCapabilities!!.isSizeSupported(size.width, size.height)) return null
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_BIT_RATE, targetBitrate(bitrate))
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 3600)
             setInteger(MediaFormat.KEY_PRIORITY, 0)
             setInteger(MediaFormat.KEY_OPERATING_RATE, fps)
             setInteger(MediaFormat.KEY_LATENCY, 1)
+            if (stream.route == RouteKind.Away) setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, fps.toFloat())
             repeatAfterMicros?.let { setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, it) }
             if (capabilities.encoderCapabilities!!.isBitrateModeSupported(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)) {
                 setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR)
@@ -85,7 +88,9 @@ class VideoEncoder(private val stream: Stream, private val lost: (cause: String)
 
     fun keyframe() = whileOpen { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
 
-    fun bitrate(value: Int) = whileOpen { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, value) }) }
+    fun bitrate(value: Int) = whileOpen { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, targetBitrate(value)) }) }
+
+    private fun targetBitrate(value: Int) = if (stream.route == RouteKind.Away) value.coerceAtMost(AWAY_MAX_VIDEO_BITRATE) else value
 
     fun resendConfig() = whileOpen { config?.let { send(Stream.CODEC_CONFIG, 0, it) } }
 

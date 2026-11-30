@@ -1,6 +1,5 @@
 package com.projectgraphite.duet.feature.camera
 
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import com.projectgraphite.duet.core.RouteKind
 import android.Manifest
 import android.app.NotificationChannel
@@ -117,7 +116,6 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         val offered = values[ENABLED]?.booleanOrNull != false
         FeatureHome(
             card = when {
-                link.away -> FeatureCard("Camera", NEEDS_LOCAL)
                 camera == CameraState.Streaming -> FeatureCard("Camera", if (front) "In use · front camera" else "In use · back camera", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { endStream() }, flip))
                 camera != CameraState.Idle -> FeatureCard("Camera", "Starting…", Tone.Waiting)
                 !offered -> FeatureCard("Camera", "Off", actions = listOf(HomeAction("Turn on", link.unavailable, "Turned on") { host.settings.change(ENABLED, JsonPrimitive(true)) }))
@@ -135,22 +133,20 @@ class CameraFeature(private val host: FeatureHost) : Feature {
                 Quick(
                     "Camera", DuetIcons.camera,
                     when {
-                        link.away -> QuickState.Off
                         camera == CameraState.Streaming -> QuickState.On
                         camera != CameraState.Idle -> QuickState.Busy
                         offered -> QuickState.On
                         else -> QuickState.Off
                     },
-                    link.localUnavailable.takeIf { link.away || camera != CameraState.Streaming },
+                    link.unavailable.takeIf { camera != CameraState.Streaming },
                 ) {
                     when {
-                        host.connectedRoute.value == RouteKind.Relay -> host.feedback(NEEDS_LOCAL)
                         camera == CameraState.Streaming -> endStream()
                         else -> host.settings.change(ENABLED, JsonPrimitive(!offered))
                     }
                 },
             ),
-            waiting = if (!link.away && camera == CameraState.Tap) Waiting("Your PC wants to use the camera", HomeAction("Start camera") { context.startActivity(startCamera) }) else null,
+            waiting = if (camera == CameraState.Tap) Waiting("Your PC wants to use the camera", HomeAction("Start camera") { context.startActivity(startCamera) }) else null,
             needs = listOf(Need("Camera", "Lets your PC use this phone as a webcam.", listOf(Manifest.permission.CAMERA), onFirstUse = true, wanted = camera == CameraState.Permission)),
         )
     }

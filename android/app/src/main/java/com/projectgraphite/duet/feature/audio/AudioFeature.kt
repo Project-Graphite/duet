@@ -1,7 +1,5 @@
 package com.projectgraphite.duet.feature.audio
 
-import com.projectgraphite.duet.core.RouteKind
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -81,7 +79,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val messageTypes = setOf("audioState")
     override val actions = setOf(STOP_AUDIO, START_AUDIO)
     override val module = Module("audio", "Audio", DuetIcons.speaker)
-    override val quickActions = listOf(QuickAction("audio", "Play audio", STOP_AUDIO, needsLocal = true) { ActionReceiver.intent(it, START_AUDIO) })
+    override val quickActions = listOf(QuickAction("audio", "Play audio", STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it.state == "on") Ongoing({ pcName -> if (it.via == "bluetooth") "Playing audio on $pcName over Bluetooth" else "Playing audio on $pcName" }, "Stop audio", STOP_AUDIO)
@@ -108,16 +106,12 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         if (!busy.get()) restoreVolume(lastChance = true)
     }
 
-    override fun connected(route: RouteKind) {
-        if (route == RouteKind.Relay) disconnected()
-    }
-
     override fun disconnected() {
         _state.value = AudioState("idle")
     }
 
     override fun receive(type: String, body: JsonObject) {
-        if (host.connectedRoute.value != RouteKind.Relay) _state.value = body.decode()
+        _state.value = body.decode()
     }
 
     override fun perform(intent: Intent) = request(intent.action == START_AUDIO)
@@ -132,7 +126,6 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = combine(state, waitingForPermission, host.status) { audio, waiting, link ->
         FeatureHome(
             card = when {
-                link.away -> FeatureCard("Audio", NEEDS_LOCAL)
                 audio.state == "on" -> FeatureCard("Audio", if (audio.via == "bluetooth") "Playing over Bluetooth" else "Playing", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { request(false) }))
                 audio.state == "connecting" -> FeatureCard("Audio", "Connecting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
                 else -> FeatureCard(
@@ -157,12 +150,12 @@ class AudioFeature(private val host: FeatureHost) : Feature {
             quick = listOf(
                 Quick(
                     "Play audio", DuetIcons.speaker,
-                    when (audio.state.takeUnless { link.away }) {
+                    when (audio.state) {
                         "on" -> QuickState.On
                         "connecting" -> QuickState.Busy
                         else -> QuickState.Off
                     },
-                    if (link.away || audio.state != "on") link.localUnavailable else null,
+                    if (audio.state != "on") link.unavailable else null,
                 ) { request(audio.state != "on" && audio.state != "connecting") },
             ),
             needs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -173,7 +166,6 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         )
     }
     fun request(on: Boolean) {
-        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
         if (!on) current?.let { stream -> scope?.launch { stream.stop("Stop audio on the phone") } }
         host.post(AudioRequest(on))
     }
@@ -187,13 +179,12 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         val connected = link.state == LinkState.Connected
         val audio = state.value.state
         tile.state = when {
-            !connected || link.away -> Tile.STATE_UNAVAILABLE
+            !connected -> Tile.STATE_UNAVAILABLE
             audio == "idle" -> Tile.STATE_INACTIVE
             else -> Tile.STATE_ACTIVE
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                link.away -> NEEDS_LOCAL
                 !connected -> link.label
                 audio == "on" -> "Playing"
                 audio == "connecting" -> "Connecting…"

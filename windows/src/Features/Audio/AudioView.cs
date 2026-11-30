@@ -21,12 +21,6 @@ namespace Duet
 
         public override void Render()
         {
-            if (!RequireLocal())
-            {
-                ShowAction("MainButton", null);
-                ShowError(null);
-                return;
-            }
             var on = audio.State == StreamState.On;
             Status(audio.Status, on ? "Positive" : audio.State == StreamState.Connecting ? "Warning" : "TextMuted");
             ShowAction("MainButton", audio.MainAction);

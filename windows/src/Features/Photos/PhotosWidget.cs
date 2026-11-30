@@ -46,7 +46,7 @@ namespace Duet
             var strip = Find<ItemsControl>("Strip");
             var fit = strip.ActualWidth > 0 ? Math.Max(3, (int)(strip.ActualWidth / Slot)) : 4;
             var size = strip.ActualWidth > 0 ? Math.Floor(strip.ActualWidth / fit) - 6 : Slot - 6;
-            var latest = photos.Items.Take(Link.OverRelay ? 0 : fit).ToList();
+            var latest = photos.Items.Take(fit).ToList();
             if (!latest.Select(photo => photo.Id).SequenceEqual(shown.Select(tile => tile.Photo.Id)))
             {
                 shown = latest.Select(photo =>
@@ -57,10 +57,10 @@ namespace Duet
                 strip.ItemsSource = shown;
             }
             foreach (var tile in shown) tile.Size = size;
-            var loading = shown.Count == 0 && Link.IsConnected && !Link.OverRelay && photos.Loading;
+            var loading = shown.Count == 0 && Link.IsConnected && photos.Loading;
             Show("StripSkeleton", loading);
             Show("EmptyText", shown.Count == 0 && !loading);
-            Text("EmptyText", Link.OverRelay ? LinkText.NeedsLocal : !Link.IsConnected ? LinkText.State(Link) : "No photos yet");
+            Text("EmptyText", !Link.IsConnected ? LinkText.State(Link) : "No photos yet");
         }
     }
 }

@@ -61,7 +61,7 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
     }
 
     override fun connected(route: RouteKind) {
-        if (route == RouteKind.Relay) legacy.disable()
+        if (route == RouteKind.Away) legacy.disable()
         sendGrants()
     }
 
@@ -84,7 +84,7 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
                     if (owner.isCurrent(sessionEpoch)) host.post(AdbPort(port))
                 }
             }
-            "disableWirelessDebugging" -> if (host.connectedRoute.value != RouteKind.Relay) legacy.disable()
+            "disableWirelessDebugging" -> if (host.connectedRoute.value != RouteKind.Away) legacy.disable()
         }
     }
 
@@ -92,11 +92,11 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
         combine(grants, host.connectedRoute) { granted, route ->
             FeatureHome(
                 extras = listOf(
-                    Extra("No prompt on the phone", extraState(granted.projectMedia, granted.secureSettings), if (route == RouteKind.Relay) NEEDS_LOCAL else "Your PC starts the screen and audio without Android asking each time."),
+                    Extra("No prompt on the phone", extraState(granted.projectMedia, granted.secureSettings), if (route == RouteKind.Away) NEEDS_LOCAL else "Your PC starts the screen and audio without Android asking each time."),
                     Extra(
                         "Start from your PC anytime",
                         extraState(granted.overlay, granted.secureSettings),
-                        if (route == RouteKind.Relay) NEEDS_LOCAL else "Your PC starts the screen, audio or camera while the phone is locked or in your pocket.", if (granted.overlay || route == RouteKind.Relay) null else HomeAction("Allow in settings") {
+                        if (route == RouteKind.Away) NEEDS_LOCAL else "Your PC starts the screen, audio or camera while the phone is locked or in your pocket.", if (granted.overlay || route == RouteKind.Away) null else HomeAction("Allow in settings") {
                             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                     ),

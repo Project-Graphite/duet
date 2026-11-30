@@ -14,6 +14,9 @@ import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.core.QuickState
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.Tone
+import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_BITRATE
+import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_FPS
+import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_SIDE
 import com.projectgraphite.duet.core.link.Session
 import com.projectgraphite.duet.core.link.SessionStreamFeature
 import com.projectgraphite.duet.core.link.Stream
@@ -130,7 +133,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         peer = session
         if (recovery != null && session != null && session.pcId != recovery?.viewing?.authorization?.peer?.pcId)
             finish("connection-lost", notifyPc = false)
-        status.value = status.value.copy(advertisement = null, away = session?.route == RouteKind.Relay)
+        status.value = status.value.copy(advertisement = null, away = session?.route == RouteKind.Away)
     }
 
     @Synchronized
@@ -179,10 +182,13 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         if (status.value.monitors.none { it.id == authorization.monitor.id }) return "monitor-lost"
         if (!surface.isValid || current != null) return "unavailable"
         val id = ++lastRequest
-        if (!authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStart(id, authorization.monitor.id, limits.size, limits.fps)))) {
+        val permitted = if (authorization.peer.route == RouteKind.Away) {
+            AvcLimits(limits.size.coerceAtMost(AWAY_MAX_VIDEO_SIDE), limits.fps.coerceAtMost(AWAY_MAX_VIDEO_FPS))
+        } else limits
+        if (!authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStart(id, authorization.monitor.id, permitted.size, permitted.fps)))) {
             return "connection-lost"
         }
-        current = Viewing(id, owner, authorization, surface, limits, mode, active.launch {
+        current = Viewing(id, owner, authorization, surface, permitted, mode, active.launch {
             delay(START_TIMEOUT_MILLIS)
             synchronized(this@PcScreenFeature) {
                 if (current?.id == id && !status.value.showing) finish("timeout", notifyPc = true)
@@ -251,6 +257,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
     }
 
     private suspend fun serve(session: Session, stream: Stream, request: PcScreenOpen): Unit = decoderSlot.withLock {
+        if (session.route == RouteKind.Away && request.bitrate > AWAY_MAX_VIDEO_BITRATE) return@withLock stream.reject("unavailable")
         val viewing = synchronized(this) {
             current?.takeIf {
                 peer === session && it.authorization.peer === session && it.id == request.request &&
@@ -393,7 +400,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         val viewing = current ?: return
         current = null
         viewing.timeout.cancel()
-        viewing.authorization.peer.cancelPipes()
+        viewing.authorization.peer.cancelPipes("pcScreen")
         if (notifyPc) {
             stoppedLocally = viewing.id
             viewing.authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStop(viewing.id)))

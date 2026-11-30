@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
 
@@ -31,21 +32,28 @@ internal class Session(private val socket: SSLSocket, private val output: Output
     private val pipesJob = Job(scope.coroutineContext[Job])
     private val pipes = CoroutineScope(scope.coroutineContext + pipesJob)
 
-    private val pipeRooms = ConcurrentHashMap<String, Job>()
+    private val pipeJobs = ConcurrentHashMap<String, Pair<String, Job>>()
 
-    val hasPipe get() = pipeRooms.isNotEmpty()
+    private val pipeDials = ArrayDeque<Long>()
 
-    fun openPipe(room: String, bridge: suspend () -> Unit) {
-        if (pipeRooms.containsKey(room)) return
+    private fun pipeDialAllowed(now: Long) = synchronized(pipeDials) {
+        while (pipeDials.isNotEmpty() && now - pipeDials.first() >= TimeUnit.MINUTES.toNanos(1)) pipeDials.removeFirst()
+        (pipeDials.size < AWAY_MAX_PIPE_DIALS_PER_MINUTE).also { if (it) pipeDials.addLast(now) }
+    }
+
+    fun openPipe(id: String, type: String, now: Long = System.nanoTime(), bridge: suspend () -> Unit): Job? {
         val pipe = pipes.launch(start = CoroutineStart.LAZY) { bridge() }
-        pipeRooms[room] = pipe
-        pipe.invokeOnCompletion { pipeRooms.remove(room, pipe) }
+        val opening = type to pipe
+        if (pipeJobs.size >= AWAY_MAX_PIPES || !pipeDialAllowed(now) || pipeJobs.putIfAbsent(id, opening) != null) {
+            pipe.cancel()
+            return null
+        }
+        pipe.invokeOnCompletion { pipeJobs.remove(id, opening) }
         pipe.start()
+        return pipe
     }
 
-    fun cancelPipes() {
-        for ((room, pipe) in pipeRooms) if (pipeRooms.remove(room, pipe)) pipe.cancel()
-    }
+    fun cancelPipes(type: String) = pipeJobs.values.filter { it.first == type }.forEach { it.second.cancel() }
 
     val endedBy: String? get() = cause.get()
 

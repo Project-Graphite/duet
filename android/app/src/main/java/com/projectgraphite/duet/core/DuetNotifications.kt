@@ -46,8 +46,8 @@ object DuetNotifications {
         val connected = status.state == LinkState.Connected && pcName != null
         val actions = buildList {
             if (connected) {
-                if (!status.away) ongoing.forEach { add(NotificationCompat.Action(0, it.stopLabel, ActionReceiver.intent(context, it.stopAction))) }
-                quick.filterNot { status.away && it.needsLocal }.forEach { add(NotificationCompat.Action(0, it.label, it.open(context))) }
+                ongoing.forEach { add(NotificationCompat.Action(0, it.stopLabel, ActionReceiver.intent(context, it.stopAction))) }
+                quick.forEach { add(NotificationCompat.Action(0, it.label, it.open(context))) }
                 add(NotificationCompat.Action(0, "Disconnect", ActionReceiver.intent(context, ActionReceiver.DISCONNECT)))
             } else if (status.state == LinkState.Disconnected) {
                 add(NotificationCompat.Action(0, "Connect", ActionReceiver.intent(context, ActionReceiver.CONNECT)))
@@ -56,7 +56,7 @@ object DuetNotifications {
         return NotificationCompat.Builder(context, LINK_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle(status.label)
-            .setContentText(if (connected && !status.away) (listOf(pcName) + ongoing.mapNotNull { it.describe(pcName) }).joinToString(" · ") else status.detail)
+            .setContentText(if (connected) (listOf(pcName) + ongoing.mapNotNull { it.describe(pcName) } + listOfNotNull(status.detail)).joinToString(" · ") else status.detail)
             .setContentIntent(openApp(context))
             .setOngoing(true)
             .setSilent(true)

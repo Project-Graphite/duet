@@ -3,7 +3,6 @@ package com.projectgraphite.duet.feature.screen
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.FeatureNotifications
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.RouteKind
@@ -79,7 +78,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     override val messageTypes = setOf("screenState", "wirelessDebugging")
     override val actions = setOf(STOP_SCREEN, START_SCREEN)
     override val module = Module("screen", "Screen", DuetIcons.screen)
-    override val quickActions = listOf(QuickAction("screen", "Show screen", STOP_SCREEN, needsLocal = true) { ActionReceiver.intent(it, START_SCREEN) })
+    override val quickActions = listOf(QuickAction("screen", "Show screen", STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it.state == "on") Ongoing({ pcName -> if (it.via == SCREEN_METHOD_SCRCPY) "Showing screen on $pcName with scrcpy" else "Showing screen on $pcName" }, "Stop screen", STOP_SCREEN) else null
@@ -103,13 +102,12 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         val connected = link.state == LinkState.Connected
         val screen = state.value.state
         tile.state = when {
-            !connected || link.away -> Tile.STATE_UNAVAILABLE
+            !connected -> Tile.STATE_UNAVAILABLE
             screen == "idle" -> Tile.STATE_INACTIVE
             else -> Tile.STATE_ACTIVE
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                link.away -> NEEDS_LOCAL
                 !connected -> link.label
                 screen == "on" -> if (state.value.via == SCREEN_METHOD_SCRCPY) "Showing with scrcpy" else "On"
                 screen == "connecting" -> "Starting…"
@@ -130,7 +128,6 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
 
     override fun connected(route: RouteKind) {
         scope?.let { wireless.sessionConnected(host.connectedPc.value?.id, route, it) }
-        if (route == RouteKind.Relay) disconnected()
     }
 
     override fun disconnected() {
@@ -144,7 +141,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
 
     override fun receive(type: String, body: JsonObject) {
         when (type) {
-            "screenState" -> if (host.connectedRoute.value != RouteKind.Relay) {
+            "screenState" -> {
                 val next = body.decode<ScreenState>()
                 _state.value = next
                 if (next.state == "idle") wireless.onScreenIdle()
@@ -234,7 +231,6 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         val asked = inputs.asked
         FeatureHome(
             card = when {
-                link.away -> FeatureCard("Screen", NEEDS_LOCAL)
                 screen.state == "on" -> FeatureCard(
                     "Screen",
                     if (screen.via == SCREEN_METHOD_SCRCPY) "Showing with scrcpy" else if (asked && !controlling) "On · control off" else "On",
@@ -280,13 +276,12 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
             quick = listOf(
                 Quick(
                     "Show screen", DuetIcons.screen,
-                    when (screen.state.takeUnless { link.away }) {
+                    when (screen.state) {
                         "on" -> QuickState.On
                         "connecting" -> QuickState.Busy
                         else -> QuickState.Off
                     },
                     when {
-                        link.away -> NEEDS_LOCAL
                         screen.state == "on" -> null
                         route == RouteKind.Bluetooth -> "Needs Wi-Fi"
                         else -> link.unavailable
@@ -297,7 +292,6 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     }
 
     fun request(on: Boolean) {
-        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
         if (!on) current?.let { stream -> scope?.launch { stream.stop("Stop screen on the phone") } }
         host.post(ScreenRequest(on))
     }

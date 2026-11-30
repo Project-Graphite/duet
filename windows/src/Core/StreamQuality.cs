@@ -7,6 +7,9 @@ namespace Duet
 {
     static class StreamQuality
     {
+        public const int AwaySize = 1280;
+        public const int AwayFps = 30;
+        public const int AwayBitrate = 3000000;
         public static readonly Tuple<string, string>[] Choices = { Tuple.Create("Saver", "saver"), Tuple.Create("Balanced", "balanced"), Tuple.Create("High", "high") };
 
         public static readonly Tuple<string, object>[] FpsChoices = { Tuple.Create("Auto", (object)"auto"), Tuple.Create("30", (object)30), Tuple.Create("60", (object)60), Tuple.Create("90", (object)90), Tuple.Create("120", (object)120) };

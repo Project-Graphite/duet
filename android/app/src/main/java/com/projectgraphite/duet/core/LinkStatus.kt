@@ -5,7 +5,7 @@ import android.os.Build
 
 const val NEEDS_LOCAL = "Needs the same network"
 
-private const val AWAY_DETAIL = "Over the internet. Audio, phone screen, camera and files need the same network."
+private const val AWAY_DETAIL = "Directly over the internet. May use mobile data."
 
 enum class LinkState(val label: String) {
     NotPaired("Not paired"),
@@ -25,15 +25,13 @@ data class LinkStatus(val state: LinkState, val reason: String? = null) {
         else -> state.label
     }
 
-    val away: Boolean get() = state == LinkState.Connected && reason == RouteKind.Relay.label
+    val away: Boolean get() = state == LinkState.Connected && reason == RouteKind.Away.label
 
     val detail: String? get() = when {
         away -> AWAY_DETAIL
         state == LinkState.CouldNotConnect -> reason
         else -> null
     }
-
-    val localUnavailable: String? get() = if (away) NEEDS_LOCAL else unavailable
 
     val unavailable: String? get() = if (state == LinkState.Connected) null else listOfNotNull(label, detail).joinToString(": ")
 }

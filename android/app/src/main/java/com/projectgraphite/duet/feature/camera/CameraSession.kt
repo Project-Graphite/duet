@@ -15,10 +15,14 @@ import android.os.SystemClock
 import android.util.Range
 import android.util.Size
 import android.view.Surface
+import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_FPS
+import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_SIDE
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.link.summary
 import com.projectgraphite.duet.core.media.VideoEncoder
 import com.projectgraphite.duet.core.media.VideoSize
+import com.projectgraphite.duet.core.media.fitVideo
 import com.projectgraphite.duet.core.protocol.BitrateControl
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
@@ -81,16 +85,20 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
 
     suspend fun encode(): Boolean {
         val camera = device ?: return false
-        val size = VideoSize(request.width, request.height)
-        val fps = fpsRange(manager.getCameraCharacteristics(camera.id))
         val next = VideoEncoder(stream, ::lost)
         encoder = next
-        val surface = next.configure(size, fps.last, request.bitrate) ?: return false
+        val size = if (stream.route == RouteKind.Away && maxOf(request.width, request.height) > AWAY_MAX_VIDEO_SIDE) {
+            val video = next.capabilities.videoCapabilities!!
+            fitVideo(VideoSize(request.width, request.height), AWAY_MAX_VIDEO_SIDE, maxOf(video.widthAlignment, video.heightAlignment))
+        } else VideoSize(request.width, request.height)
+        val characteristics = manager.getCameraCharacteristics(camera.id)
+        val fps = fpsRange(characteristics).last.let { if (stream.route == RouteKind.Away) it.coerceAtMost(AWAY_MAX_VIDEO_FPS) else it }
+        val surface = next.configure(size, fps, request.bitrate) ?: return false
         val upright = UprightRenderer(context, size)
         renderer = upright
         upright.start(surface)
         upright.lock(request.orientation)
-        stream.ready(CameraReady("h264", size.width, size.height, fps.last, request.facing, cameras.keys.toList(), rates(manager.getCameraCharacteristics(camera.id), size)))
+        stream.ready(CameraReady("h264", size.width, size.height, fps, request.facing, cameras.keys.toList(), rates(characteristics, size)))
         next.start()
         capture(camera, upright)
         return true
@@ -176,11 +184,14 @@ class CameraSession(private val context: Context, private val stream: Stream, pr
         return offeredRates(
             characteristics[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]!!.map { it.lower..it.upper },
             map.getOutputMinFrameDuration(SurfaceTexture::class.java, Size(capture.width, capture.height)),
-        )
+        ).filter { stream.route != RouteKind.Away || it <= AWAY_MAX_VIDEO_FPS }
     }
 
     private fun fpsRange(characteristics: CameraCharacteristics) =
-        nearestFpsRange(request.fps, characteristics[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]!!.map { it.lower..it.upper })
+        nearestFpsRange(
+            if (stream.route == RouteKind.Away) request.fps.coerceAtMost(AWAY_MAX_VIDEO_FPS) else request.fps,
+            characteristics[CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]!!.map { it.lower..it.upper },
+        )
 
     private fun lost(cause: String) {
         scope.launch { stream.end("camera-lost", cause) }

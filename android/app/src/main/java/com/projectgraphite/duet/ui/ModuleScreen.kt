@@ -2,7 +2,6 @@ package com.projectgraphite.duet.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import com.projectgraphite.duet.core.RouteKind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -65,11 +64,10 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
     val needs = rememberNeeds(link, resumeCount, homes)
     var settingsOpen by remember { mutableStateOf(false) }
     val module = feature?.module
-    val needsLocal = status.away && card?.state == NEEDS_LOCAL
     val sheetSettings = feature?.settings.orEmpty().filterNot { id == "screen" && it.id == SCREEN_METHOD }
     val connected = status.state == LinkState.Connected
     PageScaffold(module?.title, back, header = {
-        if (sheetSettings.isNotEmpty() && !needsLocal) IconAction(DuetIcons.settings, "${module?.title} settings") { settingsOpen = true }
+        if (sheetSettings.isNotEmpty()) IconAction(DuetIcons.settings, "${module?.title} settings") { settingsOpen = true }
     }) {
         if (module == null || card == null) {
             EmptyState(DuetIcons.link, "Not available right now", "This module is back once your PC is connected.")
@@ -79,14 +77,14 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 DuetIcon(module.icon, tint = tone)
-                StatusText(card.actions.firstOrNull()?.unavailable ?: card.state, if (needsLocal) TypeScale.small else TypeScale.bodyStrong, if (needsLocal) Duet.colors.textMuted else tone, Modifier.weight(1f))
+                StatusText(card.actions.firstOrNull()?.unavailable ?: card.state, TypeScale.bodyStrong, tone, Modifier.weight(1f))
             }
             card.detail?.let { Text(it, style = TypeScale.body, color = Duet.colors.textMuted) }
             card.actions.filter { it.unavailable == null }.forEachIndexed { position, action ->
                 ActionButton(action, if (position == 0) ButtonStyle.Primary else ButtonStyle.Secondary)
             }
         }
-        if (id == "screen" && !needsLocal) {
+        if (id == "screen") {
             val onWifi = connected && route == RouteKind.WiFi
             val canUseScrcpy = onWifi && grants.secureSettings
             feature.settings.firstOrNull { it.id == SCREEN_METHOD && it.id in advertised }?.let { method ->
@@ -111,9 +109,9 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
             }
         }
         val missing = home.needs.filter { it in needs.missing }
-        if (!needsLocal && missing.isNotEmpty()) Section("Before you start", needs.hint(missing), missing.map { need -> { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } })
+        if (missing.isNotEmpty()) Section("Before you start", needs.hint(missing), missing.map { need -> { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } })
     }
-    if (settingsOpen && sheetSettings.isNotEmpty() && !needsLocal) {
+    if (settingsOpen && sheetSettings.isNotEmpty()) {
         Sheet("${module?.title} settings", { settingsOpen = false }) {
             if (!connected && sheetSettings.any { it.owner == Owner.Pc }) Text("Connect to your PC to change these.", style = TypeScale.small, color = Duet.colors.textMuted)
             sheetSettings.forEach { setting ->

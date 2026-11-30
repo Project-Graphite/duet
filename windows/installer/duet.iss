@@ -44,7 +44,7 @@ WelcomeFontSize=16
 [Messages]
 SetupWindowTitle=%1 Setup
 WelcomeLabel1=Welcome to Duet
-WelcomeLabel2=Duet brings your Android phone to this PC: its notifications, sound, screen, files and camera. The phone and the PC talk directly over your Wi-Fi or Bluetooth, and nothing goes through the internet.%n%nSetup will install [name/ver] for everyone who uses this PC. On Windows 11 it can also offer the phone as a camera to every app on this PC, which means registering a virtual camera for all users. That is why Windows asks for administrator rights.
+WelcomeLabel2=Duet brings your Android phone to this PC: its notifications, sound, screen, files and camera. The phone and the PC talk directly over Wi-Fi, Bluetooth or the internet when you turn on Away mode.%n%nSetup will install [name/ver] for everyone who uses this PC. On Windows 11 it can also offer the phone as a camera to every app on this PC, which means registering a virtual camera for all users. That is why Windows asks for administrator rights.
 WizardLicense=Licence
 LicenseLabel=Duet is free and open source.
 LicenseLabel3=Please read the licence. You need to accept it to install Duet.
@@ -88,6 +88,9 @@ Filename: "{app}\Duet.exe"; Parameters: "--remove-per-user-install"; Flags: runa
 Filename: "{app}\Duet.exe"; Parameters: "--start-at-sign-in"; Tasks: startup; Flags: runasoriginaluser
 Filename: "{app}\Duet.exe"; Description: "Open Duet"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Duet.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Duet Away"""; Flags: runhidden; RunOnceId: "DuetAwayFirewall"
 
 [UninstallDelete]
 Type: files; Name: "{userstartup}\Duet.lnk"
@@ -210,7 +213,15 @@ var
   Camera: String;
   ExitCode: Integer;
 begin
-  if CurStep = ssPostInstall then Installed := True;
+  if CurStep = ssPostInstall then
+  begin
+    Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="Duet Away"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+    if not Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall add rule name="Duet Away" dir=in action=allow protocol=TCP localport=47824 program="' + ExpandConstant('{app}\Duet.exe') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+      Log('Setup could not start netsh to add the Duet Away firewall rule: ' + SysErrorMessage(ExitCode))
+    else if ExitCode <> 0 then
+      Log('Setup could not add the Duet Away firewall rule (netsh exit code ' + IntToStr(ExitCode) + ').');
+    Installed := True;
+  end;
   Camera := ExpandConstant('{app}\camera\DuetCamera.dll');
   if (CurStep <> ssInstall) or WizardIsTaskSelected('camera') or not FileExists(Camera) then Exit;
   if not Exec(ExpandConstant('{sys}\regsvr32.exe'), '/s /u "' + Camera + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then

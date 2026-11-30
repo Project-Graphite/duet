@@ -40,7 +40,7 @@ namespace Duet
             Text("UpdateState", updates.Summary);
             Text("UpdateResult", updates.ResultLine ?? "");
             Show("UpdateResult", updates.ResultLine != null);
-            Show("PhoneUpdateNote", Link.OverRelay && updates.PhoneUpdatePending);
+            Show("PhoneUpdateNote", Link.OverAway && updates.PhoneUpdatePending);
             Find<TextBlock>("UpdateResult").SetResourceReference(TextBlock.ForegroundProperty, updates.ResultFailed ? "Danger" : "TextMuted");
             Text("UpdateNotes", ready ? updates.Notes : "");
             Show("NotesDisclosure", ready && !string.IsNullOrEmpty(updates.Notes));

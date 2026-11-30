@@ -22,9 +22,7 @@ import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LocalToggle
 import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.PairedPc
-import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.core.link.AwayChoice
-import com.projectgraphite.duet.core.link.relayAddress
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
@@ -83,20 +81,14 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             link.settings.declared("link.stopOnLock")?.let { add { SettingRow(it, values[it.id], connected, "Connect to your PC to change this.".takeIf { !connected }) { value -> link.settings.change(it.id, value) } } }
             pcs.forEach { paired ->
                 val choice = awayChoices[paired.id] ?: AwayChoice()
-                val valid = relayAddress(choice.relayUrl, BuildConfig.DEBUG) != null
-                val detail = when {
-                    choice.relayUrl.isEmpty() -> "No relay address yet. Set it in Duet on your PC."
-                    !valid -> "Invalid relay address."
-                    else -> "Stay connected over the internet when the phone and PC are on different networks."
-                }
-                add { ToggleRow("Away mode for ${paired.name}", detail, choice.on, valid || choice.on) { link.setAway(paired.id, it) } }
-                if (valid) {
-                    add {
-                        Column {
-                            Text("Relay address", style = TypeScale.bodyStrong)
-                            Text(choice.relayUrl, style = TypeScale.small, color = Duet.colors.textMuted)
-                        }
-                    }
+                add {
+                    ToggleRow(
+                        if (pcs.size == 1) "Away mode" else "Away mode for ${paired.name}",
+                        if (choice.on) "Stay connected when the phone and PC are on different networks. Opens one port on your router."
+                        else "Turn Away mode on in Duet on your PC.",
+                        choice.dials,
+                        choice.on,
+                    ) { link.setAway(paired.id, it) }
                 }
             }
             pcs.forEach { paired -> add { ActionRow("Forget ${paired.name}", danger = true) { forgetting = paired } } }

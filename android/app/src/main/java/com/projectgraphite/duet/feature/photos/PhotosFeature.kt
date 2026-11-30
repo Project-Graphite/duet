@@ -22,12 +22,10 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Module
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.PageCursor
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
-import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
@@ -84,16 +82,11 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
 
     override fun receive(type: String, body: JsonObject) {
         val linkScope = scope ?: return
-        val away = host.connectedRoute.value == RouteKind.Relay
         val state = currentAccess()
-        if (!away && !state.allowed) asked.value = true
+        if (!state.allowed) asked.value = true
         when (type) {
             "photos" -> {
                 val request = body.decode<PhotosRequest>()
-                if (away) {
-                    host.post(PhotoList(request.request, emptyList(), error = "needs-local"))
-                    return
-                }
                 val after = request.cursor?.let(PageCursor::parse)
                 if (request.cursor != null && after == null) {
                     host.post(PhotoList(request.request, emptyList(), error = "invalid"))
@@ -106,7 +99,7 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
             }
             "photoDelete" -> {
                 val request = body.decode<PhotoDelete>()
-                linkScope.launch { host.post(if (away) PhotoResult(request.request, false, "needs-local") else delete(request)) }
+                linkScope.launch { host.post(delete(request)) }
             }
         }
     }
@@ -121,14 +114,13 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
             card = FeatureCard(
                 "Photos",
                 when {
-                    link.away -> NEEDS_LOCAL
                     !state.allowed -> "Needs access"
                     state.partial -> "Selected photos and videos only"
                     link.state != LinkState.Connected -> "Not connected"
                     else -> "Shared with your PC"
                 },
-                if (state.allowed && link.state == LinkState.Connected && !link.away) Tone.Live else Tone.Calm,
-                detail = "Your PC shows recent photos, videos and screenshots and can save or delete them. They stay on this phone until your PC asks for one.".takeUnless { link.away },
+                if (state.allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
+                detail = "Your PC shows recent photos, videos and screenshots and can save or delete them. They stay on this phone until your PC asks for one.",
             ),
             needs = listOf(
                 Need(
@@ -191,7 +183,6 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun announceNewest() {
-        if (host.connectedRoute.value == RouteKind.Relay) return
         if (host.status.value.state != LinkState.Connected) return
         val photo = latest() ?: return
         val id = photo.id.toLong()

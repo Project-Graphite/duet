@@ -2,7 +2,6 @@ package com.projectgraphite.duet.core.link
 
 import android.content.Context
 import androidx.core.content.edit
-import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.core.protocol.DuetJson
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,17 +9,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class AwayChoice(val on: Boolean = false, val relayUrl: String = "", val pending: Boolean = false) {
-    fun address() = relayAddress(relayUrl, BuildConfig.DEBUG)?.takeIf { on }
+internal data class AwayChoice(val on: Boolean = false, val endpoints: List<String> = emptyList(), val dial: Boolean = true) {
+    val dials get() = on && dial
 
-    fun received(on: Boolean?, relayUrl: String?): Pair<AwayChoice, Boolean> {
-        val updated = copy(relayUrl = relayUrl ?: this.relayUrl)
-        return when {
-            on == null -> updated to false
-            pending && on != this.on -> updated to true
-            else -> updated.copy(on = on, pending = false) to false
-        }
-    }
+    fun dialEndpoints() = if (dials) awayEndpoints(endpoints) else emptyList()
 }
 
 internal class AwayChoices(context: Context) {
@@ -31,14 +23,13 @@ internal class AwayChoices(context: Context) {
     fun of(pcId: String) = _all.value[pcId] ?: AwayChoice()
 
     @Synchronized
-    fun receive(pcId: String, on: Boolean?, relayUrl: String?): Boolean {
-        val (updated, mustSend) = of(pcId).received(on, relayUrl)
-        save(pcId, updated)
-        return mustSend
-    }
+    fun receive(pcId: String, on: Boolean) = save(pcId, of(pcId).copy(on = on))
 
     @Synchronized
-    fun choose(pcId: String, on: Boolean) = save(pcId, of(pcId).copy(on = on, pending = true))
+    fun dial(pcId: String, dial: Boolean) = save(pcId, of(pcId).copy(dial = dial))
+
+    @Synchronized
+    fun storeEndpoints(pcId: String, endpoints: List<String>) = save(pcId, of(pcId).copy(endpoints = endpoints))
 
     @Synchronized
     fun remove(pcId: String) {
@@ -47,6 +38,7 @@ internal class AwayChoices(context: Context) {
     }
 
     private fun save(pcId: String, choice: AwayChoice) {
+        if (_all.value[pcId] == choice) return
         prefs.edit { putString(pcId, DuetJson.encodeToString(choice)) }
         _all.value = _all.value + (pcId to choice)
     }

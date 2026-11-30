@@ -52,14 +52,16 @@ namespace Duet
       </StackPanel>") + @"
   <TextBlock Style='{DynamicResource Section}' Text='Away'/>"
             + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail) + @"
+      <TextBlock x:Name='AwayReachability' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
+      <TextBlock Style='{DynamicResource Muted}' Margin='0,0,0,8' Text='If your home address changes while you are away, your phone cannot learn the new address until it connects at home again. If Duet is closed unexpectedly, the port can stay open on your router until Duet next runs.'/>
       <Border Style='{DynamicResource SettingRow}' BorderThickness='0'>
-        <Expander x:Name='RelayDisclosure' Style='{DynamicResource Disclosure}' Header='Relay address'>
+        <Expander x:Name='AwayDisclosure' Style='{DynamicResource Disclosure}' Header='Custom address'>
           <StackPanel>
             <DockPanel>
-              <Button x:Name='SaveRelayAddress' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='Save' Margin='8,0,0,0'/>
-              <TextBox x:Name='RelayAddress' Style='{DynamicResource Field}' AutomationProperties.Name='Relay address'/>
+              <Button x:Name='SaveAwayAddress' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='Save' Margin='8,0,0,0'/>
+              <TextBox x:Name='AwayAddress' Style='{DynamicResource Field}' AutomationProperties.Name='Custom address'/>
             </DockPanel>
-            <TextBlock x:Name='RelayNote' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>
+            <TextBlock x:Name='AwayNote' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>
           </StackPanel>
         </Expander>
       </Border>") + @"
@@ -85,8 +87,8 @@ namespace Duet
       </Border>
     </StackPanel>
   </Border>");
-        const string AwayDetail = "Stay connected over the internet when the phone and PC are on different networks.";
-        string shownRelay;
+        const string AwayDetail = "Stay connected when the phone and PC are on different networks. Opens one port on your router.";
+        string shownAway;
         readonly Page[] hosted;
         readonly List<Tuple<PopupKind, ToggleButton>> popupSwitches = new List<Tuple<PopupKind, ToggleButton>>();
 
@@ -108,21 +110,15 @@ namespace Duet
                 Design.Use(settings.Theme);
             });
             Toggle("LockSwitch", link.StopOnLock);
-            var address = Find<TextBox>("RelayAddress");
-            address.Text = shownRelay = settings.RelayUrl ?? "";
-            address.TextChanged += (s, e) => RenderRelaySettings();
-            On("SaveRelayAddress", () =>
+            var address = Find<TextBox>("AwayAddress");
+            address.Text = shownAway = settings.AwayAddress ?? "";
+            address.TextChanged += (s, e) => RenderAwaySettings();
+            On("SaveAwayAddress", () =>
             {
-                link.RelayAddress.Set(address.Text.Trim());
-                address.Text = shownRelay = settings.RelayUrl;
+                link.AwayAddress.Set(address.Text.Trim());
+                address.Text = shownAway = settings.AwayAddress;
             });
-            Toggle("AwaySwitch", settings.Away, on =>
-            {
-                if (link.Away.Set(on)) return;
-                Find<Expander>("RelayDisclosure").IsExpanded = true;
-                address.Focus();
-                RenderRelaySettings();
-            });
+            Toggle("AwaySwitch", link.Away);
             Toggle("StartupSwitch", StartupShortcut.Exists, on =>
             {
                 if (on) StartupShortcut.Create();
@@ -192,31 +188,30 @@ namespace Duet
                 : radio == BluetoothRadio.Off && settings.ConnectOver != ConnectOver.WiFi ? "Bluetooth is off on this PC."
                 : "");
             Show("ConnectNote", radio == BluetoothRadio.Missing || (radio == BluetoothRadio.Off && settings.ConnectOver != ConnectOver.WiFi));
-            RenderRelaySettings();
+            RenderAwaySettings();
         }
 
-        void RenderRelaySettings()
+        void RenderAwaySettings()
         {
-            var saved = Link.Settings.RelayUrl ?? "";
-            var field = Find<TextBox>("RelayAddress");
-            if (saved != shownRelay)
+            var saved = Link.Settings.AwayAddress ?? "";
+            var field = Find<TextBox>("AwayAddress");
+            if (saved != shownAway)
             {
-                var edited = field.Text.Trim() != shownRelay;
-                shownRelay = saved;
+                var edited = field.Text.Trim() != shownAway;
+                shownAway = saved;
                 if (!edited) field.Text = saved;
             }
             var draft = field.Text.Trim();
-            var valid = draft.Length == 0 || RelayRoom.TryUrl(draft, out _);
-            var usable = RelayRoom.TryUrl(saved, out var savedUrl);
-            var switchControl = Find<ToggleButton>("AwaySwitch");
-            switchControl.IsChecked = usable && Link.Settings.Away;
-            switchControl.Tag = usable ? AwayDetail : "Add a relay address below first.";
-            var disclosure = Find<Expander>("RelayDisclosure");
-            disclosure.Tag = usable ? savedUrl.Authority : "Not set";
+            var normalized = AwayEndpoints.Normalize(draft);
+            var valid = normalized != null;
+            var disclosure = Find<Expander>("AwayDisclosure");
+            disclosure.Tag = string.IsNullOrEmpty(saved) ? "Not set" : saved;
             if (!valid) disclosure.IsExpanded = true;
-            Find<Button>("SaveRelayAddress").IsEnabled = valid && draft != saved;
-            Text("RelayNote", "Invalid relay address.");
-            Show("RelayNote", !valid);
+            Text("AwayReachability", Link.AwayReachability);
+            Show("AwayReachability", Link.AwayReachability != null);
+            Find<Button>("SaveAwayAddress").IsEnabled = valid && normalized != saved;
+            Text("AwayNote", "Enter a host name or IP address, with an optional port.");
+            Show("AwayNote", !valid);
         }
     }
 }

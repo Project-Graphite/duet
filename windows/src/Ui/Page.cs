@@ -111,18 +111,18 @@ namespace Duet
 
         protected bool RequireLocal()
         {
-            if (Link.OverRelay) ShowEmpty(LinkText.NeedsLocal, "Connect your phone and PC to the same network to use this.", "Info");
+            if (Link.OverAway) ShowEmpty(LinkText.NeedsLocal, "Connect your phone and PC to the same network to use this.", "Info");
             else if (Equals(Find<ContentControl>("EmptyState").Content, LinkText.NeedsLocal)) ShowEmpty(null);
             if (Find<ToggleButton>("SettingsButton") is ToggleButton settings)
             {
-                settings.Visibility = Link.OverRelay ? Visibility.Collapsed : Visibility.Visible;
-                if (Link.OverRelay)
+                settings.Visibility = Link.OverAway ? Visibility.Collapsed : Visibility.Visible;
+                if (Link.OverAway)
                 {
                     settings.IsChecked = false;
                     Show("SettingsPanel", false);
                 }
             }
-            return !Link.OverRelay;
+            return !Link.OverAway;
         }
 
         protected void Badge(string name, string text, string tone)

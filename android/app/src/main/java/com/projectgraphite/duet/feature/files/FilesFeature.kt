@@ -1,7 +1,5 @@
 package com.projectgraphite.duet.feature.files
 
-import com.projectgraphite.duet.core.RouteKind
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -92,7 +90,6 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         val clip = intent.clipData
         val uris = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
         host.feedback(when {
-            host.connectedRoute.value == RouteKind.Relay -> NEEDS_LOCAL
             offerFiles(uris) -> "Sending to your PC"
             else -> LinkService.NOT_CONNECTED
         })
@@ -105,8 +102,8 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             else -> emptyList()
         }.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
         if (uris.isEmpty()) return false
-        if (host.connectedPc.value == null || host.connectedRoute.value == RouteKind.Relay) {
-            host.feedback(host.status.value.localUnavailable ?: LinkService.NOT_CONNECTED)
+        if (host.connectedPc.value == null) {
+            host.feedback(host.status.value.unavailable ?: LinkService.NOT_CONNECTED)
             return true
         }
         try {
@@ -124,18 +121,17 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             card = FeatureCard(
                 "Files",
                 when {
-                    link.away -> NEEDS_LOCAL
                     link.state == LinkState.Connected -> "Ready"
                     else -> "Not connected"
                 },
                 actions = listOf(
-                    HomeAction("Send files", link.localUnavailable) {
+                    HomeAction("Send files", link.unavailable) {
                         sendFiles(context)
                     },
                 ),
-                detail = "Saved to Downloads/Duet".takeUnless { link.away },
+                detail = "Saved to Downloads/Duet",
             ),
-            quick = listOf(Quick("Send files", DuetIcons.upload, unavailable = link.localUnavailable) { sendFiles(context) }),
+            quick = listOf(Quick("Send files", DuetIcons.upload, unavailable = link.unavailable) { sendFiles(context) }),
             widgets = listOf(DashWidget("files", "Recent files", true) { RecentFilesWidget(this, it) }),
             pages = listOf(Page("files", "Files", "", DuetIcons.folder, screen = { FilesScreen(this, it) })),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -147,11 +143,10 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun offerFiles(uris: List<Uri>): Boolean {
-        if (host.connectedPc.value == null || host.connectedRoute.value == RouteKind.Relay) return false
+        if (host.connectedPc.value == null) return false
         val linkScope = scope ?: return false
         linkScope.launch {
             uris.forEach { uri ->
-                if (host.connectedRoute.value == RouteKind.Relay) return@launch host.feedback(NEEDS_LOCAL)
                 val offer = try {
                     describe(uri)
                 } catch (denied: SecurityException) {
@@ -198,7 +193,6 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     }
 
     fun sendFiles(context: Context) {
-        if (host.connectedRoute.value == RouteKind.Relay) return host.feedback(NEEDS_LOCAL)
         context.startActivity(Intent(context, FilePickActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 

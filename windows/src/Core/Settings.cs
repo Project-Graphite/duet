@@ -6,15 +6,21 @@ namespace Duet
 
     sealed partial class Settings
     {
-        public const string DefaultRelayUrl = "";
         static string FilePath => Path.Combine(Log.DataDir, "settings.json");
 
         public ConnectOver ConnectOver;
         public bool StopOnLock = true;
         public bool Away;
-        public string RelayUrl = DefaultRelayUrl;
+        public string AwayAddress = "";
 
-        public static Settings Load() => Json.Load<Settings>(FilePath) ?? new Settings();
+        public static Settings Load()
+        {
+            var settings = Json.Load<Settings>(FilePath) ?? new Settings();
+            if (!File.Exists(FilePath) || !File.ReadAllText(FilePath).Contains("\"RelayUrl\"")) return settings;
+            settings.Away = false;
+            settings.Save();
+            return settings;
+        }
 
         public void Save() => Json.Save(FilePath, this);
     }

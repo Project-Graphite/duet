@@ -35,14 +35,8 @@ namespace Duet
         }
 
         public static TlsChannel Open(Route route, Guid bluetoothService, string pinnedFingerprint, int timeoutMs,
-            CancellationToken stop = default(CancellationToken), int readyTimeoutMs = 610000)
+            CancellationToken stop = default(CancellationToken))
         {
-            if (route.Kind == RouteKind.Relay)
-            {
-                if (pinnedFingerprint == null) throw new IOException("Pairing and discovery need a local connection");
-                var transport = WebSocketStream.Open(route.RelayUrl, route.Room, "pc", timeoutMs, readyTimeoutMs, stop);
-                using (stop.Register(transport.Dispose)) return Authenticate(transport, route, pinnedFingerprint, timeoutMs);
-            }
             var bluetooth = route.Kind == RouteKind.Bluetooth;
             var socket = bluetooth
                 ? new Socket(BluetoothEndPoint.Bluetooth, SocketType.Stream, BluetoothEndPoint.Rfcomm)
@@ -68,11 +62,12 @@ namespace Duet
             }
         }
 
-        static TlsChannel Authenticate(Stream transport, Route route, string pinnedFingerprint, int timeoutMs)
+        public static TlsChannel Authenticate(Stream transport, Route route, string pinnedFingerprint, int timeoutMs)
         {
             var channel = new TlsChannel(transport, route, pinnedFingerprint);
             try
             {
+                if (route.Kind == RouteKind.Away && string.IsNullOrEmpty(pinnedFingerprint)) throw new IOException("Away needs a pinned phone");
                 transport.ReadTimeout = timeoutMs;
                 transport.WriteTimeout = timeoutMs;
                 channel.Stream.AuthenticateAsClient("duet", null, Tls12And13, false);
@@ -84,15 +79,6 @@ namespace Duet
                 channel.Dispose();
                 throw;
             }
-        }
-
-        public static TlsChannel OpenTransfer(PairedPhone phone, Route route, CancellationToken stop = default(CancellationToken))
-        {
-            if (route.Kind == RouteKind.Relay) throw new TransferRefused("needs-local");
-            var channel = Open(route, Route.TransferService, phone.Fingerprint, 10000, stop);
-            channel.Stream.ReadTimeout = 30000;
-            channel.Stream.WriteTimeout = 30000;
-            return channel;
         }
 
         public static byte[] Encode(object message)

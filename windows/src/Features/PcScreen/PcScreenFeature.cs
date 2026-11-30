@@ -42,9 +42,6 @@ namespace Duet
     sealed class PcScreenFeature : Feature
     {
         public const string AwayNote = "Away: lower quality, may use mobile data.";
-        const int AwaySize = 1280;
-        const int AwayFps = 15;
-        const int AwayBitrate = 1500000;
         readonly IPcScreenHost host;
         readonly DispatcherTimer desktopWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         PcScreenMonitor[] monitors = new PcScreenMonitor[0];
@@ -189,14 +186,14 @@ namespace Duet
                 return;
             }
 
-            var away = Link.OverRelay;
-            var size = Math.Min(away ? AwaySize : 3840, Math.Min(maxSize.Value, Size.Value is int preset ? preset : 8192));
+            var away = Link.OverAway;
+            var size = Math.Min(away ? StreamQuality.AwaySize : 3840, Math.Min(maxSize.Value, Size.Value is int preset ? preset : 8192));
             var scale = Math.Min(1.0, size / (double)Math.Max(monitor.Width, monitor.Height));
             var width = Math.Max(2, (int)(monitor.Width * scale) & ~1);
             var height = Math.Max(2, (int)(monitor.Height * scale) & ~1);
-            var fps = Math.Min(away ? AwayFps : 120, Math.Min(maxFps.Value, Fps.Value is int rate ? rate : Math.Max(1, monitor.Native.Refresh)));
+            var fps = Math.Min(away ? StreamQuality.AwayFps : 120, Math.Min(maxFps.Value, Fps.Value is int rate ? rate : Math.Max(1, monitor.Native.Refresh)));
             var bitrate = StreamQuality.Bitrate(Link.Settings.PcScreenSize, fps, Link.Settings.PcScreenQuality);
-            if (away) bitrate = Math.Min(bitrate, AwayBitrate);
+            if (away) bitrate = Math.Min(bitrate, StreamQuality.AwayBitrate);
             var session = new Session(request, monitor, host.Input(), Link.CurrentStreamSession());
             error = session.Check();
             if (error != null)

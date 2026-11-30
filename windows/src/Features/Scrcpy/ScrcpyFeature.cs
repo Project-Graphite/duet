@@ -33,10 +33,11 @@ namespace Duet
         public override string Title => "USB mirroring";
         public override string Glyph => "Monitor";
         public override bool Active => Running;
-        public override string Status => Running ? "Mirroring" : Starting ? "Starting…" : null;
+        public override string Status => Link.OverAway ? LinkText.NeedsLocal : Running ? "Mirroring" : Starting ? "Starting…" : null;
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
+            if (Link.OverAway && !Running && !Starting) yield break;
             yield return Running || Starting ? new FeatureAction("Stop USB mirroring", Stop) : new FeatureAction("Mirror over USB", Start);
         }
 
@@ -44,7 +45,7 @@ namespace Duet
 
         public async void Start()
         {
-            if (Starting || Running || Link.Phone == null) return;
+            if (Starting || Running || Link.Phone == null || Link.OverAway) return;
             var current = ++attempt;
             var phone = Link.Phone;
             Starting = true;

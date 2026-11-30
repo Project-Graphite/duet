@@ -1,7 +1,6 @@
 package com.projectgraphite.duet.feature.files
 
 import androidx.compose.runtime.getValue
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -39,7 +38,7 @@ fun FilesScreen(feature: FilesFeature, navigation: PageNavigation) {
     val link by feature.status.collectAsState()
     ListScaffold("Files", navigation.back) {
         val send = @Composable {
-            ActionButton(HomeAction("Send files", link.localUnavailable) { feature.sendFiles(context) }, ButtonStyle.Primary)
+            ActionButton(HomeAction("Send files", link.unavailable) { feature.sendFiles(context) }, ButtonStyle.Primary)
         }
         if (history.isEmpty()) {
             item("empty") { EmptyState(DuetIcons.folder, "No files yet", "Files you send or receive show up here. Received files go to Downloads/Duet.", action = { Box(Modifier.widthIn(max = 320.dp)) { send() } }) }

@@ -60,21 +60,19 @@ namespace Duet
         string closeReason;
         int ended;
 
-        public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, string fingerprint, IStreamReceiver receiver, string relayPipe = null)
+        public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, Func<CancellationToken, TlsChannel> open, IStreamReceiver receiver)
         {
             this.kind = kind;
             this.receiver = receiver;
-            RelayPipe = relayPipe;
-            if (relayPipe != null && route != null) opening = new CancellationTokenSource();
-            new Thread(() => Run(firstLine, route, fingerprint)) { IsBackground = true, Name = "stream " + kind }.Start();
+            if (route?.Kind == RouteKind.Away) opening = new CancellationTokenSource();
+            new Thread(() => Run(firstLine, route, open)) { IsBackground = true, Name = "stream " + kind }.Start();
         }
 
         public bool HasEnded => ended == 1;
-        public string RelayPipe { get; }
 
-        void Run(Dictionary<string, object> firstLine, Route route, string fingerprint)
+        void Run(Dictionary<string, object> firstLine, Route route, Func<CancellationToken, TlsChannel> open)
         {
-            if (route == null || route.Kind == RouteKind.Bluetooth || (route.Kind == RouteKind.Relay && !RelayRoom.AllowsStream(kind)))
+            if (route == null || route.Kind == RouteKind.Bluetooth)
             {
                 End(route == null ? "not-connected" : "needs-wifi", null);
                 return;
@@ -82,7 +80,12 @@ namespace Duet
             TlsChannel opened;
             try
             {
-                opened = TlsChannel.Open(route, Route.SessionService, fingerprint, 4000, opening?.Token ?? CancellationToken.None, HandshakeTimeoutMs);
+                opened = open(opening?.Token ?? CancellationToken.None);
+            }
+            catch (TransferRefused error)
+            {
+                End(closeReason ?? StreamErrors.Rejection(error.Reason), null);
+                return;
             }
             catch (Exception error) when (error is IOException || error is SocketException || error is AuthenticationException || error is ObjectDisposedException)
             {

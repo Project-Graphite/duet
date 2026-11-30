@@ -95,6 +95,7 @@ namespace Duet
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => LogCrash(e.ExceptionObject as Exception);
                 DiskCache.RemoveAbandonedPreviews();
                 var link = new PhoneLink(app.Dispatcher);
+                app.SessionEnding += (s, e) => link.Shutdown();
                 Design.Use(link.Settings.Theme ?? "dark");
                 var features = new Features(link);
                 MainWindow window = null;

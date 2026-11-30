@@ -102,12 +102,6 @@ namespace Duet
         void OfferImage(BitmapSource image, bool manual, bool isPrivate, Action<bool> finished)
         {
             if (image == null || !Link.IsConnected || (!manual && !PcSends)) return;
-            if (Link.OverRelay)
-            {
-                if (manual) ReportError("Could not send the picture", LinkText.NeedsLocal);
-                return;
-            }
-            var route = Link.Route;
             Task.Run(() => ClipboardImage.Encode(image, MaxPngBytes)).ContinueWith(encoded => Link.OnUi(() =>
             {
                 if (encoded.IsFaulted)
@@ -116,7 +110,7 @@ namespace Duet
                     return;
                 }
                 var clip = encoded.Result;
-                if (!Link.IsConnected || Link.Route != route) return;
+                if (!Link.IsConnected) return;
                 if (clip.Png == null)
                 {
                     finished?.Invoke(false);
@@ -131,8 +125,7 @@ namespace Duet
 
         void OnClipboardImage(string base64, bool manual, bool isPrivate)
         {
-            if (Link.OverRelay || string.IsNullOrEmpty(base64) || base64.Length > 1024 * 1024 || (!manual && !PhoneSends)) return;
-            var route = Link.Route;
+            if (string.IsNullOrEmpty(base64) || base64.Length > 1024 * 1024 || (!manual && !PhoneSends)) return;
             Task.Run(() =>
             {
                 var png = Convert.FromBase64String(base64);
@@ -140,7 +133,7 @@ namespace Duet
                 return new ClipImage { Png = png, Hash = ClipboardImage.Hash(image), Image = image, IsPrivate = isPrivate };
             }).ContinueWith(decoded => Link.OnUi(() =>
             {
-                if (!Link.IsConnected || Link.Route != route) return;
+                if (!Link.IsConnected) return;
                 if (decoded.IsFaulted)
                 {
                     Log.Write("clipboard image from the phone: " + Log.Describe(decoded.Exception));

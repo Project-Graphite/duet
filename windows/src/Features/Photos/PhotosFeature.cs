@@ -130,10 +130,10 @@ namespace Duet
         public override string Glyph => "Image";
         public override string WidgetSize => "wide";
 
-        public override string WidgetEmpty => Link.OverRelay ? LinkText.NeedsLocal : Items.Count == 0 && !Loading ? "No photos yet" : null;
-        public override int Unread => Link.IsConnected && !Link.OverRelay ? NewScreenshots : 0;
+        public override string WidgetEmpty => Items.Count == 0 && !Loading ? "No photos yet" : null;
+        public override int Unread => Link.IsConnected ? NewScreenshots : 0;
 
-        public override string Status => Link.OverRelay ? LinkText.NeedsLocal : !Link.IsConnected ? null : Items.Count == 0 ? "Ready"
+        public override string Status => !Link.IsConnected ? null : Items.Count == 0 ? "Ready"
             : Items.Count + (HasMore ? "+" : "") + (Items.Any(photo => photo.IsVideo) ? " items" : " photos");
 
         public override FrameworkElement CreateView() => new PhotosView(Link, this);
@@ -159,12 +159,12 @@ namespace Duet
 
         void EnsureLoaded()
         {
-            if (Link.IsConnected && !Link.OverRelay && !loaded && !Loading) Load(false);
+            if (Link.IsConnected && !loaded && !Loading) Load(false);
         }
 
         public void LoadMore()
         {
-            if (loaded && HasMore && !Loading && Link.IsConnected && !Link.OverRelay && Items.Count > 0) Load(true);
+            if (loaded && HasMore && !Loading && Link.IsConnected && Items.Count > 0) Load(true);
         }
 
         async void Load(bool more)
@@ -202,7 +202,6 @@ namespace Duet
 
         void OnPhotoNew(Dictionary<string, object> message)
         {
-            if (Link.OverRelay) return;
             var id = message.Str("id");
             if (id == null) return;
             if (message.Str("kind") == "video")
@@ -250,7 +249,6 @@ namespace Duet
 
         public async void Delete(Photo photo)
         {
-            if (Link.OverRelay) return;
             Deleting = true;
             Notify();
             var reply = await requests.Ask(Json.Message("photoDelete", "id", photo.Id), 60000);
@@ -275,7 +273,6 @@ namespace Duet
 
         Task<string> Cached(string variant, Photo photo, string extension, long cap, SemaphoreSlim gate)
         {
-            if (Link.OverRelay) return Task.FromException<string>(new TransferRefused("needs-local"));
             var phoneId = Link.Phone?.Id;
             var key = variant + "/" + photo.Id + "|" + photo.Stamp;
             var runningKey = phoneId + "/" + key;
@@ -319,7 +316,6 @@ namespace Duet
 
         public Task<string> Full(Photo photo)
         {
-            if (Link.OverRelay) return Task.FromException<string>(new TransferRefused("needs-local"));
             var preview = Preview(photo);
             var phone = Link.Phone;
             var cached = preview.Cached(phone?.Id, false);
@@ -342,7 +338,6 @@ namespace Duet
 
         async void Use(Photo photo, Func<string, Task> use)
         {
-            if (Link.OverRelay) return;
             try
             {
                 await use(await Full(photo));
@@ -378,7 +373,6 @@ namespace Duet
 
         public async void SaveAs(Photo photo)
         {
-            if (Link.OverRelay) return;
             var target = ChooseSavePath(photo.Name);
             if (target == null) return;
             try

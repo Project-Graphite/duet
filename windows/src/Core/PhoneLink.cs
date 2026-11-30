@@ -17,7 +17,7 @@ namespace Duet
 {
     enum LinkState { NotPaired, Searching, Connecting, Pairing, Connected, Disconnected }
 
-    sealed class PhoneLink
+    sealed partial class PhoneLink
     {
         readonly Dispatcher dispatcher;
         readonly Trust trust = Trust.Load();
@@ -35,17 +35,12 @@ namespace Duet
         bool desktopLocked, desktopSleeping;
         PhoneSession nextSession;
         DateTime lastDirectAttempt = DateTime.MinValue;
-        bool connecting;
-        string outgoingPipeRoom;
-        OutgoingVideoStream outgoingPipe;
+        bool connecting, shutDown;
         bool resumeRequested;
         DateTime searchingSince = DateTime.UtcNow;
         DateTime noMoveBefore = DateTime.MinValue;
         TimeSpan bluetoothBackoff = TimeSpan.Zero;
         DateTime nextBluetoothAttempt = DateTime.MinValue;
-        TimeSpan relayBackoff;
-        DateTime nextRelayAttempt;
-        CancellationTokenSource relayAttempt;
         DateTime nextNearbyProbe = DateTime.MinValue;
         DateTime bluetoothLookedAt = DateTime.MinValue;
         int linkEpoch;
@@ -68,7 +63,6 @@ namespace Duet
         public SharedSetting BankingSafe { get; }
         public bool BankingControlBlocked => BankingSafe.Value as bool? == true && Grants?.SecureSettings == false;
         public SharedSetting Away { get; }
-        public SharedSetting RelayAddress { get; }
         public string Failure { get; private set; }
         public string ConnectionProblem { get; private set; }
         public bool HadSession { get; private set; }
@@ -79,7 +73,7 @@ namespace Duet
         public BluetoothRadio BluetoothRadio => bluetooth.State;
         public Route Route => session?.Route;
         public bool OverBluetooth => Route?.Kind == RouteKind.Bluetooth;
-        public bool OverRelay => Route?.Kind == RouteKind.Relay;
+        public bool OverAway => Route?.Kind == RouteKind.Away;
         public bool IsConnected => session != null && State == LinkState.Connected;
         public bool DesktopLocked => desktopLocked;
         public bool AddingPhone { get; set; }
@@ -102,9 +96,12 @@ namespace Duet
         public event Action PasteRequested;
         public event Action<string[]> FilesDropped;
 
-        public PhoneLink(Dispatcher dispatcher)
+        public PhoneLink(Dispatcher dispatcher, IAwayPortMapper portMapper = null, IPEndPoint awayBind = null, Func<int, string[]> ipv6Endpoints = null)
         {
             this.dispatcher = dispatcher;
+            this.portMapper = NativeMedia.Headless ? portMapper ?? throw new InvalidOperationException("The harness must supply a fake port mapper") : new AwayPortMapper();
+            this.awayBind = NativeMedia.Headless ? awayBind ?? throw new InvalidOperationException("The harness must supply a loopback Away address") : new IPEndPoint(Socket.OSSupportsIPv6 ? IPAddress.IPv6Any : IPAddress.Any, AwayListener.Port);
+            this.ipv6Endpoints = NativeMedia.Headless ? ipv6Endpoints ?? throw new InvalidOperationException("The harness must supply its IPv6 addresses") : AwayEndpoints.GlobalIPv6;
             discovery = new Discovery(trust.PcId, Environment.MachineName);
             discovery.Announced += announce => dispatcher.BeginInvoke(new Action(() => OnAnnounce(announce)));
             bluetooth = new BluetoothDevices(OnUi);
@@ -119,7 +116,8 @@ namespace Duet
                 UpdateProbing();
                 TryDirectReconnect();
                 TryBluetooth();
-                TryRelay();
+                if (AwayWanted && awayListener == null && DateTime.UtcNow >= refreshMappingAt) ApplyAwaySettings();
+                else RefreshMapping();
             };
             SystemEvents.SessionSwitch += (s, e) =>
             {
@@ -133,7 +131,7 @@ namespace Duet
                 if (e.Mode == PowerModes.Suspend || e.Mode == PowerModes.Resume) OnUi(() =>
                 {
                     SetDesktopState(desktopLocked, e.Mode == PowerModes.Suspend);
-                    if (e.Mode == PowerModes.Resume) ResetReconnectBackoff();
+                    if (e.Mode == PowerModes.Resume) RefreshAfterNetworkChange();
                 });
             };
             SystemEvents.DisplaySettingsChanged += (s, e) => OnUi(() => DisplaysChanged?.Invoke());
@@ -158,12 +156,7 @@ namespace Duet
                 PhoneForgotThisPc();
                 session.Close("unpaired by the phone");
             });
-            On("relayPipeRefused", message =>
-            {
-                if (!OverRelay || message.Str("room") == null) return;
-                if (message.Str("room") == outgoingPipeRoom) outgoingPipe?.Close(message.Str("reason") == "needs-local" ? "needs-stream-route" : "unavailable");
-                streams.FirstOrDefault(stream => stream.RelayPipe == message.Str("room"))?.Close(message.Str("reason") == "needs-local" ? "needs-wifi" : StreamErrors.Rejection(message.Str("reason")));
-            });
+            On("awayPipeRefused", RefuseAwayPipe);
             On("settings", message =>
             {
                 if (!(message.TryGetValue("values", out var sent) && sent is Dictionary<string, object> values)) return;
@@ -176,7 +169,12 @@ namespace Duet
             On("setSetting", message =>
             {
                 var id = message.Str("id");
-                if (id == null || !shared.TryGetValue(id, out var setting) || setting.OnPhone || setting == RelayAddress || !message.TryGetValue("value", out var value)) return;
+                if (id == null || !shared.TryGetValue(id, out var setting) || setting.OnPhone || setting == AwayAddress || !message.TryGetValue("value", out var value)) return;
+                if (setting == Away && true.Equals(value))
+                {
+                    PublishSettings();
+                    return;
+                }
                 if (!setting.Set(value)) PublishSettings();
             });
             StopOnLock = Share("link.stopOnLock", value => value is bool, () => Settings.StopOnLock, value =>
@@ -185,23 +183,20 @@ namespace Duet
                 Settings.Save();
             });
             BankingSafe = SharePhone("phone.bankingSafe", value => value is bool, readOnly: true);
-            Away = Share("link.away", value => value is bool on && (!on || RelayRoom.TryUrl(Settings.RelayUrl, out _)), () => Settings.Away, value =>
+            Away = Share("link.away", value => value is bool, () => Settings.Away, value =>
             {
                 Settings.Away = (bool)value;
                 Settings.Save();
-                ApplyRelaySettings();
+                ApplyAwaySettings();
             });
-            RelayAddress = Share("link.relayUrl", value => value is string url && (url == Duet.Settings.DefaultRelayUrl || RelayRoom.TryUrl(url, out _)), () => Settings.RelayUrl, value =>
+            AwayAddress = Share("link.awayAddress", value => value is string address && AwayEndpoints.Normalize(address) != null, () => Settings.AwayAddress, value =>
             {
-                Settings.RelayUrl = RelayRoom.TryUrl((string)value, out var url) ? url.AbsoluteUri.TrimEnd('/') : Duet.Settings.DefaultRelayUrl;
-                if (!RelayRoom.TryUrl(Settings.RelayUrl, out _)) Settings.Away = false;
+                Settings.AwayAddress = AwayEndpoints.Normalize((string)value);
                 Settings.Save();
-                ApplyRelaySettings();
+                UpdateAwayEndpoints();
             });
             State = IdleState;
         }
-
-        bool WaitsForPhoneInRelay => Phone != null && Phone.Disconnected && DisconnectedHere == false && State == LinkState.Disconnected;
 
         LinkState IdleState => Phone == null ? LinkState.NotPaired : Phone.Disconnected ? LinkState.Disconnected : LinkState.Searching;
 
@@ -222,17 +217,6 @@ namespace Duet
 
         void PublishSettings() => Send(SettingsMessage());
 
-        void ApplyRelaySettings()
-        {
-            if (OverRelay && (!Settings.Away || !RelayRoom.TryUrl(Settings.RelayUrl, out var url) || !url.Equals(Route.RelayUrl)))
-            {
-                var previous = session;
-                OnClosed(previous, "Away settings changed");
-                previous.Finish(SettingsMessage(), "Away settings changed");
-            }
-            ResetRelayBackoff();
-        }
-
         public void SettingChanged()
         {
             PublishSettings();
@@ -243,7 +227,7 @@ namespace Duet
 
         public bool Send(Dictionary<string, object> message)
         {
-            if (OverRelay && (message.Str("t") == "pair" || message.Str("t") == "discover" || message.Str("t") == "clipboardImage")) return false;
+            if (OverAway && (message.Str("t") == "pair" || message.Str("t") == "discover")) return false;
             return session?.Send(message) ?? false;
         }
 
@@ -275,31 +259,7 @@ namespace Duet
         {
             var firstLine = Json.Message("pcScreen", "pcId", trust.PcId, "token", Phone.Token);
             foreach (var parameter in parameters) firstLine[parameter.Key] = parameter.Value;
-            var route = session.Route;
-            if (route.Kind == RouteKind.Relay)
-            {
-                var forward = ended;
-                ended = reason =>
-                {
-                    OnUi(() =>
-                    {
-                        if (outgoingPipe != stream) return;
-                        outgoingPipe = null;
-                        outgoingPipeRoom = null;
-                    });
-                    forward(reason);
-                };
-                var room = RelayRoom.NewPipe();
-                if (!session.Send(Json.Message("relayPipe", "room", room, "stream", "pcScreen")))
-                {
-                    ended("connection-lost");
-                    return;
-                }
-                outgoingPipeRoom = room;
-                outgoingPipe = stream;
-                route = Route.Relay(route.RelayUrl, room);
-            }
-            stream.Start(firstLine, route, Phone.Fingerprint, ready, input, ended);
+            stream.Start(firstLine, ChannelOpener(session, Phone.Fingerprint, "pcScreen", false), ready, input, ended);
         }
 
         public StreamChannel OpenStream(string kind, Dictionary<string, object> parameters, IStreamReceiver receiver)
@@ -308,15 +268,31 @@ namespace Duet
             foreach (var parameter in parameters) firstLine[parameter.Key] = parameter.Value;
             streams.RemoveAll(stream => stream.HasEnded);
             var route = IsConnected ? Route : null;
-            string room = null;
-            if (route?.Kind == RouteKind.Relay && RelayRoom.AllowsStream(kind))
-            {
-                room = RelayRoom.NewPipe();
-                route = session.Send(Json.Message("relayPipe", "room", room, "stream", kind)) ? Route.Relay(route.RelayUrl, room) : null;
-            }
-            var opened = new StreamChannel(kind, firstLine, route, Phone?.Fingerprint, receiver, room);
+            if (route?.Kind == RouteKind.Away && (kind == "screen" || kind == "camera")) CapAwayVideo(firstLine);
+            var opened = new StreamChannel(kind, firstLine, route, ChannelOpener(session, Phone?.Fingerprint, kind, false), receiver);
             streams.Add(opened);
             return opened;
+        }
+
+        Func<CancellationToken, TlsChannel> ChannelOpener(PhoneSession source, string fingerprint, string kind, bool transfer)
+        {
+            return stop => source.Route.Kind == RouteKind.Away
+                ? OpenAwayPipe(source, kind, fingerprint, stop)
+                : TlsChannel.Open(source.Route, transfer ? Route.TransferService : Route.SessionService, fingerprint, transfer ? 10000 : 4000, stop);
+        }
+
+        public Func<TlsChannel> TransferOpener(PairedPhone phone, string kind, CancellationToken stop = default(CancellationToken))
+        {
+            var source = session;
+            if (Phone != phone || source == null || !IsConnected || source.IsClosed) throw new IOException("The phone is not connected");
+            var open = ChannelOpener(source, phone.Fingerprint, kind, true);
+            return () =>
+            {
+                var channel = open(stop);
+                channel.Stream.ReadTimeout = 30000;
+                channel.Stream.WriteTimeout = 30000;
+                return channel;
+            };
         }
 
         void CloseStreams(string reason)
@@ -337,12 +313,28 @@ namespace Duet
             discovery.Start();
             bluetooth.Start();
             NetworkChange.NetworkAddressChanged += NetworkChanged;
+            started = true;
+            ApplyAwaySettings();
             reconnect.Start();
         }
 
-        void NetworkChanged(object sender, EventArgs args) => OnUi(ResetReconnectBackoff);
+        void NetworkChanged(object sender, EventArgs args) => OnUi(RefreshAfterNetworkChange);
 
-        void Notify() => Changed?.Invoke();
+        void RefreshAfterNetworkChange()
+        {
+            if (!started) return;
+            ResetBluetoothBackoff();
+            refreshMappingAt = DateTime.MinValue;
+            ApplyAwaySettings();
+            RefreshMapping();
+            Notify();
+        }
+
+        void Notify()
+        {
+            SyncAwayKey();
+            Changed?.Invoke();
+        }
 
         void Warn(string title, string text)
         {
@@ -400,6 +392,7 @@ namespace Duet
             Failure = null;
             HadSession = false;
             trust.Forget(phoneId);
+            SyncAwayKey();
             BankingSafe.ClearReport();
             CloseStreams("forgotten");
             Forgotten?.Invoke();
@@ -414,7 +407,7 @@ namespace Duet
 
         void OnAnnounce(Announce announce)
         {
-            if (announce.Route.Kind == RouteKind.Relay || (announce.Route.Kind == RouteKind.Bluetooth ? !AllowsBluetooth : !AllowsWiFi)) return;
+            if (announce.Route.Kind == RouteKind.Away || (announce.Route.Kind == RouteKind.Bluetooth ? !AllowsBluetooth : !AllowsWiFi)) return;
             if (!found.TryGetValue(announce.Id, out var entry)) found[announce.Id] = entry = new FoundPhone();
             var previous = announce.Route.Kind == RouteKind.Bluetooth ? entry.Bluetooth : entry.WiFi;
             var known = previous != null && previous.Route.Equals(announce.Route) && previous.Name == announce.Name;
@@ -465,11 +458,11 @@ namespace Duet
 
         bool CanMoveTo(RouteKind kind) =>
             (nextSession == null || kind == RouteKind.WiFi && nextSession.Route.Kind == RouteKind.Bluetooth)
-            && (OverRelay && kind != RouteKind.Relay && (State == LinkState.Connected || State == LinkState.Connecting)
+            && (OverAway && kind != RouteKind.Away && (State == LinkState.Connected || State == LinkState.Connecting)
                 || OverBluetooth && kind == RouteKind.WiFi && Settings.ConnectOver == ConnectOver.Auto
                 && State == LinkState.Connected && !RouteHeld && DateTime.UtcNow >= noMoveBefore);
 
-        void UpdateProbing() => discovery.Probing = AllowsWiFi && (session == null || AddingPhone || OverRelay || (OverBluetooth && Settings.ConnectOver == ConnectOver.Auto));
+        void UpdateProbing() => discovery.Probing = AllowsWiFi && (session == null || AddingPhone || OverAway || (OverBluetooth && Settings.ConnectOver == ConnectOver.Auto));
 
         void TryDirectReconnect()
         {
@@ -514,7 +507,7 @@ namespace Duet
         void TryBluetooth()
         {
             var now = DateTime.UtcNow;
-            if (session != null || (State != LinkState.Searching && State != LinkState.Connecting && !WaitsForPhoneInRelay)) searchingSince = now;
+            if (session != null || (State != LinkState.Searching && State != LinkState.Connecting)) searchingSince = now;
             if (!AllowsBluetooth || bluetooth.State != BluetoothRadio.On) return;
             if (AddingPhone && now >= nextNearbyProbe) ProbeNearbyOverBluetooth();
             else if (Phone != null && now >= nextBluetoothAttempt)
@@ -523,46 +516,6 @@ namespace Duet
                     && (Settings.ConnectOver == ConnectOver.Bluetooth || now - searchingSince >= TimeSpan.FromSeconds(6))))) ConnectOverBluetooth();
                 else if (State == LinkState.Disconnected) PollOverBluetooth();
             }
-        }
-
-        void TryRelay()
-        {
-            var now = DateTime.UtcNow;
-            if (relayAttempt != null || session != null || connecting || Phone == null || (Phone.Disconnected ? !WaitsForPhoneInRelay : State != LinkState.Searching) || !Settings.Away
-                || !RelayRoom.TryUrl(Settings.RelayUrl, out var url) || now < nextRelayAttempt
-                || now - searchingSince < TimeSpan.FromSeconds(AllowsBluetooth && bluetooth.State == BluetoothRadio.On ? 12 : 6)) return;
-            var phone = Phone;
-            var route = Route.Relay(url, RelayRoom.Control(phone.Token));
-            var attempt = relayAttempt = new CancellationTokenSource();
-            var epoch = linkEpoch;
-            Task.Run(() => TlsChannel.Open(route, Route.SessionService, phone.Fingerprint, 4000, attempt.Token)).ContinueWith(opened => OnUi(() =>
-            {
-                relayAttempt = null;
-                var cancelled = attempt.IsCancellationRequested;
-                attempt.Dispose();
-                if (!cancelled) OnOpened(opened, route, phone, epoch, false, false);
-                else if (opened.IsFaulted) _ = opened.Exception;
-                else opened.Result.Dispose();
-            }));
-        }
-
-        void ResetReconnectBackoff()
-        {
-            ResetBluetoothBackoff();
-            ResetRelayBackoff();
-        }
-
-        void ResetRelayBackoff()
-        {
-            relayAttempt?.Cancel();
-            relayBackoff = TimeSpan.Zero;
-            nextRelayAttempt = DateTime.MinValue;
-        }
-
-        void BackOffRelay()
-        {
-            relayBackoff = TimeSpan.FromSeconds(relayBackoff == TimeSpan.Zero ? 15 : Math.Min(120, relayBackoff.TotalSeconds * 2));
-            nextRelayAttempt = DateTime.UtcNow + relayBackoff;
         }
 
         public void ResetBluetoothBackoff()
@@ -712,7 +665,7 @@ namespace Duet
 
         void OnOpened(Task<TlsChannel> opened, Route route, PairedPhone phone, int epoch, bool overBluetooth, bool phoneResumed)
         {
-            if (!overBluetooth && route.Kind != RouteKind.Relay) connecting = false;
+            if (!overBluetooth && route.Kind != RouteKind.Away) connecting = false;
             if (epoch != linkEpoch)
             {
                 if (opened.IsFaulted) _ = opened.Exception;
@@ -724,7 +677,6 @@ namespace Duet
                 var error = opened.Exception.GetBaseException();
                 Log.Write("connect " + (route?.ToString() ?? "over Bluetooth") + ": " + Log.Describe(error));
                 if (overBluetooth) BackOffBluetooth();
-                else if (route.Kind == RouteKind.Relay) BackOffRelay();
                 else if (OverBluetooth) noMoveBefore = DateTime.UtcNow.AddSeconds(60);
                 if (session == null && route != null && route.Equals(lastAnnounced))
                     Failure = error is AuthenticationException ? "wrong-pairing" : (error as SocketException ?? error.InnerException as SocketException)?.SocketErrorCode == SocketError.ConnectionRefused ? "refused" : "no-answer";
@@ -739,7 +691,7 @@ namespace Duet
             }
             var channel = opened.Result;
             if ((session != null && !CanMoveTo(channel.Route.Kind)) || Phone == null || Phone.Id != phone.Id || State == LinkState.Pairing
-                || (Phone.Disconnected && !phoneResumed && !(channel.Route.Kind == RouteKind.Relay && DisconnectedHere == false))
+                || (Phone.Disconnected && !phoneResumed && !(channel.Route.Kind == RouteKind.Away && DisconnectedHere == false))
                 || (channel.Route.Kind == RouteKind.Bluetooth && !AllowsBluetooth) || (channel.Route.Kind == RouteKind.WiFi && !AllowsWiFi))
             {
                 channel.Dispose();
@@ -748,16 +700,15 @@ namespace Duet
                 return;
             }
             var opening = new PhoneSession(channel);
-            var openingRelay = session == null && channel.Route.Kind == RouteKind.Relay && !Phone.Disconnected;
-            if (openingRelay) State = LinkState.Connecting;
+            var openingAway = session == null && channel.Route.Kind == RouteKind.Away && !Phone.Disconnected;
+            if (openingAway) State = LinkState.Connecting;
             Attach(opening);
             opening.Send(Json.Message("hello", "v", 1, "pcId", trust.PcId, "pcName", Environment.MachineName, "token", phone.Token, "app", AppInfo.Version, "resume", !phoneResumed && resumeRequested));
-            if (openingRelay) Notify();
+            if (openingAway) Notify();
         }
 
         internal void Attach(PhoneSession newSession)
         {
-            if (newSession.Route.Kind != RouteKind.Relay) relayAttempt?.Cancel();
             if (session == null) session = newSession;
             else
             {
@@ -774,6 +725,7 @@ namespace Duet
                     session = newSession;
                     nextSession = null;
                     CloseStreams("session-ended");
+                    CloseAwayPipes(previous);
                     previous?.Close("moved to " + newSession.Route.Kind);
                     UpdateProbing();
                 }
@@ -795,7 +747,6 @@ namespace Duet
 
         void Detach(string reason, Dictionary<string, object> lastMessage = null)
         {
-            relayAttempt?.Cancel();
             var moving = nextSession;
             nextSession = null;
             if (lastMessage == null) moving?.Close(reason);
@@ -811,9 +762,9 @@ namespace Duet
         {
             if (session != closedSession) return;
             if (State == LinkState.Connected) searchingSince = DateTime.UtcNow;
-            if (closedSession.Route.Kind == RouteKind.Relay) BackOffRelay();
             Log.Write("session closed: " + reason);
             CloseStreams("session-ended");
+            CloseAwayPipes(closedSession);
             session = nextSession;
             nextSession = null;
             var wasPairing = State == LinkState.Pairing;
@@ -832,6 +783,7 @@ namespace Duet
         {
             var type = message.Str("t");
             if (State == LinkState.Pairing && type != "pairNonce" && type != "paired" && type != "rejected") return;
+            if (from.Route.Kind == RouteKind.Away && (type == "pair" || type == "discover")) return;
             if (type == null || !handlers.TryGetValue(type, out var handler)) return;
             try
             {
@@ -850,7 +802,7 @@ namespace Duet
             phone.Model = Announce.Clean(message.Str("model")) ?? phone.Model;
             phone.Manufacturer = Announce.Clean(message.Str("manufacturer")) ?? phone.Manufacturer;
             if (OverBluetooth) phone.BluetoothAddress = session.Route.BluetoothAddress;
-            else if (!OverRelay)
+            else if (!OverAway)
             {
                 phone.Host = session.Route.Host.ToString();
                 phone.Port = session.Route.Port;
@@ -865,9 +817,9 @@ namespace Duet
             Failure = null;
             HadSession = true;
             ResetBluetoothBackoff();
-            ResetRelayBackoff();
             State = LinkState.Connected;
             ConnectionProblem = null;
+            PublishAwayEndpoints();
             Connected?.Invoke();
             PublishSettings();
             Notify();
@@ -900,7 +852,7 @@ namespace Duet
             Failure = null;
             lastDirectAttempt = DateTime.MinValue;
             searchingSince = DateTime.UtcNow;
-            ResetReconnectBackoff();
+            ResetBluetoothBackoff();
             SetDisconnected(false);
             if (AllowsWiFi) discovery.ProbeNow();
             TryDirectReconnect();
@@ -943,7 +895,6 @@ namespace Duet
 
         void PhoneForgotThisPc()
         {
-            relayAttempt?.Cancel();
             var name = Phone?.Name;
             ForgetPhone(Phone.Id);
             Warn("Pair again", name + " no longer knows this PC. Pair it again from Duet.");
@@ -952,7 +903,7 @@ namespace Duet
         public void StartPairing(FoundPhone nearby)
         {
             var announce = nearby.Preferred;
-            if (announce.Route.Kind == RouteKind.Relay) return;
+            if (announce.Route.Kind == RouteKind.Away) return;
             SessionEnding?.Invoke();
             ConnectionProblem = null;
             linkEpoch++;
@@ -1068,21 +1019,28 @@ namespace Duet
                 SessionEnding?.Invoke();
                 Detach("connect over changed to " + Settings.ConnectOver);
             }
+            ApplyAwaySettings();
             Notify();
         }
 
         public void Shutdown()
         {
+            if (shutDown) return;
+            shutDown = true;
+            started = false;
             reconnect.Stop();
+            StopAway();
             NetworkChange.NetworkAddressChanged -= NetworkChanged;
-            relayAttempt?.Cancel();
             foreach (var feature in features) feature.Shutdown();
+            CloseStreams("Duet quit");
             var ending = session;
+            CloseAwayPipes(ending);
             ending?.CloseAfterFlush("Duet quit", 500);
             nextSession?.Close("Duet quit");
             ending?.WaitClosed(600);
             discovery.Dispose();
             Adb.StopServer();
+            mapWork.Wait(TimeSpan.FromSeconds(5));
         }
     }
 }

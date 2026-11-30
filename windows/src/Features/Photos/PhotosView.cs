@@ -160,11 +160,6 @@ namespace Duet
 
         public override void Render()
         {
-            if (!RequireLocal())
-            {
-                preview.Select(null);
-                return;
-            }
             var width = Find<ListBox>("Grid").ActualWidth - 10;
             var columns = width < MinimumTile ? 3 : Math.Max(2, (int)((width + Gap) / (MinimumTile + Gap)));
             var size = width < MinimumTile ? MinimumTile : Math.Floor((width - Gap * (columns - 1)) / columns - Gap / columns);

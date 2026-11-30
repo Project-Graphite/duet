@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.core.link
 
 import com.projectgraphite.duet.core.protocol.DuetJson
+import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.protocol.Rejected
 import com.projectgraphite.duet.core.protocol.StreamPending
 import com.projectgraphite.duet.core.protocol.parseMessage
@@ -14,7 +15,10 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicReference
 
-class Stream(input: InputStream, output: OutputStream, private val connection: Closeable, private val receiving: Boolean = false) {
+class Stream(
+    input: InputStream, output: OutputStream, private val connection: Closeable,
+    private val receiving: Boolean = false, val route: RouteKind = RouteKind.WiFi,
+) {
     private val input = DataInputStream(input)
     private val output = DataOutputStream(output)
     private val cause = AtomicReference<String?>(null)

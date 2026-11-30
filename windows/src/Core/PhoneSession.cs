@@ -34,12 +34,12 @@ namespace Duet
         public Route Route => channel.Route;
         public byte[] Certificate => channel.Certificate;
         public string Fingerprint => channel.Fingerprint;
-        TimeSpan PingEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Relay ? 45 : 5);
-        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.Kind == RouteKind.Relay ? 105 : Route.Kind == RouteKind.Bluetooth ? 30 : 15);
+        TimeSpan PingEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 45 : 5);
+        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 105 : Route.Kind == RouteKind.Bluetooth ? 30 : 15);
 
         public void Start()
         {
-            var checkEvery = Route.Kind == RouteKind.Relay ? TimeSpan.FromSeconds(1) : PingEvery;
+            var checkEvery = Route.Kind == RouteKind.Away ? TimeSpan.FromSeconds(1) : PingEvery;
             nextPingTicks = (DateTime.UtcNow + PingEvery).Ticks;
             pinger = new Timer(_ => Ping(), null, checkEvery, checkEvery);
             new Thread(ReadLoop) { IsBackground = true, Name = "phone session" }.Start();
@@ -87,7 +87,7 @@ namespace Duet
                 return;
             }
             var due = Interlocked.Read(ref nextPingTicks);
-            if (Route.Kind != RouteKind.Relay || (now.Ticks >= due && Interlocked.CompareExchange(ref nextPingTicks, (now + PingEvery).Ticks, due) == due))
+            if (Route.Kind != RouteKind.Away || (now.Ticks >= due && Interlocked.CompareExchange(ref nextPingTicks, (now + PingEvery).Ticks, due) == due))
                 Send(Json.Message("ping"));
         }
 
