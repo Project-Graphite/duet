@@ -83,7 +83,7 @@ namespace Duet
         <ListBox x:Name='HistoryList' Style='{DynamicResource List}' ItemTemplate='{StaticResource CallRow}' MaxHeight='360' AutomationProperties.Name='Recent calls'/>
       </StackPanel>
     </Border>
-  </Grid>", "DialButton");
+  </Grid>", "DialButton", wide: true);
 
         const double NarrowWidth = 640;
 

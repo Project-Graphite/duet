@@ -11,6 +11,8 @@ namespace Duet
 {
     sealed class PreviewPane : Border
     {
+        public const double MinimumWidth = 360;
+
         readonly PhoneLink link;
         readonly Grid split;
         readonly FrameworkElement list;
@@ -33,6 +35,8 @@ namespace Duet
         long pendingSize;
         bool shown;
         bool fullPicture;
+        bool expanded;
+        readonly Button expand = new Button { VerticalAlignment = VerticalAlignment.Center };
 
         public PreviewPane(PhoneLink link, Grid split, FrameworkElement list, Action restoreFocus, FrameworkElement actions = null, Panel bar = null)
         {
@@ -69,9 +73,14 @@ namespace Duet
                 approvedSize = pendingSize;
                 Load(fullPicture);
             };
+            expand.SetResourceReference(StyleProperty, "IconButton");
+            expand.Click += (s, e) => Expand(!expanded);
+            Expand(false);
             var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
             DockPanel.SetDock(close, Dock.Right);
+            DockPanel.SetDock(expand, Dock.Right);
             header.Children.Add(close);
+            header.Children.Add(expand);
             header.Children.Add(title);
             var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
             foreach (var button in new[] { download, cancel }) buttons.Children.Add(button);
@@ -92,6 +101,7 @@ namespace Duet
         }
 
         public bool IsOpen => shown && file != null;
+        public bool IsExpanded => expanded;
         public bool HidesList => list.Visibility == Visibility.Collapsed;
         public PreviewKind Kind { get; private set; }
         public bool Downloading => loading != null;
@@ -115,14 +125,14 @@ namespace Duet
         void ArrangePanes()
         {
             var narrow = split.ActualWidth > 0 && split.ActualWidth < 720;
-            var hideList = IsOpen && narrow;
+            var hideList = IsOpen && (narrow || expanded);
             var moveFocus = hideList && list.IsKeyboardFocusWithin;
             Visibility = IsOpen ? Visibility.Visible : Visibility.Collapsed;
             if (moveFocus) Focus();
             list.Visibility = hideList ? Visibility.Collapsed : Visibility.Visible;
-            split.ColumnDefinitions[0].Width = IsOpen && narrow ? new GridLength(0) : new GridLength(IsOpen ? 1.2 : 1, GridUnitType.Star);
-            split.ColumnDefinitions[1].Width = IsOpen ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            Margin = new Thickness(narrow ? 0 : 12, 0, 0, 0);
+            split.ColumnDefinitions[0].Width = hideList ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            split.ColumnDefinitions[1].Width = !IsOpen ? new GridLength(0) : hideList ? new GridLength(1, GridUnitType.Star) : new GridLength(Math.Max(MinimumWidth, split.ActualWidth * .4));
+            Margin = new Thickness(hideList ? 0 : 12, 0, 0, 0);
             var home = IsOpen ? actionSlot : bar;
             if (actions != null && actions.Parent != home)
             {
@@ -142,6 +152,7 @@ namespace Duet
             pendingSize = 0;
             fullPicture = false;
             shown = next != null;
+            if (next == null) Expand(false);
             ArrangePanes();
             if (returnFocus) restoreFocus();
             if (IsOpen)
@@ -170,7 +181,8 @@ namespace Duet
             if (Keyboard.Modifiers != ModifierKeys.None) return false;
             if (e.Key == Key.Escape && IsOpen)
             {
-                Close();
+                if (expanded) Expand(false);
+                else Close();
                 restoreFocus();
                 return true;
             }
@@ -189,8 +201,18 @@ namespace Duet
         public void Close()
         {
             shown = false;
+            Expand(false);
             ClearContent();
             ArrangePanes();
+        }
+
+        void Expand(bool on)
+        {
+            expanded = on;
+            Design.SetGlyph(expand, Geometry.Parse(on ? "M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5" : "M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5"));
+            expand.ToolTip = on ? "Back to the list" : "Expand preview";
+            AutomationProperties.SetName(expand, (string)expand.ToolTip);
+            if (IsOpen) ArrangePanes();
         }
 
         void StopLoading()
@@ -277,10 +299,10 @@ namespace Duet
                             else body.Content = new PreviewPicture(image, () =>
                             {
                                 if (thumbnail && loading == null && !fullPicture) Load(true);
-                            });
+                            }, () => Expand(true));
                             break;
                         case PreviewKind.Media:
-                            player = new PreviewPlayer(path, () => ShowStatus("This PC cannot play this file"));
+                            player = new PreviewPlayer(path, () => ShowStatus("This PC cannot play this file"), () => Expand(true), chosen.Poster?.Invoke());
                             body.Content = player;
                             break;
                         case PreviewKind.Pdf:

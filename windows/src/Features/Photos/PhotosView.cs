@@ -58,7 +58,10 @@ namespace Duet
     </WrapPanel>
   </Grid>
   </Grid>
-</DockPanel>");
+</DockPanel>", wide: true);
+
+        internal int Columns => builtColumns;
+        internal double TileSize => builtSize;
 
         const double Gap = 6;
         const double MinimumTile = 150;

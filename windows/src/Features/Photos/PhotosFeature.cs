@@ -302,7 +302,7 @@ namespace Duet
             return new PreviewFile
             {
                 Key = "photos|" + photo.Id + "|" + photo.Stamp, Name = photo.Name, Kind = photo.IsVideo ? PreviewKind.Media : PreviewKind.Picture,
-                Extension = extension, Size = photo.Size, Modified = photo.Time, HasThumbnail = !photo.IsVideo,
+                Extension = extension, Size = photo.Size, Modified = photo.Time, HasThumbnail = !photo.IsVideo, Poster = photo.IsVideo ? () => Preview(photo).Cached(Link.Phone?.Id, true) is string cached ? Images.Decode(cached, 256) : null : (Func<Task<ImageSource>>)null,
                 Request = thumbnail => Json.Message("mediaGet", "id", photo.Id, "variant", thumbnail ? "thumb" : "full"),
                 FindExisting = (id, thumbnail) => DiskCache.Find(id, Bucket, (thumbnail ? "thumb/" : "full/") + photo.Id + "|" + photo.Stamp, thumbnail ? ".jpg" : extension)
             };

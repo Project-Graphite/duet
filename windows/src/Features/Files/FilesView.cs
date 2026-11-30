@@ -72,7 +72,7 @@ namespace Duet
   </DockPanel>
 </Border>
 </Grid>", "ChooseButton", ViewFrame.SettingRow("Received files", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Content='Open folder'/>", true)
-            + "<TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' Margin='0,0,0,12' TextWrapping='Wrap'/>", "Files settings");
+            + "<TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' Margin='0,0,0,12' TextWrapping='Wrap'/>", "Files settings", wide: true);
 
         readonly StorageBrowser storage;
         readonly ListBox list;

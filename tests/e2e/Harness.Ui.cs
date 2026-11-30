@@ -56,7 +56,7 @@ namespace Duet.E2E
 
         void ShowRail(MainWindow window, double width)
         {
-            window.ShowRailLabels(width);
+            window.ShowRailLabels(width / Design.Zoom.ScaleX);
             Remeasure((DependencyObject)Root(window).FindName("Rail"));
         }
 
@@ -72,14 +72,14 @@ namespace Duet.E2E
             ShowRail(window, width);
             root.Measure(new Size(width, minHeight));
             root.Arrange(new Rect(0, 0, width, minHeight));
-            root.UpdateLayout();
+            for (var pass = 0; pass < 6; pass++) root.UpdateLayout();
             var host = (FrameworkElement)root.FindName("PageHost");
             var page = CurrentPage(window);
             page.Measure(new Size(host.ActualWidth, double.PositiveInfinity));
-            var height = Math.Max(minHeight, Math.Ceiling(host.TranslatePoint(new Point(0, 0), root).Y + page.DesiredSize.Height + 32));
+            var height = Math.Max(minHeight, Math.Ceiling(host.TranslatePoint(new Point(0, 0), root).Y + (page.DesiredSize.Height + 32) * Design.Zoom.ScaleY));
             root.Measure(new Size(width, height));
             root.Arrange(new Rect(0, 0, width, height));
-            root.UpdateLayout();
+            for (var pass = 0; pass < 6; pass++) root.UpdateLayout();
             Expect(bindingErrors.Seen.Count == 0, "no binding errors while rendering " + name + ", got " + string.Join(" | ", bindingErrors.Seen));
             if (renders == null) return;
             var bitmap = new RenderTargetBitmap((int)width, (int)height, 96, 96, PixelFormats.Pbgra32);

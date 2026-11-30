@@ -19,7 +19,7 @@ namespace Duet.E2E
             public readonly List<string> Conditions = new List<string>();
         }
 
-        static readonly double[] LayoutWidths = { 760, 1024, 1366, 1920 };
+        static readonly double[] LayoutWidths = { 760, 1024, 1366, 1920, 2560, 3840 };
         static readonly double[] LayoutScales = { 1, 1.5, 2 };
 
         readonly List<LayoutFailure> layoutFailures = new List<LayoutFailure>();

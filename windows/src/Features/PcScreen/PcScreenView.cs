@@ -56,7 +56,7 @@ namespace Duet
         {
             var button = new Button { Content = "Stop sharing", Margin = new Thickness(12, 0, 0, 0), Padding = new Thickness(8, 4, 8, 4) };
             button.Click += (s, e) => stop();
-            var panel = new DockPanel { Margin = new Thickness(12) };
+            var panel = new DockPanel { Margin = new Thickness(12), LayoutTransform = Design.Zoom };
             DockPanel.SetDock(button, Dock.Right);
             panel.Children.Add(button);
             panel.Children.Add(new TextBlock { Text = phone + " is viewing this PC", VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 300 });

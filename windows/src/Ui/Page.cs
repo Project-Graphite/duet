@@ -42,7 +42,7 @@ namespace Duet
             Link.Changed -= Refresh;
             Design.ThemeChanged -= Refresh;
             foreach (var feature in watched) feature.Changed -= Refresh;
-            if (scroller != null) scroller.SizeChanged -= ScrollerResized;
+            if (scroller != null) scroller.ScrollChanged -= ScrollerResized;
             scroller = null;
             Hidden();
         }
@@ -58,12 +58,15 @@ namespace Duet
             if (scroller == null)
             {
                 for (DependencyObject up = VisualTreeHelper.GetParent(this); up != null && scroller == null; up = VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
-                if (scroller != null) scroller.SizeChanged += ScrollerResized;
+                if (scroller != null) scroller.ScrollChanged += ScrollerResized;
             }
             if (scroller != null) filled.Height = Math.Max(360, scroller.ViewportHeight - filled.TranslatePoint(new Point(), (UIElement)scroller.Content).Y);
         }
 
-        void ScrollerResized(object sender, SizeChangedEventArgs e) => Fit();
+        void ScrollerResized(object sender, ScrollChangedEventArgs e)
+        {
+            if (e.ViewportHeightChange != 0) Fit();
+        }
 
         public void Refresh()
         {

@@ -10,6 +10,14 @@ namespace Duet
     partial class Settings
     {
         public string Theme = "dark";
+        public int InterfaceSize = 100;
+
+        public void UseInterfaceSize(int percent)
+        {
+            InterfaceSize = percent;
+            Save();
+            Design.UseInterfaceSize(percent);
+        }
     }
 
     sealed class SettingsPage : Page
@@ -19,6 +27,7 @@ namespace Duet
         static readonly string Layout = ViewFrame.Xaml("Settings", @"
   <TextBlock Style='{DynamicResource Section}' Text='This PC' Margin='20,0,0,8'/>"
             + ViewFrame.Sheet(ViewFrame.SettingRow("Appearance", ViewFrame.Segments("ThemeOptions"))
+            + ViewFrame.SettingRow("Interface size", ViewFrame.Segments("InterfaceOptions"))
             + ViewFrame.SwitchRow("StartupSwitch", "Start Duet when I sign in") + @"
       <StackPanel x:Name='SectionsHost'/>") + @"
   <TextBlock Style='{DynamicResource Section}' Text='Paired phone'/>"
@@ -111,6 +120,10 @@ namespace Duet
                 settings.Save();
                 Design.Use(settings.Theme);
             });
+            Options("InterfaceOptions", "Interface size", Design.InterfaceSizes.Select(size => Tuple.Create(size + "%", size)).ToArray(), settings.InterfaceSize, value =>
+            {
+                if (value != settings.InterfaceSize) settings.UseInterfaceSize(value);
+            });
             Toggle("LockSwitch", link.StopOnLock);
             var address = Find<TextBox>("AwayAddress");
             address.Text = shownAway = settings.AwayAddress ?? "";
@@ -165,11 +178,13 @@ namespace Duet
 
         protected override void Shown()
         {
+            Design.InterfaceSizeChanged += Refresh;
             foreach (var page in hosted) page.Attach();
         }
 
         protected override void Hidden()
         {
+            Design.InterfaceSizeChanged -= Refresh;
             Confirming(false);
             foreach (var page in hosted) page.Detach();
         }
@@ -179,6 +194,8 @@ namespace Duet
             var phone = Link.Phone;
             var settings = Link.Settings;
             var radio = Link.BluetoothRadio;
+            var interfaceOptions = Find<Panel>("InterfaceOptions").Children;
+            for (var index = 0; index < interfaceOptions.Count; index++) ((RadioButton)interfaceOptions[index]).IsChecked = Design.InterfaceSizes[index] == settings.InterfaceSize;
             foreach (var item in popupSwitches) item.Item2.IsChecked = Popups.Allows(settings, item.Item1);
             Find<Button>("PopupsOffButton").IsEnabled = !Popups.AllOff(settings);
             Find<Expander>("PopupsDisclosure").Tag = popupSwitches.Count(item => item.Item2.IsChecked == true) + " of " + popupSwitches.Count + " on";

@@ -22,7 +22,7 @@ namespace Duet
       <Border Style='{DynamicResource Skeleton}' Margin='0'/>
     </StackPanel></Border>
   </StackPanel>
-  <StackPanel x:Name='Groups'/>");
+  <duet:SectionFlow x:Name='Groups'/>");
 
         readonly InfoFeature info;
 
@@ -55,7 +55,7 @@ namespace Duet
             var phone = info.Phone;
             ShowEmpty(phone == null && !Link.IsConnected ? "Connect your phone to see its details" : null, null, "Phone");
             Show("Loading", phone == null);
-            var groups = Find<StackPanel>("Groups");
+            var groups = Find<Panel>("Groups");
             groups.Children.Clear();
             if (phone == null) return;
             var battery = Part(phone, "battery");

@@ -13,7 +13,7 @@ namespace Duet
         readonly TranslateTransform pan = new TranslateTransform();
         Point origin;
 
-        public PreviewPicture(ImageSource source, Action zoomed)
+        public PreviewPicture(ImageSource source, Action zoomed, Action expand)
         {
             ClipToBounds = true;
             Background = Brushes.Transparent;
@@ -29,7 +29,7 @@ namespace Duet
             };
             MouseLeftButtonDown += (s, e) =>
             {
-                if (e.ClickCount == 2) Zoom(scale.ScaleX > 1 ? 1 : 2, zoomed);
+                if (e.ClickCount == 2) expand();
                 if (scale.ScaleX > 1)
                 {
                     origin = e.GetPosition(this);

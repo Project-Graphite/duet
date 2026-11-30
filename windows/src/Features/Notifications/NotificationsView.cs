@@ -29,6 +29,7 @@ namespace Duet
 </ItemsControl>";
 
         static readonly string Layout = ViewFrame.Xaml("Notifications", @"
+  <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth='960'/></Grid.ColumnDefinitions><StackPanel>
   <TextBlock x:Name='CountText' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
   <ListBox x:Name='NotificationList' Style='{DynamicResource List}' MaxHeight='560' AutomationProperties.Name='Notifications'>
     <ListBox.ItemTemplate>
@@ -55,14 +56,15 @@ namespace Duet
         </DataTemplate.Triggers>
       </DataTemplate>
     </ListBox.ItemTemplate>
-  </ListBox>", "ClearButton",
+  </ListBox>
+  </StackPanel></Grid>", "ClearButton",
             ViewFrame.SwitchRow("NotificationsSwitch", "Show the phone&apos;s notifications on this PC") + @"
   <Expander Style='{DynamicResource Disclosure}' Header='Per app' Margin='0,8,0,8'>
     <StackPanel>
       <TextBlock Style='{DynamicResource Muted}' Text='Off hides an app. Feed lists it here. Banner also shows a Windows pop-up, but only while Notification banners are on in Settings. An app appears here once it sends one.'/>
       <StackPanel x:Name='AppFilters' Margin='0,6,0,0'/>
     </StackPanel>
-  </Expander>", "Notifications settings");
+  </Expander>", "Notifications settings", wide: true);
 
         readonly NotificationsFeature notifications;
         readonly Dictionary<string, Action> filterRows = new Dictionary<string, Action>();
