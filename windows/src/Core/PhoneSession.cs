@@ -13,6 +13,8 @@ namespace Duet
         readonly TlsChannel channel;
         readonly BlockingCollection<byte[]> outbox = new BlockingCollection<byte[]>();
         Timer pinger;
+        Timer flushDeadline;
+        readonly ManualResetEventSlim closedSignal = new ManualResetEventSlim();
         int closed;
         string finishReason;
         long nextPingTicks;
@@ -120,18 +122,27 @@ namespace Duet
             }
         }
 
-        public void Drain(int timeoutMs)
+        public void CloseAfterFlush(string reason, int timeoutMs)
         {
-            var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-            while (!IsClosed && outbox.Count > 0 && DateTime.UtcNow < deadline) Thread.Sleep(10);
+            lock (outbox)
+            {
+                if (outbox.IsAddingCompleted) return;
+                finishReason = reason;
+                outbox.CompleteAdding();
+            }
+            flushDeadline = new Timer(_ => Close(reason), null, timeoutMs, Timeout.Infinite);
         }
+
+        public bool WaitClosed(int timeoutMs) => closedSignal.Wait(timeoutMs);
 
         public void Close(string reason)
         {
             if (Interlocked.Exchange(ref closed, 1) == 1) return;
             pinger?.Dispose();
+            flushDeadline?.Dispose();
             lock (outbox) outbox.CompleteAdding();
             channel.Dispose();
+            closedSignal.Set();
             Closed?.Invoke(reason);
         }
     }

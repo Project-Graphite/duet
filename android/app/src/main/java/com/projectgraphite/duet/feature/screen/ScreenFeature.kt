@@ -4,7 +4,6 @@ import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.NEEDS_LOCAL
-import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.RouteKind
@@ -65,13 +64,7 @@ const val SCREEN_METHOD_SCRCPY = "scrcpy"
 class ScreenFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val notifications = FeatureNotifications(context, this)
-    private val wireless = WirelessDebuggingController(
-        AndroidGlobalSettings(context),
-        PrefsWirelessSnapshotStore(context),
-        { OneTimeGrants.secureSettings(context) },
-        { Build.VERSION.SDK_INT >= Build.VERSION_CODES.R },
-        { findAdbTlsPort(context) },
-    )
+    private val wireless = WirelessSettingsOwner.of(context)
     private val busy = AtomicBoolean()
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var current: Stream? = null
@@ -167,10 +160,11 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     private fun handleWirelessDebugging(request: WirelessDebuggingRequest) {
         val pc = host.connectedPc.value ?: return
         val linkScope = scope ?: return
+        val sessionEpoch = wireless.currentEpoch
         if (!request.on) {
             wirelessJob?.cancel()
             wirelessJob = null
-            wireless.disable()
+            wireless.release(MIRROR_HOLDER)
             needsNetworkAllow.value = false
             notifications.cancel(NETWORK_ALLOW_ID)
             Log.i(LOG_TAG, "Wireless debugging restored on PC request")
@@ -179,19 +173,19 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         wirelessJob?.cancel()
         wirelessJob = linkScope.launch {
             val onWifi = host.connectedRoute.value == RouteKind.WiFi
-            when (val result = wireless.enable(pc.id, onWifi)) {
+            when (val result = wireless.enable(MIRROR_HOLDER, pc.id, sessionEpoch, onWifi, linkScope)) {
                 is WirelessResult.Ready -> {
                     needsNetworkAllow.value = false
                     notifications.cancel(NETWORK_ALLOW_ID)
                     Log.i(LOG_TAG, "Wireless debugging ready on port ${result.port}")
-                    host.post(WirelessDebuggingState(true, port = result.port))
+                    if (wireless.isCurrent(sessionEpoch)) host.post(WirelessDebuggingState(true, port = result.port, id = request.id))
                 }
                 is WirelessResult.Failed -> {
                     if (result.error == "network-not-allowed") {
                         needsNetworkAllow.value = true
                         showNetworkAllowNotification()
                     }
-                    host.post(WirelessDebuggingState(false, error = result.error))
+                    if (wireless.isCurrent(sessionEpoch)) host.post(WirelessDebuggingState(false, error = result.error, id = request.id))
                 }
             }
         }
@@ -231,7 +225,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
             val control = host.control
             emitAll(if (control == null) flowOf(false to null) else combine(control.active, control.unavailable) { active, unavailable -> active to unavailable })
         },
-        host.settings.values.map { it[SCREEN_METHOD]?.contentOrNull == SCREEN_METHOD_SCRCPY }.distinctUntilChanged(),
+        combine(host.settings.values, host.settings.advertised) { values, advertised -> SCREEN_METHOD in advertised && values[SCREEN_METHOD]?.contentOrNull == SCREEN_METHOD_SCRCPY }.distinctUntilChanged(),
         needsNetworkAllow,
     ) { inputs, (controlling, unavailable), usingScrcpy, networkAllow ->
         val screen = inputs.screen
@@ -348,6 +342,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         const val START_SCREEN = "com.projectgraphite.duet.START_SCREEN"
         const val START_TIMEOUT_MILLIS = 60_000L
         const val NETWORK_ALLOW_ID = 1
+        const val MIRROR_HOLDER = "mirror"
     }
 }
 

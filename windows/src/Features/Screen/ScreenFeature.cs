@@ -116,6 +116,8 @@ namespace Duet
         TaskCompletionSource<Dictionary<string, object>> wirelessReply;
         Task wirelessDisconnect = Task.CompletedTask;
         string wirelessSerial;
+        string wirelessId;
+        Task wirelessConnect = Task.CompletedTask;
         bool wirelessRequested;
         bool phoneAsked;
         string toasted;
@@ -132,7 +134,10 @@ namespace Duet
                     Start();
                 }
             });
-            link.On("wirelessDebuggingState", message => wirelessReply?.TrySetResult(message));
+            link.On("wirelessDebuggingState", message =>
+            {
+                if (wirelessId != null && message.Str("id") == wirelessId) wirelessReply?.TrySetResult(message);
+            });
             link.Connected += () =>
             {
                 Error = null;
@@ -150,7 +155,7 @@ namespace Duet
                 if (stream != null && link.Grants != null) stream.SetControl(link.Grants.Accessibility && !link.BankingControlBlocked);
                 Notify();
             };
-            Method = link.Share("screen.method", value => value is string method && (method == "duet" || (method == "scrcpy" && CanUseScrcpy)), () => link.Settings.ScreenMethod, value => Restart(() => link.Settings.ScreenMethod = (string)value));
+            Method = link.Share("screen.method", value => value is string method && (method == "duet" || (method == "scrcpy" && CanUseScrcpy)), () => link.Settings.ScreenMethod, value => Restart(() => link.Settings.ScreenMethod = (string)value, whileConnecting: true));
             Fps = link.Share("screen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
             Quality = link.Share("screen.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality), () => link.Settings.ScreenQuality, value => Restart(() => link.Settings.ScreenQuality = (string)value));
             Size = link.Share("screen.size", StreamQuality.AcceptsSize, () => StreamQuality.Stored(link.Settings.ScreenSize), value => Restart(() => link.Settings.ScreenSize = value.ToString()));
@@ -181,11 +186,11 @@ namespace Duet
             }
         }
 
-        void Restart(Action change)
+        void Restart(Action change, bool whileConnecting = false)
         {
             change();
             Link.Settings.Save();
-            if (State != StreamState.On) return;
+            if (State != StreamState.On && !(whileConnecting && State == StreamState.Connecting)) return;
             Stop();
             Start();
         }
@@ -296,8 +301,9 @@ namespace Duet
             if (current != wirelessAttempt || !Link.IsConnected || Link.Route?.Kind != RouteKind.WiFi) return;
             var reply = new TaskCompletionSource<Dictionary<string, object>>();
             wirelessReply = reply;
+            wirelessId = Guid.NewGuid().ToString("N").Substring(0, 12);
             wirelessRequested = true;
-            if (!Link.Send(Json.Message("wirelessDebugging", "on", true)))
+            if (!Link.Send(Json.Message("wirelessDebugging", "on", true, "id", wirelessId)))
             {
                 wirelessReply = null;
                 wirelessRequested = false;
@@ -350,14 +356,13 @@ namespace Duet
             var target = host + ":" + port.Value;
             string connectOutput;
             string deviceState = null;
+            wirelessSerial = target;
             try
             {
-                connectOutput = await Task.Run(() => Adb.Run("connect " + target, 10000));
-                if (current != wirelessAttempt)
-                {
-                    DisconnectSerial(target);
-                    return;
-                }
+                var connecting = Task.Run(() => Adb.Run("connect " + target, 10000));
+                wirelessConnect = connecting;
+                connectOutput = await connecting;
+                if (current != wirelessAttempt) return;
                 if (!IsAdbUnauthorized(connectOutput) && connectOutput.IndexOf("connected to", StringComparison.OrdinalIgnoreCase) >= 0)
                     deviceState = await Task.Run(() => Adb.DeviceState(target));
             }
@@ -370,14 +375,9 @@ namespace Duet
                 ReportError("Could not show your phone's screen", new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? "Duet's mirroring engine is missing. Reinstall Duet." : "Windows couldn't start adb: " + error.Message);
                 return;
             }
-            if (current != wirelessAttempt)
-            {
-                DisconnectSerial(target);
-                return;
-            }
+            if (current != wirelessAttempt) return;
             if (IsAdbUnauthorized(connectOutput) || deviceState == "unauthorized")
             {
-                DisconnectSerial(target);
                 StopWireless(sendOff: true);
                 Set(StreamState.Idle, null, "not-authorised");
                 ReportError("Connect the USB cable once to allow this PC", "Turn on USB debugging on " + phone.Name + ", connect the USB cable once and allow this PC, then try again.");
@@ -385,13 +385,11 @@ namespace Duet
             }
             if (connectOutput.IndexOf("connected to", StringComparison.OrdinalIgnoreCase) < 0 || deviceState == "offline")
             {
-                DisconnectSerial(target);
                 StopWireless(sendOff: true);
                 Set(StreamState.Idle, null, "unavailable");
                 ReportError("Could not show your phone's screen", "Could not connect to " + phone.Name + " over wireless debugging.");
                 return;
             }
-            wirelessSerial = target;
             try
             {
                 wirelessEngine.Launch(target, new ScrcpyOptions
@@ -435,14 +433,16 @@ namespace Duet
             wirelessSerial = null;
             var requested = wirelessRequested;
             wirelessRequested = false;
-            if (sendOff && requested) Link.Send(Json.Message("wirelessDebugging", "on", false));
+            if (sendOff && requested) Link.Send(Json.Message("wirelessDebugging", "on", false, "id", wirelessId));
             if (serial != null) DisconnectSerial(serial, sync);
         }
 
         void DisconnectSerial(string serial, bool sync = false)
         {
+            var connecting = wirelessConnect;
             Action disconnect = () =>
             {
+                Task.WaitAny(new[] { connecting }, sync ? 3000 : 12000);
                 try
                 {
                     Adb.Run("disconnect " + serial, 5000);

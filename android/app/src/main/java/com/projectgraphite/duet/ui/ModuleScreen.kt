@@ -54,6 +54,7 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
     val homes by link.homes.collectAsState(emptyList())
     val status by link.status.collectAsState()
     val values by link.settings.values.collectAsState()
+    val advertised by link.settings.advertised.collectAsState()
     val route by link.connectedRoute.collectAsState()
     val context = LocalContext.current
     val grants by remember { context.feature<GrantsFeature>() }.grants.collectAsState()
@@ -88,12 +89,12 @@ fun ModuleScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
         if (id == "screen" && !needsLocal) {
             val onWifi = connected && route == RouteKind.WiFi
             val canUseScrcpy = onWifi && grants.secureSettings
-            feature.settings.firstOrNull { it.id == SCREEN_METHOD }?.let { method ->
+            feature.settings.firstOrNull { it.id == SCREEN_METHOD && it.id in advertised }?.let { method ->
                 Card {
                     SettingRow(method, values[SCREEN_METHOD], connected, scrcpyUnavailableReason(onWifi, grants.secureSettings), listOf(true, canUseScrcpy)) { link.settings.change(SCREEN_METHOD, it) }
                 }
             }
-            val usingScrcpy = values[SCREEN_METHOD]?.contentOrNull == SCREEN_METHOD_SCRCPY
+            val usingScrcpy = SCREEN_METHOD in advertised && values[SCREEN_METHOD]?.contentOrNull == SCREEN_METHOD_SCRCPY
             val bankingSafe = values[BANKING_SAFE]?.booleanOrNull == true
             Card {
                 Text("Control from this PC", style = TypeScale.bodyStrong)

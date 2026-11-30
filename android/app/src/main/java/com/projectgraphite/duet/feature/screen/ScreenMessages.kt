@@ -26,13 +26,14 @@ data class ScreenRequest(val on: Boolean, val t: String = "screenRequest")
 data class ScreenState(val state: String, val error: String? = null, val via: String? = null)
 
 @Serializable
-data class WirelessDebuggingRequest(val on: Boolean)
+data class WirelessDebuggingRequest(val on: Boolean, val id: String? = null)
 
 @Serializable
 data class WirelessDebuggingState(
     val on: Boolean,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val port: Int? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER) val error: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val id: String? = null,
     val t: String = "wirelessDebuggingState",
 )
 

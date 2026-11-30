@@ -19,16 +19,25 @@ namespace Duet
         static string AdbPath => Path.Combine(EngineDir, "adb.exe");
         static readonly Regex SafeSerial = new Regex(@"^[A-Za-z0-9._:\-\[\]]{1,128}$");
 
-        static ProcessStartInfo Start(string arguments, bool redirect) => new ProcessStartInfo(AdbPath, arguments)
+        static ProcessStartInfo Start(string arguments, bool redirect) => Pinned(new ProcessStartInfo(AdbPath, arguments)
         {
             CreateNoWindow = true,
             UseShellExecute = false,
             RedirectStandardOutput = redirect,
             RedirectStandardError = redirect,
             StandardOutputEncoding = redirect ? Encoding.UTF8 : null,
-            WorkingDirectory = EngineDir,
-            EnvironmentVariables = { [ServerPortVariable] = ServerPort }
-        };
+            WorkingDirectory = EngineDir
+        });
+
+        public static ProcessStartInfo Pinned(ProcessStartInfo info)
+        {
+            var variables = info.EnvironmentVariables;
+            variables.Remove("ADB_SERVER_SOCKET");
+            variables[ServerPortVariable] = ServerPort;
+            variables["ADB"] = AdbPath;
+            variables["ADB_MDNS_AUTO_CONNECT"] = "none";
+            return info;
+        }
 
         public static string Run(string arguments, int timeoutMs)
         {

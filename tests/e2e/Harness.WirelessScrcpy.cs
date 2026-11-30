@@ -28,6 +28,7 @@ static class Program
         string port = Environment.GetEnvironmentVariable(""ANDROID_ADB_SERVER_PORT"") ?? """";
         string joined = string.Join("" "", args);
         File.AppendAllText(logFile, port + ""|"" + joined + Environment.NewLine);
+        File.AppendAllText(Path.Combine(dir, ""adb-env.txt""), (Environment.GetEnvironmentVariable(""ADB_SERVER_SOCKET"") ?? """") + ""|"" + (Environment.GetEnvironmentVariable(""ADB_MDNS_AUTO_CONNECT"") ?? """") + Environment.NewLine);
         if (args.Length >= 2 && args[0] == ""connect"")
         {
             if (mode == ""unauthorized-connect"")
@@ -80,6 +81,7 @@ static class Program
         string port = Environment.GetEnvironmentVariable(""ANDROID_ADB_SERVER_PORT"") ?? """";
         File.AppendAllText(logFile, port + ""|"" + string.Join("" "", args) + Environment.NewLine);
         File.WriteAllText(runningFile, ""running"");
+        File.WriteAllText(Path.Combine(dir, ""scrcpy-env.txt""), (Environment.GetEnvironmentVariable(""ADB"") ?? """") + ""|"" + (Environment.GetEnvironmentVariable(""ADB_SERVER_SOCKET"") ?? """") + ""|"" + (Environment.GetEnvironmentVariable(""ANDROID_ADB_SERVER_PORT"") ?? """"));
         while (!File.Exists(exitFile)) Thread.Sleep(30);
         string[] lines = File.ReadAllLines(exitFile);
         if (File.Exists(runningFile)) File.Delete(runningFile);
@@ -174,6 +176,8 @@ static class Program
             {
                 try
                 {
+                    Environment.SetEnvironmentVariable("ADB_SERVER_SOCKET", "tcp:127.0.0.1:1");
+                    Environment.SetEnvironmentVariable("ADB", Path.Combine(Log.DataDir, "not-the-bundled-adb.exe"));
                     Navigate(window, "Screen");
                     fakeSession.Write(Grants(false, false, false, false, false));
                     await Until("grants without secureSettings", () => link.Grants != null && !link.Grants.SecureSettings, 5);
@@ -193,6 +197,7 @@ static class Program
                     Expect(Settings.Load().ScreenMethod == "scrcpy", "screen.method persisted to settings.json");
                     Expect(OnPage<TextBlock>(window, "ControlText").Visibility == Visibility.Visible && OnPage<TextBlock>(window, "ControlText").Text == "scrcpy controls the phone without Duet control.", "Control section explains scrcpy without Duet control even when Safe for banking apps is on");
 
+                    string id;
                     screen.Size.Set(1280);
                     screen.Fps.Set(60);
                     screen.Quality.Set("high");
@@ -202,8 +207,8 @@ static class Program
 
                     screen.Start();
                     await PcState("screenState", "connecting");
-                    await PcSent("wirelessDebugging on", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"));
-                    fakeSession.Write(Json.Message("wirelessDebuggingState", "on", true, "port", 37123));
+                    id = (await PcSent("wirelessDebugging on", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", true, "port", 37123));
                     var onState = await PcState("screenState", "on");
                     Expect(onState.Str("via") == "scrcpy" && screen.Status == "Showing with scrcpy", "Showing with scrcpy status and via:scrcpy, got " + screen.Status + " / " + onState.Str("via"));
                     Expect(engine.AdbCalls().Skip(adbMark).Any(line => line == Adb.ServerPort + "|connect 127.0.0.1:37123"), "adb connect to the phone address and port, got " + string.Join(" ; ", engine.AdbCalls().Skip(adbMark)));
@@ -221,8 +226,8 @@ static class Program
                     adbMark = engine.AdbCalls().Length;
                     fakeSession.Write(Json.Message("screenRequest", "on", true));
                     await PcState("screenState", "connecting");
-                    await PcSent("wirelessDebugging on from phone request", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"));
-                    fakeSession.Write(Json.Message("wirelessDebuggingState", "on", true, "port", 37124));
+                    id = (await PcSent("wirelessDebugging on from phone request", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", true, "port", 37124));
                     await PcState("screenState", "on");
                     link.Settings.StopOnLock = false;
                     PcLocks();
@@ -237,8 +242,11 @@ static class Program
                     adbMark = engine.AdbCalls().Length;
                     screen.Start();
                     await PcState("screenState", "connecting");
-                    await PcSent("wirelessDebugging on for stop", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"));
-                    fakeSession.Write(Json.Message("wirelessDebuggingState", "on", true, "port", 37126));
+                    id = (await PcSent("wirelessDebugging on for stop", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", "stale-request", "on", true, "port", 37999));
+                    await Task.Delay(300);
+                    Expect(screen.State == StreamState.Connecting && !engine.AdbCalls().Any(line => line.Contains("37999")), "a reply with another request id is ignored");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", true, "port", 37126));
                     await PcState("screenState", "on");
                     screen.Stop();
                     await PcSent("wirelessDebugging off on Stop", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on"));
@@ -247,22 +255,22 @@ static class Program
 
                     screen.Start();
                     await PcState("screenState", "connecting");
-                    await PcSent("wirelessDebugging on for network-not-allowed", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"));
-                    fakeSession.Write(Json.Message("wirelessDebuggingState", "on", false, "error", "network-not-allowed"));
+                    id = (await PcSent("wirelessDebugging on for network-not-allowed", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", false, "error", "network-not-allowed"));
                     await PcState("screenState", "idle", "network-not-allowed");
 
                     screen.Start();
                     await PcState("screenState", "connecting");
-                    await PcSent("wirelessDebugging on for a low port", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"));
-                    fakeSession.Write(Json.Message("wirelessDebuggingState", "on", true, "port", 80));
+                    id = (await PcSent("wirelessDebugging on for a low port", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", true, "port", 80));
                     await PcSent("wirelessDebugging off after a port below 1024", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on"));
                     await PcState("screenState", "idle", "unavailable");
                     Expect(!engine.AdbCalls().Any(line => line.Contains("127.0.0.1:80")), "no adb connect to a port below 1024");
 
                     screen.Start();
                     await PcState("screenState", "connecting");
-                    await PcSent("wirelessDebugging on for needs-extras",m => m.Str("t") == "wirelessDebugging" && m.Bool("on"));
-                    fakeSession.Write(Json.Message("wirelessDebuggingState", "on", false, "error", "needs-extras"));
+                    id = (await PcSent("wirelessDebugging on for needs-extras", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", false, "error", "needs-extras"));
                     await PcState("screenState", "idle", "needs-extras");
 
                     foreach (var mode in new[] { "unauthorized-connect", "unauthorized-device" })
@@ -271,16 +279,56 @@ static class Program
                         engine.SetAdbMode(mode);
                         screen.Start();
                         await PcState("screenState", "connecting");
-                        await PcSent("wirelessDebugging on for " + mode, m => m.Str("t") == "wirelessDebugging" && m.Bool("on"));
-                        fakeSession.Write(Json.Message("wirelessDebuggingState", "on", true, "port", 37125));
+                        id = (await PcSent("wirelessDebugging on for " + mode, m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                        fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", true, "port", 37125));
                         await PcSent("wirelessDebugging off after " + mode, m => m.Str("t") == "wirelessDebugging" && !m.Bool("on"));
                         await PcState("screenState", "idle", "not-authorised");
                         Expect(screen.ResultLine != null && screen.ResultLine.Contains("Connect the USB cable once to allow this PC"), "unauthorized message for " + mode + ", got " + screen.ResultLine);
                         await Until("adb disconnect after " + mode, () => engine.AdbCalls().Skip(adbMark).Any(line => line == Adb.ServerPort + "|disconnect 127.0.0.1:37125"), 5);
                     }
+
+                    var stale = (string)null;
+                    engine.SetAdbMode("ok");
+                    adbMark = engine.AdbCalls().Length;
+                    screen.Start();
+                    await PcState("screenState", "connecting");
+                    stale = (await PcSent("wirelessDebugging on before a cancel", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    screen.Stop();
+                    var off = await PcSent("wirelessDebugging off for the cancelled request", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on"));
+                    Expect(off.Str("id") == stale, "the off message carries the id of the request it cancels");
+                    await PcState("screenState", "idle");
+                    screen.Start();
+                    await PcState("screenState", "connecting");
+                    id = (await PcSent("wirelessDebugging on for the retry", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    Expect(id != stale, "a retry gets a new request id");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", stale, "on", true, "port", 37200));
+                    await Task.Delay(300);
+                    Expect(screen.State == StreamState.Connecting, "the late reply to the cancelled request does not satisfy the retry");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", true, "port", 37201));
+                    await PcState("screenState", "on");
+                    Expect(!engine.AdbCalls().Skip(adbMark).Any(line => line.Contains("37200")) && engine.AdbCalls().Skip(adbMark).Any(line => line == Adb.ServerPort + "|connect 127.0.0.1:37201"), "adb connected only to the retry's port");
+                    var adbEnvironment = File.ReadAllLines(Path.Combine(engine.Dir, "adb-env.txt"));
+                    Expect(adbEnvironment.Length > 0 && adbEnvironment.All(line => line == "|none"), "adb ran without ADB_SERVER_SOCKET and with mDNS auto-connect off, got " + string.Join(" ; ", adbEnvironment));
+                    var scrcpyEnvironment = File.ReadAllText(Path.Combine(engine.Dir, "scrcpy-env.txt")).Trim();
+                    Expect(scrcpyEnvironment == Path.Combine(engine.Dir, "adb.exe") + "||" + Adb.ServerPort, "scrcpy was pinned to the bundled adb and Duet's server port, got " + scrcpyEnvironment);
+                    screen.Stop();
+                    await PcSent("wirelessDebugging off after the retry", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on") && m.Str("id") == id);
+                    await PcState("screenState", "idle");
+                    engine.ResetExitSignal();
+
+                    screen.Start();
+                    await PcState("screenState", "connecting");
+                    await PcSent("wirelessDebugging on before the method changes", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"));
+                    screen.Method.Set("duet");
+                    await PcSent("wirelessDebugging off when the method changes while connecting", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on"));
+                    using (await fake.AcceptAsync(10)) { }
+                    screen.Stop();
+                    await PcState("screenState", "idle");
                 }
                 finally
                 {
+                    Environment.SetEnvironmentVariable("ADB_SERVER_SOCKET", null);
+                    Environment.SetEnvironmentVariable("ADB", null);
                     screen.Stop();
                     screen.Method.Set("duet");
                     screen.Size.Set(1920);

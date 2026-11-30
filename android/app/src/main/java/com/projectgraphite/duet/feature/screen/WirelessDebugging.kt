@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.provider.Settings
 import androidx.core.content.edit
+import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.link.DeviceInfo
 import kotlinx.coroutines.CancellationException
@@ -32,7 +33,7 @@ data class WirelessSnapshot(
 interface WirelessSnapshotStore {
     fun load(): WirelessSnapshot?
 
-    fun save(snapshot: WirelessSnapshot)
+    fun save(snapshot: WirelessSnapshot): Boolean
 
     fun clear()
 }
@@ -65,42 +66,59 @@ class WirelessDebuggingController(
     private val supported: () -> Boolean,
     private val findPort: suspend () -> AdbPortLookup,
     private val graceMillis: Long = GRACE_MILLIS,
+    private val lateApprovalMillis: Long = LATE_APPROVAL_MILLIS,
+    private val lateApprovalPollMillis: Long = LATE_APPROVAL_POLL_MILLIS,
 ) {
     private val lock = Any()
     private var generation = 0
+    private var epoch = 0
+    private var live = false
     private var graceJob: Job? = null
+    private var lateApprovalJob: Job? = null
     private var ownerPcId: String? = null
+    private val holders = mutableSetOf<String>()
+
+    val currentEpoch: Int get() = synchronized(lock) { epoch }
+
+    fun isCurrent(sessionEpoch: Int): Boolean = synchronized(lock) { live && sessionEpoch == epoch }
 
     fun restoreIfNeeded() {
         synchronized(lock) {
             generation++
             graceJob?.cancel()
             graceJob = null
+            lateApprovalJob?.cancel()
+            lateApprovalJob = null
             ownerPcId = null
+            holders.clear()
             restoreLocked()
         }
     }
 
-    suspend fun enable(pcId: String, onWifi: Boolean): WirelessResult {
+    suspend fun enable(holder: String, pcId: String, sessionEpoch: Int, onWifi: Boolean, scope: CoroutineScope): WirelessResult {
         if (!hasGrant()) return WirelessResult.Failed("needs-extras")
         if (!onWifi) return WirelessResult.Failed("needs-wifi")
         if (!supported()) return WirelessResult.Failed("unavailable")
         val attempt = synchronized(lock) {
+            if (!live || sessionEpoch != epoch) return WirelessResult.Failed("unavailable")
             graceJob?.cancel()
             graceJob = null
-            ownerPcId = pcId
-            if (store.load() == null) {
-                store.save(
+            lateApprovalJob?.cancel()
+            lateApprovalJob = null
+            if (store.load() == null && !store.save(
                     WirelessSnapshot(
                         settings.getInt(DEVELOPMENT_SETTINGS_ENABLED, 0),
                         settings.getInt(ADB_ENABLED, 0),
                         settings.getInt(ADB_WIFI_ENABLED, 0),
                     ),
                 )
+            ) {
+                return WirelessResult.Failed("unavailable")
             }
+            holders += holder
+            ownerPcId = pcId
             if (!turnOnLocked()) {
-                restoreLocked()
-                ownerPcId = null
+                releaseLocked(holder)
                 return WirelessResult.Failed("unavailable")
             }
             ++generation
@@ -109,65 +127,70 @@ class WirelessDebuggingController(
             findPort()
         } catch (cancelled: CancellationException) {
             synchronized(lock) {
-                if (generation == attempt) {
-                    restoreLocked()
-                    ownerPcId = null
-                }
+                if (generation == attempt) releaseLocked(holder)
             }
             throw cancelled
         }
         return synchronized(lock) {
-            if (generation != attempt) {
+            if (generation != attempt || !live || sessionEpoch != epoch) {
                 WirelessResult.Failed("unavailable")
             } else when (lookup) {
                 is AdbPortLookup.Found -> WirelessResult.Ready(lookup.port)
                 AdbPortLookup.NotFound -> {
-                    restoreLocked()
-                    ownerPcId = null
+                    holders -= holder
+                    if (holders.isEmpty()) {
+                        ownerPcId = null
+                        restoreLocked(retain = true)
+                        watchLateApprovalLocked(scope)
+                    }
                     WirelessResult.Failed("network-not-allowed")
                 }
                 AdbPortLookup.Unavailable -> {
-                    restoreLocked()
-                    ownerPcId = null
+                    releaseLocked(holder)
                     WirelessResult.Failed("unavailable")
                 }
             }
         }
     }
 
-    fun disable() = restoreIfNeeded()
+    fun release(holder: String) {
+        synchronized(lock) {
+            if (holder !in holders) return
+            generation++
+            graceJob?.cancel()
+            graceJob = null
+            lateApprovalJob?.cancel()
+            lateApprovalJob = null
+            releaseLocked(holder)
+        }
+    }
 
     fun sessionEnded(scope: CoroutineScope) {
         synchronized(lock) {
+            live = false
             if (store.load() == null) return
-            startGraceLocked(scope)
+            if (holders.isEmpty()) restoreLocked(retain = lateApprovalJob != null) else startGraceLocked(scope)
         }
     }
 
     fun sessionConnected(pcId: String?, route: RouteKind, scope: CoroutineScope) {
         synchronized(lock) {
+            epoch++
+            live = true
             if (store.load() == null) return
-            if (route != RouteKind.WiFi || (ownerPcId != null && pcId != ownerPcId)) {
+            if (holders.isEmpty()) {
+                restoreLocked(retain = lateApprovalJob != null)
+            } else if (route != RouteKind.WiFi || (ownerPcId != null && pcId != ownerPcId)) {
                 generation++
                 graceJob?.cancel()
                 graceJob = null
+                lateApprovalJob?.cancel()
+                lateApprovalJob = null
                 ownerPcId = null
+                holders.clear()
                 restoreLocked()
             } else if (graceJob == null) {
                 startGraceLocked(scope)
-            }
-        }
-    }
-
-    private fun startGraceLocked(scope: CoroutineScope) {
-        generation++
-        graceJob?.cancel()
-        graceJob = scope.launch {
-            delay(graceMillis)
-            synchronized(lock) {
-                graceJob = null
-                ownerPcId = null
-                restoreLocked()
             }
         }
     }
@@ -179,8 +202,53 @@ class WirelessDebuggingController(
                 graceJob?.cancel()
                 graceJob = null
                 ownerPcId = null
+                holders.clear()
                 restoreLocked()
             }
+        }
+    }
+
+    private fun startGraceLocked(scope: CoroutineScope) {
+        val mine = ++generation
+        graceJob?.cancel()
+        graceJob = scope.launch {
+            delay(graceMillis)
+            synchronized(lock) {
+                if (generation != mine) return@synchronized
+                graceJob = null
+                ownerPcId = null
+                holders.clear()
+                restoreLocked()
+            }
+        }
+    }
+
+    private fun watchLateApprovalLocked(scope: CoroutineScope) {
+        val mine = generation
+        lateApprovalJob?.cancel()
+        lateApprovalJob = scope.launch {
+            var waited = 0L
+            while (waited < lateApprovalMillis) {
+                delay(lateApprovalPollMillis)
+                waited += lateApprovalPollMillis
+                val stop = synchronized(lock) {
+                    generation != mine || holders.isNotEmpty() || run { restoreLocked(retain = true); false }
+                }
+                if (stop) return@launch
+            }
+            synchronized(lock) {
+                if (generation != mine) return@synchronized
+                lateApprovalJob = null
+                if (holders.isEmpty()) restoreLocked()
+            }
+        }
+    }
+
+    private fun releaseLocked(holder: String) {
+        holders -= holder
+        if (holders.isEmpty()) {
+            ownerPcId = null
+            restoreLocked()
         }
     }
 
@@ -190,28 +258,50 @@ class WirelessDebuggingController(
     private fun ensureOn(key: String): Boolean =
         settings.getInt(key, 0) != 0 || settings.putInt(key, 1)
 
-    private fun restoreLocked() {
-        val snapshot = store.load() ?: return
-        if (hasGrant()) {
-            restoreSetting(ADB_WIFI_ENABLED, snapshot.adbWifiEnabled)
-            restoreSetting(ADB_ENABLED, snapshot.adbEnabled)
-            restoreSetting(DEVELOPMENT_SETTINGS_ENABLED, snapshot.developmentSettingsEnabled)
-        }
-        store.clear()
+    private fun restoreLocked(retain: Boolean = false): Boolean {
+        val snapshot = store.load() ?: return true
+        if (!hasGrant()) return false
+        restoreSetting(ADB_WIFI_ENABLED, snapshot.adbWifiEnabled)
+        restoreSetting(ADB_ENABLED, snapshot.adbEnabled)
+        restoreSetting(DEVELOPMENT_SETTINGS_ENABLED, snapshot.developmentSettingsEnabled)
+        val settled = settled(ADB_WIFI_ENABLED, snapshot.adbWifiEnabled) &&
+            settled(ADB_ENABLED, snapshot.adbEnabled) &&
+            settled(DEVELOPMENT_SETTINGS_ENABLED, snapshot.developmentSettingsEnabled)
+        if (settled && !retain) store.clear()
+        return settled
     }
 
     private fun restoreSetting(key: String, original: Int) {
-        if (settings.getInt(key, 0) != original) settings.putInt(key, original)
+        if (original == 0 && settings.getInt(key, 0) != 0) settings.putInt(key, 0)
     }
+
+    private fun settled(key: String, original: Int) = original != 0 || settings.getInt(key, 0) == 0
 
     companion object {
         const val DEVELOPMENT_SETTINGS_ENABLED = "development_settings_enabled"
         const val ADB_ENABLED = "adb_enabled"
         const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
         const val GRACE_MILLIS = 60_000L
+        const val LATE_APPROVAL_MILLIS = 600_000L
+        const val LATE_APPROVAL_POLL_MILLIS = 3_000L
     }
 }
 
+object WirelessSettingsOwner {
+    @Volatile private var instance: WirelessDebuggingController? = null
+
+    fun of(context: Context): WirelessDebuggingController = instance ?: synchronized(this) {
+        instance ?: context.applicationContext.let { app ->
+            WirelessDebuggingController(
+                AndroidGlobalSettings(app),
+                PrefsWirelessSnapshotStore(app),
+                { OneTimeGrants.secureSettings(app) },
+                { android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R },
+                { findAdbTlsPort(app) },
+            )
+        }.also { instance = it }
+    }
+}
 class AndroidGlobalSettings(context: Context) : GlobalSettings {
     private val resolver = context.contentResolver
 
@@ -236,14 +326,12 @@ class PrefsWirelessSnapshotStore(context: Context) : WirelessSnapshotStore {
         )
     }
 
-    override fun save(snapshot: WirelessSnapshot) {
-        prefs.edit(commit = true) {
-            putBoolean(KEY_ACTIVE, true)
-            putInt(KEY_DEV, snapshot.developmentSettingsEnabled)
-            putInt(KEY_ADB, snapshot.adbEnabled)
-            putInt(KEY_ADB_WIFI, snapshot.adbWifiEnabled)
-        }
-    }
+    override fun save(snapshot: WirelessSnapshot): Boolean = prefs.edit()
+        .putBoolean(KEY_ACTIVE, true)
+        .putInt(KEY_DEV, snapshot.developmentSettingsEnabled)
+        .putInt(KEY_ADB, snapshot.adbEnabled)
+        .putInt(KEY_ADB_WIFI, snapshot.adbWifiEnabled)
+        .commit()
 
     override fun clear() {
         prefs.edit(commit = true) { clear() }

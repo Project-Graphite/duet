@@ -47,15 +47,14 @@ namespace Duet
         {
             var process = new Process
             {
-                StartInfo = new ProcessStartInfo(ScrcpyPath, Arguments(serial, options, phoneName))
+                StartInfo = Adb.Pinned(new ProcessStartInfo(ScrcpyPath, Arguments(serial, options, phoneName))
                 {
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
-                    WorkingDirectory = Adb.EngineDir,
-                    EnvironmentVariables = { [Adb.ServerPortVariable] = Adb.ServerPort }
-                },
+                    WorkingDirectory = Adb.EngineDir
+                }),
                 EnableRaisingEvents = true
             };
             var lastError = "";
