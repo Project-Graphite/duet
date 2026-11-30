@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -14,7 +15,9 @@ namespace Duet
         public const string PreviewBucket = "previews";
         const string TemporaryPreviews = "preview-temporary";
         static readonly TimeSpan InUse = TimeSpan.FromMinutes(5);
+        static readonly TimeSpan Recent = TimeSpan.FromSeconds(10);
         static readonly object Gate = new object();
+        static readonly HashSet<string> leftovers = new HashSet<string>();
         static long written;
 
         static string Folder => Path.Combine(Log.DataDir, "cache");
@@ -59,6 +62,7 @@ namespace Duet
                 {
                     stop.ThrowIfCancellationRequested();
                     if (!stillPaired()) throw new OperationCanceledException();
+                    DeleteTemporaryPreview(null);
                     Directory.CreateDirectory(folder);
                     file = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.Delete);
                 }
@@ -78,7 +82,7 @@ namespace Duet
                         return PublishPreview(partial, Path.Combine(temporary, Guid.NewGuid().ToString("N") + extension));
                     }
                     var older = new DirectoryInfo(folder).EnumerateFiles()
-                        .Where(entry => entry.Extension != ".part").OrderBy(entry => entry.LastAccessTimeUtc).ToList();
+                        .Where(entry => entry.Extension != ".part").OrderBy(entry => DateTime.UtcNow - entry.LastAccessTimeUtc < Recent).ThenBy(entry => entry.LastAccessTimeUtc).ToList();
                     var total = older.Sum(entry => entry.Length);
                     foreach (var entry in older)
                     {
@@ -89,7 +93,7 @@ namespace Duet
                             entry.Delete();
                             total -= length;
                         }
-                        catch (IOException error)
+                        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                         {
                             Log.Write("cache: kept a preview in use, " + Log.Describe(error));
                         }
@@ -116,18 +120,24 @@ namespace Duet
 
         public static void DeleteTemporaryPreview(string path)
         {
-            if (IsTemporaryPreview(path)) RemovePreviewFile(path);
+            lock (Gate)
+            {
+                if (IsTemporaryPreview(path)) leftovers.Add(path);
+                leftovers.RemoveWhere(RemovePreviewFile);
+            }
         }
 
-        static void RemovePreviewFile(string path)
+        static bool RemovePreviewFile(string path)
         {
             try
             {
                 if (File.Exists(path)) File.Delete(path);
+                return true;
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
                 Log.Write("cache: could not remove a temporary preview, " + Log.Describe(error));
+                return false;
             }
         }
 
@@ -186,7 +196,9 @@ namespace Duet
             {
                 try
                 {
-                    if (Directory.Exists(Scope(phoneId))) Directory.Delete(Scope(phoneId), true);
+                    if (!Directory.Exists(Scope(phoneId))) return;
+                    foreach (var path in Directory.EnumerateFiles(Scope(phoneId), "*", SearchOption.AllDirectories)) RemovePreviewFile(path);
+                    Directory.Delete(Scope(phoneId), true);
                 }
                 catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                 {

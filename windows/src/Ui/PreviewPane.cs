@@ -166,7 +166,7 @@ namespace Duet
                 restoreFocus();
                 return true;
             }
-            if (e.Key == Key.Space && !(Keyboard.FocusedElement is Button) && !(Keyboard.FocusedElement is Slider) && !(Keyboard.FocusedElement is TextBox) && Toggle())
+            if (e.Key == Key.Space && !(Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase) && !(Keyboard.FocusedElement is Slider) && !(Keyboard.FocusedElement is TextBox) && Toggle())
             {
                 if (!IsOpen) restoreFocus();
                 return true;
@@ -235,7 +235,7 @@ namespace Duet
             }
             var thumbnail = chosen.HasThumbnail && !full;
             var path = chosen.Cached(paired.Id, thumbnail);
-            if (path == null && !thumbnail && chosen.Size > PreviewFile.Large && chosen.Size > approvedSize)
+            if (path == null && !thumbnail && !chosen.PrefixOnly && chosen.Size > PreviewFile.Large && chosen.Size > approvedSize)
             {
                 Confirm(chosen.Size);
                 return;
@@ -277,14 +277,14 @@ namespace Duet
                             body.Content = player;
                             break;
                         case PreviewKind.Pdf:
-                            var pages = await PreviewFile.ReadPdf(path, operation.Token);
+                            var pages = await Task.Run(() => PreviewFile.ReadPdf(path, operation.Token), operation.Token);
                             operation.Token.ThrowIfCancellationRequested();
                             var stack = new StackPanel();
                             foreach (var page in pages) stack.Children.Add(new Image { Source = page, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(0, 0, 0, 8) });
                             body.Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
                             break;
                         default:
-                            var text = await Task.Run(() => PreviewFile.ReadText(path, chosen.Kind == PreviewKind.Text), operation.Token);
+                            var text = await Task.Run(() => PreviewFile.BreakLongLines(PreviewFile.ReadText(path, chosen.Kind == PreviewKind.Text)), operation.Token);
                             operation.Token.ThrowIfCancellationRequested();
                             if (text == null)
                             {
@@ -294,8 +294,8 @@ namespace Duet
                             Kind = PreviewKind.Text;
                             var view = new TextBox
                             {
-                                Text = text, IsReadOnly = true, FontFamily = new FontFamily("Consolas"), BorderThickness = new Thickness(0), Padding = new Thickness(10),
-                                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
+                                Text = text, IsReadOnly = true, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Padding = new Thickness(10),
+                                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
                             };
                             view.SetResourceReference(Control.BackgroundProperty, "SurfaceRaised");
                             view.SetResourceReference(Control.ForegroundProperty, "Text");

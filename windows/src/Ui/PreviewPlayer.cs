@@ -101,7 +101,7 @@ namespace Duet
             media.Pause();
         }
 
-        static string Clock(TimeSpan span) => span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"m\:ss");
+        static string Clock(TimeSpan span) => span.TotalHours >= 1 ? (int)span.TotalHours + span.ToString(@"\:mm\:ss") : span.ToString(@"m\:ss");
 
         void UpdateTime() => time.Text = Clock(TimeSpan.FromSeconds(seek.Value)) + (seek.IsEnabled ? " / " + Clock(TimeSpan.FromSeconds(seek.Maximum)) : "");
 
@@ -127,6 +127,7 @@ namespace Duet
             closed = true;
             timer?.Stop();
             media?.Close();
+            if (media != null) media.Source = null;
             ready = play.IsEnabled = seek.IsEnabled = volume.IsEnabled = false;
         }
     }

@@ -30,8 +30,8 @@ namespace Duet
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");
             if (expectedPhone != null && !ReferenceEquals(phone, expectedPhone)) throw new IOException("The paired phone changed");
-            if (!link.IsConnected) throw new IOException("The phone is not connected");
             var route = link.Route;
+            if (!link.IsConnected || route == null) throw new IOException("The phone is not connected");
             first["pcId"] = link.PcId;
             first["token"] = phone.Token;
             using (var channel = TlsChannel.OpenTransfer(phone, route, stop))
@@ -69,8 +69,8 @@ namespace Duet
         public static Dictionary<string, object> Put(PhoneLink link, Dictionary<string, object> first, Stream source)
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");
-            if (!link.IsConnected) throw new IOException("The phone is not connected");
             var route = link.Route;
+            if (!link.IsConnected || route == null) throw new IOException("The phone is not connected");
             first["pcId"] = link.PcId;
             first["token"] = phone.Token;
             using (var channel = TlsChannel.OpenTransfer(phone, route))

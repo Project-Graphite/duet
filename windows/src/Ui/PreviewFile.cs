@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using Windows.Data.Pdf;
-using Windows.Storage;
 using Windows.Storage.Streams;
 
 namespace Duet
@@ -24,6 +23,7 @@ namespace Duet
     {
         public const long Large = 300L * 1000 * 1000;
         public const int TextLimit = 256 * 1024;
+        public const int LineLimit = 2000;
         static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
 
         public string Key;
@@ -66,9 +66,11 @@ namespace Duet
             return extension.Length == 0 || extension.Length > 16 || extension.Equals(".part", StringComparison.OrdinalIgnoreCase) ? ".bin" : extension;
         }
 
+        public bool PrefixOnly => Kind == PreviewKind.Text || Sniff;
+
         public string Cached(string phoneId, bool thumbnail)
         {
-            var prefix = Kind == PreviewKind.Text || Sniff;
+            var prefix = PrefixOnly;
             return FindExisting?.Invoke(phoneId, thumbnail) ??
                 DiskCache.Find(phoneId, DiskCache.PreviewBucket, CacheKey(thumbnail, prefix), thumbnail ? ".jpg" : Extension);
         }
@@ -78,7 +80,7 @@ namespace Duet
         public string Fetch(PhoneLink link, PairedPhone phone, bool thumbnail, long approvedSize, CancellationToken stop,
             Action<long, long> progress, bool allowTemporary = false)
         {
-            var prefix = Kind == PreviewKind.Text || Sniff;
+            var prefix = PrefixOnly;
             return DiskCache.StorePreview(phone.Id, CacheKey(thumbnail, prefix), thumbnail ? ".jpg" : Extension,
                 () => ReferenceEquals(link.Phone, phone), stop, target =>
                 {
@@ -92,13 +94,31 @@ namespace Duet
                     }),
                         thumbnail ? 256 * 1024 : FileSafety.MaxDownload, size =>
                         {
-                            if (!thumbnail && size > Large && size > approvedSize) throw new PreviewSizeChanged(size);
+                            if (!thumbnail && !prefix && size > Large && size > approvedSize) throw new PreviewSizeChanged(size);
                             total = prefix ? Math.Min(size, TextLimit) : size;
                             if (!allowTemporary && total > DiskCache.PreviewCap) throw new IOException("This file is too large to open from the cache. Save a copy instead.");
                             FileSafety.EnsureRoom(Log.DataDir, total);
                             progress?.Invoke(0, total);
                         }, stop, prefix ? TextLimit : long.MaxValue, phone);
                 }, allowTemporary);
+        }
+
+        public static string BreakLongLines(string text)
+        {
+            if (text == null) return null;
+            var result = new StringBuilder(text.Length + text.Length / LineLimit);
+            var column = 0;
+            foreach (var character in text)
+            {
+                if (character == '\n') column = 0;
+                else if (++column > LineLimit)
+                {
+                    result.Append('\n');
+                    column = 1;
+                }
+                result.Append(character);
+            }
+            return result.ToString();
         }
 
         public static string ReadText(string path, bool known)
@@ -131,26 +151,30 @@ namespace Duet
 
         public static async Task<List<ImageSource>> ReadPdf(string path, CancellationToken stop)
         {
-            var document = await PdfDocument.LoadFromFileAsync(await StorageFile.GetFileFromPathAsync(path).AsTask(stop)).AsTask(stop);
             var pages = new List<ImageSource>();
-            for (uint index = 0; index < Math.Min(3u, document.PageCount); index++)
+            using (var file = File.OpenRead(path))
+            using (var random = file.AsRandomAccessStream())
             {
-                stop.ThrowIfCancellationRequested();
-                using (var page = document.GetPage(index))
-                using (var bitmap = new InMemoryRandomAccessStream())
+                var document = await PdfDocument.LoadFromStreamAsync(random).AsTask(stop).ConfigureAwait(false);
+                for (uint index = 0; index < Math.Min(3u, document.PageCount); index++)
                 {
-                    var scale = Math.Min(1, 1200 / Math.Max(page.Size.Width, page.Size.Height));
-                    await page.RenderToStreamAsync(bitmap, new PdfPageRenderOptions
+                    stop.ThrowIfCancellationRequested();
+                    using (var page = document.GetPage(index))
+                    using (var bitmap = new InMemoryRandomAccessStream())
                     {
-                        DestinationWidth = (uint)Math.Max(1, page.Size.Width * scale),
-                        DestinationHeight = (uint)Math.Max(1, page.Size.Height * scale)
-                    }).AsTask(stop);
-                    bitmap.Seek(0);
-                    using (var stream = bitmap.AsStream())
-                    using (var bytes = new MemoryStream())
-                    {
-                        await stream.CopyToAsync(bytes, 81920, stop);
-                        pages.Add(await Images.Decode(bytes.ToArray(), 0));
+                        var scale = Math.Min(1, 1200 / Math.Max(page.Size.Width, page.Size.Height));
+                        await page.RenderToStreamAsync(bitmap, new PdfPageRenderOptions
+                        {
+                            DestinationWidth = (uint)Math.Max(1, page.Size.Width * scale),
+                            DestinationHeight = (uint)Math.Max(1, page.Size.Height * scale)
+                        }).AsTask(stop).ConfigureAwait(false);
+                        bitmap.Seek(0);
+                        using (var stream = bitmap.AsStream())
+                        using (var bytes = new MemoryStream())
+                        {
+                            await stream.CopyToAsync(bytes, 81920, stop).ConfigureAwait(false);
+                            pages.Add(await Images.Decode(bytes.ToArray(), 0).ConfigureAwait(false));
+                        }
                     }
                 }
             }

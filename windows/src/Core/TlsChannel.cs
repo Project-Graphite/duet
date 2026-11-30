@@ -51,7 +51,7 @@ namespace Duet
             {
                 using (stop.Register(socket.Dispose))
                 {
-                    stop.ThrowIfCancellationRequested();
+                    if (stop.IsCancellationRequested) throw new IOException("Connection cancelled");
                     if (!Task.Factory.FromAsync(socket.BeginConnect, socket.EndConnect, route.EndPoint(bluetoothService), null).Wait(bluetooth ? 8000 : timeoutMs)) throw new IOException("Timed out connecting to " + route);
                     return Authenticate(new NetworkStream(socket, true), route, pinnedFingerprint, bluetooth ? BluetoothHandshakeTimeoutMs : timeoutMs);
                 }

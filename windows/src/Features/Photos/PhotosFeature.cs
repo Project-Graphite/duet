@@ -388,7 +388,11 @@ namespace Duet
                     var paired = Link.Phone;
                     await Task.Run(() => SaveVideo(photo, paired, target));
                 }
-                else File.Copy(await Full(photo), target, true);
+                else
+                {
+                    var source = await Full(photo);
+                    await Task.Run(() => SaveAtomically(target, partial => File.Copy(source, partial), new FileInfo(source).Length));
+                }
                 FileSafety.MarkFromInternet(target);
                 ReportDone(photo.IsVideo ? "Video saved" : "Photo saved", Path.GetFileName(target), target);
             }
@@ -399,15 +403,21 @@ namespace Duet
             }
         }
 
-        void SaveVideo(Photo photo, PairedPhone paired, string target)
+        void SaveVideo(Photo photo, PairedPhone paired, string target) => SaveAtomically(target, partial =>
+        {
+            using (var file = new FileStream(partial, FileMode.CreateNew))
+                PhoneTransfer.Fetch(Link, Json.Message("mediaGet", "id", photo.Id, "variant", "full"), file,
+                    FileSafety.MaxDownload, size => FileSafety.EnsureRoom(Path.GetDirectoryName(target), size), expectedPhone: paired);
+        });
+
+        static void SaveAtomically(string target, Action<string> write, long size = 0)
         {
             var folder = Path.GetDirectoryName(target);
             var partial = Path.Combine(folder, Path.GetRandomFileName() + ".part");
             try
             {
-                using (var file = new FileStream(partial, FileMode.CreateNew))
-                    PhoneTransfer.Fetch(Link, Json.Message("mediaGet", "id", photo.Id, "variant", "full"), file,
-                        FileSafety.MaxDownload, size => FileSafety.EnsureRoom(folder, size), expectedPhone: paired);
+                if (size > 0) FileSafety.EnsureRoom(folder, size);
+                write(partial);
                 if (File.Exists(target)) File.Replace(partial, target, null);
                 else File.Move(partial, target);
             }

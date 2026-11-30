@@ -278,15 +278,16 @@ namespace Duet
         {
             var extension = PreviewFile.SafeExtension(item.DisplayName);
             var kind = PreviewFile.KindOf(extension);
+            var sniff = kind == PreviewKind.Other && (Path.GetExtension(item.DisplayName).Length == 0 || !FileSafety.IsDangerous(item.DisplayName));
             return new PreviewFile
             {
                 Key = "files|" + item.CacheKey,
-                Extension = extension,
+                Extension = kind == PreviewKind.Text || sniff || FileSafety.IsDangerous(item.DisplayName) ? ".bin" : extension,
                 Name = item.DisplayName,
                 Size = item.Size,
                 Modified = item.Modified > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(item.Modified).LocalDateTime : (DateTime?)null,
                 Kind = kind,
-                Sniff = kind == PreviewKind.Other && (Path.GetExtension(item.DisplayName).Length == 0 || !FileSafety.IsDangerous(item.DisplayName)),
+                Sniff = sniff,
                 Request = _ => Json.Message("fsGet", "path", item.Path),
                 FindExisting = (id, _) => DiskCache.Find(id, "phone-files", item.CacheKey, Path.GetExtension(item.DisplayName)),
                 Open = () => _ = Open(item),

@@ -133,6 +133,35 @@ namespace Duet.E2E
             Design.Use("dark");
         }
 
+        void PreviewBounds(StorageBrowser storage)
+        {
+            var script = storage.Preview(new StorageItem("/", StorageEntry("setup.ps1", false, 100)));
+            var log = storage.Preview(new StorageItem("/", StorageEntry("big.log", false, 400000000)));
+            Expect(script.Extension == ".bin" && log.Extension == ".bin" && log.PrefixOnly, "text and runnable names to be cached under a neutral extension and fetched as a prefix");
+            Expect(PreviewFile.BreakLongLines(new string('a', 5000)).Split(new[] { '\n' }).All(line => line.Length <= PreviewFile.LineLimit), "a very long text line to be broken up");
+            var tall = Path.Combine(Log.DataDir, "tall-preview.png");
+            var pixels = new byte[64 * 3000];
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(64, 3000, 96, 96, System.Windows.Media.PixelFormats.Gray8, null, pixels, 64)));
+            using (var file = File.Create(tall)) encoder.Save(file);
+            var decoded = (System.Windows.Media.Imaging.BitmapSource)Images.Decode(tall, 0, true).GetAwaiter().GetResult();
+            File.Delete(tall);
+            Expect(Math.Max(decoded.PixelWidth, decoded.PixelHeight) <= 2560, "a tall picture to be decoded with its longer side bounded, got " + decoded.PixelWidth + " by " + decoded.PixelHeight);
+            const string phone = "preview-clear-test";
+            var held = DiskCache.PathFor(phone, DiskCache.PreviewBucket, "held", ".bin");
+            var free = DiskCache.PathFor(phone, "thumbs", "free", ".bin");
+            Directory.CreateDirectory(Path.GetDirectoryName(held));
+            Directory.CreateDirectory(Path.GetDirectoryName(free));
+            File.WriteAllBytes(free, new byte[1]);
+            using (new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                DiskCache.Clear(phone);
+                Expect(!File.Exists(free) && File.Exists(held), "clearing a phone to remove every file that is not locked");
+            }
+            DiskCache.Clear(phone);
+            Expect(!Directory.Exists(Path.GetDirectoryName(Path.GetDirectoryName(held))), "clearing again to remove the released file");
+        }
+
         async Task FakePreviews()
         {
             layoutFailures.Clear();
@@ -281,6 +310,7 @@ namespace Duet.E2E
                 PreviewRender(window, "preview-photos-picture");
                 PreviewLayout();
                 PreviewCacheCap();
+                PreviewBounds(storage);
                 ReportLayout();
             }
             finally
