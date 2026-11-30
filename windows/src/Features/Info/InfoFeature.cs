@@ -14,7 +14,7 @@ namespace Duet
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly PcStatusReader status = new PcStatusReader();
         PcStatus lastStatus;
-        TimeSpan lastReport, lastInfo;
+        TimeSpan lastRead, lastInfo;
 
         [DllImport("kernel32.dll")]
         static extern ulong GetTickCount64();
@@ -78,12 +78,12 @@ namespace Duet
         {
             if (!Link.IsConnected) return;
             var now = clock.Elapsed;
-            if (!immediately && lastStatus != null && now - lastReport < TimeSpan.FromSeconds(10)) return;
+            if (!immediately && lastStatus != null && now - lastRead < TimeSpan.FromSeconds(10)) return;
+            lastRead = now;
             var next = status.Read(Link.DesktopLocked);
             if (!immediately && lastStatus != null && !next.ChangedFrom(lastStatus)) return;
             if (!Link.Send(next.Message())) return;
             lastStatus = next;
-            lastReport = now;
         }
 
         public override void Shutdown()

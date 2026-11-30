@@ -3,10 +3,32 @@ package com.projectgraphite.duet.feature.info
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
+import kotlinx.serialization.SerializationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class InfoTest {
+    @Test
+    fun pcStatusRejectsValuesOutOfRange() {
+        val good = """{"t":"pcStatus","locked":false,"idleSeconds":42,"cpu":17,"memoryUsed":9,"memoryTotal":10,"diskFree":5,"diskTotal":10,"battery":{"level":80,"charging":true},"network":"wifi"}"""
+        parseMessage(good)!!.second.decode<PcStatus>()
+        listOf(
+            "\"idleSeconds\":42" to "\"idleSeconds\":-1",
+            "\"idleSeconds\":42" to "\"idleSeconds\":106751991167300",
+            "\"cpu\":17" to "\"cpu\":-10",
+            "\"cpu\":17" to "\"cpu\":101",
+            "\"memoryUsed\":9" to "\"memoryUsed\":11",
+            "\"memoryTotal\":10" to "\"memoryTotal\":-10",
+            "\"diskFree\":5" to "\"diskFree\":11",
+            "\"diskTotal\":10" to "\"diskTotal\":-1",
+            "\"level\":80" to "\"level\":-50",
+            "\"level\":80" to "\"level\":900",
+        ).forEach { (from, to) ->
+            assertThrows(SerializationException::class.java) { parseMessage(good.replace(from, to))!!.second.decode<PcStatus>() }
+        }
+    }
+
     @Test
     fun pcStatusShowsTwoHomeLines() {
         val status = parseMessage(

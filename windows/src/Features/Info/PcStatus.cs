@@ -119,12 +119,12 @@ namespace Duet
             var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
             if (GlobalMemoryStatusEx(ref memory))
             {
-                status.MemoryUsed = memory.TotalPhysical - memory.AvailablePhysical;
+                status.MemoryUsed = Math.Max(0, Math.Min(memory.TotalPhysical, memory.TotalPhysical - memory.AvailablePhysical));
                 status.MemoryTotal = memory.TotalPhysical;
             }
-            if (GetDiskFreeSpaceEx(systemDrive, out _, out var totalBytes, out var freeBytes))
+            if (GetDiskFreeSpaceEx(systemDrive, out var availableBytes, out var totalBytes, out _))
             {
-                status.DiskFree = freeBytes;
+                status.DiskFree = Math.Min(availableBytes, totalBytes);
                 status.DiskTotal = totalBytes;
             }
             var power = SystemInformation.PowerStatus;
@@ -142,8 +142,8 @@ namespace Duet
             if (multipleProcessorGroups)
             {
                 if (cpuCounter != IntPtr.Zero && PdhCollectQueryData(cpuQuery) == 0 &&
-                    PdhGetFormattedCounterValue(cpuCounter, 0x200, IntPtr.Zero, out var value) == 0 && value.Status <= 1)
-                    cpu = (int)Math.Round(value.Value);
+                    PdhGetFormattedCounterValue(cpuCounter, 0x200, IntPtr.Zero, out var value) == 0 && value.Status <= 1 && !double.IsNaN(value.Value) && !double.IsInfinity(value.Value))
+                    cpu = (int)Math.Max(0, Math.Min(100, Math.Round(value.Value)));
             }
             else if (GetSystemTimes(out var idle, out var kernel, out var user))
             {
@@ -161,9 +161,9 @@ namespace Duet
             try
             {
                 var connected = NetworkInterface.GetAllNetworkInterfaces()
-                    .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up && (IsEthernet(adapter.NetworkInterfaceType) || adapter.NetworkInterfaceType == NetworkInterfaceType.Wireless80211))
-                    .OrderByDescending(adapter => adapter.GetIPProperties().GatewayAddresses.Any(gateway => !gateway.Address.Equals(IPAddress.Any) && !gateway.Address.Equals(IPAddress.IPv6Any)))
-                    .ThenByDescending(adapter => IsEthernet(adapter.NetworkInterfaceType))
+                    .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up && (IsEthernet(adapter.NetworkInterfaceType) || adapter.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) &&
+                        adapter.GetIPProperties().GatewayAddresses.Any(gateway => !gateway.Address.Equals(IPAddress.Any) && !gateway.Address.Equals(IPAddress.IPv6Any)))
+                    .OrderByDescending(adapter => IsEthernet(adapter.NetworkInterfaceType))
                     .FirstOrDefault();
                 return connected == null ? "none" : IsEthernet(connected.NetworkInterfaceType) ? "ethernet" : "wifi";
             }
