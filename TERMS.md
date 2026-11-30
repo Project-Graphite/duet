@@ -1,6 +1,6 @@
 # Duet terms of use
 
-Last updated: 29 November 2026
+Last updated: 30 November 2026
 
 These terms apply to Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>. By installing or using Duet you agree to them.
@@ -29,17 +29,36 @@ Claude and Beacon is also governed by their own terms.
 ## PC screen on the phone
 
 With "Allow this phone to view and control this PC" switched on, the paired phone can see your PC's
-screen and control it with touch and a keyboard whenever the PC is unlocked. That is as powerful as
-sitting at the PC. Turn it on only for a phone you trust, keep a screen lock on that phone, and
-switch the permission off on the PC when you do not need it. You are responsible for anything done
-on the PC from the phone.
+screen, hear what it plays and control it with touch and a keyboard whenever the PC is unlocked.
+That is as powerful as sitting at the PC. Turn it on only for a phone you trust, keep a screen lock
+on that phone, and switch the permission off on the PC when you do not need it. You are responsible
+for anything done on the PC from the phone.
+
+## Lock screen and administrator prompts
+
+"Also at the lock screen and administrator prompts" enables a Windows service that runs with system
+rights, so the paired phone can also use the PC while it is locked, sign in, answer administrator
+prompts and send Ctrl+Alt+Del. While it is on, another program running under your Windows account,
+or anyone who controls your paired phone, could use Duet to get administrator rights on the PC.
+Turn it on only on a PC you own and trust, never on a shared or work PC without the permission of
+whoever is responsible for it, and turn it off when you do not need it. You are responsible for
+that choice and for anything done on the PC through it.
 
 ## Away mode
 
-Away mode depends on a relay server on the internet that you choose. Project Graphite does not run
-one. The relay code in the repository comes with no promise of availability or capacity: a relay
-may be slow, rate-limited or unavailable, especially on a free hosting plan. You are responsible
-for the relay you run or choose to use, and for following the terms of the service that hosts it.
+Away mode makes your PC reachable from the internet: Duet listens on one port and asks your router
+to forward a port to it, or you forward one yourself. Only your paired phone can use that port, but
+opening it is your decision and your responsibility, including on a network you share with others
+or do not manage; ask whoever manages the network first. Away mode depends on your router, your
+internet provider and your home address staying the same, none of which Duet controls, so it may
+be slow or unavailable, and video and sound sent away from home may use mobile data that your
+provider charges for.
+
+## Scrcpy over Wi-Fi
+
+With "Show screen with" set to scrcpy over Wi-Fi, Duet switches Developer options, USB debugging
+and wireless debugging on on the phone while it shows the screen, and puts them back afterwards.
+Some apps, including banking apps, refuse to run or behave differently while those are on.
 
 ## Safe for banking apps
 

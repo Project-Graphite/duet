@@ -3,6 +3,79 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.6.0 - 2026-11-30
+
+### Added
+
+- **Previews on the PC.** Pictures, video, audio, text and PDF from the phone open in a pane inside
+  Files and Photos, with the file's actions beside it, without saving a copy first. Photos now
+  lists the phone's videos too. Previews are kept in a cache of up to 2 GB for each phone; Duet
+  asks before previewing anything over 300 MB, and forgetting a phone deletes its cache.
+- **PC sound on the phone.** While you view the PC's screen, the phone plays what the PC plays, in
+  step with the picture: uncompressed on Wi-Fi, AAC away. A Sound switch in the viewer's menu turns
+  it off. The PC's speakers are not muted.
+- **Lock screen and administrator prompts.** A second PC-only switch under PC screen, "Also at the
+  lock screen and administrator prompts", keeps a session going when the PC locks, shows the lock
+  screen, sign-in and administrator prompts, and adds Ctrl+Alt+Del on the phone. It is off by
+  default, needs one administrator approval, and enables a Windows service that runs with system
+  rights. Read the warning under Security and privacy before turning it on.
+- **Scrcpy over Wi-Fi** is back as a choice under "Show screen with" on the Screen page. It shows
+  and controls the phone without Duet's accessibility service. It needs Hands-free extras; for each
+  mirror Duet switches Developer options, USB debugging and wireless debugging on and puts all
+  three back as they were afterwards, also after a lost connection or a restart.
+- **PC status on the phone's Home:** locked or in use, time idle, processor, memory and free disk
+  space, updated as they change.
+
+### Changed
+
+- **Away mode is a direct connection, and the relay is gone.** The phone now connects straight to
+  your PC over the internet, with no relay or other service in between. Duet for Windows listens on
+  TCP port 47824 and asks the router through UPnP to forward one port; forward it yourself if the
+  router does not. Almost everything works away now, including audio, the phone's screen, the
+  camera, files, photos and previews; only pairing, Hands-free setup, USB mirroring, scrcpy over
+  Wi-Fi and handing the phone its update need the same network. Video away is capped at 1280
+  pixels, 30 frames a second and 3 Mbit/s. Only the PC can switch Away mode on, it needs "Connect
+  over" on Auto, and it needs a public address that stays the same while you are away. The `relay`
+  folder and the relay address setting are removed.
+- **The PC screen viewer follows Chrome Remote Desktop.** Trackpad mode (move the pointer like a
+  touchpad, drawn on the phone) and Touch mode (tap where you touch), two-finger scroll, pinch to
+  zoom, a key strip with modifiers that can be armed or locked, more keys, middle click, and one
+  session menu for input mode, keyboard, display, zoom, quality, Sound, Ctrl+Alt+Del and
+  Disconnect. A dropped connection resumes by itself for up to 30 seconds without asking for the
+  screen lock again.
+- **Private clipboard clips are sent.** A clip an app marks private, such as a password copied from
+  a password manager, now follows the same Clipboard sync rules as any other clip instead of being
+  refused with "Not sent: marked private". The mark travels with it: the receiving PC keeps it out
+  of clipboard history and cloud clipboard, and the receiving phone marks it sensitive.
+- The phone's Home no longer shows Duet's version; it is on the About page.
+- Files and Photos on the PC keep their actions in the preview pane, and Settings shows the Away
+  details only while Away mode is on.
+
+### Fixed
+
+- Wireless debugging that Duet 1.0 or 1.1 left switched on is switched off once after the update.
+- The PC screen session no longer restarts when the phone changes between light and dark theme.
+
+### Security and privacy
+
+- **The lock screen option gives a path to administrator rights.** While "Also at the lock screen
+  and administrator prompts" is on, another program running under your Windows account, or anyone
+  who controls your paired phone, could use Duet to get administrator rights on the PC. Turn it on
+  only on a PC you trust. The service accepts only the installed Duet of the person signed in at
+  the PC, over local pipes; on the lock screen and administrator prompts it shows a notice that the
+  phone is viewing, and sends no picture and takes no input when it cannot show it.
+- **Away mode opens a port on your router while it is on.** A connection must prove it holds the
+  pairing secret, with a time and a one-use number, before the PC answers at all; the usual pinned,
+  end-to-end encrypted connection follows. The phone can turn Away mode off but never on. Duet
+  removes the forward it made when Away mode is switched off, when it exits and when it next
+  starts.
+- Setup adds the Windows Firewall rule "Duet Away" for TCP port 47824 and installs the `DuetHost`
+  service disabled. Uninstalling removes both and puts Windows' Ctrl+Alt+Del policy back.
+- With PC to phone clipboard sync on, passwords copied on the PC now reach the phone. Choose a
+  Clipboard sync mode without that direction if you do not want that.
+- The privacy policy, terms and security policy cover direct Away mode, the service, PC sound,
+  previews, scrcpy over Wi-Fi and private clips.
+
 ## 2.5.0 - 2026-11-30
 
 ### Added

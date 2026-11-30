@@ -23,36 +23,75 @@ acknowledge the report, keep you informed, and credit you in the release notes i
   random 32-byte token, of which it keeps only a SHA-256 hash. Every session, file transfer and
   stream is a TLS connection on which the PC checks the certificate and the phone checks the token.
 - The phone answers only peers on private or link-local network addresses, its own Bluetooth
-  connections and, while Away mode is on, its own relay pipes, and limits how many unidentified
-  connections it holds.
-- Away mode (off by default): when both apps connect through a relay over WebSocket/TLS, the same
-  end-to-end encrypted, certificate-pinned TLS session runs inside the relay pipe unchanged, so the
-  relay sees only encrypted bytes and cannot read, alter or impersonate either device. Room names
-  are derived from the pairing secret (or generated randomly per allowed stream) and identify
-  neither device nor user; pairing and discovery are refused over the relay.
+  connections and, while Away mode is on, the connections it dialled to the PC itself, and limits
+  how many unidentified connections it holds.
+- Away mode (off by default, switched on only at the PC, never by the phone): the PC listens on
+  TCP port 47824 and asks the router through UPnP to forward one port to it, so the PC is reachable
+  from the internet on that port while Away mode is on. The phone dials the PC and sends a 93-byte
+  preface: a time, a random nonce and an HMAC-SHA256 under a key derived from the pairing token.
+  The PC closes without answering on a bad tag, a time more than 120 seconds off or a nonce it has
+  seen in the last five minutes, and limits unfinished and failed connections per source address.
+  Only then does the usual certificate-pinned TLS session start, with the phone as the TLS server
+  and the PC checking its certificate, and the phone checking the token. Pairing and discovery are
+  refused on this route. There is no relay.
 
 A paired PC can ask the phone to show its screen, play its audio or start its camera (the phone
 asks its person to agree once, and Android asks each time unless the hands-free extras are set
 up), receive its notifications if the person allowed that, put text on its clipboard, save files
 into Downloads/Duet, make it ring, change the phone's shared settings, read its device
 information, and tap, type, copy and paste on it while Duet's accessibility service is on during a
-screen session with control.
+screen session with control. When the phone holds the hands-free extras and "Show screen with" is
+set to scrcpy over Wi-Fi, a paired PC on the same Wi-Fi can also ask the phone to switch Developer
+options, USB debugging and wireless debugging on for a mirror; the phone restores all three when
+the mirror ends, the session is lost for 60 seconds, or Duet next starts. adb still accepts only
+computers the phone's person has authorised.
 
 A paired phone can put text on the PC's clipboard, send files into the PC's Downloads\Duet, show
 notifications on the PC, ask the PC to start or stop playing its audio or showing its screen, make
-the PC ring, lock the PC, change the PC's shared settings and read its device information. Only
+the PC ring, lock the PC, change the PC's shared settings (it can turn Away mode off, never on),
+and read its device information and status (locked or in use, idle time, processor, memory and
+disk). Only
 when the PC's person has switched on the Beacon extension can the phone also read what the Claude
 agents on the PC are doing, approve, deny or answer their requests and send them prompts; the PC
 passes on only those requests to Beacon and nothing else of Beacon's interface.
 
 Only when the PC's person has switched on "Allow this phone to view and control this PC" (off by
 default, tied to the current pairing and never writable from the phone) can the paired phone view
-and control the PC's screen. Before every session the phone requires its screen lock or biometric
-(phones with no screen lock are refused) and hides the viewer from screenshots and recent-apps
-previews, while the PC shows an always-on-top indicator with a Stop button. The PC runs without a
-privileged service, ends the session and releases all held keys and buttons on Stop, switch-off,
-disconnect, unpair, lock, sleep or a secure desktop (such as an administrator prompt), and accepts
-only bounded input from the active session within the selected monitor and key allowlist.
+and control the PC's screen, and hear what the PC plays while it does. Before every session the
+phone requires its screen lock or biometric (phones with no screen lock are refused) and hides the
+viewer from screenshots and recent-apps previews, while the PC shows an always-on-top indicator
+with a Stop button. By default the PC uses no privileged service, ends the session and releases
+all held keys and buttons on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop
+(such as an administrator prompt), and accepts only bounded input from the active session within
+the selected monitor and key allowlist.
+
+### Lock screen and administrator prompts
+
+A second PC-only switch, "Also at the lock screen and administrator prompts", is off by default and
+needs an administrator's approval in Windows to turn on or off. While it is on:
+
+- The `DuetHost` service (DuetService.exe) runs as SYSTEM. During a PC screen session it starts
+  DuetDesktopHost.exe as SYSTEM in the console session, which captures whichever desktop has the
+  input (normal, lock screen or administrator prompt), injects the phone's input there, and lets
+  the phone send Ctrl+Alt+Del. Locking the PC no longer ends the session; sleep still does.
+- The service and the helper are reachable only through local named pipes that refuse remote
+  clients. They accept a caller only if it is the installed `Duet.exe`, running as the user of the
+  active console session at medium integrity or above, checked on every connection from the pipe
+  client's token.
+- On every desktop except the normal one the helper shows a notice "<phone name> is viewing this
+  PC". It sends no picture of such a desktop, and accepts no input there, unless that notice is
+  shown, and it ends the session if it cannot keep the notice visible. Ctrl+Alt+Del is accepted
+  only after the first picture of a session has been sent, at most once a second.
+
+**What this does not protect against, by design.** Pairing, the phone link and every input rule
+live in `Duet.exe`, which runs as the signed-in user, not in the service. So while the switch is
+on, another program already running under the same Windows account can drive `Duet.exe` or stand in
+for it, and anyone who controls the paired phone and can unlock it can answer an administrator
+prompt. Either can therefore gain administrator rights on the PC through Duet. The switch says so
+where it is turned on. We treat that as the documented limit of this option, not as a
+vulnerability; a way for anyone else to reach the service or the helper (another user, a lower
+integrity process, the network, or a phone that is not paired) is a vulnerability and we want to
+hear about it.
 
 The optional hands-free extras, granted once over USB with adb, let the phone skip Android's
 screen-sharing dialog, start from the background, and switch its own accessibility service on for
@@ -62,13 +101,17 @@ first two extras.
 
 ## In scope
 
-- Duet for Windows, Duet for Android and the protocol between them.
-- The Away mode relay code in `relay\`. A relay that someone else runs is theirs to secure.
+- Duet for Windows, Duet for Android and the protocol between them, including the Away mode
+  listener and preface.
+- The `DuetHost` service and its desktop helper.
 
 ## Out of scope
 
 - Attacks that need an unlocked phone or a signed-in PC in the attacker's hands, or that start from
-  an already compromised device.
+  an already compromised device. This includes gaining administrator rights from the same Windows
+  account, or from the paired phone, while "Also at the lock screen and administrator prompts" is
+  on (see above).
+- Seeing that the Away mode port is open on a home address, or flooding it.
 - The details the devices show before pairing to anyone on the same local network or paired over
   Bluetooth: the PC's computer name, and the phone's name, model and manufacturer.
 - Flooding or blocking the local network or Bluetooth.
