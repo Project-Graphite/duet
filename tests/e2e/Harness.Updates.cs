@@ -107,6 +107,91 @@ namespace Duet.E2E
                 server.Files["/files/Duet-Setup-1.3.4.exe"] = setup;
                 Expect(await CheckAgainst(server, "v1.3.4", Asset("Duet-Setup-1.3.4.exe", server.Url("127.0.0.1", "/files/Duet-Setup-1.3.4.exe"), setup)) == UpdateState.Ready, "a newer release ready again");
                 await Toasted("Duet 1.3.4 is ready", mark, 5);
+
+                await ManualUpdate(server, updates, folder, setup, apk);
+            }
+        }
+
+        async Task ManualUpdate(UpdateServer server, UpdateFeature updates, string folder, byte[] setup, byte[] apk)
+        {
+            var starts = new List<System.Diagnostics.ProcessStartInfo>();
+            UpdateFeature.Starter = starts.Add;
+            var release = Path.Combine(folder, "1.3.5");
+            server.Files["/files/Duet-Setup-1.3.5.exe"] = setup;
+            server.Files["/files/Duet-1.3.5.apk"] = apk;
+            server.Files["/api"] = System.Text.Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object>
+            {
+                ["tag_name"] = "v1.3.5",
+                ["body"] = "## What's new\n**Progress** while downloading",
+                ["assets"] = new[] { Asset("Duet-Setup-1.3.5.exe", server.Url("127.0.0.1", "/redirect/Duet-Setup-1.3.5.exe"), setup), Asset("Duet-1.3.5.apk", server.Url("127.0.0.1", "/redirect/Duet-1.3.5.apk"), apk) }
+            }));
+            var asked = server.Requests.Count;
+            var window = new MainWindow(link, features);
+            try
+            {
+                Design.Use("dark");
+                ((System.Windows.Controls.Primitives.ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
+                updates.CheckNow();
+                await Until("the manual check to stop", () => updates.State != UpdateState.Checking, 20);
+                Expect(updates.State == UpdateState.Found && updates.Summary == "Duet 1.3.5 is available" && updates.Notes.StartsWith("What's new\nProgress"), "a manual check stopped at Found with notes, got " + updates.Summary);
+                Expect(server.Requests.Count == asked + 1 && (!Directory.Exists(release) || !Directory.EnumerateFileSystemEntries(release).Any()) && updates.Notice == null, "nothing downloaded at Found, requests " + (server.Requests.Count - asked));
+                await Task.Delay(200);
+                Snapshot(window, "85-about-update-found", 1024, 768);
+
+                server.ChunkDelay = 80;
+                updates.DownloadAndInstall();
+                await Until("the download to start", () => updates.State == UpdateState.Downloading && updates.Received > 0, 10);
+                Expect(updates.Total == setup.Length + apk.Length && updates.Cancellable, "progress counted over both files, total " + updates.Total);
+                updates.Cancel();
+                await Until("the cancelled download to return to Found", () => updates.State == UpdateState.Found, 10);
+                Expect(!Directory.Exists(release) || !Directory.EnumerateFileSystemEntries(release).Any(), "Cancel left no file behind");
+                Expect(starts.Count == 0, "Cancel installed nothing");
+
+                var samples = new List<long>();
+                updates.DownloadAndInstall();
+                await Until("the second download to start", () => updates.State == UpdateState.Downloading && updates.Received > 0, 10);
+                var photographed = false;
+                await Until("the download to finish", () =>
+                {
+                    if (updates.State == UpdateState.Downloading && (samples.Count == 0 || updates.Received > samples.Last())) samples.Add(updates.Received);
+                    if (!photographed && updates.State == UpdateState.Downloading && updates.Received * 2 > updates.Total)
+                    {
+                        photographed = true;
+                        Snapshot(window, "86-about-update-downloading", 1024, 768);
+                        Expect(updates.ProgressLine.EndsWith(" MB") && updates.ProgressLine.Contains(" of "), "a size line, got " + updates.ProgressLine);
+                    }
+                    return updates.State == UpdateState.Ready;
+                }, 30);
+                Expect(samples.Count >= 3 && samples.SequenceEqual(samples.OrderBy(value => value)) && updates.Received == updates.Total, "progress grew to the total, " + samples.Count + " steps");
+                Expect(starts.Count == 1 && File.ReadAllBytes(starts[0].FileName).SequenceEqual(setup) && Path.GetFileName(starts[0].FileName) == "Duet-Setup-1.3.5.exe" && Path.GetFileName(Path.GetDirectoryName(starts[0].FileName)) == "1.3.5" &&starts[0].Arguments.StartsWith("/SILENT"), "the install started once without a second click, got " + starts.Count + " " + string.Join(",", starts.Select(info => info.FileName)));
+                Expect(File.ReadAllBytes(Path.Combine(release, "Duet-Setup-1.3.5.exe")).SequenceEqual(setup) && !Directory.EnumerateFiles(release, "*.part").Any(), "the verified setup under its final name, no .part");
+                await Task.Delay(200);
+                Snapshot(window, "87-about-update-ready", 1024, 768);
+
+                server.ChunkDelay = 0;
+                server.Files["/files/Duet-Setup-1.3.6.exe"] = setup;
+                server.Files["/files/Duet-1.3.6.apk"] = apk;
+                server.Files["/api"] = System.Text.Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object>
+                {
+                    ["tag_name"] = "v1.3.6",
+                    ["body"] = "bad",
+                    ["assets"] = new[] { Asset("Duet-Setup-1.3.6.exe", server.Url("127.0.0.1", "/files/Duet-Setup-1.3.6.exe"), setup, "sha256:" + new string('0', 64)), Asset("Duet-1.3.6.apk", server.Url("127.0.0.1", "/files/Duet-1.3.6.apk"), apk) }
+                }));
+                updates.CheckNow();
+                await Until("the second manual check to stop", () => updates.State != UpdateState.Checking, 20);
+                Expect(updates.State == UpdateState.Found, "a manual check stopped at Found again");
+                updates.DownloadAndInstall();
+                await Until("the mismatch to fail", () => updates.State == UpdateState.Failed, 20);
+                Expect(updates.Summary == "Couldn't check: Duet-Setup-1.3.6.exe didn't match its checksum" && starts.Count == 1 && !Directory.EnumerateFiles(Path.Combine(folder, "1.3.6"), "*", SearchOption.AllDirectories).Any(), "a checksum mismatch failed, installed nothing and left no file, got " + updates.Summary);
+                var before = server.Requests.Count;
+                updates.TryAgain();
+                await Until("Try again to fail the same way", () => updates.State == UpdateState.Failed && server.Requests.Count > before, 20);
+                Expect(starts.Count == 1, "Try again downloaded again and still installed nothing");
+            }
+            finally
+            {
+                UpdateFeature.Starter = info => throw new InvalidOperationException("a test tried to start " + info.FileName);
+                window.Close();
             }
         }
     }

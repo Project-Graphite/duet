@@ -14,6 +14,7 @@ namespace Duet.E2E
             NativeMedia.Headless = true;
             Discovery.LoopbackOnly = true;
             UpdateFeature.Source = new UpdateSource { Api = "http://127.0.0.1:9/", Scheme = "http", AssetHosts = new[] { "127.0.0.1" }, Installed = "1.3.1" };
+            UpdateFeature.Starter = info => throw new InvalidOperationException("a test tried to start " + info.FileName);
             Environment.SetEnvironmentVariable("BEACON_HOME", System.IO.Path.Combine(options["data"], "beacon"));
             var dispatcher = Dispatcher.CurrentDispatcher;
             var harness = new Harness(dispatcher, options.TryGetValue("adb", out var adb) ? new Phone(adb, options["serial"], options["apk"]) : null, options["native"], options.TryGetValue("renders", out var renders) ? renders : null);

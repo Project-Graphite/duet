@@ -439,6 +439,15 @@ namespace Duet
         </Track>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key='Progress' TargetType='ProgressBar'>
+      <Setter Property='Height' Value='6'/><Setter Property='Maximum' Value='1'/><Setter Property='Focusable' Value='False'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ProgressBar'>
+        <Grid>
+          <Border x:Name='PART_Track' CornerRadius='3' Background='{DynamicResource SurfaceOverlay}'/>
+          <Border x:Name='PART_Indicator' CornerRadius='3' Background='{DynamicResource Accent}' HorizontalAlignment='Left'/>
+        </Grid>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key='Scroller' TargetType='ScrollViewer'>
       <Setter Property='Focusable' Value='False'/><Setter Property='VerticalScrollBarVisibility' Value='Auto'/><Setter Property='HorizontalScrollBarVisibility' Value='Disabled'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollViewer'>

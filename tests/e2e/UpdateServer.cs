@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Duet.E2E
@@ -59,9 +60,26 @@ namespace Duet.E2E
                     : "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n";
                 var bytes = Encoding.ASCII.GetBytes(head + "Connection: close\r\n\r\n");
                 stream.Write(bytes, 0, bytes.Length);
-                if (head.StartsWith("HTTP/1.1 200")) stream.Write(Files[path], 0, Files[path].Length);
+                if (!head.StartsWith("HTTP/1.1 200")) return;
+                var content = Files[path];
+                try
+                {
+                    for (var sent = 0; sent < content.Length; sent += 16384)
+                    {
+                        stream.Write(content, sent, Math.Min(16384, content.Length - sent));
+                        if (ChunkDelay > 0) Thread.Sleep(ChunkDelay);
+                    }
+                }
+                catch (IOException)
+                {
+                    Aborted++;
+                }
             }
         }
+
+        public volatile int ChunkDelay;
+
+        public int Aborted;
 
         public void Dispose() => listener.Stop();
     }

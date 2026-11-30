@@ -31,6 +31,12 @@ class UpdatesTest {
     }
 
     @Test
+    fun theSizeLineShowsMegabytesReceivedOfTotal() {
+        assertEquals("1.2 of 1.9 MB", sizeLine(1_300_000, 2_000_000))
+        assertEquals("0.0 of 13.2 MB", sizeLine(0, 13_841_203))
+    }
+
+    @Test
     fun offersNeedASaneSizeAndHashAndKeepNotesPlain() {
         val good = offer(AppUpdate("1.3.2", 10, sha256.uppercase(), "Fixes\u0007 things\n" + "x".repeat(10_000)), "1.3.1")!!
         assertEquals(sha256, good.sha256)

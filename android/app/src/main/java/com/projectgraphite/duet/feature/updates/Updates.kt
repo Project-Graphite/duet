@@ -4,6 +4,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.Locale
 
 class UpdateOffer(val version: String, val size: Long, val sha256: String, val notes: String)
 
@@ -14,6 +15,8 @@ data class UpdateState(
     val notes: String,
     val phase: UpdatePhase,
     val percent: Int = 0,
+    val received: Long = 0,
+    val size: Long = 0,
     val reason: String? = null,
     val allowed: Boolean = true,
     val confirm: Boolean = false,
@@ -27,6 +30,8 @@ fun headline(state: UpdateState): String = when (state.phase) {
     UpdatePhase.Updated -> "Updated"
     UpdatePhase.Failed -> "Couldn't update"
 }
+
+fun sizeLine(received: Long, size: Long): String = String.format(Locale.ROOT, "%.1f of %.1f MB", received / MEBIBYTE, size / MEBIBYTE)
 
 fun version(text: String): List<Int>? =
     text.split('.').takeIf { parts -> parts.size == 3 && parts.all { it.length in 1..6 && it.all(Char::isDigit) } }?.map(String::toInt)
@@ -60,3 +65,4 @@ fun copyChecked(input: InputStream, output: OutputStream, size: Long, sha256: St
 private val SHA256 = Regex("[0-9a-fA-F]{64}")
 private const val MAX_APK_BYTES = 256L * 1024 * 1024
 private const val MAX_NOTES = 8_192
+private const val MEBIBYTE = 1024.0 * 1024.0
