@@ -112,6 +112,7 @@ namespace Duet.E2E
             ["ui-gallery"] = UiGallery,
             ["phone-away"] = PhoneAway,
             ["phone-pc-screen"] = PhonePcScreen,
+            ["phone-pc-remote"] = PhonePcRemote,
             ["shutdown"] = Shutdown
         };
 

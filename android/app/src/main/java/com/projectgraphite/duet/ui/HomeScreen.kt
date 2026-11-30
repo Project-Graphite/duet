@@ -178,7 +178,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             }
             shown.forEach { id ->
                 val widget = featureWidgets[id]
-                if (widget != null && (!widget.wide || columns > 1)) {
+                if (widget != null && columns > 1) {
                     halves += widget
                     return@forEach
                 }

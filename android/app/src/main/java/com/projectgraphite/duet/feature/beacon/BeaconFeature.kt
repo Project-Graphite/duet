@@ -125,7 +125,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
             } else {
                 null
             },
-            widgets = if (beacon.offered && page) listOf(DashWidget("agents", "Claude agents", true) { AgentsWidget(this, it) }) else emptyList(),
+            widgets = if (beacon.offered && page) listOf(DashWidget("agents", "Claude agents") { AgentsWidget(this, it) }) else emptyList(),
             pages = if (beacon.offered && page) {
                 listOf(Page(PAGE, "Agents", entry(beacon), DuetIcons.sparkle, badge = beacon.pending.size, screen = { AgentsScreen(this, it) }) { pageOpen.value = it })
             } else {

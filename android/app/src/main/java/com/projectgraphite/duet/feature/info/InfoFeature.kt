@@ -85,7 +85,7 @@ class InfoFeature(private val host: FeatureHost) : Feature {
         val details = if (status == null) rows else rows.filterNot { it.first == "Battery" } + status.rows()
         val summary = status?.homeLines() ?: if (rows.isEmpty()) emptyList() else listOf("Status unavailable")
         FeatureHome(
-            widgets = if (link.state == LinkState.Connected && paired != null) listOf(DashWidget("pc", "PC", true) { PcWidget(summary, it) }) else emptyList(),
+            widgets = if (link.state == LinkState.Connected && paired != null) listOf(DashWidget("pc", "PC") { PcWidget(summary, it) }) else emptyList(),
             pages = if (link.state != LinkState.NotPaired) {
                 listOf(Page("pc", "PC", paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label, value) }))
             } else {

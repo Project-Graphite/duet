@@ -53,7 +53,7 @@ class PcRemoteFeature(private val host: FeatureHost) : Feature {
     }
 
     override val home: Flow<FeatureHome> = host.status.map { link ->
-        FeatureHome(widgets = if (link.state == LinkState.Connected) listOf(DashWidget("pcMedia", "PC media", true) { PcMediaWidget(this) }) else emptyList())
+        FeatureHome(widgets = if (link.state == LinkState.Connected) listOf(DashWidget("pcMedia", "PC media") { PcMediaWidget(this) }) else emptyList())
     }
 
     private companion object {

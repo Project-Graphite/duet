@@ -68,7 +68,7 @@ enum class QuickState { Off, On, Busy }
 
 class Quick(val label: String, val icon: ImageVector, val state: QuickState = QuickState.Off, val unavailable: String? = null, val run: () -> Unit)
 
-class DashWidget(val id: String, val title: String, val wide: Boolean, val content: @Composable (open: (String) -> Unit) -> Unit)
+class DashWidget(val id: String, val title: String, val content: @Composable (open: (String) -> Unit) -> Unit)
 
 class Extension(val title: String, val warning: String, val toggles: List<LocalToggle>)
 

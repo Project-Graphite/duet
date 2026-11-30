@@ -132,7 +132,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
                 detail = "Saved to Downloads/Duet",
             ),
             quick = listOf(Quick("Send files", DuetIcons.upload, unavailable = link.unavailable) { sendFiles(context) }),
-            widgets = listOf(DashWidget("files", "Recent files", true) { RecentFilesWidget(this, it) }),
+            widgets = listOf(DashWidget("files", "Recent files") { RecentFilesWidget(this, it) }),
             pages = listOf(Page("files", "Files", "", DuetIcons.folder, screen = { FilesScreen(this, it) })),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 listOf(Need("Storage", "Saves files from your PC to Downloads/Duet.", listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))
