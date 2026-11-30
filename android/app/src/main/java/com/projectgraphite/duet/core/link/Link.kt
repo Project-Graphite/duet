@@ -605,7 +605,8 @@ class Link(
             closeLogging("the main session") { active.close(ended) }
             val teardown = synchronized(session) {
                 if (session.compareAndSet(active, null)) {
-                    sessionStreamFeatures.forEach { it.sessionChanged(null) }
+                    val canResume = !preferences.disconnected.state.value && trust.find(pcId) != null
+                    sessionStreamFeatures.forEach { it.sessionChanged(null, canResume) }
                     expectBack(pcId)
                     _connectedPc.value = null
                     _connectedRoute.value = null

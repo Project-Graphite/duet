@@ -110,6 +110,9 @@ namespace Duet
         public static extern void DuetDesktopKeyFrame(IntPtr capture);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void DuetDesktopLocalCursor(IntPtr capture, int local);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void DuetDesktopStop(IntPtr capture);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

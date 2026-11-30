@@ -69,6 +69,8 @@ namespace Duet
 
             public void KeyFrame() => NativeMedia.DuetDesktopKeyFrame(Handle);
 
+            public void LocalCursor(bool local) => NativeMedia.DuetDesktopLocalCursor(Handle, local ? 1 : 0);
+
             public void Dispose()
             {
                 var handle = Interlocked.Exchange(ref Handle, IntPtr.Zero);

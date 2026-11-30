@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
 
 internal interface SessionStreamFeature : Feature {
-    fun sessionChanged(session: Session?)
+    fun sessionChanged(session: Session?, canResume: Boolean = true)
     fun receive(session: Session, type: String, body: JsonObject)
     fun stream(session: Session, type: String, body: JsonObject): suspend (Stream) -> Unit
     fun pipeWanted(session: Session, type: String): Boolean
@@ -43,7 +43,9 @@ internal class Session(private val socket: SSLSocket, private val output: Output
         pipe.start()
     }
 
-    fun cancelPipes() = pipeRooms.values.forEach { it.cancel() }
+    fun cancelPipes() {
+        for ((room, pipe) in pipeRooms) if (pipeRooms.remove(room, pipe)) pipe.cancel()
+    }
 
     val endedBy: String? get() = cause.get()
 

@@ -26,6 +26,7 @@ namespace Duet
     interface IPcScreenCapture : IDisposable
     {
         void KeyFrame();
+        void LocalCursor(bool local);
     }
 
     interface IPcScreenHost
@@ -273,6 +274,7 @@ namespace Duet
             readonly PcScreenInput input;
             IPcScreenCapture capture;
             bool stopped;
+            bool localCursor;
             readonly Func<bool> isCurrent;
 
             public readonly long Request;
@@ -295,14 +297,28 @@ namespace Duet
 
             public void Begin(IPcScreenCapture opened)
             {
-                lock (gate) capture = opened;
+                lock (gate)
+                {
+                    capture = opened;
+                    if (localCursor) capture.LocalCursor(true);
+                }
             }
 
             public void Control(Dictionary<string, object> message)
             {
                 lock (gate)
                 {
-                    if (stopped || capture == null || Stream.IsClosed || !isCurrent()) return;
+                    if (stopped || Stream.IsClosed || !isCurrent()) return;
+                    if (message.Str("t") == "cursor" && message.TryGetValue("local", out var value) && value is bool local)
+                    {
+                        if (localCursor != local)
+                        {
+                            localCursor = local;
+                            capture?.LocalCursor(local);
+                        }
+                        return;
+                    }
+                    if (capture == null) return;
                     var reason = input.Check(Monitor);
                     if (reason == null)
                     {

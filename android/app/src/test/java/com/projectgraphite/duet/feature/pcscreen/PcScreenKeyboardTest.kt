@@ -21,4 +21,34 @@ class PcScreenKeyboardTest {
         assertNull(pcTextKey("ok"))
         assertNull(pcTextKey("🙂"))
     }
+
+    @Test
+    fun modifiersArmForOneKeyLockOnSecondTapAndClearOnThirdTap() {
+        val modifiers = PcModifiers()
+        for (name in listOf("ctrl", "alt", "shift", "win")) {
+            modifiers.tap(name)
+            assertEquals(PcModifierState.Armed, modifiers.states[name])
+            assertEquals(listOf(name), modifiers.take())
+            assertEquals(emptyMap<String, PcModifierState>(), modifiers.states)
+            modifiers.tap(name)
+            modifiers.tap(name)
+            assertEquals(PcModifierState.Locked, modifiers.states[name])
+            assertEquals(listOf(name), modifiers.take())
+            assertEquals(listOf(name), modifiers.take())
+            modifiers.tap(name)
+            assertEquals(emptyList<String>(), modifiers.take())
+        }
+    }
+
+    @Test
+    fun consumingAChordKeepsLockedModifiersAndReleasesArmedOnes() {
+        val modifiers = PcModifiers()
+        modifiers.tap("ctrl")
+        modifiers.tap("ctrl")
+        modifiers.tap("alt")
+        assertEquals(listOf("ctrl", "alt"), modifiers.take())
+        assertEquals(mapOf("ctrl" to PcModifierState.Locked), modifiers.states)
+        modifiers.reset()
+        assertEquals(emptyList<String>(), modifiers.take())
+    }
 }

@@ -19,6 +19,8 @@ namespace Duet.E2E
         static extern void DuetEncoderClose(IntPtr encoder);
 
         readonly Thread worker;
+        readonly Func<PacketFlags, long, byte[], bool> send;
+        readonly Action<string> ended;
         readonly ManualResetEventSlim keyFrameRequested = new ManualResetEventSlim(false);
         volatile bool stopping;
 
@@ -27,6 +29,8 @@ namespace Duet.E2E
 
         public EncodedCaptureSource(int width, int height, int fps, int bitrate, Func<PacketFlags, long, byte[], bool> send, Action<string> ended)
         {
+            this.send = send;
+            this.ended = ended;
             worker = new Thread(() =>
             {
                 var delivered = new NativeMedia.DesktopPacketCallback((flags, pts, data, size) =>
@@ -83,6 +87,13 @@ namespace Duet.E2E
         }
 
         public void KeyFrame() => keyFrameRequested.Set();
+
+        public void LocalCursor(bool local)
+        {
+            if (local) send(PacketFlags.CursorShape, 0, Harness.PcCursor);
+        }
+
+        public void DropConnection() => ended("connection-lost");
 
         public void Dispose()
         {
