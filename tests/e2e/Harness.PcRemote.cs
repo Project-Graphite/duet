@@ -20,8 +20,13 @@ namespace Duet.E2E
         sealed class RecordingLinkOpener : ILinkOpener
         {
             public readonly ConcurrentQueue<string> Opened = new ConcurrentQueue<string>();
+            public volatile bool Failing;
 
-            public void Open(string url) => Opened.Enqueue(url);
+            public void Open(string url)
+            {
+                if (Failing) throw new System.ComponentModel.Win32Exception("no handler");
+                Opened.Enqueue(url);
+            }
         }
 
         async Task<Dictionary<string, object>> OpenUrlResult(long request)
@@ -29,7 +34,9 @@ namespace Duet.E2E
             while (true)
             {
                 var message = await fakeSession.ReadAsync(10);
-                if (message.Str("t") == "openUrlResult" && message.Number("request", 1, long.MaxValue) == request) return message;
+                if (message.Str("t") != "openUrlResult") continue;
+                Expect(message.Number("request", 1, long.MaxValue) == request, "only the answer to request " + request + ", got " + Json.Write(message));
+                return message;
             }
         }
 
@@ -101,9 +108,37 @@ namespace Duet.E2E
             }
             Expect(linkOpener.Opened.Count == opened, "a locked PC to open nothing");
 
+            await Task.Delay(1100);
+            await ExpectOpenUrl(next++, "https://example.com/before-lock", null);
+            link.SetDesktopState(true, false);
+            try
+            {
+                await ExpectOpenUrl(next++, "https://example.com/locked-in-the-slot", "locked");
+            }
+            finally
+            {
+                link.SetDesktopState(false, false);
+            }
+            Expect(linkOpener.Opened.Count == opened + 1, "a locked PC within a second of an open to answer locked, not busy, and open nothing");
+
+            await Task.Delay(1100);
+            linkOpener.Failing = true;
+            try
+            {
+                await ExpectOpenUrl(next++, "https://example.com/fails", "failed");
+            }
+            finally
+            {
+                linkOpener.Failing = false;
+            }
+            await ExpectOpenUrl(next++, "https://example.com/after-failure", "busy");
+            Expect(linkOpener.Opened.Count == opened + 1, "a failed open to open nothing and to keep the one-second slot");
+            opened++;
+
             fakeSession.Write(Json.Message("openUrl", "request", 0, "url", "https://example.com/zero"));
             fakeSession.Write(Json.Message("openUrl", "request", -4, "url", "https://example.com/negative"));
             fakeSession.Write(Json.Message("openUrl", "request", "7", "url", "https://example.com/text"));
+            fakeSession.Write(Json.Message("openUrl", "request", 1.5, "url", "https://example.com/fraction"));
             fakeSession.Write(Json.Message("openUrl", "url", "https://example.com/none"));
             await Task.Delay(1100);
             await ExpectOpenUrl(next++, "https://example.com/" + new string('a', 2048 - "https://example.com/".Length), null);

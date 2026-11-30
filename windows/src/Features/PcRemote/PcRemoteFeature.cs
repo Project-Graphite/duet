@@ -18,8 +18,6 @@ namespace Duet
 
     sealed class PcRemoteFeature : Feature
     {
-        const int MaxKeysPerSecond = 10;
-        const int MaxUrlLength = 2048;
 
         static readonly Dictionary<string, ushort> MediaKeys = new Dictionary<string, ushort>
         {
@@ -41,7 +39,7 @@ namespace Duet
             });
             link.On("openUrl", message =>
             {
-                if (!(message.Number("request", 1, long.MaxValue) is long request)) return;
+                if (!(message.Number("request", 1, long.MaxValue) is long request && Convert.ToDouble(message["request"]) == request)) return;
                 var error = Open(message);
                 Link.Send(error == null ? Json.Message("openUrlResult", "request", request, "ok", true)
                     : Json.Message("openUrlResult", "request", request, "ok", false, "error", error));
@@ -54,7 +52,7 @@ namespace Duet
             lock (gate)
             {
                 while (pressed.Count > 0 && now - pressed.Peek() >= Stopwatch.Frequency) pressed.Dequeue();
-                if (pressed.Count >= MaxKeysPerSecond) return false;
+                if (pressed.Count >= 10) return false;
                 pressed.Enqueue(now);
                 return true;
             }
@@ -62,8 +60,8 @@ namespace Duet
 
         string Open(Dictionary<string, object> message)
         {
-            if (!(message.TryGetValue("url", out var raw) && raw is string text && text.Length <= MaxUrlLength && !text.Any(char.IsControl) &&
-                Uri.TryCreate(text, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && uri.Host.Length > 0))
+            if (!(message.TryGetValue("url", out var raw) && raw is string text && text.Length <= 2048 && !text.Any(char.IsControl) &&
+                Uri.TryCreate(text, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)))
                 return "invalid";
             if (Link.DesktopLocked) return "locked";
             var now = Stopwatch.GetTimestamp();
@@ -80,7 +78,7 @@ namespace Duet
             {
                 return "failed";
             }
-            ShowToast(PopupKind.Errors, "Opened a link from " + (Link.Phone?.Name ?? "your phone"), uri.Host);
+            ShowToast(PopupKind.Errors, "Opened a link from " + Link.Phone.Name, uri.Host);
             return null;
         }
     }

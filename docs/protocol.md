@@ -1246,8 +1246,8 @@ no PC screen session.
 | Direction | Message | Meaning |
 | :--- | :--- | :--- |
 | phone to PC | `{"t":"pcMediaKey","key":"playPause"}` | The PC presses that key once, key down then key up. `key` is `playPause`, `next`, `previous`, `volumeUp`, `volumeDown` or `mute`; anything else, including a value that is not text, is ignored. The PC accepts at most 10 keys a second and drops the rest. No answer is sent |
-| phone to PC | `{"t":"openUrl","request":4,"url":"https://example.com/page"}` | Open the link in the PC's default browser. `request` is a positive number the phone increases for each request; a message without one is ignored and gets no answer |
-| PC to phone | `{"t":"openUrlResult","request":4,"ok":true}` | The link was opened. The PC shows a pop-up "Opened a link from <phone name>" with the host as detail |
+| phone to PC | `{"t":"openUrl","request":4,"url":"https://example.com/page"}` | Open the link in the PC's default browser. `request` is a whole positive number the phone increases for each request; a message without one, or with zero, a negative or a fractional number, is ignored and gets no answer |
+| PC to phone | `{"t":"openUrlResult","request":4,"ok":true}` | The link was opened. The PC shows a pop-up "Opened a link from <phone name>" with the host as detail, only while the "Errors and transfers" pop-up kind is on |
 | PC to phone | `{"t":"openUrlResult","request":4,"ok":false,"error":"locked"}` | Nothing was opened. `error`: `invalid`, `locked`, `busy` or `failed` |
 
 The PC opens a link only when all of this holds, checked in this order: the URL is text of at most

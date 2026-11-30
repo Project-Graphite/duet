@@ -7,7 +7,7 @@ import com.projectgraphite.duet.feature
 class OpenOnPcActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        feature<PcRemoteFeature>().share(this, intent)
+        feature<PcRemoteFeature>().openOnPc(intent)
         finish()
     }
 }

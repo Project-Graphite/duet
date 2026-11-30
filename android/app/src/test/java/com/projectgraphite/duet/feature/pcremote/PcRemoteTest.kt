@@ -4,7 +4,9 @@ import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PcRemoteTest {
@@ -19,8 +21,11 @@ class PcRemoteTest {
 
     @Test
     fun punctuationAfterALinkIsLeftOut() {
-        assertEquals("https://example.com/a", firstLink("(https://example.com/a)."))
         assertEquals("https://example.com/a", firstLink("(https://example.com/a)"))
+        assertEquals("https://en.wikipedia.org/wiki/Foo_(bar)", firstLink("https://en.wikipedia.org/wiki/Foo_(bar)"))
+        assertEquals("https://en.wikipedia.org/wiki/Foo_(bar)", firstLink("(see https://en.wikipedia.org/wiki/Foo_(bar))."))
+        assertEquals("https://x.com/a", firstLink("(see https://x.com/a)."))
+        assertEquals("https://x.com/it's-here", firstLink("read https://x.com/it's-here now"))
         assertEquals("https://example.com/a", firstLink("Read https://example.com/a, then reply!"))
     }
 
@@ -50,5 +55,42 @@ class PcRemoteTest {
         assertEquals("Try again in a moment.", failure("busy"))
         assertEquals("That link cannot be opened.", failure("invalid"))
         assertEquals("Your PC could not open the link.", failure("failed"))
+    }
+
+    @Test
+    fun aReplyFinishesItsRequestOnce() {
+        val pending = PendingLinks()
+        val first = pending.begin()
+        val second = pending.begin()
+        assertEquals(1L, first)
+        assertEquals(2L, second)
+        assertTrue(pending.finish(first))
+        assertFalse(pending.finish(first))
+        assertTrue(pending.finish(second))
+    }
+
+    @Test
+    fun aReplyToAnUnknownRequestIsIgnored() {
+        val pending = PendingLinks()
+        pending.begin()
+        assertFalse(pending.finish(99))
+        assertTrue(pending.finish(1))
+    }
+
+    @Test
+    fun aTimedOutRequestIgnoresALateReply() {
+        val pending = PendingLinks()
+        val request = pending.begin()
+        assertTrue(pending.finish(request))
+        assertFalse(pending.finish(request))
+    }
+
+    @Test
+    fun disconnectingForgetsEveryRequest() {
+        val pending = PendingLinks()
+        val request = pending.begin()
+        pending.clear()
+        assertFalse(pending.finish(request))
+        assertEquals(2L, pending.begin())
     }
 }
