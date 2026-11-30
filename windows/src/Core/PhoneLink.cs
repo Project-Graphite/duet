@@ -262,6 +262,13 @@ namespace Duet
             stream.Start(firstLine, ChannelOpener(session, Phone.Fingerprint, "pcScreen", false), ready, input, ended);
         }
 
+        public void OpenOutgoingAudio(OutgoingVideoStream stream, Dictionary<string, object> parameters, Action ready, Action<string> ended)
+        {
+            var firstLine = Json.Message("pcAudio", "pcId", trust.PcId, "token", Phone.Token);
+            foreach (var parameter in parameters) firstLine[parameter.Key] = parameter.Value;
+            stream.Start(firstLine, ChannelOpener(session, Phone.Fingerprint, "pcAudio", false), ready, null, ended);
+        }
+
         public StreamChannel OpenStream(string kind, Dictionary<string, object> parameters, IStreamReceiver receiver)
         {
             var firstLine = Json.Message(kind, "pcId", trust.PcId, "token", Phone?.Token);

@@ -60,6 +60,16 @@ inline LONGLONG Now() noexcept
     return counter.QuadPart;
 }
 
+inline int64_t NowMicroseconds() noexcept
+{
+    LARGE_INTEGER counter{};
+    LARGE_INTEGER frequency{};
+    QueryPerformanceCounter(&counter);
+    QueryPerformanceFrequency(&frequency);
+    return (counter.QuadPart / frequency.QuadPart) * 1'000'000 +
+        (counter.QuadPart % frequency.QuadPart) * 1'000'000 / frequency.QuadPart;
+}
+
 inline double Milliseconds(LONGLONG ticks) noexcept
 {
     LARGE_INTEGER frequency;

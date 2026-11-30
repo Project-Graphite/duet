@@ -82,7 +82,7 @@ phone is away, it learns the new address the next time it connects at home.
 Pairing, discovery, Hands-free setup, USB and wireless scrcpy, and the phone update hand-off require
 a local route. The PC's own update check remains available. Control messages, streams and transfers
 use their usual authentication and protocol on Away. Video on Away is capped at 1280 pixels on the
-longest side, 30 frames a second and an encoder target of 3 Mbit/s. Audio keeps its normal format.
+longest side, 30 frames a second and an encoder target of 3 Mbit/s. Phone-to-PC audio keeps its normal format; PC-to-phone audio (`pcAudio`) uses AAC-LC at 96 kbit/s on Away.
 
 Both apps show "Connected · Away" with "Directly over the internet. May use mobile data." The switch
 is "Away mode" with "Stay connected when the phone and PC are on different networks. Opens one port
@@ -193,7 +193,7 @@ type that is missing a field) and closes, or:
 
 followed by `bluetooth`, `settings` (the settings the phone owns), `battery`, `ringState` and
 `grants`, in that order, then `phoneInfo` and, when the phone wants agent updates, `beaconWatch`.
-The PC answers `welcome` with `awayEndpoints`, `screenState`, `audioState`, `pcRingState`, `pcInfo`, `beacon` (when
+The PC answers `welcome` with `awayEndpoints`, `screenState`, `audioState`, `pcScreenState`, `pcAudioState`, `pcRingState`, `pcInfo`, `beacon` (when
 there is something to say) and `settings` (the settings the PC owns). The phone holds one session at
 a time. On a move to a preferred route, the PC opens the new session first and closes the previous
 one when the phone answers `welcome`.
@@ -223,6 +223,8 @@ seconds without receiving anything.
 | `{"t":"screenRequest","on":true}` | The same for showing the phone's screen on the PC |
 | `{"t":"pcScreenRequest","request":7,"on":true,"monitor":"\\\\.\\DISPLAY1","maxSize":1920,"maxFps":60}` | Ask to view and control the PC's screen (see PC screen stream). `request` is a positive number the phone chooses and increases for each request; the PC ignores an `on` request that is not newer than the last one it saw on this session. `monitor` is an `id` from `pcScreenState`. `maxSize` (2 to 8192, the longest side) and `maxFps` (1 to 120) are the phone's decoder limits. One request is pending or active per session |
 | `{"t":"pcScreenRequest","request":7,"on":false}` | Cancel or stop the request with that number. A different number is ignored |
+| `{"t":"pcAudioRequest","request":3,"on":true}` | Ask to play the PC's sound during a running PC screen session (see PC audio stream). `request` is a positive number that increases for each request on this session; one request is pending or active per session |
+| `{"t":"pcAudioRequest","request":3,"on":false}` | Cancel or stop the PC audio request with that number, leaving the PC screen stream running. A different number is ignored |
 | `{"t":"fileOffer","id":"c2…","name":"IMG_2041.jpg","size":2481152,"mime":"image/jpeg"}` | The user shared a file to the PC; the PC fetches it |
 | `{"t":"ringState","ringing":false}` | Whether the phone is ringing. Sent at session start and whenever ringing starts or stops, including when the user stopped it on the phone or it ran out after 60 seconds |
 | `{"t":"disconnect"}` | The phone's user disconnected; the phone closes the session (see Disconnecting) |
@@ -236,6 +238,7 @@ seconds without receiving anything.
 | `{"t":"audioState","state":"on","via":"wifi"}` | The PC's audio. `state`: `idle`, `connecting` or `on`. `via`, only with `on`: `wifi` (an audio stream) or `bluetooth` (see Audio over Bluetooth). `error`, only with `idle` and only after a failure: `bluetooth-unavailable`, `needs-wifi`, `declined`, `timeout` or `unavailable`. Sent after `welcome` and on every change; drives the phone's audio button, tile and notification |
 | `{"t":"screenState","state":"on","via":"scrcpy"}` | The same for the screen. `via`, only with `on`: `duet` or `scrcpy`. `error`, only with `idle` and only after a failure: `needs-wifi`, `needs-extras`, `network-not-allowed`, `not-authorised`, `declined`, `timeout` or `unavailable` |
 | `{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
+| `{"t":"pcAudioState","enabled":true,"state":"idle"}` | The PC's sound sharing inside PC screen (see PC audio stream). `enabled` mirrors the PC-only PC screen switch. `state`: `idle`, `connecting` or `on`. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `busy`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `capture-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
 | `{"t":"clipboard","text":"…","manual":true,"private":true}` | Put this text on the phone clipboard (see Clipboard) |
@@ -436,8 +439,8 @@ installing.
 ## Streams
 
 A stream is its own TLS connection for live media. The phone-to-PC kinds are `camera`, `screen`
-and `audio`. The phone runs at most one of each at a time. A fourth kind, `pcScreen`, carries
-video from the PC to the phone (see PC screen stream). On Wi-Fi the PC opens streams at the session
+and `audio`. The phone runs at most one of each at a time. Two PC-to-phone kinds, `pcScreen` and
+`pcAudio`, carry the PC's video and sound to the phone (see PC screen stream and PC audio stream). On Wi-Fi the PC opens streams at the session
 address and port. On Away it requests a pipe. Bluetooth has no TLS media streams. Both sides set
 TCP no-delay and neither sends `ping` on the stream.
 
@@ -451,12 +454,12 @@ hexadecimal characters on the Away control session:
 {"t":"awayPipeRefused","id":"<64 hex>","reason":"unavailable"}
 ```
 
-`for` is the type of the normal first line, such as `screen`, `pcScreen`, `filePut` or `mediaGet`.
+`for` is the type of the normal first line, such as `screen`, `pcScreen`, `pcAudio`, `filePut` or `mediaGet`.
 The PC waits up to 30 seconds for a preface of kind 1 with that id. The phone tries the endpoints
 in order. It accepts requests from a live authenticated Away control session for that PC and checks
 the first line on the pipe against the announced type and the ordinary Wi-Fi rules. An unsupported,
 unavailable or unapproved request gets `awayPipeRefused` on the control session with its id and
-reason. A PC screen pipe still requires an approved request that has not joined its stream. The PC
+reason. `pcScreen` and `pcAudio` pipes still require an approved request that has not joined its stream. The PC
 stops waiting when the request is refused, the session closes, or the route moves. Pipe ids are
 single use.
 
@@ -500,7 +503,7 @@ Then it writes exactly one of `{"t":"streamReady",…}`, whose other fields belo
 | Reason | Meaning |
 | :--- | :--- |
 | `needs-wifi` | The connection came through one of the phone's Bluetooth pipes (a stream of the legacy kinds) |
-| `needs-stream-route` | The same for a `pcScreen` stream: the connection's route cannot carry streams, an Away pipe is old or unmatched, or a local stream arrives while the control session is on Away |
+| `needs-stream-route` | The same for a `pcScreen` or `pcAudio` stream: the connection's route cannot carry streams, an Away pipe is old or unmatched, or a local stream arrives while the control session is on Away |
 | `disconnected` | The phone's user has disconnected (see Disconnecting) |
 | `no-session` | The phone has no session with this PC right now |
 | `busy` | The phone already runs a stream of this kind, for this PC or another |
@@ -846,6 +849,40 @@ UAC prompt) takes over, or the monitor is lost or changes. This does not depend 
 While it runs the PC shows an always-on-top indicator "<phone name> is viewing this PC" with a Stop
 button, shown before the first frame is captured. Windows input is refused while the secure desktop
 is active.
+
+## PC audio stream
+
+The PC's sound on the phone while viewing the PC's screen. It has no separate permission or feature
+page: it is allowed exactly when PC screen is allowed (`enabled`), runs only while a PC screen
+session is active with that phone, and does not mute the PC's speakers. It is opened only for a
+`pcAudioRequest` with `on: true` and uses the same session-binding rules as `pcScreen`. On the Away
+route it opens through `awayPipe` with `"for":"pcAudio"`.
+
+The PC never starts capturing before the phone answers `streamReady`. The first line, from the PC:
+
+```json
+{"t":"pcAudio","pcId":"7f3c…","token":"<base64>","request":3,"codec":"pcm","sampleRate":48000,"channels":2}
+{"t":"pcAudio","pcId":"7f3c…","token":"<base64>","request":3,"codec":"aac","sampleRate":48000,"channels":2,"bitrate":96000}
+```
+
+On Wi-Fi `codec` is `pcm` (48 kHz signed 16-bit little-endian stereo PCM, 10 ms / 1,920 bytes per
+packet, `flags` 0, no `bitrate` field). On Away `codec` is `aac` (AAC-LC at 96 kbit/s: a
+`CODEC_CONFIG` packet with `flags` 1 carrying the 2-byte ISO/IEC 14496-3 AudioSpecificConfig,
+followed by raw AAC access units of 1,024 samples with `flags` 0 and no ADTS header). The phone
+answers `{"t":"streamReady"}` or `{"t":"rejected","reason":"…"}` and closes.
+
+After `streamReady`, PC to phone carries binary packets with the 13-byte header of the Streams
+section. Both `pcScreen` and `pcAudio` take `pts` in microseconds from the PC's shared monotonic
+`QueryPerformanceCounter` clock so the phone can keep sound and picture in step. While nothing plays
+on the PC, the PC emits silence frames so timestamps keep advancing and the 15-second stream timeout
+does not trip. The phone sends no control lines on the `pcAudio` stream.
+
+The PC refuses to start `pcAudio` — and stops an active `pcAudio` stream with reason `busy` — while
+the phone-to-PC `audio` feature is active, preventing an echo loop. The PC ends `pcAudio` with an
+end packet (`flags` 4, `pts` 0, UTF-8 reason payload) on every condition that ends `pcScreen`
+(`stopped-on-pc`, `disabled`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`,
+`timeout` or `unavailable`), on `pcAudioRequest` with `on: false`, on echo (`busy`), or on audio
+capture failure (`capture-lost`). Ending `pcAudio` by itself never ends the `pcScreen` picture.
 
 ## Audio stream
 

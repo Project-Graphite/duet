@@ -29,11 +29,12 @@ import com.projectgraphite.duet.feature.storage.StorageFeature
 class DuetApp : Application() {
     val link: Link by lazy {
         Link(this) { host ->
+            val audio = AudioFeature(host)
             listOf(
                 BatteryFeature(host),
                 ScreenFeature(host),
-                PcScreenFeature(host),
-                AudioFeature(host),
+                PcScreenFeature(host, audio.state),
+                audio,
                 CameraFeature(host),
                 FilesFeature(host),
                 ClipboardFeature(host),

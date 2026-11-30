@@ -43,6 +43,7 @@ namespace Duet
     {
         public const string AwayNote = "Away: lower quality, may use mobile data.";
         readonly IPcScreenHost host;
+        readonly PcAudioController audio;
         readonly DispatcherTimer desktopWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         PcScreenMonitor[] monitors = new PcScreenMonitor[0];
         Session current;
@@ -54,9 +55,10 @@ namespace Duet
         public readonly SharedSetting Size;
         public readonly SharedSetting Quality;
 
-        public PcScreenFeature(PhoneLink link, IPcScreenHost host) : base(link)
+        public PcScreenFeature(PhoneLink link, IPcScreenHost host, IPcAudioHost audioHost = null, Func<bool> phoneAudioPlaying = null) : base(link)
         {
             this.host = host;
+            audio = new PcAudioController(link, audioHost, () => Enabled, () => current != null, DesktopError, phoneAudioPlaying ?? (() => false));
             Fps = link.Share("pcScreen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.PcScreenFps),
                 value => Save(() => link.Settings.PcScreenFps = value.ToString()));
             Size = link.Share("pcScreen.size", StreamQuality.AcceptsSize, () => StreamQuality.Stored(link.Settings.PcScreenSize),
@@ -73,6 +75,7 @@ namespace Duet
                 lastRequest = 0;
                 error = null;
                 RefreshMonitors();
+                audio.Connected();
             };
             link.SessionEnding += () => Stop(current, "connection-lost");
             link.PcScreenSessionEnded += () => Stop(current, "connection-lost");
@@ -100,6 +103,8 @@ namespace Duet
         public override bool HoldsRoute => current != null;
         public bool Enabled => Link.Phone?.PcScreenAllowed == true;
         public StreamState State { get; private set; }
+        public StreamState AudioState => audio.State;
+        public void OnPhoneAudioChanged() => audio.OnPhoneAudioChanged();
         public override string Status => error == null || !Enabled
             ? State == StreamState.On ? Link.Phone?.Name + " is viewing this PC" : State == StreamState.Connecting ? "Connecting…" : Enabled ? "Ready" : "Off"
             : ReasonText(error);
@@ -116,8 +121,17 @@ namespace Duet
         {
             if (!Link.SetPcScreenAllowed(enabled)) return;
             error = null;
-            if (enabled || current == null) RefreshMonitors();
-            else Stop(current, "disabled");
+            if (enabled || current == null)
+            {
+                RefreshMonitors();
+                audio.PermissionChanged();
+            }
+            else
+            {
+                var hadAudio = audio.State != StreamState.Idle;
+                Stop(current, "disabled");
+                if (!hadAudio) audio.PermissionChanged();
+            }
         }
 
         void Save(Action change)
@@ -240,6 +254,7 @@ namespace Duet
             if (session == null || current != session) return;
             current = null;
             desktopWatch.Stop();
+            audio.Stop(reason);
             session.Stop(reason);
             if (!Enabled) monitors = new PcScreenMonitor[0];
             else if (reason == "monitor-lost") monitors = host.Monitors();

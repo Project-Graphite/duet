@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.feature.pcscreen
 
 import android.content.Intent
+import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
@@ -20,12 +21,18 @@ import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_SIDE
 import com.projectgraphite.duet.core.link.Session
 import com.projectgraphite.duet.core.link.SessionStreamFeature
 import com.projectgraphite.duet.core.link.Stream
+import com.projectgraphite.duet.core.media.AndroidAudioFocus
+import com.projectgraphite.duet.core.media.AudioClock
+import com.projectgraphite.duet.core.media.AudioPlayer
+import com.projectgraphite.duet.core.media.AudioTrackSink
 import com.projectgraphite.duet.core.media.AvcDecoders
 import com.projectgraphite.duet.core.media.AvcLimits
 import com.projectgraphite.duet.core.media.AvcPackets
+import com.projectgraphite.duet.core.media.MediaCodecAacDecoder
 import com.projectgraphite.duet.core.media.VideoDecoder
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
+import com.projectgraphite.duet.feature.audio.AudioState
 import com.projectgraphite.duet.feature.screen.screenQualitySettings
 import com.projectgraphite.duet.ui.design.DuetIcons
 import kotlinx.coroutines.CancellationException
@@ -34,6 +41,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -52,6 +60,8 @@ internal data class PcScreenStatus(
     val cursor: PcCursorShape? = null,
     val line: String? = null,
     val away: Boolean = false,
+    val audioBlocked: Boolean = false,
+    val audioLine: String? = null,
 ) {
     val monitors get() = advertisement?.monitors.orEmpty()
 }
@@ -60,21 +70,32 @@ internal class PcScreenAuthorization(val peer: Session, val monitor: PcMonitor, 
     fun samePc(other: PcScreenAuthorization) = peer.pcId == other.peer.pcId && pairing == other.pairing
 }
 
-internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFeature {
+internal class PcScreenFeature(
+    private val host: FeatureHost,
+    private val phoneAudio: StateFlow<AudioState> = MutableStateFlow(AudioState("idle")),
+) : SessionStreamFeature {
     private val status = MutableStateFlow(PcScreenStatus())
     val state = status.asStateFlow()
     private val decoders by lazy { AvcDecoders() }
     val trackpad = host.preferences.flag("pcScreen.trackpad", true)
+    val sound = host.preferences.flag("pcScreen.sound", true)
+    private val audioClock = AudioClock()
     private var scope: CoroutineScope? = null
     private var peer: Session? = null
     private var lastRequest = 0L
     private var stoppedLocally = 0L
+    private var lastAudioRequest = 0L
+    private var stoppedAudioLocally = 0L
     private var current: Viewing? = null
+    private var audio: AudioViewing? = null
     private var recovery: Recovery? = null
+    private var phoneAudioBlocked = false
+    private var phoneAudioWatch: Job? = null
     private val decoderSlot = Mutex()
+    private val audioSlot = Mutex()
 
-    override val messageTypes = setOf("pcScreenState")
-    override val streamTypes = setOf("pcScreen")
+    override val messageTypes = setOf("pcScreenState", "pcAudioState")
+    override val streamTypes = setOf("pcScreen", "pcAudio")
     override val module = Module("pcScreen", "PC screen", DuetIcons.monitor)
     override val settings = screenQualitySettings("pcScreen")
 
@@ -115,10 +136,17 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
     @Synchronized
     override fun start(scope: CoroutineScope) {
         this.scope = scope
+        phoneAudioBlocked = phoneAudio.value.state != "idle"
+        status.value = status.value.copy(audioBlocked = phoneAudioBlocked)
+        phoneAudioWatch = scope.launch {
+            phoneAudio.collect { state -> onPhoneAudio(state.state != "idle") }
+        }
     }
 
     @Synchronized
     override fun stop() {
+        phoneAudioWatch?.cancel()
+        phoneAudioWatch = null
         finish("connection-lost", notifyPc = false)
         peer = null
         status.value = PcScreenStatus()
@@ -139,6 +167,10 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
     @Synchronized
     override fun receive(session: Session, type: String, body: JsonObject) {
         if (peer !== session) return
+        if (type == "pcAudioState") {
+            receiveAudio(body.decode())
+            return
+        }
         val wire = body.decode<PcScreenState>()
         if (wire.state !in setOf("idle", "connecting", "on")) return
         val previous = status.value
@@ -249,9 +281,34 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
     }
 
     @Synchronized
-    override fun pipeWanted(session: Session, type: String) = peer === session && current?.stream == null && current != null
+    fun setSound(owner: Any, on: Boolean) {
+        sound.set(on)
+        if (current?.owner !== owner) return
+        if (on) {
+            status.value = status.value.copy(audioLine = null)
+            maybeStartAudio()
+        } else {
+            detachAudio(notifyPc = true, line = null)
+        }
+    }
+
+    @Synchronized
+    override fun pipeWanted(session: Session, type: String) = when (type) {
+        "pcScreen" -> peer === session && current?.stream == null && current != null
+        "pcAudio" -> pcAudioPipeWanted(
+            sameSession = peer === session,
+            viewingLive = current?.let { it.authorization.peer === session && it.stream != null } == true,
+            audioPending = audio?.let { it.viewing === current && it.stream == null } == true,
+            phoneAudioBlocked = phoneAudioBlocked,
+        )
+        else -> false
+    }
 
     override fun stream(session: Session, type: String, body: JsonObject): suspend (Stream) -> Unit {
+        if (type == "pcAudio") {
+            val request = body.decode<PcAudioOpen>()
+            return { serveAudio(session, it, request) }
+        }
         val request = body.decode<PcScreenOpen>()
         return { serve(session, it, request) }
     }
@@ -296,7 +353,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
                     }
                 }
                 try {
-                    VideoDecoder(name, request.width, request.height, viewing.surface) {
+                    VideoDecoder(name, request.width, request.height, viewing.surface, audioClock) {
                         synchronized(this@PcScreenFeature) {
                             if (current === viewing && !status.value.showing) {
                                 viewing.timeout.cancel()
@@ -304,6 +361,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
                                 recovery = null
                                 status.value = status.value.copy(showing = true, reconnecting = false, video = request, line = null)
                                 Log.i(LOG_TAG, "PC screen: first frame decoded")
+                                maybeStartAudio()
                             }
                         }
                     }.use { decoder ->
@@ -358,7 +416,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         recovery = null
         detach(notifyPc)
         status.value = status.value.copy(requested = false, video = null, showing = false, reconnecting = false,
-            cursor = null, line = reason?.let(::pcScreenReason))
+            cursor = null, line = reason?.let(::pcScreenReason), audioLine = null)
     }
 
     private fun lost(notifyPc: Boolean) {
@@ -397,6 +455,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
     }
 
     private fun detach(notifyPc: Boolean) {
+        detachAudio(notifyPc, line = null)
         val viewing = current ?: return
         current = null
         viewing.timeout.cancel()
@@ -407,6 +466,178 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         }
         viewing.stream?.let { stream -> scope?.launch { stream.close("PC screen stopped on the phone") } }
     }
+
+    @Synchronized
+    private fun onPhoneAudio(blocked: Boolean) {
+        if (phoneAudioBlocked == blocked) return
+        phoneAudioBlocked = blocked
+        if (blocked) {
+            detachAudio(notifyPc = true, line = null)
+            status.value = status.value.copy(audioBlocked = true, audioLine = null)
+        } else {
+            status.value = status.value.copy(audioBlocked = false)
+            maybeStartAudio()
+        }
+    }
+
+    private fun receiveAudio(wire: PcAudioState) {
+        val reason = pcAudioStateStopReason(wire, audio?.id, stoppedAudioLocally) ?: return
+        detachAudio(notifyPc = false, line = if (reason == "stopped-on-pc") null else pcAudioReason(reason))
+    }
+
+    private fun maybeStartAudio() {
+        val active = scope ?: return
+        val viewing = current ?: return
+        if (!canStartPcAudio(
+                sameSession = peer === viewing.authorization.peer,
+                showing = status.value.showing,
+                enabled = status.value.advertisement?.enabled == true,
+                soundWanted = sound.state.value,
+                phoneAudioBlocked = phoneAudioBlocked,
+                hasAudio = audio != null,
+            )
+        ) return
+        val id = ++lastAudioRequest
+        if (!viewing.authorization.peer.enqueue(DuetJson.encodeToString(PcAudioRequest(id, true)))) return
+        audio = AudioViewing(id, viewing, active.launch {
+            delay(START_TIMEOUT_MILLIS)
+            synchronized(this@PcScreenFeature) {
+                if (audio?.id == id && audio?.stream == null) {
+                    detachAudio(notifyPc = true, line = pcAudioReason("timeout"))
+                }
+            }
+        })
+        status.value = status.value.copy(audioLine = null)
+    }
+
+    private suspend fun serveAudio(session: Session, stream: Stream, request: PcAudioOpen): Unit = audioSlot.withLock {
+        val (refusal, target) = synchronized(this) {
+            val error = pcAudioStreamRefusal(
+                route = session.route,
+                codec = request.codec,
+                bitrate = request.bitrate,
+                sameSession = peer === session,
+                viewingLive = current?.let { it.authorization.peer === session && it.stream != null } == true,
+                audioMatches = audio?.let { it.viewing === current && it.id == request.request && it.stream == null } == true,
+                phoneAudioBlocked = phoneAudioBlocked,
+            )
+            if (error != null) return@synchronized error to null
+            val pending = audio!!
+            pending.stream = stream
+            pending.timeout.cancel()
+            null to pending
+        }
+        if (refusal != null || target == null) return@withLock stream.reject(refusal ?: "unavailable")
+        var reason: String? = "connection-lost"
+        var accepted = false
+        try {
+            val player = AudioPlayer(
+                codec = request.codec,
+                sampleRate = request.sampleRate,
+                channels = request.channels,
+                away = session.route == RouteKind.Away,
+                clock = audioClock,
+                sink = AudioTrackSink(request.sampleRate, request.channels),
+                aac = if (request.codec == "aac") MediaCodecAacDecoder(request.sampleRate, request.channels, request.bitrate) else null,
+                focus = AndroidAudioFocus(host.context.getSystemService(AudioManager::class.java)),
+                onStop = {
+                    scope?.launch {
+                        synchronized(this@PcScreenFeature) {
+                            if (audio === target) detachAudio(notifyPc = true, line = null)
+                        }
+                    }
+                },
+            )
+            val attached = synchronized(this) {
+                (audio === target && current === target.viewing).also {
+                    if (it) target.player = player
+                }
+            }
+            if (!attached) {
+                player.close()
+                return@withLock stream.reject("unavailable")
+            }
+            player.use { active ->
+                accepted = true
+                stream.ready(PcScreenReady())
+                active.start()
+                Log.i(LOG_TAG, "PC audio started (${request.codec}, ${request.sampleRate} Hz, ${request.channels} ch)")
+                while (true) {
+                    val packet = stream.readPacket() ?: break
+                    if (packet.flags and Stream.END_OF_STREAM != 0) {
+                        reason = packet.payload.decodeToString(endIndex = minOf(packet.payload.size, 256)).ifEmpty { null }
+                        break
+                    }
+                    try {
+                        active.accept(packet)
+                    } catch (failed: IOException) {
+                        reason = "unavailable"
+                        throw failed
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failed: IOException) {
+            if (!accepted) {
+                reason = "unavailable"
+                stream.reject("unavailable")
+            }
+            throw failed
+        } catch (failed: IllegalStateException) {
+            reason = "unavailable"
+            if (!accepted) stream.reject("unavailable")
+            throw IOException("PC audio player failed", failed)
+        } catch (failed: IllegalArgumentException) {
+            reason = "unavailable"
+            if (!accepted) stream.reject("unavailable")
+            throw IOException("PC audio player rejected the format", failed)
+        } finally {
+            stream.close("PC audio ended")
+            synchronized(this) {
+                if (audio === target) {
+                    detachAudio(
+                        notifyPc = reason == "connection-lost",
+                        line = reason?.takeIf { it != "stopped-on-pc" && it != "connection-lost" }?.let(::pcAudioReason),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun detachAudio(notifyPc: Boolean, line: String?) {
+        audioClock.reset()
+        val active = audio
+        audio = null
+        status.value = status.value.copy(audioLine = line)
+        if (active == null) return
+        active.timeout.cancel()
+        active.viewing.authorization.peer.cancelPipes("pcAudio")
+        if (notifyPc) {
+            stoppedAudioLocally = active.id
+            active.viewing.authorization.peer.enqueue(DuetJson.encodeToString(PcAudioRequest(active.id, false)))
+        }
+        val player = active.player
+        val stream = active.stream
+        val runner = scope
+        if (runner != null) {
+            runner.launch {
+                player?.close()
+                stream?.close("PC audio stopped on the phone")
+            }
+        } else {
+            player?.close()
+            stream?.close("PC audio stopped on the phone")
+        }
+    }
+
+    private class AudioViewing(
+        val id: Long,
+        val viewing: Viewing,
+        val timeout: Job,
+        var stream: Stream? = null,
+        var player: AudioPlayer? = null,
+    )
 
     private class Recovery(val viewing: Viewing, val job: Job)
 
