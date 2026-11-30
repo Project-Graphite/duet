@@ -25,6 +25,7 @@ import com.projectgraphite.duet.ui.design.DuetButton
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.ui.design.EmptyState
 import com.projectgraphite.duet.ui.design.PageScaffold
+import com.projectgraphite.duet.ui.design.Beside
 import com.projectgraphite.duet.ui.design.Skeleton
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.TypeScale
@@ -54,12 +55,13 @@ fun FeaturePageScreen(link: Link, route: String, open: (String) -> Unit, back: (
             items.isEmpty() -> Card { Skeleton(listOf(0.5f, 1f, 0.8f, 1f, 0.6f)) }
             else -> CardRows(items.map { item ->
                 {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                    Beside(Modifier.fillMaxWidth(), start = {
+                        Column {
                             Text(item.title, style = TypeScale.bodyStrong)
                             item.detail?.takeIf { it.isNotEmpty() }?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted) }
                         }
-                        item.value?.takeIf { it.isNotEmpty() }?.let { Text(it, style = TypeScale.small, color = toneColor(item.tone), textAlign = TextAlign.End, modifier = Modifier.padding(start = Space.m).weight(1f)) }
+                    }) {
+                        item.value?.takeIf { it.isNotEmpty() }?.let { Text(it, style = TypeScale.small, color = toneColor(item.tone), textAlign = TextAlign.End) }
                     }
                 }
             })

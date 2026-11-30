@@ -292,13 +292,13 @@ private fun PickerRow(title: String, detail: String?, options: List<String>, sel
     var open by remember { mutableStateOf(false) }
     val colors = Duet.colors
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = "Choose") { open = true }),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = TypeScale.bodyStrong, color = if (enabled) Color.Unspecified else colors.textFaint, modifier = Modifier.weight(1f))
-            options.getOrNull(selected)?.let { Text(it, style = TypeScale.small, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Space.s)) }
-            Chevron(0f, color = if (enabled) colors.textMuted else colors.textFaint)
+        Box(Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = "Choose") { open = true }), contentAlignment = Alignment.CenterStart) {
+            Beside(Modifier.fillMaxWidth(), gap = Space.s, start = { Text(title, style = TypeScale.bodyStrong, color = if (enabled) Color.Unspecified else colors.textFaint) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    options.getOrNull(selected)?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
+                    Chevron(0f, color = if (enabled) colors.textMuted else colors.textFaint)
+                }
+            }
         }
         detail?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
     }
@@ -478,11 +478,12 @@ fun Expandable(title: String, expanded: Boolean, onToggle: () -> Unit, style: Te
 
 @Composable
 fun NeedRow(title: String, why: String?, granted: Boolean, optional: Boolean, label: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = Space.m).semantics(mergeDescendants = true) { }) {
+    Beside(Modifier.fillMaxWidth(), start = {
+        Column(Modifier.semantics(mergeDescendants = true) { }) {
             Text(title, style = TypeScale.bodyStrong)
             if (!granted && why != null) Text(if (optional) "Optional · $why" else why, style = TypeScale.small, color = Duet.colors.textMuted)
         }
+    }) {
         if (granted) StatusBadge("On", Duet.colors.positive) else DuetButton(label, ButtonStyle.Secondary, true, compact = true, description = "$label: $title", onClick = onClick)
     }
 }

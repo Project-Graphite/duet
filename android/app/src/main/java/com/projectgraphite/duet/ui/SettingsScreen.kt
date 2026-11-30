@@ -44,6 +44,7 @@ import com.projectgraphite.duet.ui.design.Expandable
 import com.projectgraphite.duet.ui.design.NavRow
 import com.projectgraphite.duet.ui.design.PageScaffold
 import com.projectgraphite.duet.ui.design.StatusBadge
+import com.projectgraphite.duet.ui.design.TwoColumns
 import com.projectgraphite.duet.ui.design.ToggleRow
 import com.projectgraphite.duet.ui.design.TypeScale
 
@@ -62,11 +63,21 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
     val awayChoices by link.away.all.collectAsState()
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
 
-    PageScaffold("Settings", back) {
+    PageScaffold("Settings", back, wide = true) {
+        val missing = needs.all.filter { it in needs.missing }
+        val allowed = needs.all - missing.toSet()
+        val (showAllowed, setShowAllowed) = rememberExpanded("permissions.allowed")
+        val resolver = context.contentResolver
+        var usbDebugging by remember(resumeCount) { mutableStateOf(Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0) }
+        val extras = homes.flatMap(FeatureHome::extras)
+        TwoColumns(listOfNotNull<@Composable () -> Unit>(
+        {
         Section("General", rows = listOfNotNull<@Composable () -> Unit>(
             { ChoiceRow("Theme", Appearance.entries.map(Appearance::label), appearance.ordinal, true) { link.preferences.appearance.set(Appearance.entries[it]) } },
             link.settings.declared(NOTIFICATION_BUTTON)?.let { { SettingRow(it, values[it.id], true, "Shown in Duet's notification.") { value -> link.settings.change(it.id, value) } } },
         ))
+        },
+        {
         Section("Connection", rows = buildList<@Composable () -> Unit> {
             pcs.forEach { paired ->
                 add {
@@ -93,9 +104,8 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             }
             pcs.forEach { paired -> add { ActionRow("Forget ${paired.name}", danger = true) { forgetting = paired } } }
         })
-        val missing = needs.all.filter { it in needs.missing }
-        val allowed = needs.all - missing.toSet()
-        val (showAllowed, setShowAllowed) = rememberExpanded("permissions.allowed")
+        },
+        {
         Section("Permissions", needs.hint(missing), buildList<@Composable () -> Unit> {
             missing.forEach { need -> add { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } }
             if (allowed.isNotEmpty()) {
@@ -106,9 +116,9 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                 }
             }
         })
-        val resolver = context.contentResolver
-        var usbDebugging by remember(resumeCount) { mutableStateOf(Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0) }
+        },
         link.settings.declared(BANKING_SAFE)?.let { setting ->
+            {
             Section("Banking apps", rows = buildList<@Composable () -> Unit> {
                 add {
                     SettingRow(setting, values[BANKING_SAFE], true, "Keeps Duet's accessibility service off unless your PC is controlling this phone. For apps like InstaPay.") {
@@ -132,9 +142,10 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                 }
                 if (values.phoneToPcIsManual()) add { Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(vertical = Space.xs)) }
             })
-        }
-        val extras = homes.flatMap(FeatureHome::extras)
-        if (extras.isNotEmpty()) {
+            }
+        },
+        extras.takeIf { it.isNotEmpty() }?.let {
+            {
             Section("Hands-free extras", "Optional. Set up once from Duet on your PC.", extras.map { extra ->
                 {
                     val (more, setMore) = rememberExpanded("extra.${extra.title}")
@@ -154,10 +165,11 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                     }
                 }
             })
-        }
-        homes.mapNotNull(FeatureHome::extension).forEach { extension ->
-            Section(extension.title, extension.warning, extension.toggles.map { { LocalToggleRow(it) } })
-        }
+            }
+        },
+        ) + homes.mapNotNull(FeatureHome::extension).map { extension ->
+            { Section(extension.title, extension.warning, extension.toggles.map { { LocalToggleRow(it) } }) }
+        } + listOf<@Composable () -> Unit>({
         Section("About", rows = listOfNotNull<@Composable () -> Unit>(
             if (status.away) {
                 {
@@ -169,6 +181,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             } else update?.let { { UpdateRow(it) { open(ABOUT) } } },
             { NavRow("About Duet", null) { open(ABOUT) } },
         ))
+        }))
     }
 
     forgetting?.let { paired ->
