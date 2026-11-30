@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstring>
 #include <memory>
+#include <string>
 #include <thread>
 
 using Microsoft::WRL::ComPtr;
@@ -39,21 +40,76 @@ HRESULT Outputs(Visit visit)
     }
 }
 
-bool Interactive()
+std::wstring InputDesktopName()
 {
     const HDESK desktop = OpenInputDesktop(0, FALSE, DESKTOP_READOBJECTS);
-    if (desktop == nullptr) return false;
+    if (desktop == nullptr) return {};
     wchar_t name[64]{};
-    const bool usable = GetUserObjectInformationW(desktop, UOI_NAME, name, sizeof name, nullptr) && _wcsicmp(name, L"Default") == 0;
+    const bool read = GetUserObjectInformationW(desktop, UOI_NAME, name, sizeof name, nullptr);
     CloseDesktop(desktop);
-    return usable;
+    return read ? name : L"";
 }
 
-HRESULT CurrentState(const DuetDesktopMonitor& monitor)
+bool Interactive()
 {
-    const int32_t status = DuetDesktopStatus(&monitor);
+    return _wcsicmp(InputDesktopName().c_str(), L"Default") == 0;
+}
+
+int32_t MonitorStatus(const DuetDesktopMonitor* monitor, bool requireDefaultDesktop)
+{
+    if (requireDefaultDesktop && !Interactive()) return 2;
+    if (monitor == nullptr) return 1;
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof info;
+    if (!GetMonitorInfoW(static_cast<HMONITOR>(monitor->handle), &info) || wcscmp(info.szDevice, monitor->device) != 0) return 1;
+    const auto& bounds = info.rcMonitor;
+    if (bounds.left != monitor->left || bounds.top != monitor->top || bounds.right != monitor->right || bounds.bottom != monitor->bottom) return 1;
+    DEVMODEW mode{};
+    mode.dmSize = sizeof mode;
+    if (!EnumDisplaySettingsW(monitor->device, ENUM_CURRENT_SETTINGS, &mode)) return 1;
+    if ((mode.dmFields & DM_DISPLAYORIENTATION) && monitor->rotation != DXGI_MODE_ROTATION_UNSPECIFIED &&
+        static_cast<int32_t>(mode.dmDisplayOrientation) + DXGI_MODE_ROTATION_IDENTITY != monitor->rotation) return 1;
+    return 0;
+}
+
+HRESULT CurrentState(const DuetDesktopMonitor& monitor, bool secure)
+{
+    const int32_t status = MonitorStatus(&monitor, !secure);
     return status == 0 ? S_OK : status == 2 ? E_ACCESSDENIED : DXGI_ERROR_NOT_FOUND;
 }
+
+class ThreadDesktop {
+public:
+    ThreadDesktop() = default;
+    ThreadDesktop(const ThreadDesktop&) = delete;
+    ThreadDesktop& operator=(const ThreadDesktop&) = delete;
+    ~ThreadDesktop()
+    {
+        if (current_ != nullptr) CloseDesktop(current_);
+    }
+
+    HRESULT Follow()
+    {
+        const HDESK next = OpenInputDesktop(0, FALSE, GENERIC_ALL);
+        if (next == nullptr) return E_ACCESSDENIED;
+        wchar_t name[64]{};
+        if (!GetUserObjectInformationW(next, UOI_NAME, name, sizeof name, nullptr) || !SetThreadDesktop(next)) {
+            const HRESULT failure = HRESULT_FROM_WIN32(GetLastError());
+            CloseDesktop(next);
+            return failure;
+        }
+        if (current_ != nullptr) CloseDesktop(current_);
+        current_ = next;
+        name_ = name;
+        return S_OK;
+    }
+
+    bool Moved() const { return name_ != InputDesktopName(); }
+
+private:
+    HDESK current_ = nullptr;
+    std::wstring name_;
+};
 
 bool Matches(const DXGI_OUTPUT_DESC& desc, const DuetDesktopMonitor& wanted)
 {
@@ -329,9 +385,9 @@ private:
 
 class DesktopSource {
 public:
-    HRESULT Initialize(const DuetDesktopMonitor& monitor, UINT width, UINT height, UINT fps)
+    HRESULT Initialize(const DuetDesktopMonitor& monitor, UINT width, UINT height, UINT fps, bool secure)
     {
-        if (!Interactive()) return E_ACCESSDENIED;
+        if (!secure && !Interactive()) return E_ACCESSDENIED;
         ComPtr<IDXGIAdapter1> adapter;
         RETURN_IF_FAILED(Outputs([&](IDXGIAdapter1* candidate, IDXGIOutput* output, const DXGI_OUTPUT_DESC& desc) {
             if (!Matches(desc, monitor)) return true;
@@ -471,6 +527,7 @@ struct DuetDesktopCapture {
     UINT width, height, fps, bitrate;
     DuetDesktopPacketCallback send;
     DuetDesktopEndedCallback ended;
+    bool secure;
 
     std::atomic<bool> stopping{false};
     std::atomic<bool> keyFrame{true};
@@ -483,6 +540,7 @@ struct DuetDesktopCapture {
         RETURN_IF_FAILED(com.Enter(COINIT_MULTITHREADED));
         MediaFoundationScope media;
         RETURN_IF_FAILED(media.Enter());
+        ThreadDesktop desktop;
         std::unique_ptr<DesktopSource> source;
         std::unique_ptr<H264Encoder> encoder;
         bool changed = false;
@@ -494,7 +552,8 @@ struct DuetDesktopCapture {
         const auto open = [&]() -> HRESULT {
             encoder.reset();
             source = std::make_unique<DesktopSource>();
-            RETURN_IF_FAILED(source->Initialize(monitor, width, height, fps));
+            if (secure) RETURN_IF_FAILED(desktop.Follow());
+            RETURN_IF_FAILED(source->Initialize(monitor, width, height, fps, secure));
             encoder = std::make_unique<H264Encoder>();
             RETURN_IF_FAILED(encoder->Initialize(width, height, fps, bitrate, source->Device()));
             keyFrame = true;
@@ -504,7 +563,15 @@ struct DuetDesktopCapture {
             lastOpened = Clock::now();
             return S_OK;
         };
-        RETURN_IF_FAILED(open());
+        const auto reopen = [&]() -> HRESULT {
+            HRESULT result = open();
+            for (const auto begin = Clock::now(); secure && FAILED(result) && !stopping && Clock::now() - begin < 5s;) {
+                std::this_thread::sleep_for(100ms);
+                result = open();
+            }
+            return result;
+        };
+        RETURN_IF_FAILED(reopen());
         const auto interval = std::chrono::nanoseconds(1'000'000'000 / fps);
         auto checkedAt = origin;
         auto lastFrame = origin - 1s;
@@ -513,14 +580,19 @@ struct DuetDesktopCapture {
         while (!stopping) {
             const auto now = Clock::now();
             if (now - checkedAt >= 100ms) {
-                RETURN_IF_FAILED(CurrentState(monitor));
+                RETURN_IF_FAILED(CurrentState(monitor, secure));
                 checkedAt = now;
+                if (secure && desktop.Moved()) {
+                    RETURN_IF_FAILED(reopen());
+                    continue;
+                }
             }
             const HRESULT captured = source->Acquire(local, changed);
             if (FAILED(captured)) {
-                RETURN_IF_FAILED(CurrentState(monitor));
-                if (captured != DXGI_ERROR_ACCESS_LOST || now - lastOpened < 500ms) return captured;
-                RETURN_IF_FAILED(open());
+                RETURN_IF_FAILED(CurrentState(monitor, secure));
+                if (captured != DXGI_ERROR_ACCESS_LOST || (!secure && now - lastOpened < 500ms)) return captured;
+                if (secure && now - lastOpened < 500ms) std::this_thread::sleep_for(100ms);
+                RETURN_IF_FAILED(reopen());
                 continue;
             }
             const bool requestedCursor = localCursor.load();
@@ -593,27 +665,21 @@ int32_t DuetDesktopMonitors(DuetDesktopMonitorCallback callback)
 
 int32_t DuetDesktopStatus(const DuetDesktopMonitor* monitor)
 {
-    if (!Interactive()) return 2;
-    if (monitor == nullptr) return 1;
-    MONITORINFOEXW info{};
-    info.cbSize = sizeof info;
-    if (!GetMonitorInfoW(static_cast<HMONITOR>(monitor->handle), &info) || wcscmp(info.szDevice, monitor->device) != 0) return 1;
-    const auto& bounds = info.rcMonitor;
-    if (bounds.left != monitor->left || bounds.top != monitor->top || bounds.right != monitor->right || bounds.bottom != monitor->bottom) return 1;
-    DEVMODEW mode{};
-    mode.dmSize = sizeof mode;
-    if (!EnumDisplaySettingsW(monitor->device, ENUM_CURRENT_SETTINGS, &mode)) return 1;
-    if ((mode.dmFields & DM_DISPLAYORIENTATION) && monitor->rotation != DXGI_MODE_ROTATION_UNSPECIFIED &&
-        static_cast<int32_t>(mode.dmDisplayOrientation) + DXGI_MODE_ROTATION_IDENTITY != monitor->rotation) return 1;
-    return 0;
+    return MonitorStatus(monitor, true);
 }
 
 int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
     DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture)
 {
+    return DuetDesktopStartEx(monitor, width, height, fps, bitrate, 0, packet, ended, capture);
+}
+
+int32_t DuetDesktopStartEx(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
+    uint32_t flags, DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture)
+{
     if (capture == nullptr) return E_INVALIDARG;
     *capture = nullptr;
-    if (monitor == nullptr || packet == nullptr || ended == nullptr || width < 2 || height < 2 ||
+    if ((flags & ~static_cast<uint32_t>(DUET_DESKTOP_SECURE)) != 0 || monitor == nullptr || packet == nullptr || ended == nullptr || width < 2 || height < 2 ||
         width > 3840 || height > 3840 || ((width | height) & 1) || fps < 1 || fps > 120 || bitrate < 100000 || bitrate > 50000000) return E_INVALIDARG;
 
     return Guard([&]() {
@@ -625,10 +691,11 @@ int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32_t width, int32
         started->bitrate = static_cast<UINT>(bitrate);
         started->send = packet;
         started->ended = ended;
+        started->secure = (flags & DUET_DESKTOP_SECURE) != 0;
         started->worker = std::thread([active = started.get()] {
             const HRESULT result = Guard([&]() { return active->Run(); });
             if (FAILED(result) && !active->stopping) {
-                const int32_t reason = !Interactive() ? 2 : result == DXGI_ERROR_NOT_FOUND ? 1 :
+                const int32_t reason = !active->secure && !Interactive() ? 2 : result == DXGI_ERROR_NOT_FOUND ? 1 :
                     result == HRESULT_FROM_WIN32(ERROR_TIMEOUT) ? 3 : 0;
                 active->ended(reason, result);
             }

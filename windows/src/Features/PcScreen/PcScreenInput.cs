@@ -17,6 +17,11 @@ namespace Duet
         void Release();
     }
 
+    interface IPcScreenSas
+    {
+        void Sas();
+    }
+
     sealed class PcScreenInput
     {
         static readonly Dictionary<string, ushort> Modifiers = new Dictionary<string, ushort>
@@ -42,7 +47,7 @@ namespace Duet
         }
 
         readonly IPcScreenInputSink sink;
-        long lastMove;
+        long lastMove, lastSas;
         double wheelX, wheelY;
 
         public PcScreenInput(IPcScreenInputSink sink) { this.sink = sink; }
@@ -96,6 +101,13 @@ namespace Duet
                         }
                     }
                     sink.Key(key, modifiers.ToArray());
+                    break;
+                case "sas":
+                    if (sink is IPcScreenSas sas && Stopwatch.GetTimestamp() - lastSas >= Stopwatch.Frequency)
+                    {
+                        lastSas = Stopwatch.GetTimestamp();
+                        sas.Sas();
+                    }
                     break;
                 case "text":
                     if (message.TryGetValue("value", out var value) && value is string text && text.Length > 0 &&

@@ -82,6 +82,13 @@ try {
     Build-Binary "DuetFeed.exe" "Duet test feed" @((Join-Path $PSScriptRoot "tools\Feed.cpp"), $patternEncoder, $encoder, $cameraLink) ($toolLibraries + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib")) @() @("/DELAYLOAD:mfsensorgroup.dll")
     Build-Binary "DuetCameraClient.exe" "Duet camera test client" @(Join-Path $PSScriptRoot "tools\CameraClient.cpp") ($mediaFoundation + "mf.lib")
     Build-Binary "DuetLatency.exe" "Duet latency probe" @((Join-Path $PSScriptRoot "tools\Latency.cpp"), $patternEncoder, $encoder, $cameraLink, $decoder) ($toolLibraries + "mf.lib")
+    $hostSources = Join-Path $PSScriptRoot "host"
+    $windowsApplication = @("/SUBSYSTEM:WINDOWS", "/ENTRY:wmainCRTStartup")
+    Build-Binary "DuetService.exe" "Duet desktop access service" @(Join-Path $hostSources "DuetService.cpp") `
+        @("advapi32.lib", "bcrypt.lib", "shell32.lib", "ole32.lib", "wtsapi32.lib") @() ($windowsApplication + "/DEPENDENTLOADFLAG:0x800")
+    Build-Binary "DuetDesktopHost.exe" "Duet desktop access helper" @(Join-Path $hostSources "DuetDesktopHost.cpp") `
+        @((Join-Path $obj "DuetMedia.lib"), "advapi32.lib", "bcrypt.lib", "user32.lib", "gdi32.lib", "wtsapi32.lib", "dwmapi.lib") @() ($windowsApplication + "/DEPENDENTLOADFLAG:0xA00")
+    Build-Binary "DuetHostTest.dll" "Duet desktop access test host" @(Join-Path $hostSources "HostTest.cpp") @("advapi32.lib", "bcrypt.lib") @("/LD")
     Copy-Item (Join-Path $stage "*") $bin -Force
 } finally {
     foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }

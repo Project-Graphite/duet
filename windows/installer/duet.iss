@@ -71,6 +71,8 @@ Source: "{#SourceDir}\DuetMedia.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs
 Source: "{#SourceDir}\camera\DuetCamera.dll"; DestDir: "{app}\camera"; Tasks: camera; Flags: ignoreversion regserver
 Source: "{#SourceDir}\legal\*"; DestDir: "{app}\legal"; Flags: ignoreversion
+Source: "{#SourceDir}\DuetService.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\DuetDesktopHost.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AssetDir}\phone-qr.bmp"; Flags: dontcopy
 
 [InstallDelete]
@@ -85,6 +87,7 @@ Name: "{autodesktop}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android p
 
 [Run]
 Filename: "{app}\Duet.exe"; Parameters: "--remove-per-user-install"; Flags: runasoriginaluser
+Filename: "{app}\DuetService.exe"; Parameters: "--install"; Flags: runhidden
 Filename: "{app}\Duet.exe"; Parameters: "--start-at-sign-in"; Tasks: startup; Flags: runasoriginaluser
 Filename: "{app}\Duet.exe"; Description: "Open Duet"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Duet.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
@@ -95,6 +98,9 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 [UninstallDelete]
 Type: files; Name: "{userstartup}\Duet.lnk"
 
+[UninstallRun]
+Filename: "{app}\DuetService.exe"; Parameters: "--uninstall"; RunOnceId: "DuetServiceUninstall"; Flags: runhidden
+
 [Code]
 const
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C8365C98-0A79-490F-947E-29451C267A86}_is1';
@@ -104,6 +110,7 @@ var
   Acknowledgement: TNewCheckBox;
   PhoneCode: TBitmapImage;
   Installed: Boolean;
+  ServiceStopped: Boolean;
 
 function RelaunchRequested(): Boolean;
 var
@@ -183,6 +190,11 @@ var
 begin
   Result := True;
   if not DirExists(ExpandConstant('{app}')) then Exit;
+  if FileExists(ExpandConstant('{app}\DuetService.exe')) then
+  begin
+    ServiceStopped := True;
+    Exec(ExpandConstant('{app}\DuetService.exe'), '--stop', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+  end;
   if FileExists(ExpandConstant('{app}\Duet.exe')) then
   begin
     Exec(ExpandConstant('{app}\Duet.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
@@ -237,6 +249,8 @@ var
   App: String;
   ResultCode: Integer;
 begin
+  if ServiceStopped and not Installed then
+    Exec(ExpandConstant('{app}\DuetService.exe'), '--install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if Installed or not RelaunchRequested() then Exit;
   try
     App := ExpandConstant('{app}\Duet.exe');

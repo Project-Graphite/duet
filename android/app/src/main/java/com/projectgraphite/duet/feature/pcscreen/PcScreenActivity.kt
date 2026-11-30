@@ -420,6 +420,9 @@ class PcScreenActivity : ComponentActivity() {
                                 }
                             }, compact = true) { stripKey(name) }
                         }
+                        if (state.elevated) DuetButton("Ctrl+Alt+Del", ButtonStyle.Quiet, true, compact = true) {
+                            screen.sas(this@PcScreenActivity)
+                        }
                     }
                 }
             }
@@ -478,6 +481,10 @@ class PcScreenActivity : ComponentActivity() {
                     checked = soundOn && !state.audioBlocked,
                     enabled = !state.audioBlocked,
                 ) { screen.setSound(this@PcScreenActivity, it) }
+                if (state.elevated) DuetButton("Ctrl+Alt+Del", ButtonStyle.Quiet, state.showing, compact = true) {
+                    screen.sas(this@PcScreenActivity)
+                    menu = false
+                }
                 DuetButton("Disconnect", ButtonStyle.Danger, true, compact = true) { finish() }
                 if (state.away) Text(PC_SCREEN_AWAY_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
             }

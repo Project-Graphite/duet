@@ -237,7 +237,7 @@ seconds without receiving anything.
 | :--- | :--- |
 | `{"t":"audioState","state":"on","via":"wifi"}` | The PC's audio. `state`: `idle`, `connecting` or `on`. `via`, only with `on`: `wifi` (an audio stream) or `bluetooth` (see Audio over Bluetooth). `error`, only with `idle` and only after a failure: `bluetooth-unavailable`, `needs-wifi`, `declined`, `timeout` or `unavailable`. Sent after `welcome` and on every change; drives the phone's audio button, tile and notification |
 | `{"t":"screenState","state":"on","via":"scrcpy"}` | The same for the screen. `via`, only with `on`: `duet` or `scrcpy`. `error`, only with `idle` and only after a failure: `needs-wifi`, `needs-extras`, `network-not-allowed`, `not-authorised`, `declined`, `timeout` or `unavailable` |
-| `{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
+| `{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. `elevated` is `true`, and otherwise left out, when the PC can also show its lock screen and administrator prompts (see Lock screen and administrator prompts): the phone then offers Ctrl+Alt+Del. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
 | `{"t":"pcAudioState","enabled":true,"state":"idle"}` | The PC's sound sharing inside PC screen (see PC audio stream). `enabled` mirrors the PC-only PC screen switch. `state`: `idle`, `connecting` or `on`. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `busy`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `capture-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
@@ -786,8 +786,9 @@ is session-bound: the phone accepts it only for the live request of its current 
 session (a wrong request, monitor or limit gets `rejected` / `unavailable`, no session
 `rejected` / `no-session`, a route that cannot carry streams `rejected` / `needs-stream-route`).
 
-The PC does not open it until the switch `enabled` is on and the PC is unlocked, and it never
-starts capturing before the phone has answered `streamReady`. The first line, from the PC:
+The PC does not open it until the switch `enabled` is on and the PC is unlocked (or `elevated` is
+reported, see Lock screen and administrator prompts), and it never starts capturing before the
+phone has answered `streamReady`. The first line, from the PC:
 
 ```json
 {"t":"pcScreen","pcId":"7f3c…","token":"<base64>","request":7,"monitor":"\\\\.\\DISPLAY1","codec":"h264","width":1920,"height":1080,"fps":30,"bitrate":4000000}
@@ -841,6 +842,7 @@ out-of-range lines are ignored.
 | `{"t":"scroll","x":0.44,"y":0.71,"dx":0.25,"dy":-0.5}` | Wheel detents at `x`, `y`. The PC clamps each axis to -10 to 10, converts detents to Windows wheel units at 120 per detent, and carries sub-unit remainders. Windows receives whole detents and any remaining wheel units separately. Positive `dy` corresponds to fingers moving up and a negative Windows wheel delta. Positive `dx` corresponds to fingers moving left and a positive horizontal wheel delta |
 | `{"t":"key","key":"tab","modifiers":["alt"]}` | One press and release, with the `modifiers` held for that key only. Allowed keys are `a` to `z`, `0` to `9`, `f1` to `f12`, `escape`, `tab`, `enter`, `backspace`, `space`, `left`, `up`, `right`, `down`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `printscreen`, `ctrl`, `alt`, `shift`, `win`, `capslock`, `numlock`, `scrolllock`, `pause`, `menu`, `minus`, `equals`, `leftbracket`, `rightbracket`, `backslash`, `semicolon`, `apostrophe`, `comma`, `period`, `slash` and `grave`. Modifiers are `ctrl`, `alt`, `shift` and `win`, without repeats |
 | `{"t":"text","value":"Hello"}` | Typed text, 1 to 256 characters, no control characters |
+| `{"t":"sas"}` | Ctrl+Alt+Del. Only a PC that reports `elevated` acts on it, at most once a second, and only while this stream is running. Any other PC ignores it |
 
 The PC ends the stream at once, and releases every held button and key, when Stop is pressed on
 either side, the switch is turned off, the stream or the main session ends or is replaced, the PC
@@ -848,7 +850,66 @@ is unpaired from the phone, the PC locks or goes to sleep, a secure desktop (the
 UAC prompt) takes over, or the monitor is lost or changes. This does not depend on `link.stopOnLock`.
 While it runs the PC shows an always-on-top indicator "<phone name> is viewing this PC" with a Stop
 button, shown before the first frame is captured. Windows input is refused while the secure desktop
-is active.
+is active. A PC that reports `elevated` differs only in that locking the PC, the lock screen and
+administrator prompts do not end the stream (sleep still does).
+
+### Lock screen and administrator prompts
+
+A second PC-only switch under "Allow this phone to view and control this PC", "Also at the lock
+screen and administrator prompts", is off by default and changes nothing on the wire except
+`elevated` in `pcScreenState` and the `sas` line. Turning it on or off asks Windows for one
+administrator approval (`DuetService.exe --enable` and `--disable`, run elevated by Duet.exe); the
+phone cannot change it. While it is on, another program running under your Windows account, or
+anyone who controls your paired phone, could use Duet to get administrator rights on this PC, so the
+PC page says to turn it on only on a PC you trust. The switch and this warning stay visible, and the
+switch can be turned off, for as long as the service is enabled, even when "Allow this phone to view
+and control this PC" is off. A `Duet.exe` that is not in the console session (Remote Desktop), or a
+service that is not running, behaves as with the switch off: an ordinary session that reports no
+`elevated` and ends when the PC locks.
+
+Three processes take part, all on the PC and only over local named pipes (`PIPE_REJECT_REMOTE_CLIENTS`,
+explicit security descriptors with a medium mandatory label that keeps lower integrity processes
+out, no network). The service and the helper take the caller's user, session and integrity from the
+pipe client's token and require the caller to be the console session's user:
+
+- `Duet.exe` keeps the phone link and every input rule (bounds, rates, allowlists, stop conditions).
+- `DuetService.exe`, the `DuetHost` service as SYSTEM, serves `\\.\pipe\ProjectGraphite.Duet.Host`
+  and does nothing else. It serves only while the switch is on, to a caller that is the installed
+  `Duet.exe` in the active console session at medium integrity or above, checked on every
+  connection. The client sends one byte, `1` (open), and gets 36 bytes: the helper's process id
+  (4 bytes, little endian) and a random 32 digit hex nonce. The helper runs as SYSTEM in the console
+  session. The pipe then stays open for the whole view; byte `2` asks for Ctrl+Alt+Del (`SendSAS`),
+  at most once a second (across connections) and only while the helper is streaming, which it
+  signals through an event only the service and the helper can open. Closing the pipe, a change of the console
+  session, switching the feature off or stopping the service ends the helper.
+- `DuetDesktopHost.exe`, started by the service from its own install directory with the fixed
+  arguments `--desktop <nonce>`, serves two pipes named `ProjectGraphite.Duet.Desktop.<session>.<nonce>`
+  (commands, both directions) and `...<nonce>.Video` (packets, helper to Duet.exe), open only to the
+  signed-in user and checked again as above. A command is a type byte, a 16-bit little endian length
+  of at most 512 and the payload: `1` start (width, height, fps, bitrate as 32-bit integers, the
+  display name as 32 and the phone name as 64 UTF-16 units, bounded as `DuetDesktopStart` bounds
+  them), `2` pointer (x and y as doubles in 0 to 1, button 0 to 3, action -1 move, 0 up or 1 down,
+  wheel units dx and dy within 1200), `3` key (a key and up to four modifiers from Duet's
+  allowlist), `4` text (1 to 256 UTF-16 units, no control characters), `5` release all, `6` key frame,
+  `7` local cursor (one byte). The video pipe carries the packets of the Streams section, and an end
+  packet (flag `4`) whose one payload byte is `0` unavailable, `1` monitor lost, `2` console
+  session changed, `3` timeout or `4` no notice could be shown. Duet.exe maps them to `unavailable`,
+  `monitor-lost`, `locked`, `timeout` and `secure-desktop`.
+
+The helper captures whichever desktop has the input (the normal desktop, the lock screen or an
+administrator prompt) and, after a switch, sends a new codec configuration and a key frame and
+releases any held button. On every desktop except the normal one it draws a small always-on-top
+notice "<phone name> is viewing this PC", with no button, and sends no picture of such a desktop
+unless that notice is shown, and refuses every input command except release while the input desktop
+is not the normal one and that notice is not shown. Every 20 ms it re-asserts the notice as topmost
+and checks that it still exists, is visible and is not cloaked; if any check fails, the notice cannot
+be drawn or Windows will not let the helper follow the desktop, it ends with `4`. The phone name is
+drawn without control and invisible formatting characters.
+
+The service sets `SoftwareSASGeneration` in `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`
+(1, or 3 if it was 2) only if Ctrl+Alt+Del from a service is not already allowed, records what it
+changed under `HKLM\SOFTWARE\ProjectGraphite\Duet`, and `--disable` and uninstall restore the old
+value only if nothing else changed it since.
 
 ## PC audio stream
 
@@ -883,7 +944,7 @@ the phone-to-PC `audio` feature is active, preventing an echo loop. The PC ends 
 end packet (`flags` 4, `pts` 0, UTF-8 reason payload) on every condition that ends `pcScreen`
 (`stopped-on-pc`, `disabled`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`,
 `timeout` or `unavailable`), on `pcAudioRequest` with `on: false`, on echo (`busy`), or on audio
-capture failure (`capture-lost`). Ending `pcAudio` by itself never ends the `pcScreen` picture.
+capture failure (`capture-lost`). Ending `pcAudio` by itself never ends the `pcScreen` picture. When the PC reports `elevated`, sound is still captured by `Duet.exe` (the helper captures only the picture), keeps playing when the PC locks, because the session continues, and ends with the session, including when the helper ends it or the PC sleeps.
 
 ## Audio stream
 

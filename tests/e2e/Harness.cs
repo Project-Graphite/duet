@@ -61,6 +61,7 @@ namespace Duet.E2E
             ["fake-wireless-scrcpy"] = FakeWirelessScrcpy,
             ["fake-pc-screen"] = FakePcScreen,
             ["fake-pc-audio"] = FakePcAudio,
+            ["fake-lock-service"] = FakeLockService,
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,
             ["fake-sync"] = FakeSync,
@@ -126,7 +127,7 @@ namespace Duet.E2E
             link = new PhoneLink(dispatcher, awayMapper, new IPEndPoint(IPAddress.Loopback, 0),
                 port => phone == null ? new[] { "[2001:db8::10]:" + port } : new string[0]);
             link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
-            features = new Features(link, pcScreenHost, pcAudioHost);
+            features = new Features(link, LockServiceHost(), pcAudioHost);
             startupMs = startup.Elapsed.TotalMilliseconds;
             cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;
