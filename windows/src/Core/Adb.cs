@@ -13,8 +13,7 @@ namespace Duet
     {
         public const string AppPackage = "com.projectgraphite.duet";
         public const string ServerPortVariable = "ANDROID_ADB_SERVER_PORT";
-        public const string ServerPort = "5038";
-
+        public static string ServerPort = "5038";
         public static string EngineDir = Path.Combine(Path.GetDirectoryName(typeof(Adb).Assembly.Location), "engine");
         static string AdbPath => Path.Combine(EngineDir, "adb.exe");
         static readonly Regex SafeSerial = new Regex(@"^[A-Za-z0-9._:\-\[\]]{1,128}$");
