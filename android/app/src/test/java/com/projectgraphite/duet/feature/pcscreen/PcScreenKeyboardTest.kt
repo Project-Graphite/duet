@@ -18,6 +18,10 @@ class PcScreenKeyboardTest {
         assertEquals("c", pcTextKey("C"))
         assertEquals("space", pcTextKey(" "))
         assertEquals("1", pcTextKey("1"))
+        assertEquals("minus", pcTextKey("-"))
+        assertEquals("backslash", pcTextKey("\\"))
+        assertEquals("apostrophe", pcTextKey("'"))
+        assertEquals("grave", pcTextKey("`"))
         assertNull(pcTextKey("ok"))
         assertNull(pcTextKey("🙂"))
     }

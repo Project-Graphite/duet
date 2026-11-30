@@ -219,6 +219,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
         val viewing = current?.takeIf { it.owner === owner } ?: return
         if (viewing.mode == mode) return
         viewing.mode = mode
+        status.value = status.value.copy(cursor = null)
         if (viewing.outbox?.offer(DuetJson.encodeToString(PcCursorMode(mode == PcInputMode.Trackpad))) == false)
             lost(notifyPc = true)
     }
@@ -361,7 +362,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
             return
         }
         detach(notifyPc)
-        status.value = status.value.copy(showing = false, requested = true, reconnecting = true, line = "Reconnecting…")
+        status.value = status.value.copy(showing = false, requested = true, reconnecting = true, cursor = null, line = "Reconnecting…")
         if (recovery != null) return
         val retry = PcScreenRetry(SystemClock::elapsedRealtime)
         recovery = Recovery(viewing, active.launch {
@@ -373,7 +374,7 @@ internal class PcScreenFeature(private val host: FeatureHost) : SessionStreamFea
                         finish("timeout", notifyPc = true)
                         return@launch
                     }
-                    val authorization = authorize(viewing.authorization.monitor.id)
+                    val authorization = if (current?.stream == null) authorize(viewing.authorization.monitor.id) else null
                     if (authorization != null) {
                         if (!viewing.authorization.samePc(authorization)) {
                             finish("connection-lost", notifyPc = false)

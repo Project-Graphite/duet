@@ -194,6 +194,66 @@ class PcScreenGesturesTest {
         assertTrue(pointers.isEmpty())
     }
 
+    @Test
+    fun touchTapAtTheScreenEdgeClicksButAnEdgeSwipeIsIgnored() {
+        gesture.mode(PcInputMode.Touch)
+        gesture.down(98f, 50f)
+        gesture.lift(98f, 50f, 20)
+        assertEquals(listOf("down left", "up left"), actions())
+        pointers.clear()
+        gesture.down(98f, 50f)
+        gesture.move(60f, 50f, 0f, 16)
+        gesture.lift(60f, 50f, 30)
+        assertTrue(pointers.isEmpty())
+    }
+
+    @Test
+    fun pinchingAwayFromTheCursorKeepsTheFocusOnScreen() {
+        gesture.down(10f, 50f)
+        gesture.addFinger(2, 10f, 50f, 20f, 10)
+        gesture.move(10f, 50f, 100f, 26)
+        assertEquals(5f, viewport.zoom, 0f)
+        assertEquals(0.1f, viewport.x(10f), 0.0001f)
+    }
+
+    @Test
+    fun fingersLandingWithDriftStillTap() {
+        gesture.down(50f, 50f)
+        gesture.move(60f, 50f, 0f, 16)
+        gesture.addFinger(2, 60f, 50f, 20f, 20)
+        gesture.lift(60f, 50f, 30)
+        assertEquals(listOf("down right", "up right"), actions().drop(1))
+    }
+
+    @Test
+    fun aSecondFingerEndsADragWithoutClicking() {
+        gesture.down(20f, 20f)
+        gesture.longPress()
+        gesture.addFinger(2, 20f, 20f, 20f, 10)
+        gesture.lift(20f, 20f, 30)
+        assertEquals(listOf("down left", "cancel left"), actions())
+    }
+
+    @Test
+    fun trackpadFlushesTheLastThrottledMoveOnLift() {
+        gesture.down(20f, 20f)
+        gesture.move(40f, 20f, 0f, 16)
+        gesture.move(55f, 20f, 0f, 24)
+        gesture.lift(55f, 20f, 28)
+        assertEquals("move left", actions().last())
+        assertEquals(0.85f, pointers.last().x, 0.0001f)
+    }
+
+    @Test
+    fun aHeldDragMovesWithinTheSlop() {
+        gesture.down(20f, 20f)
+        gesture.longPress()
+        gesture.move(24f, 20f, 0f, 520)
+        gesture.lift(24f, 20f, 536)
+        assertEquals(0.54f, gesture.cursorX, 0.0001f)
+        assertEquals("up left", actions().last())
+    }
+
     private fun threeFingerSwipe(x: Float, toY: Float) {
         gesture.down(x, 50f)
         gesture.addFinger(2, x, 50f, 20f, 10)

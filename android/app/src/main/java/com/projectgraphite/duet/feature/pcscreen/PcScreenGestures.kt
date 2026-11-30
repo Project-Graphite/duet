@@ -93,6 +93,8 @@ internal class PcScreenGestures(
     private var moved = false
     private var consumed = false
     private var touchStartedInPicture = false
+    private var startedAtEdge = false
+    private var unsentMove = false
     private var downX = 0f
     private var downY = 0f
     private var lastX = 0f
@@ -120,18 +122,17 @@ internal class PcScreenGestures(
         output.redraw()
     }
 
-    fun down(x: Float, y: Float): Boolean {
+    fun down(x: Float, y: Float) {
         cancel()
-        blocked = x < edge || y < edge || x >= view.width - edge || y >= view.height - edge
-        if (blocked) return false
+        startedAtEdge = x < edge || y < edge || x >= view.width - edge || y >= view.height - edge
         fingers = 1
         touchStartedInPicture = view.contains(x, y)
         start(x, y, 0)
-        return true
     }
 
     fun addFinger(count: Int, x: Float, y: Float, span: Float, time: Long) {
         if (blocked || fingers == 0) return
+        val cancelledDrag = drag
         releaseDrag()
         fingers = count
         if (count > 3) {
@@ -139,6 +140,7 @@ internal class PcScreenGestures(
             return
         }
         held = false
+        moved = cancelledDrag
         spanStart = span
         spanLast = span
         pair = PairGesture.Pending
@@ -158,6 +160,11 @@ internal class PcScreenGestures(
 
     fun move(x: Float, y: Float, span: Float, time: Long) {
         if (blocked) return
+        if (startedAtEdge && hypot(x - downX, y - downY) > slop) {
+            releaseDrag()
+            blocked = true
+            return
+        }
         when (fingers) {
             1 -> movePointer(x, y, time)
             2 -> movePair(x, y, span, time)
@@ -174,7 +181,7 @@ internal class PcScreenGestures(
     }
 
     private fun movePointer(x: Float, y: Float, time: Long) {
-        if (consumed || !moved && hypot(x - downX, y - downY) <= slop) return
+        if (consumed || !moved && !drag && hypot(x - downX, y - downY) <= slop) return
         moved = true
         if (mode == PcInputMode.Trackpad) {
             cursorX = (cursorX + (x - lastX) / view.pictureWidth).coerceIn(0f, 1f)
@@ -192,6 +199,9 @@ internal class PcScreenGestures(
         if (lastMove == Long.MIN_VALUE || time - lastMove >= 9) {
             pointer("move", "left", x, y)
             lastMove = time
+            unsentMove = false
+        } else {
+            unsentMove = true
         }
     }
 
@@ -210,7 +220,7 @@ internal class PcScreenGestures(
         }
         if (pair == PairGesture.Zoom) {
             view.transform(lastX, lastY, x, y, if (spanLast > 0f && span > 0f) span / spanLast else 1f)
-            follow()
+            output.redraw()
         } else {
             scrollBy(x - lastX, y - lastY)
             val elapsed = time - lastTime
@@ -250,6 +260,8 @@ internal class PcScreenGestures(
                         if (mode == PcInputMode.Trackpad && (x != lastX || y != lastY)) movePointer(x, y, time)
                         pointer("up", "left", x, y)
                         drag = false
+                    } else if (unsentMove) {
+                        pointer("move", "left", x, y)
                     } else if (!consumed && !moved && hypot(x - downX, y - downY) <= slop &&
                         (mode == PcInputMode.Trackpad || touchStartedInPicture && view.contains(x, y))) {
                         click("left", x, y)
@@ -277,6 +289,7 @@ internal class PcScreenGestures(
         moved = false
         consumed = false
         lastMove = Long.MIN_VALUE
+        unsentMove = false
         if (held) {
             held = false
             output.redraw()

@@ -182,7 +182,7 @@ internal class PcScreenSurface(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 scroller.forceFinished(true)
-                if (!touch.down(x, y)) return false
+                touch.down(x, y)
                 postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             }
             MotionEvent.ACTION_POINTER_DOWN -> {

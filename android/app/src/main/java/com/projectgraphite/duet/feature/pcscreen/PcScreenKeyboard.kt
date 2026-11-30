@@ -168,6 +168,17 @@ internal fun pcTextKey(value: String): String? {
     return when (character) {
         in 'a'..'z', in 'A'..'Z', in '0'..'9' -> character.lowercaseChar().toString()
         ' ' -> "space"
+        '-' -> "minus"
+        '=' -> "equals"
+        '[' -> "leftbracket"
+        ']' -> "rightbracket"
+        '\\' -> "backslash"
+        ';' -> "semicolon"
+        '\'' -> "apostrophe"
+        ',' -> "comma"
+        '.' -> "period"
+        '/' -> "slash"
+        '`' -> "grave"
         else -> null
     }
 }

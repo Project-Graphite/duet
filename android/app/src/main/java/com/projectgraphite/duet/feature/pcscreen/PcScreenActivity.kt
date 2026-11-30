@@ -6,12 +6,9 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
-import android.os.Handler
-import android.os.Looper
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.Surface
-import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -86,8 +83,6 @@ class PcScreenActivity : ComponentActivity() {
     private var modifierStates by mutableStateOf(modifiers.states)
     private var menu by mutableStateOf(false)
     private var imeVisible = false
-    private val handler = Handler(Looper.getMainLooper())
-    private val winTap = Runnable { if (modifierStates["win"] == PcModifierState.Armed) key("win") }
     private var pending: PcScreenAuthorization? = null
     private var authenticated: PcScreenAuthorization? = null
     private var biometric: CancellationSignal? = null
@@ -133,6 +128,10 @@ class PcScreenActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (authenticated != null) {
+            authenticated = null
+            authorizing = false
+        }
         if (!authorizing) LinkService.hideUi(this)
         super.onStop()
     }
@@ -159,7 +158,6 @@ class PcScreenActivity : ComponentActivity() {
     }
 
     private fun releaseModifiers() {
-        handler.removeCallbacks(winTap)
         modifiers.reset()
         modifierStates = modifiers.states
     }
@@ -257,18 +255,18 @@ class PcScreenActivity : ComponentActivity() {
         val authorization = pending ?: return
         pending = null
         biometric = null
-        if (granted) {
+        val started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        if (granted && started) {
             authenticated = authorization
             continueWhenReady()
         } else {
             authorizing = false
-            localStatus = pcScreenReason("declined")
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) LinkService.hideUi(this)
+            if (!granted) localStatus = pcScreenReason("declined")
+            if (!started) LinkService.hideUi(this)
         }
     }
 
     private fun key(name: String, held: Set<String> = emptySet()) {
-        handler.removeCallbacks(winTap)
         screen.send(this, PcKey(name, (modifiers.take() + held).distinct().filter { it != name }))
         modifierStates = modifiers.states
     }
@@ -277,19 +275,15 @@ class PcScreenActivity : ComponentActivity() {
         if (modifierStates.isNotEmpty()) {
             pcTextKey(value)?.let { return key(it) }
         }
-        handler.removeCallbacks(winTap)
         pcTextInput(value, { screen.send(this, PcText(it)) }, { key(it) })
         modifiers.clearArmed()
         modifierStates = modifiers.states
     }
 
     private fun stripKey(name: String) {
-        if (name !in MODIFIERS) return key(name)
+        if (name !in MODIFIERS || name == "win" && modifierStates[name] == PcModifierState.Armed) return key(name)
         modifiers.tap(name)
         modifierStates = modifiers.states
-        handler.removeCallbacks(winTap)
-        if (name == "win" && modifierStates[name] == PcModifierState.Armed && modifierStates.size == 1)
-            handler.postDelayed(winTap, ViewConfiguration.getDoubleTapTimeout().toLong())
     }
 
     private fun keyboard(up: Boolean) {
