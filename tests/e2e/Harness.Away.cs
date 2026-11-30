@@ -20,11 +20,24 @@ namespace Duet.E2E
             if (!redirects.Contains("udp:47822")) await phone.RunAsync("emu redir add udp:47822:47820");
         }
 
+        ConnectOver connectOverBeforeAway;
+
+        void StopPhoneAway()
+        {
+            link.Away.Set(false);
+            link.AwayAddress.Set("");
+            link.Settings.ConnectOver = connectOverBeforeAway;
+            link.ApplyConnectOver();
+        }
+
         int StartPhoneAway()
         {
+            connectOverBeforeAway = link.Settings.ConnectOver;
+            link.Settings.ConnectOver = ConnectOver.Auto;
+            link.ApplyConnectOver();
             Expect(link.Away.Set(true), "the PC to turn Away on");
             var port = link.AwayListenEndpoint.Port;
-            Expect(link.AwayAddress.Set("127.0.0.1:" + port), "the PC to accept the emulator's loopback Away address");
+            Expect(link.AwayAddress.Set("10.0.2.2:" + port), "the PC to accept the emulator's address for this PC");
             return port;
         }
 
@@ -46,6 +59,7 @@ namespace Duet.E2E
         {
             await RestoreLocalRoute();
             await Until("the session to move back to Wi-Fi", () => LinkText.State(link) == "Connected · Wi-Fi" && !link.OverAway, 60);
+            await phone.LaunchAsync();
             await phone.WaitForAsync("Connected · Wi-Fi on the phone", n => n.Text == "Connected · Wi-Fi", 15);
         }
 
@@ -54,7 +68,6 @@ namespace Duet.E2E
             var port = StartPhoneAway();
             try
             {
-                await phone.RunAsync("reverse tcp:" + port + " tcp:" + port);
                 await EnterAway();
 
                 PopupsOn(PopupKind.Errors);
@@ -123,10 +136,8 @@ namespace Duet.E2E
             }
             finally
             {
-                link.Away.Set(false);
-                link.AwayAddress.Set("");
+                StopPhoneAway();
                 await RestoreLocalRoute();
-                await phone.RunAsync("reverse --remove tcp:" + port);
             }
             await Until("the PC to reconnect over Wi-Fi", () => link.State == LinkState.Connected, 60);
         }

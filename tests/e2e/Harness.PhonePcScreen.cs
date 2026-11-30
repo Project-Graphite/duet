@@ -48,6 +48,8 @@ namespace Duet.E2E
             Console.WriteLine("  phone log: " + string.Join(" | ", log.Split('\n').Where(l => l.Contains("Video decoder configured") || l.Contains("first frame decoded")).Select(l => l.Substring(l.IndexOf("Duet")).Trim())));
             await Until("synthetic frames from the native encoder", () => pcScreenHost.Encoded.Frames >= 10, 10);
             Expect(pcScreenHost.Encoded.Result >= 0, "the native encoder to accept every frame, got 0x" + pcScreenHost.Encoded.Result.ToString("X8"));
+            await Until("PC sound to run from the synthetic source", () => screen.AudioState == StreamState.On, 15);
+            await WaitForPhoneLog("the phone to accept the PC sound stream", l => l.Contains("PC audio started (" + (link.OverAway ? "aac" : "pcm") + ", 48000 Hz, 2 ch)"), 10);
             if (!checkInput) return;
             await phone.ShellAsync("input tap 540 1200");
             await Until("the tap to reach the recording input sink", () => pcScreenHost.Sink.Presses >= 1, 10);
@@ -101,7 +103,6 @@ namespace Duet.E2E
                 var port = StartPhoneAway();
                 try
                 {
-                    await phone.RunAsync("reverse tcp:" + port + " tcp:" + port);
                     await EnterAway();
                     await ViewPcScreen(screen, true);
                     var away = pcScreenHost.LastStart;
@@ -115,10 +116,8 @@ namespace Duet.E2E
                 }
                 finally
                 {
-                    link.Away.Set(false);
-                    link.AwayAddress.Set("");
+                    StopPhoneAway();
                     await RestoreLocalRoute();
-                    await phone.RunAsync("reverse --remove tcp:" + port);
                 }
             }
             finally

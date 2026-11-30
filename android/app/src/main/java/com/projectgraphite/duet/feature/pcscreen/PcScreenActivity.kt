@@ -23,12 +23,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
@@ -411,7 +415,7 @@ class PcScreenActivity : ComponentActivity() {
             }
             Reveal(state.showing && keyboardVisible) {
                 Panel(color = Duet.colors.surface) {
-                    Row(Modifier.fillMaxWidth().safeDrawingPadding().horizontalScroll(rememberScrollState()),
+                    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                         for ((label, name) in STRIP) {
                             val latch = modifierStates[name]

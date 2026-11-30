@@ -59,10 +59,31 @@ namespace Duet.E2E
             }
         }
 
+        async Task DismissReceivedFileNotifications()
+        {
+            await phone.ShellAsync("cmd statusbar expand-notifications");
+            try
+            {
+                await Task.Delay(1500);
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    var received = (await phone.ScreenAsync()).FirstOrDefault(n => n.Text.StartsWith("Received duet-e2e-"));
+                    if (received == null) break;
+                    await phone.ShellAsync("input swipe 150 " + received.Y + " 1050 " + received.Y + " 200");
+                    await Task.Delay(1000);
+                }
+            }
+            finally
+            {
+                await phone.ShellAsync("cmd statusbar collapse");
+            }
+        }
+
         async Task PhoneBaseline()
         {
             Of<ScreenFeature>().Stop();
             Of<AudioFeature>().Stop();
+            await DismissReceivedFileNotifications();
             await phone.ShellAsync("cmd statusbar collapse");
             await phone.ShellAsync("am force-stop com.android.settings");
             if (link.State == LinkState.Disconnected) link.Reconnect();

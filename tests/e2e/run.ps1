@@ -40,13 +40,17 @@ try {
                 $addedRedirects += $redirect
             }
         }
+        $apk = Join-Path $repo "android\app\build\outputs\apk\debug\app-debug.apk"
+        if (-not (Test-Path $apk)) { throw "$apk is missing. Build the debug APK first." }
+        $installed = (& $adb -s $Serial install -r $apk) -join "`n"
+        if ($installed -notmatch "Success") { throw "Installing $apk failed: $installed" }
         & $adb -s $Serial shell pm clear com.projectgraphite.duet | Out-Null
         foreach ($permission in "POST_NOTIFICATIONS", "BLUETOOTH_CONNECT", "READ_SMS", "RECEIVE_SMS", "SEND_SMS", "READ_CALL_LOG", "READ_CONTACTS", "READ_PHONE_STATE", "CALL_PHONE", "ANSWER_PHONE_CALLS", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_VISUAL_USER_SELECTED") { & $adb -s $Serial shell pm grant com.projectgraphite.duet "android.permission.$permission" }
         & $adb -s $Serial shell input keyevent KEYCODE_WAKEUP
         & $adb -s $Serial shell wm dismiss-keyguard
         & $adb -s $Serial logcat -c
         Copy-Item (Join-Path $repo "windows\bin\engine") (Join-Path $work "engine") -Recurse -Force
-        $arguments += "--adb", $adb, "--serial", $Serial, "--apk", (Join-Path $repo "android\app\build\outputs\apk\debug\app-debug.apk")
+        $arguments += "--adb", $adb, "--serial", $Serial, "--apk", $apk
     }
     & $driver @arguments
     $exitCode = $LASTEXITCODE
