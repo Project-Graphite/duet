@@ -276,6 +276,17 @@ class WirelessDebuggingTest {
     }
 
     @Test
+    fun wirelessDebuggingLeftOnByAnOlderVersionIsSwitchedOffAndNothingElse() {
+        val settings = FakeGlobalSettings(1, 1, 1)
+        val store = MemorySnapshotStore()
+        controller(settings, store).restoreWifiLeftOnBeforeSnapshots()
+        assertEquals(1, settings.getInt(dev, -1))
+        assertEquals(1, settings.getInt(adb, -1))
+        assertEquals(0, settings.getInt(wifi, -1))
+        assertNull(store.load())
+    }
+
+    @Test
     fun restoreWithoutSnapshotMakesNoWrites() {
         val settings = FakeGlobalSettings(0, 1, 0)
         controller(settings, MemorySnapshotStore()).restoreIfNeeded()

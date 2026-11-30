@@ -43,6 +43,7 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
+        if (host.preferences.takeLegacy("wirelessDebuggingByDuet") == true) owner.restoreWifiLeftOnBeforeSnapshots()
         legacy.disable()
         listOf(OneTimeGrants.PROJECT_MEDIA, AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, "android:request_install_packages").forEach { ops.startWatchingMode(it, context.packageName, watcher) }
         scope.launch { host.control?.active?.collect { refresh() } }

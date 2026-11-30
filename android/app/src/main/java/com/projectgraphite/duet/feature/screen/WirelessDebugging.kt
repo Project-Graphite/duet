@@ -95,6 +95,13 @@ class WirelessDebuggingController(
         }
     }
 
+    fun restoreWifiLeftOnBeforeSnapshots() {
+        synchronized(lock) {
+            if (store.load() == null) store.save(WirelessSnapshot(1, 1, 0))
+        }
+        restoreIfNeeded()
+    }
+
     suspend fun enable(holder: String, pcId: String, sessionEpoch: Int, onWifi: Boolean, scope: CoroutineScope): WirelessResult {
         if (!hasGrant()) return WirelessResult.Failed("needs-extras")
         if (!onWifi) return WirelessResult.Failed("needs-wifi")
