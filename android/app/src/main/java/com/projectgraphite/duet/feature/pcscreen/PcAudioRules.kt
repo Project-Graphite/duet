@@ -13,6 +13,13 @@ internal fun canStartPcAudio(
     hasAudio: Boolean,
 ): Boolean = sameSession && showing && enabled && soundWanted && !phoneAudioBlocked && !hasAudio
 
+internal fun pcSoundSwitchOn(
+    soundWanted: Boolean,
+    phoneAudioBlocked: Boolean,
+    audioActive: Boolean,
+    showing: Boolean,
+): Boolean = soundWanted && !phoneAudioBlocked && (audioActive || !showing)
+
 internal fun pcAudioPipeWanted(
     sameSession: Boolean,
     viewingLive: Boolean,

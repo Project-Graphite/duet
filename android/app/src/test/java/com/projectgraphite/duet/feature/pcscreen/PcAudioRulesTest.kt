@@ -43,6 +43,15 @@ class PcAudioRulesTest {
     }
 
     @Test
+    fun soundSwitchShowsOffOnceSoundStoppedByItselfSoOneTapRestartsIt() {
+        assertTrue(pcSoundSwitchOn(soundWanted = true, phoneAudioBlocked = false, audioActive = true, showing = true))
+        assertTrue(pcSoundSwitchOn(soundWanted = true, phoneAudioBlocked = false, audioActive = false, showing = false))
+        assertFalse(pcSoundSwitchOn(soundWanted = true, phoneAudioBlocked = false, audioActive = false, showing = true))
+        assertFalse(pcSoundSwitchOn(soundWanted = false, phoneAudioBlocked = false, audioActive = true, showing = true))
+        assertFalse(pcSoundSwitchOn(soundWanted = true, phoneAudioBlocked = true, audioActive = true, showing = true))
+    }
+
+    @Test
     fun pcAudioStateStopsOnlyMatchingOrDisabledAudioRequests() {
         assertEquals("disabled", pcAudioStateStopReason(PcAudioState("idle", enabled = false), activeRequest = 3L, stoppedLocally = 0L))
         assertEquals("capture-lost", pcAudioStateStopReason(PcAudioState("idle", enabled = true, request = 3L, error = "capture-lost"), activeRequest = 3L, stoppedLocally = 0L))

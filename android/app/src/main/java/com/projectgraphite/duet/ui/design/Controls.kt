@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.ui.design
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -213,14 +214,14 @@ fun NavRow(title: String, value: String?, badge: (@Composable () -> Unit)? = nul
 }
 
 @Composable
-fun ActionRow(title: String, icon: ImageVector? = null, danger: Boolean = false, onClick: () -> Unit) {
-    val tint = if (danger) Duet.colors.danger else Duet.colors.text
+fun ActionRow(title: String, icon: ImageVector? = null, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val tint = if (!enabled) Duet.colors.textFaint else if (danger) Duet.colors.danger else Duet.colors.text
     Row(
-        Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(role = Role.Button, onClick = onClick)),
+        Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let {
-            DuetIcon(it, tint = if (danger) tint else Duet.colors.textMuted)
+            DuetIcon(it, tint = if (danger || !enabled) tint else Duet.colors.textMuted)
             Spacer(Modifier.width(Space.m))
         }
         Text(title, style = TypeScale.bodyStrong, color = tint)
@@ -421,9 +422,9 @@ fun ToggleRow(title: String, detail: String?, checked: Boolean, enabled: Boolean
             .semantics { stateDescription = if (checked) "On" else "Off" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
+        Column(Modifier.weight(1f).padding(vertical = Space.xs).animatedSize()) {
             Text(title, style = TypeScale.bodyStrong, color = if (enabled) Duet.colors.text else Duet.colors.textFaint)
-            detail?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted) }
+            Crossfade(detail, Modifier, motion(Motion.fast), label = "detail") { line -> line?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted) } }
         }
         Spacer(Modifier.width(Space.m))
         DuetSwitch(checked, enabled)

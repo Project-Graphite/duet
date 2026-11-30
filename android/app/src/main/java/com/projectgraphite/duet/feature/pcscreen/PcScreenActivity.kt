@@ -6,6 +6,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.provider.Settings
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.Surface
@@ -62,7 +63,11 @@ import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetButton
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.ui.design.DuetTheme
+import com.projectgraphite.duet.ui.design.ActionRow
+import com.projectgraphite.duet.ui.design.Appear
 import com.projectgraphite.duet.ui.design.IconAction
+import com.projectgraphite.duet.ui.design.Reveal
+import com.projectgraphite.duet.ui.design.SlideFromStart
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.StatusText
@@ -83,6 +88,7 @@ class PcScreenActivity : ComponentActivity() {
     private val modifiers = PcModifiers()
     private var modifierStates by mutableStateOf(modifiers.states)
     private var menu by mutableStateOf(false)
+    private var reducedMotion by mutableStateOf(false)
     private var imeVisible = false
     private var pending: PcScreenAuthorization? = null
     private var authenticated: PcScreenAuthorization? = null
@@ -101,7 +107,7 @@ class PcScreenActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         autoStart = savedInstanceState == null
-        setContent { DuetTheme(dark = true, reducedMotion = false) { Viewer() } }
+        setContent { DuetTheme(dark = true, reducedMotion = reducedMotion) { Viewer() } }
     }
 
     override fun onStart() {
@@ -112,6 +118,7 @@ class PcScreenActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        reducedMotion = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         fullScreen()
         continueWhenReady()
     }
@@ -381,13 +388,13 @@ class PcScreenActivity : ComponentActivity() {
                         state.monitors.isEmpty() -> pcScreenReason("unavailable")
                         else -> null
                     }
-                    Column(Modifier.safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.safeDrawingPadding(), Arrangement.spacedBy(Space.s), Alignment.CenterHorizontally) {
                         line?.let {
                             Panel(color = Duet.colors.surface, shape = Shapes.medium) {
                                 StatusText(it, TypeScale.body, Duet.colors.text, Modifier.padding(Space.m))
                             }
                         }
-                        if (!state.requested) Row {
+                        if (!state.requested) Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                             DuetButton("Close", ButtonStyle.Quiet, true, compact = true) { finish() }
                             DuetButton("Start", ButtonStyle.Primary, surface != null && !authorizing && state.monitors.isNotEmpty(), compact = true) {
                                 authenticate(selected?.takeIf { id -> state.monitors.any { it.id == id } })
@@ -396,12 +403,13 @@ class PcScreenActivity : ComponentActivity() {
                     }
                 }
                 if (state.requested) {
-                    if (menu) SessionMenu(state, selectedMode, Modifier.align(Alignment.CenterStart).safeDrawingPadding())
-                    else IconAction(DuetIcons.chevron, "Open session menu",
-                        Modifier.align(Alignment.CenterStart).graphicsLayer { rotationZ = -90f }, filled = true) { menu = true }
+                    Appear(!menu, Modifier.align(Alignment.CenterStart)) {
+                        IconAction(DuetIcons.chevron, "Open session menu", Modifier.graphicsLayer { rotationZ = -90f }, filled = true) { menu = true }
+                    }
                 }
+                SlideFromStart(state.requested && menu, Modifier.align(Alignment.CenterStart).safeDrawingPadding()) { SessionMenu(state, selectedMode, Modifier) }
             }
-            if (state.showing && keyboardVisible) {
+            Reveal(state.showing && keyboardVisible) {
                 Panel(color = Duet.colors.surface) {
                     Row(Modifier.fillMaxWidth().safeDrawingPadding().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -435,7 +443,6 @@ class PcScreenActivity : ComponentActivity() {
         var quality by remember { mutableStateOf(false) }
         val settings by screen.settingValues.collectAsState()
         val qualityChoices = screen.qualityChoices
-        val monitor = state.monitors.firstOrNull { it.id == selected }
         Panel(modifier.widthIn(max = 300.dp), color = Duet.colors.surface, shape = Shapes.large) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(Space.m)) {
                 Text("Input mode", style = TypeScale.label, color = Duet.colors.textMuted)
@@ -447,10 +454,10 @@ class PcScreenActivity : ComponentActivity() {
                         }
                     }
                 }
-                DuetButton("Keyboard", ButtonStyle.Quiet, state.showing, compact = true) { keyboard(true) }
+                ActionRow("Keyboard", enabled = state.showing) { keyboard(true) }
                 if (state.monitors.size > 1) {
                     Box {
-                        DuetButton("Display", ButtonStyle.Quiet, probe == null, compact = true, description = monitor?.name) { display = true }
+                        ActionRow("Display", enabled = probe == null) { display = true }
                         DropdownMenu(display, { display = false }) {
                             for (item in state.monitors) {
                                 DropdownMenuItem(text = { Text(item.name) }, onClick = {
@@ -461,9 +468,9 @@ class PcScreenActivity : ComponentActivity() {
                         }
                     }
                 }
-                DuetButton("Zoom to fit", ButtonStyle.Quiet, state.video != null, compact = true) { viewer?.zoomToFit(); menu = false }
+                ActionRow("Zoom to fit", enabled = state.video != null) { viewer?.zoomToFit(); menu = false }
                 Box {
-                    DuetButton("Quality", ButtonStyle.Quiet, state.showing && probe == null, compact = true) { quality = true }
+                    ActionRow("Quality", enabled = state.showing && probe == null) { quality = true }
                     DropdownMenu(quality, { quality = false }) {
                         for (choice in qualityChoices) {
                             val active = choice.value == settings["pcScreen.quality"]
@@ -478,14 +485,14 @@ class PcScreenActivity : ComponentActivity() {
                 ToggleRow(
                     title = "Sound",
                     detail = if (state.audioBlocked) PC_AUDIO_ECHO_NOTE else state.audioLine,
-                    checked = soundOn && !state.audioBlocked,
+                    checked = pcSoundSwitchOn(soundOn, state.audioBlocked, state.audioActive, state.showing),
                     enabled = !state.audioBlocked,
                 ) { screen.setSound(this@PcScreenActivity, it) }
-                if (state.elevated) DuetButton("Ctrl+Alt+Del", ButtonStyle.Quiet, state.showing, compact = true) {
+                if (state.elevated) ActionRow("Ctrl+Alt+Del", enabled = state.showing) {
                     screen.sas(this@PcScreenActivity)
                     menu = false
                 }
-                DuetButton("Disconnect", ButtonStyle.Danger, true, compact = true) { finish() }
+                ActionRow("Disconnect", danger = true) { finish() }
                 if (state.away) Text(PC_SCREEN_AWAY_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
             }
         }

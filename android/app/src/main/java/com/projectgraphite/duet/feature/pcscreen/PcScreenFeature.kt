@@ -66,6 +66,7 @@ internal data class PcScreenStatus(
     val away: Boolean = false,
     val audioBlocked: Boolean = false,
     val audioLine: String? = null,
+    val audioActive: Boolean = false,
 ) {
     val monitors get() = advertisement?.monitors.orEmpty()
     val elevated get() = advertisement?.elevated == true
@@ -517,7 +518,7 @@ internal class PcScreenFeature(
                 }
             }
         })
-        status.value = status.value.copy(audioLine = null)
+        status.value = status.value.copy(audioLine = null, audioActive = true)
     }
 
     private suspend fun serveAudio(session: Session, stream: Stream, request: PcAudioOpen): Unit = audioSlot.withLock {
@@ -631,7 +632,7 @@ internal class PcScreenFeature(
         audioClock.reset()
         val active = audio
         audio = null
-        status.value = status.value.copy(audioLine = line)
+        status.value = status.value.copy(audioLine = line, audioActive = false)
         if (active == null) return
         active.timeout.cancel()
         active.viewing.authorization.peer.cancelPipes("pcAudio")

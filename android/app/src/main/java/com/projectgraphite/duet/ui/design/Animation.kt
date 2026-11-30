@@ -87,6 +87,16 @@ fun Appear(visible: Boolean, modifier: Modifier = Modifier, content: @Composable
 }
 
 @Composable
+fun SlideFromStart(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible,
+        modifier,
+        enter = fadeIn(motion(Motion.normal)) + slideInHorizontally(motion(Motion.normal)) { -it },
+        exit = fadeOut(motion(Motion.fast)) + slideOutHorizontally(motion(Motion.fast)) { -it },
+    ) { content() }
+}
+
+@Composable
 fun StatusText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
     Crossfade(text, modifier, motion(Motion.fast), label = "status") { Text(it, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
 }
