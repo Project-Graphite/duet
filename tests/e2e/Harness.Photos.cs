@@ -155,10 +155,11 @@ namespace Duet.E2E
                 Expect(!fake.Knocking, "the full file fetched once for Open, Copy, Edit and Save as");
 
                 Click(OnPage<Button>(window, "DeleteButton"));
-                Expect(OnPage<WrapPanel>(window, "ConfirmRow").Visibility == Visibility.Visible && OnPage<WrapPanel>(window, "ActionChips").Visibility == Visibility.Collapsed, "an inline confirmation instead of the chips");
+                Expect(OnPage<DockPanel>(window, "ConfirmRow").Visibility == Visibility.Visible && OnPage<WrapPanel>(window, "ActionChips").Visibility == Visibility.Collapsed, "an inline confirmation instead of the chips");
                 Snapshot(window, "photos-view-confirm-light");
+                PreviewRender(window, "preview-photos-confirm");
                 Click(OnPage<Button>(window, "CancelButton"));
-                Expect(OnPage<WrapPanel>(window, "ConfirmRow").Visibility == Visibility.Collapsed, "Cancel to dismiss the confirmation");
+                Expect(OnPage<DockPanel>(window, "ConfirmRow").Visibility == Visibility.Collapsed, "Cancel to dismiss the confirmation");
                 await PcSendsNo("photoDelete", 500);
                 Click(OnPage<Button>(window, "DeleteButton"));
                 Click(OnPage<Button>(window, "ConfirmButton"));

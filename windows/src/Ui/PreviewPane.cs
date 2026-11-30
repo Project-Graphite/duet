@@ -346,7 +346,7 @@ namespace Duet
             var details = new StackPanel { Orientation = Orientation.Horizontal };
             var icon = new System.Windows.Shapes.Path { Margin = new Thickness(0, 0, 12, 0) };
             icon.SetResourceReference(StyleProperty, "Icon");
-            icon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, "Icon.Copy");
+            icon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, "Icon.File");
             var facts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var size = new TextBlock { Text = FileTransfer.FormatSize(chosen.Size) };
             size.SetResourceReference(StyleProperty, "Body");

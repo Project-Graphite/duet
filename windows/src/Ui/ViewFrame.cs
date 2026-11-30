@@ -22,8 +22,8 @@ namespace Duet
         public static string SettingRow(string label, string control, bool last = false) =>
             "<Border Style='{DynamicResource SettingRow}'" + (last ? " BorderThickness='0'" : "") + "><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto' SharedSizeGroup='Control'/></Grid.ColumnDefinitions><TextBlock Style='{DynamicResource SettingLabel}' Text='" + label + "'/>" + control + "</Grid></Border>";
 
-        public static string SwitchRow(string name, string label, string detail = null, bool last = false) =>
-            "<Border Style='{DynamicResource SettingRow}'" + (last ? " BorderThickness='0'" : "") + "><ToggleButton x:Name='" + name + "' Style='{DynamicResource Switch}' Margin='0' Content='" + label + "'" + (detail == null ? "" : " Tag='" + detail + "'") + "/></Border>";
+        public static string SwitchRow(string name, string label, string detail = null, bool last = false, string below = null) =>
+            "<Border Style='{DynamicResource SettingRow}'" + (last ? " BorderThickness='0'" : "") + "><StackPanel><ToggleButton x:Name='" + name + "' Style='{DynamicResource Switch}' Margin='0' Content='" + label + "'" + (detail == null ? "" : " Tag='" + detail + "'") + "/>" + below + "</StackPanel></Border>";
 
         public static string Segments(string name) =>
             "<Border Grid.Column='1' Style='{DynamicResource SegmentGroup}' Margin='12,0,0,0' HorizontalAlignment='Stretch' VerticalAlignment='Center'><UniformGrid x:Name='" + name + "' Rows='1'/></Border>";
