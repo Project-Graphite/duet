@@ -71,6 +71,7 @@ namespace Duet
         string requested;
         Dictionary<string, object>[] assets;
         bool needsSetup;
+        bool updating;
         CancellationTokenSource cancel;
         long received;
         int lastReported;
@@ -135,7 +136,7 @@ namespace Duet
             : State == UpdateState.Found ? "Duet " + Release + " is available"
             : State == UpdateState.Downloading ? "Downloading " + Release + "…"
             : State == UpdateState.Ready ? "Update to " + Release + " ready"
-            : State == UpdateState.Failed ? "Couldn't check: " + Problem
+            : State == UpdateState.Failed ? (updating ? "Couldn't update: " : "Couldn't check: ") + Problem
             : "Not checked yet";
 
         public override string Notice => State == UpdateState.Ready ? "Update to " + Release : null;
@@ -191,7 +192,10 @@ namespace Duet
                 Notes = Plain(release.Str("body"));
                 needsSetup = latest > running;
                 var forPhone = Older(Link.PhoneAppVersion, latest);
-                Clean(needsSetup || forPhone ? Release : null);
+                var keep = needsSetup || forPhone ? Release : null;
+                Clean(keep);
+                if (Setup?.Version != keep) Setup = null;
+                if (apk?.Version != keep) apk = null;
                 if (!needsSetup && !forPhone)
                 {
                     Set(UpdateState.UpToDate, null);
@@ -206,6 +210,7 @@ namespace Duet
                 requested = null;
                 Setup = null;
                 apk = null;
+                updating = false;
                 Log.Write("update check: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
                 Set(UpdateState.Failed, Reason(error));
             }
@@ -235,6 +240,7 @@ namespace Duet
                     apk = null;
                     Log.Write("update check: the phone app was not downloaded, " + Reason(error));
                 }
+                token.ThrowIfCancellationRequested();
                 Set(needsSetup ? UpdateState.Ready : UpdateState.UpToDate, null);
                 if (needsSetup && !install && Link.Settings.UpdateAnnounced != Release)
                 {
@@ -258,6 +264,7 @@ namespace Duet
                 requested = null;
                 Setup = null;
                 apk = null;
+                updating = install;
                 Log.Write("update check: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
                 Set(UpdateState.Failed, Reason(error));
             }
@@ -493,6 +500,7 @@ namespace Duet
             {
                 Log.Write("update install: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
                 Setup = null;
+                updating = true;
                 Set(UpdateState.Failed, error is UpdateProblem ? error.Message : "the update couldn't start");
             }
         }

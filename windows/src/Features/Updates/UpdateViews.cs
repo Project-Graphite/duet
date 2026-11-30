@@ -65,7 +65,7 @@ namespace Duet
             Show("RetryButton", failed);
             Show("CancelButton", updates.Cancellable);
             Find<Button>("CheckButton").IsEnabled = updates.State != UpdateState.Checking && updates.State != UpdateState.Downloading && updates.State != UpdateState.Development;
-            Show("CheckButton", !ready && !found && !failed && !updates.Cancellable);
+            Show("CheckButton", !ready && !found && !updates.Cancellable);
         }
     }
 
