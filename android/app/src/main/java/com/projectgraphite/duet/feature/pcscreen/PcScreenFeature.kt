@@ -1,6 +1,9 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
@@ -30,6 +33,7 @@ import com.projectgraphite.duet.core.media.AvcLimits
 import com.projectgraphite.duet.core.media.AvcPackets
 import com.projectgraphite.duet.core.media.MediaCodecAacDecoder
 import com.projectgraphite.duet.core.media.VideoDecoder
+import com.projectgraphite.duet.core.media.VideoSyncPacer
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.feature.audio.AudioState
@@ -353,7 +357,7 @@ internal class PcScreenFeature(
                     }
                 }
                 try {
-                    VideoDecoder(name, request.width, request.height, viewing.surface, audioClock) {
+                    VideoDecoder(name, request.width, request.height, viewing.surface, VideoSyncPacer(audioClock)) {
                         synchronized(this@PcScreenFeature) {
                             if (current === viewing && !status.value.showing) {
                                 viewing.timeout.cancel()
@@ -562,18 +566,30 @@ internal class PcScreenFeature(
                 stream.ready(PcScreenReady())
                 active.start()
                 Log.i(LOG_TAG, "PC audio started (${request.codec}, ${request.sampleRate} Hz, ${request.channels} ch)")
-                while (true) {
-                    val packet = stream.readPacket() ?: break
-                    if (packet.flags and Stream.END_OF_STREAM != 0) {
-                        reason = packet.payload.decodeToString(endIndex = minOf(packet.payload.size, 256)).ifEmpty { null }
-                        break
+                val noisy = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        synchronized(this@PcScreenFeature) {
+                            if (audio === target) detachAudio(notifyPc = true, line = PC_AUDIO_NOISY_NOTE)
+                        }
                     }
-                    try {
-                        active.accept(packet)
-                    } catch (failed: IOException) {
-                        reason = "unavailable"
-                        throw failed
+                }
+                host.context.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+                try {
+                    while (true) {
+                        val packet = stream.readPacket() ?: break
+                        if (packet.flags and Stream.END_OF_STREAM != 0) {
+                            reason = packet.payload.decodeToString(endIndex = minOf(packet.payload.size, 256)).ifEmpty { null }
+                            break
+                        }
+                        try {
+                            active.accept(packet)
+                        } catch (failed: IOException) {
+                            reason = "unavailable"
+                            throw failed
+                        }
                     }
+                } finally {
+                    host.context.unregisterReceiver(noisy)
                 }
             }
         } catch (cancelled: CancellationException) {

@@ -28,6 +28,7 @@ constexpr UINT32 OutputChannels = 2;
 constexpr size_t ChunkFrames = OutputRate / 100;
 constexpr size_t ChunkSamples = ChunkFrames * OutputChannels;
 constexpr int64_t ChunkMicroseconds = 10'000;
+constexpr int64_t DataIdleMicroseconds = 30'000;
 constexpr double TwoPi = 6.28318530717958647692;
 
 struct CoTaskMemFreer {
@@ -323,7 +324,7 @@ private:
             hasEmitPts_ = true;
             return S_OK;
         }
-        if (now - lastEmitPts_ < 20'000) return S_OK;
+        if (now - lastEmitPts_ < 20'000 || now - lastDataAt_ < DataIdleMicroseconds) return S_OK;
         if (!pending_.empty()) {
             if (pending_.size() < ChunkSamples) pending_.resize(ChunkSamples, int16_t{0});
             RETURN_IF_FAILED(FlushPending());
@@ -346,6 +347,7 @@ private:
             UINT32 frames = 0;
             DWORD flags = 0;
             RETURN_IF_FAILED(capture_->GetBuffer(&data, &frames, &flags, nullptr, nullptr));
+            lastDataAt_ = NowMicroseconds();
             PushSamples(data, frames, (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0 || data == nullptr);
             RETURN_IF_FAILED(capture_->ReleaseBuffer(frames));
             RETURN_IF_FAILED(FlushPending());
@@ -428,6 +430,7 @@ private:
     double resamplePos_ = 0.0;
     std::vector<int16_t> pending_;
     int64_t lastEmitPts_ = 0;
+    int64_t lastDataAt_ = 0;
     bool hasEmitPts_ = false;
     std::unique_ptr<AacEncoder> encoder_;
     std::vector<AacPacket> packets_;

@@ -321,6 +321,24 @@ namespace Duet.E2E
             }
             await FakePair();
 
+            screen.SetEnabled(true);
+            await BothPcStates(null, null, "idle");
+            var beforeConnecting = pcAudioHost.StartCount;
+            fakeSession.Write(PcRequest(40));
+            var (connectingClient, connectingStream) = await fake.AcceptRawAsync(5);
+            using (connectingClient)
+            using (connectingStream)
+            {
+                await ReadPcOpening(connectingStream);
+                Expect(screen.State == StreamState.Connecting && !pcScreenHost.IndicatorVisible, "PC screen is still connecting with no indicator");
+                fakeSession.Write(PcAudioRequest(1, true));
+                Expect((await PcAudioState(1, "idle")).Str("error") == "no-session" && !fake.Knocking && pcAudioHost.StartCount == beforeConnecting,
+                    "PC audio is refused until the PC screen is on and its indicator is showing");
+                fakeSession.Write(PcRequest(40, false));
+                await PcState(40, "idle");
+            }
+            screen.SetEnabled(false);
+
             await CheckPcAudioAway();
         }
 

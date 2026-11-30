@@ -35,3 +35,17 @@ internal class AudioClock(private val nowNs: () -> Long = System::nanoTime) {
 
     fun delayForVideoUs(videoPtsUs: Long): Long = videoSyncDelayUs(videoPtsUs, positionUs())
 }
+
+internal const val AV_SYNC_MAX_PENDING_FRAMES = 3
+
+internal class VideoSyncPacer(private val clock: AudioClock, private val nowNs: () -> Long = System::nanoTime) {
+    private val pendingRenderNs = ArrayDeque<Long>()
+
+    fun renderTimeNs(videoPtsUs: Long): Long? {
+        val now = nowNs()
+        while (pendingRenderNs.isNotEmpty() && pendingRenderNs.first() <= now) pendingRenderNs.removeFirst()
+        val delayUs = clock.delayForVideoUs(videoPtsUs)
+        if (delayUs <= 0L || pendingRenderNs.size >= AV_SYNC_MAX_PENDING_FRAMES) return null
+        return (now + delayUs * 1_000L).also { pendingRenderNs.addLast(it) }
+    }
+}

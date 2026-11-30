@@ -854,7 +854,8 @@ is active.
 
 The PC's sound on the phone while viewing the PC's screen. It has no separate permission or feature
 page: it is allowed exactly when PC screen is allowed (`enabled`), runs only while a PC screen
-session is active with that phone, and does not mute the PC's speakers. It is opened only for a
+session is on with that phone (`pcScreenState` `state` is `on` and the viewing indicator is showing;
+an earlier request is refused with `no-session`), and does not mute the PC's speakers. It is opened only for a
 `pcAudioRequest` with `on: true` and uses the same session-binding rules as `pcScreen`. On the Away
 route it opens through `awayPipe` with `"for":"pcAudio"`.
 

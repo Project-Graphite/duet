@@ -141,6 +141,8 @@ internal data class PcAudioOpen(
     }
 }
 
+internal const val PC_AUDIO_NOISY_NOTE = "Sound stopped when the headphones were unplugged."
+
 internal const val PC_AUDIO_ECHO_NOTE = "Not while the phone's sound plays on the PC"
 
 internal fun pcAudioReason(reason: String) = when (reason) {

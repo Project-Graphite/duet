@@ -12,8 +12,6 @@ import com.projectgraphite.duet.core.link.StreamPacket
 import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
 
 internal data class AvcLimits(val size: Int, val fps: Int)
 
@@ -53,18 +51,14 @@ internal class VideoDecoder(
     private val width: Int,
     private val height: Int,
     private val surface: Surface,
-    private val audioClock: AudioClock? = null,
+    private val syncPacer: VideoSyncPacer? = null,
     private val rendered: () -> Unit,
 ) : AvcSink, Closeable {
     private var codec: MediaCodec? = null
     private val info = MediaCodec.BufferInfo()
-    private val syncLock = ReentrantLock()
-    private val syncClosed = syncLock.newCondition()
-    @Volatile private var closed = false
 
     override fun configure(sps: ByteArray, pps: ByteArray) {
         close()
-        closed = false
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(sps))
             setByteBuffer("csd-1", ByteBuffer.wrap(pps))
@@ -99,34 +93,15 @@ internal class VideoDecoder(
         var index = decoder.dequeueOutputBuffer(info, timeout)
         while (index >= 0 || index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || index == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
             if (index >= 0) {
-                val delayUs = audioClock?.delayForVideoUs(info.presentationTimeUs) ?: 0L
-                if (delayUs > 0L) waitSync(delayUs)
-                decoder.releaseOutputBuffer(index, !closed)
-                if (!closed) rendered()
+                val renderNs = syncPacer?.renderTimeNs(info.presentationTimeUs)
+                if (renderNs == null) decoder.releaseOutputBuffer(index, true) else decoder.releaseOutputBuffer(index, renderNs)
+                rendered()
             }
             index = decoder.dequeueOutputBuffer(info, 0)
         }
     }
 
-    private fun waitSync(delayUs: Long) {
-        var remainingNs = delayUs * 1_000L
-        syncLock.withLock {
-            while (!closed && remainingNs > 0L) {
-                try {
-                    remainingNs = syncClosed.awaitNanos(remainingNs)
-                } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    return
-                }
-            }
-        }
-    }
-
     override fun close() {
-        syncLock.withLock {
-            closed = true
-            syncClosed.signalAll()
-        }
         val decoder = codec
         codec = null
         decoder?.release()

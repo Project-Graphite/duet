@@ -292,7 +292,10 @@ internal class AudioPlayer(
         val grant = focus?.request(::onFocusChange) ?: AudioFocusGrant.Granted
         var lost = false
         lock.withLock {
-            if (closed.get()) return
+            if (closed.get()) {
+                focus?.abandon()
+                return
+            }
             when (grant) {
                 AudioFocusGrant.Granted -> {
                     playState = PlayState.Playing
@@ -359,8 +362,7 @@ internal class AudioPlayer(
             clock.reset()
             return true
         }
-        val queued = sink.bufferedFrames
-        val pull = lock.withLock { jitter.pull(renderBuffer, renderFrames, nowMs, queued) }
+        val pull = lock.withLock { jitter.pull(renderBuffer, renderFrames, nowMs) }
         val written = sink.write(renderBuffer, 0, pull.frames * channels)
         if (written < 0) return false
         if (pull.silent || pull.endPtsUs == null) clock.reset()

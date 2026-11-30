@@ -58,7 +58,7 @@ namespace Duet
         public PcScreenFeature(PhoneLink link, IPcScreenHost host, IPcAudioHost audioHost = null, Func<bool> phoneAudioPlaying = null) : base(link)
         {
             this.host = host;
-            audio = new PcAudioController(link, audioHost, () => Enabled, () => current != null, DesktopError, phoneAudioPlaying ?? (() => false));
+            audio = new PcAudioController(link, audioHost, () => Enabled, () => State == StreamState.On, DesktopError, phoneAudioPlaying ?? (() => false));
             Fps = link.Share("pcScreen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.PcScreenFps),
                 value => Save(() => link.Settings.PcScreenFps = value.ToString()));
             Size = link.Share("pcScreen.size", StreamQuality.AcceptsSize, () => StreamQuality.Stored(link.Settings.PcScreenSize),

@@ -115,7 +115,7 @@ class AudioJitterBufferTest {
         buffer.push(pcm(4320, 1000), ptsUs = 30_000L, nowMs = 20L)
         assertEquals(5280, buffer.bufferedFrames)
 
-        val result = buffer.pull(out, chunkFrames, nowMs = 20L, outputQueuedFrames = 0)
+        val result = buffer.pull(out, chunkFrames, nowMs = 20L)
         assertFalse(result.silent)
         assertEquals(3600L, buffer.droppedFrames)
         assertEquals(1200, buffer.bufferedFrames)

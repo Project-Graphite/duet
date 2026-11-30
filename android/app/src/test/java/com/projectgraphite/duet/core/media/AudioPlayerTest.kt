@@ -105,6 +105,16 @@ class AudioPlayerTest {
         assertTrue(sink.closed)
     }
 
+    @Test
+    fun startAfterCloseGivesAudioFocusBack() {
+        val focus = FakeAudioFocus(AudioFocusGrant.Granted)
+        val player = AudioPlayer(codec = "pcm", sink = FakeAudioSink(), focus = focus)
+        player.close()
+        assertEquals(1, focus.abandoned)
+        player.start()
+        assertEquals(2, focus.abandoned)
+    }
+
     private fun pcm(frames: Int, sample: Short): ByteArray {
         val bytes = ByteArray(frames * AUDIO_FRAME_BYTES)
         val lo = (sample.toInt() and 0xff).toByte()
