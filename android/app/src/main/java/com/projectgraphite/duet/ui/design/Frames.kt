@@ -100,12 +100,12 @@ fun LargeTitle(title: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowScope.() -> Unit)? = null, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     val threshold = with(LocalDensity.current) { COLLAPSE.roundToPx() }
     val progress = { (scroll.value / threshold.toFloat()).coerceIn(0f, 1f) }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth()) {
+        Column(Modifier.widthIn(max = if (wide) WIDE_MAX_WIDTH else MAX_WIDTH).fillMaxWidth()) {
             TopBar(title, back, progress, header)
             Column(
                 Modifier.fillMaxWidth().verticalScroll(scroll).padding(start = Space.l, end = Space.l, bottom = Space.xxl),

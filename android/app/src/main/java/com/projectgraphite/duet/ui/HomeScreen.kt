@@ -97,6 +97,9 @@ import com.projectgraphite.duet.ui.design.CardRows
 import com.projectgraphite.duet.ui.design.NeedRow
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Sheet
+import com.projectgraphite.duet.ui.design.WIDE_MAX_WIDTH
+import com.projectgraphite.duet.ui.design.balancedRowSize
+import com.projectgraphite.duet.ui.design.fitColumns
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.StatusBadge
 import com.projectgraphite.duet.ui.design.TypeScale
@@ -146,10 +149,10 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     val cell = WIDGET_MIN * LocalDensity.current.fontScale.coerceAtMost(MAX_LAYOUT_SCALE)
 
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val columns = ((minOf(maxWidth, MAX_WIDTH) - Space.l * 2 + Space.m) / (cell + Space.m)).toInt().coerceAtLeast(1)
+        val columns = if (maxWidth < WIDGETS_FLOW_FROM) 1 else fitColumns(minOf(maxWidth, WIDE_MAX_WIDTH) - Space.l * 2, cell, Space.m, MAX_WIDGET_COLUMNS)
         LazyVerticalGrid(
             GridCells.Fixed(1),
-            Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth().safeDrawingPadding(),
+            Modifier.widthIn(max = WIDE_MAX_WIDTH).fillMaxWidth().safeDrawingPadding(),
             contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xl),
             horizontalArrangement = Arrangement.spacedBy(Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.m),
@@ -169,12 +172,13 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             }
             val halves = mutableListOf<DashWidget>()
             fun flush() {
-                halves.chunked(columns).forEach { row -> wide("row:" + row.joinToString("+") { it.id }) { WidgetRow(row, columns, open, itemMotion()) } }
+                val perRow = balancedRowSize(halves.size, columns)
+                halves.chunked(perRow).forEach { row -> wide("row:" + row.joinToString("+") { it.id }) { WidgetRow(row, perRow, open, itemMotion()) } }
                 halves.clear()
             }
             shown.forEach { id ->
                 val widget = featureWidgets[id]
-                if (widget != null && !widget.wide) {
+                if (widget != null && (!widget.wide || columns > 1)) {
                     halves += widget
                     return@forEach
                 }
@@ -242,9 +246,9 @@ private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, 
             BrandMark()
             Spacer(Modifier.width(Space.m))
             when {
-                editing -> Text("Arrange dashboard", style = TypeScale.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
+                editing -> Text("Arrange dashboard", style = TypeScale.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
                 paired -> Column(Modifier.weight(1f)) {
-                    Text(name, style = TypeScale.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    Text(name, style = TypeScale.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     StatusLine(status.label, tone)
                 }
                 else -> Text("Duet", style = TypeScale.title, modifier = Modifier.weight(1f))
@@ -327,7 +331,7 @@ private fun QuickActions(buttons: List<QuickButton>, connected: Boolean, modifie
     Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.padding(vertical = Space.l, horizontal = Space.s)) {
             val cell = with(density) { maxOf(QUICK_MIN, widest.toDp() + Space.m * 2) }
-            val fit = (maxWidth / cell).toInt().coerceIn(1, MAX_QUICK_COLUMNS)
+            val fit = fitColumns(maxWidth, cell, 0.dp, MAX_QUICK_COLUMNS)
             val rows = (buttons.size + fit - 1) / fit
             val columns = (buttons.size + rows - 1) / rows
             Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
@@ -433,9 +437,10 @@ fun statusTone(state: LinkState) = when (state) {
 private const val QUICK = "quick"
 private const val RUNNING = "running"
 private const val SETUP = "setup"
-private const val MAX_QUICK_COLUMNS = 6
+private const val MAX_QUICK_COLUMNS = 8
+private const val MAX_WIDGET_COLUMNS = 3
 private const val MAX_LAYOUT_SCALE = 1.6f
 private const val DISABLED_ALPHA = 0.45f
 private val QUICK_MIN = 76.dp
-private val WIDGET_MIN = 150.dp
-private val MAX_WIDTH = 720.dp
+private val WIDGET_MIN = 280.dp
+private val WIDGETS_FLOW_FROM = 600.dp
