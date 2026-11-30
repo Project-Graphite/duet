@@ -221,7 +221,7 @@ namespace Duet.E2E
                     foreach (var page in new[] { "Overview", "Settings", "Photos", "Messages", "Screen", "Files" })
                     {
                         Navigate(window, page);
-                        await Task.Yield();
+                        await Task.Delay(400);
                         foreach (var width in new double[] { 1024, 2560 }) Snapshot(window, "scale" + size + "-" + page.ToLowerInvariant() + "-" + width, width, width >= 2560 ? 1440 : 768);
                         CheckLayout(window, page + " at " + size + "%", "dark");
                     }
