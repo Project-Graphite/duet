@@ -25,7 +25,9 @@ Download both from the [latest release](https://github.com/Project-Graphite/duet
 Then open Duet on both, choose your phone on the PC, check that both show the same code, and tap
 **Pair**.
 
-After this, Duet updates itself, and the phone app updates from the PC.
+After this, Duet updates itself, and the phone app updates from the PC. **Check now** on the About
+page shows the new version and what changed before anything is downloaded; **Download and install**
+then shows its progress.
 
 ## Is it safe to install?
 
@@ -57,6 +59,8 @@ After this, Duet updates itself, and the phone app updates from the PC.
 | Photos | The phone's recent photos, screenshots and videos: preview, open, save, copy, drag out, delete, edit a screenshot in Snipping Tool |
 | Previews | Pictures, video, audio, text and PDF from the phone open in a pane inside Files and Photos on the PC, without saving a copy first |
 | Now playing | What plays on the phone, with cover art, play, pause, skip and seek |
+| PC media | The other way round: a row on the phone's Home with previous, play or pause, next, volume down, mute and volume up for the PC |
+| Open on PC | Share a link from any app on the phone to **Open on PC**, tap Open in Duet's confirmation, and it opens in the PC's browser. A locked PC never opens it |
 | Clipboard | Sync Off, PC to phone, Phone to PC or Both ways, plus **Copy to PC** in the text selection menu of other apps on the phone. Phone to PC: see the limit below |
 | Notifications | Phone notifications on the PC with their actions, replies and dismiss both ways, per app: off, feed or banner. Do Not Disturb from either side |
 | Find my device | Ring the phone from the PC, or ring and lock the PC from the phone |
@@ -67,6 +71,11 @@ After this, Duet updates itself, and the phone app updates from the PC.
 Settings such as audio route, camera, smoothness and clipboard sync are shared: change them on
 either device and the other follows. The phone can also start the screen and audio from its app,
 quick-settings tiles and shortcuts.
+
+Both apps fit the screen they are on. Duet for Windows uses the whole window, with more columns on
+a large display, and **Interface size** under Settings (90% to 150%, or Ctrl+Plus, Ctrl+Minus and
+Ctrl+0) makes everything larger or smaller; it reopens where you left it. Duet for Android follows
+the phone's font and display size and uses two columns in landscape and on wide screens.
 
 | | |
 | :---: | :---: |

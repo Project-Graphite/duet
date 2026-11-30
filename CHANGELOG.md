@@ -3,6 +3,57 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.7.0 - 2026-11-30
+
+### Added
+
+- **Interface size** on Windows, under Settings › This PC: 90%, 100%, 110%, 125% or 150%, also with
+  Ctrl+Plus, Ctrl+Minus and Ctrl+0. Everything scales, including menus, tooltips and Duet's small
+  windows; the phone's screen window and pictures do not.
+- **PC media on the phone.** A row on the phone's Home with previous, play or pause, next, volume
+  down, mute and volume up for the PC. It works on Wi-Fi, Bluetooth and Away, and shows once the PC
+  is on 2.7.
+- **Open on PC.** Share a link from any app on the phone to "Open on PC", tap Open in Duet's
+  confirmation, and it opens in the PC's default browser. The PC must be unlocked; the phone says
+  whether it opened.
+- **Expand a preview.** A button in the preview pane, or a double-click on the picture or video,
+  makes the preview cover the whole page; Escape goes back.
+
+### Changed
+
+- **Duet for Windows fills the window.** Pages no longer stop at 1280 pixels. Photos and Files use
+  the whole width and height, with the preview pane at about 40% of the page; Overview adds
+  columns; Settings and the other pages of options flow into two or three columns on a wide window;
+  Calls and Notifications use the full height.
+- **Duet for Android adapts to the screen.** Home and Settings use two columns in landscape and on
+  wide screens, the quick actions add columns, and rows stack instead of breaking words at large
+  font sizes and on narrow screens.
+- **Updates show what they are doing.** "Check now" on Windows shows the new version and what
+  changed before anything is downloaded. "Download and install" shows a progress bar with the size,
+  can be cancelled, and starts the install when the download is verified. On the phone the notes
+  sit above "Download and install" and the download shows its size. Automatic checks still download
+  in the background.
+- Duet for Windows reopens where it was: position, size and whether it was maximised.
+- A video preview shows its thumbnail until you press Play, instead of a black rectangle.
+
+### Fixed
+
+- After a newer release was found, the PC could offer the phone an older update whose file it had
+  already deleted, and the phone's update failed.
+- A failed download said "Couldn't check" and left no way to check again.
+- The PC status line on the phone's Home was cut off at large font sizes.
+
+### Security and privacy
+
+- A paired phone can now press the PC's media and volume keys, and open web links on the PC while
+  it is unlocked. Links must be `http` or `https`; the PC opens nothing else, at most one a second,
+  and logs neither links nor keys. There is no switch for either.
+- Open on PC asks on the phone first, showing the PC's name and the link's address, so another app
+  on the phone cannot open a link on the PC by itself. The PC checks its desktop right before
+  opening and refuses when it is locked or cannot tell.
+- The updater's checks are unchanged: only GitHub's hosts, the size limit, and the published
+  SHA-256 before a file is kept or run.
+
 ## 2.6.0 - 2026-11-30
 
 ### Added

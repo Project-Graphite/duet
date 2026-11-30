@@ -165,6 +165,12 @@ Only what a feature needs, and only while you use it:
 - Files: the files you choose to send, with their names, sizes and types.
 - Find my device: requests to ring the phone or the PC and to lock the PC, and whether each is
   ringing.
+- PC media: which media or volume key you tap in the phone's "PC media" row. The PC presses that
+  key and keeps no record of it.
+- Open on PC: the web link you share to "Open on PC" on the phone, and whether the PC opened it.
+  The link is sent only after you tap Open in Duet's confirmation, which shows the PC's name and
+  the link's address. The PC opens it in your default browser, only while it is unlocked, and the
+  browser then loads the page like any link you click. Duet does not log or store the link.
 - Claude agents (only with the Beacon extension on; see below).
 - State: whether the phone screen, PC screen, PC sound, audio, camera and ringing are running (and
   the PC's list of monitors while PC screen is allowed, and whether the lock screen option is
@@ -188,8 +194,9 @@ themselves send to Anthropic is between you, Beacon and Claude.
 
 On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
 
-- settings.json: your Duet settings, including the custom Away address if you entered one, and the
-  ids of phones on which the optional extras were set up.
+- settings.json: your Duet settings, including the custom Away address if you entered one, the
+  interface size, where the window was, and the ids of phones on which the optional extras were
+  set up.
 - away-mapping.json, only while Duet has a port forward on your router: the external port, and the
   PC's local address and port it points at.
 - trust.json: the paired phone's id, name, model, manufacturer, certificate fingerprint, its last
@@ -366,8 +373,9 @@ mode on, neither app sends anything over the internet.
 
 While "Check for updates automatically" is on (it is on by default), Duet for Windows asks GitHub
 for the latest Duet release a minute after it starts and every 12 hours; "Check now" asks at once.
-It downloads a newer release from GitHub and checks each file against the checksum GitHub
-publishes. Each request is an ordinary HTTPS request whose User-Agent carries Duet's version;
+After an automatic check it downloads a newer release from GitHub; after "Check now" it shows the
+new version and its notes and downloads only when you choose "Download and install". It checks
+each file against the checksum GitHub publishes. Each request is an ordinary HTTPS request whose User-Agent carries Duet's version;
 nothing else is sent, and GitHub sees your IP address as with any download. Turning the setting off
 stops the automatic checks. The phone never contacts the internet for updates: it gets them only
 from the paired PC, over the encrypted link.

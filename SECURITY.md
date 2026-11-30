@@ -50,7 +50,14 @@ A paired phone can put text on the PC's clipboard, send files into the PC's Down
 notifications on the PC, ask the PC to start or stop playing its audio or showing its screen, make
 the PC ring, lock the PC, change the PC's shared settings (it can turn Away mode off, never on),
 and read its device information and status (locked or in use, idle time, processor, memory and
-disk). Only
+disk). It can press the PC's media and volume keys (play or pause, next, previous, volume up, down
+and mute; at most 10 a second), and open a web link in the PC's default browser while the PC is
+unlocked (`http` and `https` only, at most 2048 characters, one launch attempt a second; the PC
+opens the normalised address and nothing else from the message). The PC refuses a link when Duet
+saw a lock, or when the desktop that receives input is not the interactive one, and it refuses
+when it cannot tell. On the phone, the "Open on PC" share target shows a confirmation with the
+PC's name and the link's host, and only a tap on Open sends the request, so another app on the
+phone cannot trigger it silently. Both features work on every route and have no switch. Only
 when the PC's person has switched on the Beacon extension can the phone also read what the Claude
 agents on the PC are doing, approve, deny or answer their requests and send them prompts; the PC
 passes on only those requests to Beacon and nothing else of Beacon's interface.
