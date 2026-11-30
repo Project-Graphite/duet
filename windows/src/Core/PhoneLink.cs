@@ -802,7 +802,11 @@ namespace Duet
             var attached = session;
             if (attached == null) return;
             OnClosed(attached, reason);
-            if (lastMessage == null) attached.Close(reason);
+            if (lastMessage == null)
+            {
+                attached.Drain(200);
+                attached.Close(reason);
+            }
             else attached.Finish(lastMessage, reason);
         }
 
@@ -1076,6 +1080,7 @@ namespace Duet
             NetworkChange.NetworkAddressChanged -= NetworkChanged;
             relayAttempt?.Cancel();
             foreach (var feature in features) feature.Shutdown();
+            session?.Drain(500);
             nextSession?.Close("Duet quit");
             session?.Close("Duet quit");
             discovery.Dispose();

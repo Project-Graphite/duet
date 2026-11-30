@@ -13,6 +13,9 @@ namespace Duet
             : error == "timeout" ? "Not allowed in time"
             : error == "unavailable" ? "The phone can't share right now"
             : error == "needs-wifi" ? "Needs Wi-Fi"
+            : error == "needs-extras" ? "Needs Hands-free extras"
+            : error == "network-not-allowed" ? "Allow wireless debugging on this Wi-Fi"
+            : error == "not-authorised" ? "Connect the USB cable once to allow this PC"
             : error == "bluetooth-unavailable" ? "Bluetooth audio unavailable"
             : null;
     }

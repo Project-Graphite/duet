@@ -1,7 +1,11 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package com.projectgraphite.duet.feature.screen
 
 import com.projectgraphite.duet.core.protocol.VIDEO_BITRATES
 import com.projectgraphite.duet.core.protocol.VIDEO_FPS
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
@@ -19,7 +23,18 @@ data class ScreenReady(val codec: String, val width: Int, val height: Int, val f
 data class ScreenRequest(val on: Boolean, val t: String = "screenRequest")
 
 @Serializable
-data class ScreenState(val state: String, val error: String? = null)
+data class ScreenState(val state: String, val error: String? = null, val via: String? = null)
+
+@Serializable
+data class WirelessDebuggingRequest(val on: Boolean)
+
+@Serializable
+data class WirelessDebuggingState(
+    val on: Boolean,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val port: Int? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val error: String? = null,
+    val t: String = "wirelessDebuggingState",
+)
 
 @Serializable
 data class PointerLine(val action: String, val x: Float, val y: Float) {

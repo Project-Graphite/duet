@@ -7,10 +7,19 @@ using System.Threading.Tasks;
 
 namespace Duet
 {
+    sealed class ScrcpyOptions
+    {
+        public string VideoBitrate;
+        public int MaxFps;
+        public int MaxSize;
+        public int AudioDelayMs;
+        public bool TurnScreenOff;
+    }
+
     sealed class ScrcpyProcess
     {
         public const string Version = "5.0.1";
-        static readonly string ScrcpyPath = Path.Combine(Adb.EngineDir, "scrcpy.exe");
+        static string ScrcpyPath => Path.Combine(Adb.EngineDir, "scrcpy.exe");
 
         readonly Action<Action> onUi;
         Process engine;
@@ -24,11 +33,21 @@ namespace Duet
 
         public Task Stopped { get; private set; } = Task.FromResult(true);
 
-        public void Launch(string serial, Settings settings, string phoneName, Action<bool, string> exited)
+        public void Launch(string serial, Settings settings, string phoneName, Action<bool, string> exited) =>
+            Launch(serial, new ScrcpyOptions
+            {
+                VideoBitrate = settings.VideoBitrateMbps + "M",
+                MaxFps = settings.FrameRateLimit,
+                MaxSize = settings.MaxSize,
+                AudioDelayMs = settings.AudioDelayMs,
+                TurnScreenOff = settings.TurnScreenOff
+            }, phoneName, exited);
+
+        public void Launch(string serial, ScrcpyOptions options, string phoneName, Action<bool, string> exited)
         {
             var process = new Process
             {
-                StartInfo = new ProcessStartInfo(ScrcpyPath, Arguments(serial, settings, phoneName))
+                StartInfo = new ProcessStartInfo(ScrcpyPath, Arguments(serial, options, phoneName))
                 {
                     CreateNoWindow = true,
                     UseShellExecute = false,
@@ -64,12 +83,12 @@ namespace Duet
             engine = process;
         }
 
-        static string Arguments(string serial, Settings settings, string phoneName) =>
-            "-s " + serial + " --video-bit-rate=" + settings.VideoBitrateMbps + "M"
-                + (settings.FrameRateLimit > 0 ? " --max-fps=" + settings.FrameRateLimit : "")
-                + (settings.MaxSize > 0 ? " --max-size=" + settings.MaxSize : "")
-                + " --audio-codec=raw --audio-buffer=" + settings.AudioDelayMs + " --audio-output-buffer=20"
-                + (settings.TurnScreenOff ? " --turn-screen-off" : "")
+        static string Arguments(string serial, ScrcpyOptions options, string phoneName) =>
+            "-s " + serial + " --video-bit-rate=" + options.VideoBitrate
+                + (options.MaxFps > 0 ? " --max-fps=" + options.MaxFps : "")
+                + (options.MaxSize > 0 ? " --max-size=" + options.MaxSize : "")
+                + " --audio-codec=raw --audio-buffer=" + options.AudioDelayMs + " --audio-output-buffer=20"
+                + (options.TurnScreenOff ? " --turn-screen-off" : "")
                 + " --window-title=\"" + Regex.Replace(phoneName.Replace("\"", "'"), @"(\\+)$", "$1$1") + "\"";
 
         public void Kill()

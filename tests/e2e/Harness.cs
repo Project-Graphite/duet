@@ -56,6 +56,7 @@ namespace Duet.E2E
             ["fake-stream"] = FakeStream,
             ["fake-camera"] = FakeCamera,
             ["fake-screen"] = FakeScreen,
+            ["fake-wireless-scrcpy"] = FakeWirelessScrcpy,
             ["fake-pc-screen"] = FakePcScreen,
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,

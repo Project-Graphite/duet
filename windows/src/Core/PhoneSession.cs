@@ -120,6 +120,12 @@ namespace Duet
             }
         }
 
+        public void Drain(int timeoutMs)
+        {
+            var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            while (!IsClosed && outbox.Count > 0 && DateTime.UtcNow < deadline) Thread.Sleep(10);
+        }
+
         public void Close(string reason)
         {
             if (Interlocked.Exchange(ref closed, 1) == 1) return;
