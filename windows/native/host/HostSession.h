@@ -122,8 +122,8 @@ inline bool Apply(DesktopBackend& backend, uint8_t type, const std::vector<uint8
     }
 }
 
-template<typename Verified, typename Continue>
-bool RunDesktopSession(const SessionPaths& where, DesktopBackend& backend, Verified verified, Continue keepRunning)
+template<typename Verified, typename Streaming, typename Continue>
+bool RunDesktopSession(const SessionPaths& where, DesktopBackend& backend, Verified verified, Streaming streaming, Continue keepRunning)
 {
     const auto base = PipePath(where.prefix, DesktopName(where.session, where.nonce));
     const auto commands = Pipe(base, ClientAccess(where.userSid, L"0x12008b").c_str(), PIPE_ACCESS_DUPLEX);
@@ -131,24 +131,27 @@ bool RunDesktopSession(const SessionPaths& where, DesktopBackend& backend, Verif
     if (!commands || !video) return false;
     const ULONGLONG expires = GetTickCount64() + 5000;
     const auto waiting = [&] { return keepRunning() && GetTickCount64() < expires; };
-    if (!Connect(commands.get(), waiting)) return false;
-    const DWORD client = verified(commands.get());
-    if (!client || !Connect(video.get(), waiting) || verified(video.get()) != client) return false;
+    if (!Connect(commands.get(), waiting) || !Connect(video.get(), waiting)) return false;
 
     VideoWriter writer(video.get());
     const auto alive = [&] { return keepRunning() && writer.Alive(); };
     uint8_t type = 0;
     std::vector<uint8_t> payload;
     StartData start{};
-    if (!ReadCommand(commands.get(), type, payload, alive) || type != CommandStart || payload.size() != sizeof start) return false;
+    if (!ReadCommand(commands.get(), type, payload, waiting) || type != CommandStart || payload.size() != sizeof start) return false;
+    DWORD videoClient = 0;
+    const DWORD client = verified(commands.get());
+    if (!client || !GetNamedPipeClientProcessId(video.get(), &videoClient) || videoClient != client) return false;
     std::memcpy(&start, payload.data(), sizeof start);
     start.monitor[31] = start.phone[63] = L'\0';
     if (!ValidStart(start.width, start.height, start.fps, start.bitrate) || !start.monitor[0] || !backend.Start(start, writer)) {
         writer.Ended(EndUnavailable);
         return false;
     }
+    streaming(true);
     bool valid = true;
     while (valid && ReadCommand(commands.get(), type, payload, alive)) valid = Apply(backend, type, payload);
+    streaming(false);
     backend.Stop();
     writer.Ended(keepRunning() ? EndUnavailable : EndSessionChanged);
     return true;
@@ -159,7 +162,8 @@ public:
     virtual ~Helper() = default;
     virtual DWORD Pid() const = 0;
     virtual bool Alive() = 0;
-    virtual void Terminate() = 0;
+    virtual bool Streaming() = 0;
+    virtual void Terminate(DWORD graceMs) = 0;
 };
 
 class ServicePlatform {
@@ -186,12 +190,13 @@ inline std::wstring RandomNonce()
 }
 
 template<typename Stopping>
-void ServeControl(HANDLE pipe, ServicePlatform& platform, Stopping stopping)
+void ServeControl(HANDLE pipe, ServicePlatform& platform, Stopping stopping, ULONGLONG& lastSas)
 {
     if (!platform.Enabled()) return;
-    const auto caller = platform.Verify(pipe);
     uint8_t message = 0;
-    if (!caller.process || !Read(pipe, &message, 1) || message != ControlOpen) return;
+    if (!Read(pipe, &message, 1) || message != ControlOpen) return;
+    const auto caller = platform.Verify(pipe);
+    if (!caller.process) return;
     const auto nonce = RandomNonce();
     const auto helper = nonce.empty() ? nullptr : platform.Launch(caller, nonce);
     if (!helper) return;
@@ -199,23 +204,23 @@ void ServeControl(HANDLE pipe, ServicePlatform& platform, Stopping stopping)
     for (size_t i = 0; i < nonce.size(); ++i) opened.nonce[i] = static_cast<char>(nonce[i]);
     const auto serving = [&] { return !stopping() && platform.Enabled() && caller.Current(platform.Console()) && helper->Alive(); };
     if (Write(pipe, &opened, sizeof opened)) {
-        ULONGLONG lastSas = 0;
         while (Read(pipe, &message, 1, INFINITE, serving) && message == ControlSas) {
             const ULONGLONG now = GetTickCount64();
-            if (!SasAllowed(serving(), now, lastSas)) continue;
+            if (!SasAllowed(serving() && helper->Streaming(), now, lastSas)) continue;
             lastSas = now;
             platform.SendSas();
         }
     }
-    helper->Terminate();
+    helper->Terminate(serving() ? 500 : 0);
 }
 
 template<typename Stopping>
 void ServeForever(HANDLE pipe, ServicePlatform& platform, Stopping stopping)
 {
+    ULONGLONG lastSas = 0;
     while (!stopping()) {
         const bool connected = Connect(pipe, [&] { return !stopping(); });
-        if (connected) ServeControl(pipe, platform, stopping);
+        if (connected) ServeControl(pipe, platform, stopping, lastSas);
         DisconnectNamedPipe(pipe);
         if (!connected && !stopping()) Sleep(100);
     }

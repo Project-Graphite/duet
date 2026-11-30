@@ -22,12 +22,7 @@ std::wstring UserSid()
 {
     HANDLE opened = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &opened)) return {};
-    const UniqueHandle token(opened);
-    const auto user = TokenValue(token.get(), TokenUser);
-    LPWSTR text = nullptr;
-    if (user.empty() || !ConvertSidToStringSidW(reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid, &text)) return {};
-    const LocalMemory owned(text);
-    return text;
+    return TokenUserSid(UniqueHandle(opened).get());
 }
 
 class TestHost;
@@ -75,17 +70,18 @@ private:
 class TestHelper final : public Helper {
 public:
     TestHelper(TestHost& host, DWORD session, std::wstring nonce);
-    ~TestHelper() override { Terminate(); }
+    ~TestHelper() override { Terminate(0); }
     DWORD Pid() const override { return GetCurrentProcessId(); }
     bool Alive() override { return !done_; }
-    void Terminate() override
+    bool Streaming() override { return streaming_; }
+    void Terminate(DWORD) override
     {
         stop_ = true;
         if (thread_.joinable()) thread_.join();
     }
 
 private:
-    std::atomic<bool> stop_{false}, done_{false};
+    std::atomic<bool> stop_{false}, done_{false}, streaming_{false};
     std::thread thread_;
 };
 
@@ -98,6 +94,7 @@ public:
         image_ = path;
         ProcessIdToSessionId(GetCurrentProcessId(), &session_);
         console_ = session_;
+        user_ = UserSid();
         pipe_ = Pipe(PipePath(prefix_, L"Host"), ServiceAccess, PIPE_ACCESS_DUPLEX);
         if (pipe_) server_ = std::thread([this] { ServeForever(pipe_.get(), *this, [this] { return stopping_.load(); }); });
     }
@@ -111,7 +108,7 @@ public:
     bool Ready() const { return static_cast<bool>(pipe_); }
     bool Enabled() override { return ServiceMayRun(enabled_, L"Test\\", L"test\\"); }
     DWORD Console() override { return console_; }
-    Caller Verify(HANDLE pipe) override { return duet::host::Verify(pipe, image_, Console()); }
+    Caller Verify(HANDLE pipe) override { return duet::host::Verify(pipe, image_, Console(), user_); }
 
     std::unique_ptr<Helper> Launch(const Caller& caller, const std::wstring& nonce) override
     {
@@ -137,7 +134,11 @@ public:
     {
         std::lock_guard lock(gate_);
         lines_.clear();
+        pointers_ = 0;
     }
+
+    int CountPointer() { return ++pointers_; }
+    int Pointers() const { return pointers_; }
 
     void Switch()
     {
@@ -151,16 +152,32 @@ public:
         active_ = desktop;
     }
 
+    void SetDesktop(const wchar_t* name, bool noticeShown)
+    {
+        std::lock_guard lock(gate_);
+        desktopName_ = name;
+        noticeShown_ = noticeShown;
+    }
+
+    bool Permitted()
+    {
+        std::lock_guard lock(gate_);
+        return DesktopAllowed(desktopName_.c_str(), noticeShown_);
+    }
+
     const std::wstring& Prefix() const { return prefix_; }
+    const std::wstring& User() const { return user_; }
     const std::wstring& Image() const { return image_; }
     DWORD Session() const { return session_; }
     bool Stopping() const { return stopping_; }
     std::atomic<bool> enabled_{true};
     std::atomic<DWORD> console_{0};
     std::atomic<int> launched_{0};
+    std::atomic<int> pointers_{0};
 
 private:
-    std::wstring prefix_, image_, lines_;
+    std::wstring prefix_, image_, user_, lines_, desktopName_ = L"Default";
+    bool noticeShown_ = false;
     DWORD session_ = 0;
     UniqueHandle pipe_;
     std::mutex gate_, activeGate_;
@@ -173,11 +190,12 @@ TestHelper::TestHelper(TestHost& host, DWORD session, std::wstring nonce)
 {
     thread_ = std::thread([this, &host, session, nonce = std::move(nonce)] {
         TestDesktop desktop(host);
-        RunDesktopSession({host.Prefix(), session, nonce, UserSid()}, desktop,
+        RunDesktopSession({host.Prefix(), session, nonce, host.User()}, desktop,
             [&host](HANDLE pipe) -> DWORD {
-                const auto caller = duet::host::Verify(pipe, host.Image(), host.console_);
+                const auto caller = duet::host::Verify(pipe, host.Image(), host.console_, host.User());
                 return caller.process ? caller.pid : 0;
             },
+            [this](bool on) { streaming_ = on; },
             [this, &host, session] { return !stop_ && !host.Stopping() && host.console_ == session; });
         done_ = true;
     });
@@ -231,13 +249,15 @@ void TestDesktop::LocalCursor(bool local)
 
 void TestDesktop::Pointer(const PointerData& pointer)
 {
-    host_.Record(Fixed(L"pointer %.4f %.4f %d %d %d %d", pointer.x, pointer.y, pointer.button, pointer.down, pointer.dx, pointer.dy));
+    if (!host_.Permitted()) return host_.Record(L"refused pointer");
+    if (host_.CountPointer() <= 64) host_.Record(Fixed(L"pointer %.4f %.4f %d %d %d %d", pointer.x, pointer.y, pointer.button, pointer.down, pointer.dx, pointer.dy));
     std::lock_guard lock(gate_);
     if (pointer.down != -1) held_.Set(pointer.button, pointer.down == 1);
 }
 
 void TestDesktop::Key(uint16_t key, const uint16_t* modifiers, size_t count)
 {
+    if (!host_.Permitted()) return host_.Record(L"refused key");
     std::wstring line = Fixed(L"key %u", key);
     for (size_t i = 0; i < count; ++i) line += Fixed(L" %u", modifiers[i]);
     host_.Record(line);
@@ -245,6 +265,7 @@ void TestDesktop::Key(uint16_t key, const uint16_t* modifiers, size_t count)
 
 void TestDesktop::Text(const wchar_t* text, size_t length)
 {
+    if (!host_.Permitted()) return host_.Record(L"refused text");
     host_.Record(L"text " + std::wstring(text, length));
 }
 
@@ -293,9 +314,16 @@ DUET_HOST_TEST void DuetHostTestSet(void* host, int enabled, uint32_t console)
     test->console_ = console == 0 ? test->Session() : console;
 }
 
+DUET_HOST_TEST void DuetHostTestDesktop(void* host, const wchar_t* name, int noticeShown)
+{
+    static_cast<TestHost*>(host)->SetDesktop(name, noticeShown != 0);
+}
+
 DUET_HOST_TEST void DuetHostTestSwitch(void* host) { static_cast<TestHost*>(host)->Switch(); }
 
 DUET_HOST_TEST void DuetHostTestClear(void* host) { static_cast<TestHost*>(host)->Clear(); }
+
+DUET_HOST_TEST int DuetHostTestPointers(void* host) { return static_cast<TestHost*>(host)->Pointers(); }
 
 DUET_HOST_TEST int DuetHostTestLaunched(void* host) { return static_cast<TestHost*>(host)->launched_; }
 
@@ -311,9 +339,28 @@ DUET_HOST_TEST int DuetHostTestRecord(void* host, wchar_t* buffer, int capacity)
 }
 
 DUET_HOST_TEST int DuetHostCallerAllowed(const wchar_t* image, const wchar_t* installed, uint32_t session, uint32_t console,
-    uint32_t integrity, int appContainer, int sameFile)
+    uint32_t integrity, int appContainer, const wchar_t* userSid, const wchar_t* consoleUserSid)
 {
-    return CallerAllowed(image, installed, session, console, integrity, appContainer != 0, sameFile != 0);
+    return CallerAllowed(image, installed, session, console, integrity, appContainer != 0, userSid, consoleUserSid);
+}
+
+DUET_HOST_TEST int DuetHostDesktopAllowed(const wchar_t* inputDesktop, int noticeShown)
+{
+    return DesktopAllowed(inputDesktop, noticeShown != 0);
+}
+
+DUET_HOST_TEST int DuetHostPrintable(const wchar_t* text, wchar_t* buffer, int capacity)
+{
+    const auto printable = Printable(text);
+    const auto copied = (std::min)(printable.size(), static_cast<size_t>(capacity - 1));
+    std::copy_n(printable.data(), copied, buffer);
+    buffer[copied] = L'\0';
+    return static_cast<int>(printable.size());
+}
+
+DUET_HOST_TEST int DuetHostSasMarkersClear(int touch, int restoreWritten)
+{
+    return SasMarkersClear({touch != 0, std::nullopt}, restoreWritten != 0);
 }
 
 DUET_HOST_TEST int DuetHostServiceMayRun(int enabled, const wchar_t* directory, const wchar_t* installedDirectory)

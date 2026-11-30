@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace duet::host {
@@ -16,11 +17,16 @@ inline bool SameText(const wchar_t* first, const wchar_t* second)
 }
 
 inline bool CallerAllowed(const wchar_t* image, const wchar_t* installed, DWORD session, DWORD console,
-    DWORD integrity, bool appContainer, bool sameFile)
+    DWORD integrity, bool appContainer, const wchar_t* userSid, const wchar_t* consoleUserSid)
 {
-    return image && installed && *image && *installed && console != 0 && console != MAXDWORD &&
-        session == console && integrity >= SECURITY_MANDATORY_MEDIUM_RID && !appContainer && sameFile &&
-        SameText(image, installed);
+    return image && installed && userSid && *image && *installed && *userSid && console != 0 && console != MAXDWORD &&
+        session == console && integrity >= SECURITY_MANDATORY_MEDIUM_RID && !appContainer &&
+        SameText(userSid, consoleUserSid) && SameText(image, installed);
+}
+
+inline bool DesktopAllowed(const wchar_t* inputDesktop, bool noticeShown)
+{
+    return SameText(inputDesktop, L"Default") || noticeShown;
 }
 
 inline bool ServiceMayRun(bool enabled, const wchar_t* directory, const wchar_t* installedDirectory)
@@ -107,6 +113,26 @@ inline SasRestore SasRestoreFor(std::optional<DWORD> current, std::optional<DWOR
 {
     if (!set || current != set) return {false, std::nullopt};
     return {true, previous};
+}
+
+inline bool SasMarkersClear(const SasRestore& restore, bool restoreWritten)
+{
+    return !restore.touch || restoreWritten;
+}
+
+inline std::wstring Printable(std::wstring text)
+{
+    for (size_t i = 0; i < text.size(); ++i) {
+        const wchar_t c = text[i];
+        if (c == 0xDB40) {
+            text[i] = L' ';
+            if (i + 1 < text.size() && text[i + 1] >= 0xDC00 && text[i + 1] <= 0xDFFF) text[++i] = L' ';
+        } else if (c < 0x20 || (c >= 0x7F && c < 0xA0) || c == 0xAD || (c >= 0x600 && c <= 0x605) || c == 0x61C || c == 0x6DD ||
+            c == 0x70F || c == 0x890 || c == 0x891 || c == 0x8E2 || c == 0x180E || (c >= 0x200B && c <= 0x200F) ||
+            (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2064) || (c >= 0x2066 && c <= 0x206F) || c == 0xFEFF ||
+            (c >= 0xFFF9 && c <= 0xFFFB)) text[i] = L' ';
+    }
+    return text;
 }
 
 class HeldButtons {

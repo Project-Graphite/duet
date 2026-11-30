@@ -856,12 +856,18 @@ A second PC-only switch under "Allow this phone to view and control this PC", "A
 screen and administrator prompts", is off by default and changes nothing on the wire except
 `elevated` in `pcScreenState` and the `sas` line. Turning it on or off asks Windows for one
 administrator approval (`DuetService.exe --enable` and `--disable`, run elevated by Duet.exe); the
-phone cannot change it. While it is on, another program running under the same Windows account could
-misuse Duet to act on administrator prompts, so the PC page says to turn it on only on a PC you
-trust.
+phone cannot change it. While it is on, another program running under your Windows account, or
+anyone who controls your paired phone, could use Duet to get administrator rights on this PC, so the
+PC page says to turn it on only on a PC you trust. The switch and this warning stay visible, and the
+switch can be turned off, for as long as the service is enabled, even when "Allow this phone to view
+and control this PC" is off. A `Duet.exe` that is not in the console session (Remote Desktop), or a
+service that is not running, behaves as with the switch off: an ordinary session that reports no
+`elevated` and ends when the PC locks.
 
 Three processes take part, all on the PC and only over local named pipes (`PIPE_REJECT_REMOTE_CLIENTS`,
-explicit security descriptors, no network):
+explicit security descriptors with a medium mandatory label that keeps lower integrity processes
+out, no network). The service and the helper take the caller's user, session and integrity from the
+pipe client's token and require the caller to be the console session's user:
 
 - `Duet.exe` keeps the phone link and every input rule (bounds, rates, allowlists, stop conditions).
 - `DuetService.exe`, the `DuetHost` service as SYSTEM, serves `\\.\pipe\ProjectGraphite.Duet.Host`
@@ -870,7 +876,8 @@ explicit security descriptors, no network):
   connection. The client sends one byte, `1` (open), and gets 36 bytes: the helper's process id
   (4 bytes, little endian) and a random 32 digit hex nonce. The helper runs as SYSTEM in the console
   session. The pipe then stays open for the whole view; byte `2` asks for Ctrl+Alt+Del (`SendSAS`),
-  at most once a second and only while the helper runs. Closing the pipe, a change of the console
+  at most once a second (across connections) and only while the helper is streaming, which it
+  signals through an event only the service and the helper can open. Closing the pipe, a change of the console
   session, switching the feature off or stopping the service ends the helper.
 - `DuetDesktopHost.exe`, started by the service from its own install directory with the fixed
   arguments `--desktop <nonce>`, serves two pipes named `ProjectGraphite.Duet.Desktop.<session>.<nonce>`
@@ -890,7 +897,11 @@ The helper captures whichever desktop has the input (the normal desktop, the loc
 administrator prompt) and, after a switch, sends a new codec configuration and a key frame and
 releases any held button. On every desktop except the normal one it draws a small always-on-top
 notice "<phone name> is viewing this PC", with no button, and sends no picture of such a desktop
-unless that notice is shown; if the notice cannot be drawn it ends with `4`.
+unless that notice is shown, and refuses every input command except release while the input desktop
+is not the normal one and that notice is not shown. Every 20 ms it re-asserts the notice as topmost
+and checks that it still exists, is visible and is not cloaked; if any check fails, the notice cannot
+be drawn or Windows will not let the helper follow the desktop, it ends with `4`. The phone name is
+drawn without control and invisible formatting characters.
 
 The service sets `SoftwareSASGeneration` in `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`
 (1, or 3 if it was 2) only if Ctrl+Alt+Del from a service is not already allowed, records what it

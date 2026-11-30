@@ -30,14 +30,14 @@ namespace Duet
         readonly IPcScreenHost local;
         readonly string prefix;
         readonly Func<uint> servicePid;
-        readonly Func<bool> installed, enabled;
+        readonly Func<bool> installed, enabled, inConsole;
         readonly Func<bool, bool> setEnabled;
         DesktopInput pending;
         string phone;
 
         public bool Installed => installed();
         public bool Enabled => enabled();
-        public bool Available => Enabled && servicePid() != 0;
+        public bool Available => Enabled && servicePid() != 0 && inConsole();
 
         public static IPcScreenHost Windows(IPcScreenHost local)
         {
@@ -45,25 +45,27 @@ namespace Duet
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Duet");
             if (!string.Equals(directory, AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return local;
             var executable = Path.Combine(directory, "DuetService.exe");
-            return new ServicePcScreenHost(local, Prefix, RunningService,
+            return new ServicePcScreenHost(local, Prefix, RunningService, () => (uint)Process.GetCurrentProcess().SessionId == WTSGetActiveConsoleSessionId(),
                 () => File.Exists(executable) && Machine(@"SYSTEM\CurrentControlSet\Services\DuetHost", key => true),
                 () => Machine(@"SOFTWARE\ProjectGraphite\Duet", key => key.GetValue("LockScreenService") as int? == 1),
                 on => Elevate(executable, directory, on));
         }
 
-        internal static ServicePcScreenHost Headless(IPcScreenHost local, string prefix, Func<bool> enabled, Func<bool, bool> setEnabled)
+        internal static ServicePcScreenHost Headless(IPcScreenHost local, string prefix, Func<bool> enabled, Func<bool, bool> setEnabled,
+            Func<bool> running, Func<bool> inConsole)
         {
             if (!NativeMedia.Headless || !prefix.StartsWith(TestPrefix, StringComparison.Ordinal))
                 throw new InvalidOperationException("A headless desktop host needs its own pipe namespace.");
-            return new ServicePcScreenHost(local, prefix, () => (uint)Process.GetCurrentProcess().Id, () => true, enabled, setEnabled);
+            return new ServicePcScreenHost(local, prefix, () => running() ? (uint)Process.GetCurrentProcess().Id : 0, inConsole, () => true, enabled, setEnabled);
         }
 
-        ServicePcScreenHost(IPcScreenHost local, string prefix, Func<uint> servicePid, Func<bool> installed, Func<bool> enabled,
-            Func<bool, bool> setEnabled)
+        ServicePcScreenHost(IPcScreenHost local, string prefix, Func<uint> servicePid, Func<bool> inConsole, Func<bool> installed,
+            Func<bool> enabled, Func<bool, bool> setEnabled)
         {
             this.local = local;
             this.prefix = prefix;
             this.servicePid = servicePid;
+            this.inConsole = inConsole;
             this.installed = installed;
             this.enabled = enabled;
             this.setEnabled = setEnabled;
@@ -158,6 +160,9 @@ namespace Duet
                 return false;
             }
         }
+
+        [DllImport("kernel32.dll")]
+        static extern uint WTSGetActiveConsoleSessionId();
 
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr OpenSCManager(string machine, string database, uint access);

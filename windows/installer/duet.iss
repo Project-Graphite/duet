@@ -107,6 +107,7 @@ var
   Acknowledgement: TNewCheckBox;
   PhoneCode: TBitmapImage;
   Installed: Boolean;
+  ServiceStopped: Boolean;
 
 function RelaunchRequested(): Boolean;
 var
@@ -187,7 +188,10 @@ begin
   Result := True;
   if not DirExists(ExpandConstant('{app}')) then Exit;
   if FileExists(ExpandConstant('{app}\DuetService.exe')) then
+  begin
+    ServiceStopped := True;
     Exec(ExpandConstant('{app}\DuetService.exe'), '--stop', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+  end;
   if FileExists(ExpandConstant('{app}\Duet.exe')) then
   begin
     Exec(ExpandConstant('{app}\Duet.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
@@ -234,6 +238,8 @@ var
   App: String;
   ResultCode: Integer;
 begin
+  if ServiceStopped and not Installed then
+    Exec(ExpandConstant('{app}\DuetService.exe'), '--install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if Installed or not RelaunchRequested() then Exit;
   try
     App := ExpandConstant('{app}\Duet.exe');

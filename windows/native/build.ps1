@@ -84,9 +84,9 @@ try {
     $hostSources = Join-Path $PSScriptRoot "host"
     $windowsApplication = @("/SUBSYSTEM:WINDOWS", "/ENTRY:wmainCRTStartup")
     Build-Binary "DuetService.exe" "Duet desktop access service" @(Join-Path $hostSources "DuetService.cpp") `
-        @("advapi32.lib", "bcrypt.lib", "shell32.lib", "ole32.lib") @() $windowsApplication
+        @("advapi32.lib", "bcrypt.lib", "shell32.lib", "ole32.lib", "wtsapi32.lib") @() ($windowsApplication + "/DEPENDENTLOADFLAG:0x800")
     Build-Binary "DuetDesktopHost.exe" "Duet desktop access helper" @(Join-Path $hostSources "DuetDesktopHost.cpp") `
-        @((Join-Path $obj "DuetMedia.lib"), "advapi32.lib", "bcrypt.lib", "user32.lib", "gdi32.lib", "wtsapi32.lib") @() $windowsApplication
+        @((Join-Path $obj "DuetMedia.lib"), "advapi32.lib", "bcrypt.lib", "user32.lib", "gdi32.lib", "wtsapi32.lib", "dwmapi.lib") @() ($windowsApplication + "/DEPENDENTLOADFLAG:0xA00")
     Build-Binary "DuetHostTest.dll" "Duet desktop access test host" @(Join-Path $hostSources "HostTest.cpp") @("advapi32.lib", "bcrypt.lib") @("/LD")
     Copy-Item (Join-Path $stage "*") $bin -Force
 } finally {

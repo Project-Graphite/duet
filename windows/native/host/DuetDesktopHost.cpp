@@ -1,7 +1,7 @@
 #include "HostSession.h"
 #include "../media/duet_media.h"
 
-#include <wtsapi32.h>
+#include <dwmapi.h>
 
 #include <algorithm>
 #include <cmath>
@@ -47,9 +47,11 @@ public:
         }
         beforeSwitch();
         if (!SetThreadDesktop(next)) {
+            broken_ = !SameText(name, L"Default");
             CloseDesktop(next);
             return false;
         }
+        broken_ = false;
         if (current_ != nullptr) CloseDesktop(current_);
         current_ = next;
         name_ = name;
@@ -59,8 +61,10 @@ public:
     bool Follow() { return Follow([] {}); }
 
     const std::wstring& Name() const { return name_; }
+    bool Broken() const { return broken_; }
 
 private:
+    bool broken_ = false;
     HDESK current_ = nullptr;
     std::wstring name_;
 };
@@ -126,10 +130,11 @@ struct Command {
 
 class InputWorker {
 public:
-    void Begin(const MonitorBox& monitor, std::function<void()> overflow)
+    void Begin(const MonitorBox& monitor, std::function<void()> overflow, std::function<bool()> permitted)
     {
         monitor_ = monitor;
         overflow_ = std::move(overflow);
+        permitted_ = std::move(permitted);
         thread_ = std::thread([this] { Run(); });
     }
 
@@ -174,7 +179,7 @@ private:
                 }
             }
             if (desktop.Follow()) ReleaseHeld();
-            if (pending) Execute(command);
+            if (pending && (command.kind == Command::Kind::Release || permitted_())) Execute(command);
         }
         ReleaseHeld();
     }
@@ -227,7 +232,9 @@ private:
             events.push_back(KeyEvent(0, character, KEYEVENTF_UNICODE));
             events.push_back(KeyEvent(0, character, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
         }
-        Deliver(events);
+        std::vector<INPUT> ups;
+        for (const wchar_t character : text) ups.push_back(KeyEvent(0, character, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
+        if (!Deliver(events)) Deliver(ups);
     }
 
     void ReleaseHeld()
@@ -241,6 +248,7 @@ private:
 
     MonitorBox monitor_{};
     std::function<void()> overflow_;
+    std::function<bool()> permitted_;
     HeldButtons held_;
     std::mutex gate_;
     std::condition_variable wake_;
@@ -353,11 +361,18 @@ private:
                 window = secure && !broken ? Create() : nullptr;
                 if (secure && window == nullptr) failed_();
                 else Show(secure ? desktop.Name() : std::wstring());
-            }
+            } else if (desktop.Broken()) failed_();
             MSG message;
             while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
+            }
+            DWORD cloaked = 0;
+            if (window != nullptr && !(IsWindow(window) && IsWindowVisible(window) &&
+                DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof cloaked) == S_OK && cloaked == 0 &&
+                SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))) {
+                close();
+                failed_();
             }
             const HANDLE stop = stop_.get();
             MsgWaitForMultipleObjects(1, &stop, FALSE, 20, QS_ALLINPUT);
@@ -395,13 +410,11 @@ public:
         });
         if (chosen == monitors.end()) return false;
 
-        std::wstring phone = start.phone;
-        for (auto& character : phone)
-            if (character < 0x20 || (character >= 0x7F && character < 0xA0)) character = L' ';
+        const auto phone = Printable(start.phone);
         sink_ = &sink;
         active_ = this;
         input_.Begin({chosen->left, chosen->top, chosen->right - chosen->left, chosen->bottom - chosen->top},
-            [this] { sink_->Ended(EndUnavailable); });
+            [this] { sink_->Ended(EndUnavailable); }, [this] { return Permitted(); });
         notice_.Begin((phone.empty() ? L"A phone" : phone) + L" is viewing this PC", [this] { sink_->Ended(EndNoNotice); });
         if (DuetDesktopStartEx(&*chosen, start.width, start.height, start.fps, start.bitrate, DUET_DESKTOP_SECURE,
             OnPacket, OnEnded, &capture_) >= 0) return true;
@@ -450,12 +463,17 @@ public:
     }
 
 private:
+    bool Permitted()
+    {
+        const auto name = InputDesktopName();
+        return DesktopAllowed(name.c_str(), notice_.Shows(name));
+    }
+
     static int32_t OnPacket(uint8_t flags, int64_t pts, const uint8_t* data, int32_t size)
     {
         RealDesktop* const desktop = active_;
         if (desktop == nullptr) return 1;
-        const auto name = InputDesktopName();
-        if (!SameText(name.c_str(), L"Default") && !desktop->notice_.Shows(name)) return 1;
+        if (!desktop->Permitted()) return 1;
         return desktop->sink_->Packet(flags, pts, data, size);
     }
 
@@ -473,22 +491,11 @@ private:
     Notice notice_;
 };
 
-std::wstring ConsoleUserSid(DWORD session)
-{
-    HANDLE opened = nullptr;
-    if (!WTSQueryUserToken(session, &opened)) return {};
-    const UniqueHandle token(opened);
-    const auto user = TokenValue(token.get(), TokenUser);
-    LPWSTR text = nullptr;
-    if (user.empty() || !ConvertSidToStringSidW(reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid, &text)) return {};
-    const LocalMemory owned(text);
-    return text;
-}
-
 }
 
 int wmain(int argc, wchar_t** argv)
 {
+    if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR)) return 5;
     if (argc != 3 || wcscmp(argv[1], L"--desktop") != 0 || !ValidNonce(argv[2])) return 2;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     DWORD session = 0;
@@ -497,12 +504,15 @@ int wmain(int argc, wchar_t** argv)
     const auto directory = Directory();
     if (sid.empty() || directory.empty()) return 4;
     const auto duet = directory + L"Duet.exe";
+    const UniqueHandle streaming(OpenEventW(EVENT_MODIFY_STATE, FALSE, StreamingName(argv[2]).c_str()));
+    if (!streaming) return 5;
     RealDesktop desktop;
     const bool ran = RunDesktopSession({ProductPrefix, session, argv[2], sid}, desktop,
         [&](HANDLE pipe) -> DWORD {
-            const auto caller = Verify(pipe, duet, WTSGetActiveConsoleSessionId());
+            const auto caller = Verify(pipe, duet, WTSGetActiveConsoleSessionId(), sid);
             return caller.process ? caller.pid : 0;
         },
+        [&](bool on) { if (on) SetEvent(streaming.get()); else ResetEvent(streaming.get()); },
         [&] { return WTSGetActiveConsoleSessionId() == session; });
     return ran ? 0 : 1;
 }

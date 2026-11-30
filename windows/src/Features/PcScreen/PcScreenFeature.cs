@@ -132,7 +132,7 @@ namespace Duet
 
         public async void SetElevated(bool enabled)
         {
-            if (!CanSetElevated || !Enabled || ChangingElevated || enabled == Elevated) return;
+            if (!CanSetElevated || ChangingElevated || enabled == Elevated || (enabled && !Enabled)) return;
             ChangingElevated = true;
             Stop(current, "stopped-on-pc");
             Notify();

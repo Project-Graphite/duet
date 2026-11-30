@@ -14,7 +14,7 @@ namespace Duet
             + "<StackPanel x:Name='ElevatedRows' Visibility='Collapsed'>"
             + ViewFrame.SwitchRow("Elevated", "Also at the lock screen and administrator prompts", null, true)
             + "<TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' TextWrapping='Wrap' Margin='0,0,0,12' Visibility='Collapsed' "
-            + "Text='While this is on, another program running under your Windows account could misuse Duet to act on administrator prompts. Turn it on only on a PC you trust.'/></StackPanel>"
+            + "Text='While this is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC. Turn it on only on a PC you trust.'/></StackPanel>"
             + "<Border x:Name='QualityRows' BorderThickness='0,1,0,0' BorderBrush='{DynamicResource Outline}'><StackPanel>"
             + ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
@@ -39,7 +39,7 @@ namespace Duet
             var toggle = Find<ToggleButton>("Allow");
             toggle.IsEnabled = Link.Phone != null;
             toggle.IsChecked = screen.Enabled;
-            Show("ElevatedRows", screen.Enabled && screen.CanSetElevated);
+            Show("ElevatedRows", (screen.Enabled || screen.Elevated) && screen.CanSetElevated);
             Show("ElevatedWarning", screen.Elevated);
             var elevated = Find<ToggleButton>("Elevated");
             elevated.IsChecked = screen.Elevated;

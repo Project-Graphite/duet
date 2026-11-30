@@ -13,6 +13,7 @@ namespace {
 constexpr wchar_t SettingsKey[] = L"SOFTWARE\\ProjectGraphite\\Duet";
 constexpr wchar_t PolicyKey[] = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System";
 constexpr wchar_t PolicyValue[] = L"SoftwareSASGeneration";
+constexpr wchar_t SettingsAccess[] = L"D:P(A;OICI;KA;;;SY)(A;OICI;KA;;;BA)(A;OICI;KR;;;BU)";
 constexpr wchar_t DisplayName[] = L"Duet desktop access";
 constexpr wchar_t Description[] =
     L"Lets Duet on this PC show the lock screen and administrator prompts to your paired phone. Turned on from Duet's PC screen page.";
@@ -48,6 +49,19 @@ bool WriteValue(const wchar_t* key, const wchar_t* name, std::optional<DWORD> va
     return result == ERROR_SUCCESS;
 }
 
+bool ProtectSettingsKey()
+{
+    PSECURITY_DESCRIPTOR raw = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(SettingsAccess, SDDL_REVISION_1, &raw, nullptr)) return false;
+    const LocalMemory descriptor(raw);
+    SECURITY_ATTRIBUTES security{sizeof security, descriptor.get(), FALSE};
+    HKEY opened = nullptr;
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, SettingsKey, 0, nullptr, 0, WRITE_DAC, &security, &opened, nullptr) != ERROR_SUCCESS) return false;
+    const auto result = RegSetKeySecurity(opened, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, descriptor.get());
+    RegCloseKey(opened);
+    return result == ERROR_SUCCESS;
+}
+
 bool SwitchOn()
 {
     return ReadValue(SettingsKey, L"LockScreenService") == DWORD{1};
@@ -64,18 +78,21 @@ std::wstring InstalledDirectory()
 
 class SystemHelper final : public Helper {
 public:
-    SystemHelper(UniqueHandle process, UniqueHandle job, DWORD pid) : process_(std::move(process)), job_(std::move(job)), pid_(pid) {}
-    ~SystemHelper() override { Terminate(); }
+    SystemHelper(UniqueHandle process, UniqueHandle job, UniqueHandle streaming, DWORD pid) :
+        process_(std::move(process)), job_(std::move(job)), streaming_(std::move(streaming)), pid_(pid) {}
+    ~SystemHelper() override { Terminate(0); }
     DWORD Pid() const override { return pid_; }
     bool Alive() override { return WaitForSingleObject(process_.get(), 0) == WAIT_TIMEOUT; }
-    void Terminate() override
+    bool Streaming() override { return WaitForSingleObject(streaming_.get(), 0) == WAIT_OBJECT_0; }
+    void Terminate(DWORD graceMs) override
     {
+        if (graceMs && WaitForSingleObject(process_.get(), graceMs) == WAIT_OBJECT_0) return;
         TerminateProcess(process_.get(), 1);
         WaitForSingleObject(process_.get(), 5000);
     }
 
 private:
-    UniqueHandle process_, job_;
+    UniqueHandle process_, job_, streaming_;
     DWORD pid_;
 };
 
@@ -87,7 +104,11 @@ public:
 
     DWORD Console() override { return WTSGetActiveConsoleSessionId(); }
 
-    Caller Verify(HANDLE pipe) override { return duet::host::Verify(pipe, directory_ + L"Duet.exe", Console()); }
+    Caller Verify(HANDLE pipe) override
+    {
+        const auto console = Console();
+        return duet::host::Verify(pipe, directory_ + L"Duet.exe", console, ConsoleUserSid(console));
+    }
 
     std::unique_ptr<Helper> Launch(const Caller& caller, const std::wstring& nonce) override
     {
@@ -99,6 +120,14 @@ public:
         const UniqueHandle token(copied);
         DWORD session = caller.session;
         if (!SetTokenInformation(token.get(), TokenSessionId, &session, sizeof session)) return nullptr;
+
+        PSECURITY_DESCRIPTOR raw = nullptr;
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;SY)", SDDL_REVISION_1, &raw, nullptr)) return nullptr;
+        const LocalMemory descriptor(raw);
+        SECURITY_ATTRIBUTES security{sizeof security, descriptor.get(), FALSE};
+        SetLastError(ERROR_SUCCESS);
+        UniqueHandle streaming(CreateEventW(&security, TRUE, FALSE, StreamingName(nonce).c_str()));
+        if (!streaming || GetLastError() == ERROR_ALREADY_EXISTS) return nullptr;
 
         UniqueHandle job(CreateJobObjectW(nullptr, nullptr));
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -119,7 +148,7 @@ public:
             TerminateProcess(process.get(), 1);
             return nullptr;
         }
-        return std::make_unique<SystemHelper>(std::move(process), std::move(job), created.dwProcessId);
+        return std::make_unique<SystemHelper>(std::move(process), std::move(job), std::move(streaming), created.dwProcessId);
     }
 
     void SendSas() override
@@ -207,22 +236,6 @@ bool StopOwnService(SC_HANDLE service)
     return WaitFor(service, SERVICE_STOPPED);
 }
 
-bool Enable()
-{
-    if (!ServiceMayRun(true, Directory().c_str(), InstalledDirectory().c_str())) return false;
-    const auto manager = OpenManager();
-    const auto service = manager ? OpenOwnService(manager.get()) : ServiceHandle();
-    if (!service) return false;
-    const auto policy = ReadValue(PolicyKey, PolicyValue);
-    if (const auto set = SasToSet(policy)) {
-        if (!WriteValue(SettingsKey, L"SasPrevious", policy) || !WriteValue(SettingsKey, L"SasSet", set) ||
-            !WriteValue(PolicyKey, PolicyValue, set)) return false;
-    }
-    return WriteValue(SettingsKey, L"LockScreenService", 1) &&
-        ChangeServiceConfigW(service.get(), SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE, nullptr, nullptr, nullptr,
-            nullptr, nullptr, nullptr, nullptr) && StartOwnService(service.get());
-}
-
 bool Disable()
 {
     bool done = WriteValue(SettingsKey, L"LockScreenService", std::nullopt);
@@ -233,13 +246,29 @@ bool Disable()
             nullptr, nullptr, nullptr, nullptr, nullptr) && done;
     }
     const auto restore = SasRestoreFor(ReadValue(PolicyKey, PolicyValue), ReadValue(SettingsKey, L"SasSet"), ReadValue(SettingsKey, L"SasPrevious"));
-    if (restore.touch) done = WriteValue(PolicyKey, PolicyValue, restore.value) && done;
+    if (!SasMarkersClear(restore, restore.touch && WriteValue(PolicyKey, PolicyValue, restore.value))) return false;
     return WriteValue(SettingsKey, L"SasSet", std::nullopt) && WriteValue(SettingsKey, L"SasPrevious", std::nullopt) && done;
+}
+
+bool Enable()
+{
+    if (!ServiceMayRun(true, Directory().c_str(), InstalledDirectory().c_str()) || !ProtectSettingsKey()) return false;
+    const auto manager = OpenManager();
+    const auto service = manager ? OpenOwnService(manager.get()) : ServiceHandle();
+    if (!service) return false;
+    const auto policy = ReadValue(PolicyKey, PolicyValue);
+    const auto set = SasToSet(policy);
+    const bool done = (!set || (WriteValue(SettingsKey, L"SasPrevious", policy) && WriteValue(SettingsKey, L"SasSet", set) &&
+        WriteValue(PolicyKey, PolicyValue, set))) && WriteValue(SettingsKey, L"LockScreenService", 1) &&
+        ChangeServiceConfigW(service.get(), SERVICE_NO_CHANGE, SERVICE_AUTO_START, SERVICE_NO_CHANGE, nullptr, nullptr, nullptr,
+            nullptr, nullptr, nullptr, nullptr) && StartOwnService(service.get());
+    if (!done) Disable();
+    return done;
 }
 
 bool Install()
 {
-    if (!ServiceMayRun(true, Directory().c_str(), InstalledDirectory().c_str())) return false;
+    if (!ServiceMayRun(true, Directory().c_str(), InstalledDirectory().c_str()) || !ProtectSettingsKey()) return false;
     const auto manager = OpenManager();
     if (!manager) return false;
     const auto path = L"\"" + Directory() + L"DuetService.exe\"";
@@ -249,7 +278,7 @@ bool Install()
             nullptr, nullptr, nullptr, nullptr, nullptr)) return false;
     } else {
         service.reset(CreateServiceW(manager.get(), ServiceName, DisplayName, SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS,
-            SERVICE_DISABLED, SERVICE_ERROR_NORMAL, path.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr));
+            SwitchOn() ? SERVICE_AUTO_START : SERVICE_DISABLED, SERVICE_ERROR_NORMAL, path.c_str(), nullptr, nullptr, nullptr, nullptr, nullptr));
         if (!service) return false;
     }
     SERVICE_DESCRIPTIONW description{const_cast<LPWSTR>(Description)};
@@ -277,6 +306,7 @@ bool Stop()
 
 int wmain(int argc, wchar_t** argv)
 {
+    if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32)) return static_cast<int>(GetLastError());
     if (argc == 1) {
         SERVICE_TABLE_ENTRYW table[] = {{const_cast<LPWSTR>(ServiceName), ServiceMain}, {nullptr, nullptr}};
         return StartServiceCtrlDispatcherW(table) ? 0 : 1;

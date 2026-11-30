@@ -4,6 +4,9 @@
 #include "../shared/Common.h"
 
 #include <sddl.h>
+#include <wtsapi32.h>
+
+#include <intrin.h>
 
 #include <algorithm>
 #include <string>
@@ -15,6 +18,7 @@ inline constexpr wchar_t ServiceName[] = L"DuetHost";
 inline constexpr wchar_t ProductPrefix[] = L"ProjectGraphite.Duet.";
 inline constexpr wchar_t TestPrefix[] = L"ProjectGraphite.Duet.Test.";
 inline constexpr wchar_t ServiceAccess[] = L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;0x12008b;;;AU)";
+inline constexpr wchar_t IntegrityLabel[] = L"S:(ML;;NWNRNX;;;ME)";
 inline constexpr DWORD Timeout = 1500;
 inline constexpr DWORD VideoBuffer = 1 << 20;
 inline constexpr uint8_t ControlOpen = 1, ControlSas = 2;
@@ -65,10 +69,15 @@ inline std::wstring DesktopName(DWORD session, const std::wstring& nonce)
     return L"Desktop." + std::to_wstring(session) + L"." + nonce;
 }
 
-inline UniqueHandle Pipe(const std::wstring& path, const wchar_t* sddl, DWORD direction, DWORD outBuffer = 4096)
+inline std::wstring StreamingName(const std::wstring& nonce)
+{
+    return L"Global\\ProjectGraphite.Duet.Streaming." + nonce;
+}
+
+inline UniqueHandle Pipe(const std::wstring& path, const wchar_t* access, DWORD direction, DWORD outBuffer = 4096)
 {
     PSECURITY_DESCRIPTOR raw = nullptr;
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, &raw, nullptr)) return {};
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW((std::wstring(access) + IntegrityLabel).c_str(), SDDL_REVISION_1, &raw, nullptr)) return {};
     const LocalMemory descriptor(raw);
     SECURITY_ATTRIBUTES security{sizeof security, descriptor.get(), FALSE};
     const auto pipe = CreateNamedPipeW(path.c_str(), direction | FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED,
@@ -105,6 +114,7 @@ bool Read(HANDLE pipe, void* buffer, DWORD size, DWORD timeout, Continue keepWai
     if (!event) return false;
     const ULONGLONG expires = timeout == INFINITE ? MAXULONGLONG : GetTickCount64() + timeout;
     for (auto* data = static_cast<uint8_t*>(buffer); size;) {
+        if (!keepWaiting() || GetTickCount64() >= expires) return false;
         ResetEvent(event.get());
         OVERLAPPED io{};
         io.hEvent = event.get();
@@ -160,17 +170,29 @@ inline std::vector<uint8_t> TokenValue(HANDLE token, TOKEN_INFORMATION_CLASS fie
     return data;
 }
 
-inline bool FileMatches(const wchar_t* first, const wchar_t* second)
+inline std::wstring TokenUserSid(HANDLE token)
 {
-    const auto open = [](const wchar_t* path) {
-        return CreateFileW(path, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-    };
-    const UniqueHandle a(open(first)), b(open(second));
-    BY_HANDLE_FILE_INFORMATION left{}, right{};
-    return a.get() != INVALID_HANDLE_VALUE && b.get() != INVALID_HANDLE_VALUE &&
-        GetFileInformationByHandle(a.get(), &left) && GetFileInformationByHandle(b.get(), &right) &&
-        left.dwVolumeSerialNumber == right.dwVolumeSerialNumber &&
-        left.nFileIndexHigh == right.nFileIndexHigh && left.nFileIndexLow == right.nFileIndexLow;
+    const auto user = TokenValue(token, TokenUser);
+    LPWSTR text = nullptr;
+    if (user.empty() || !ConvertSidToStringSidW(reinterpret_cast<const TOKEN_USER*>(user.data())->User.Sid, &text)) return {};
+    const LocalMemory owned(text);
+    return text;
+}
+
+inline std::wstring ConsoleUserSid(DWORD session)
+{
+    HANDLE opened = nullptr;
+    if (!WTSQueryUserToken(session, &opened)) return {};
+    return TokenUserSid(UniqueHandle(opened).get());
+}
+
+inline UniqueHandle ClientToken(HANDLE pipe)
+{
+    if (!ImpersonateNamedPipeClient(pipe)) return {};
+    HANDLE opened = nullptr;
+    const bool read = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &opened) != FALSE;
+    if (!RevertToSelf()) __fastfail(FAST_FAIL_FATAL_APP_EXIT);
+    return UniqueHandle(read ? opened : nullptr);
 }
 
 struct Caller {
@@ -184,27 +206,27 @@ struct Caller {
     }
 };
 
-inline Caller Verify(HANDLE pipe, const std::wstring& installed, DWORD console)
+inline Caller Verify(HANDLE pipe, const std::wstring& installed, DWORD console, const std::wstring& consoleUser)
 {
     Caller caller;
-    if (!GetNamedPipeClientProcessId(pipe, &caller.pid) || !ProcessIdToSessionId(caller.pid, &caller.session)) return {};
-    caller.process.reset(OpenProcess(PROCESS_QUERY_INFORMATION | SYNCHRONIZE, FALSE, caller.pid));
-    if (!caller.Current(console)) return {};
-    HANDLE opened = nullptr;
-    if (!OpenProcessToken(caller.process.get(), TOKEN_QUERY, &opened)) return {};
-    const UniqueHandle token(opened);
+    if (!GetNamedPipeClientProcessId(pipe, &caller.pid)) return {};
+    caller.process.reset(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, caller.pid));
+    const auto token = ClientToken(pipe);
+    if (!caller.process || !token) return {};
     const auto integrity = TokenValue(token.get(), TokenIntegrityLevel);
     const auto container = TokenValue(token.get(), TokenIsAppContainer);
-    if (integrity.empty() || container.size() != sizeof(DWORD)) return {};
+    const auto session = TokenValue(token.get(), TokenSessionId);
+    if (integrity.empty() || container.size() != sizeof(DWORD) || session.size() != sizeof(DWORD)) return {};
     const auto* label = reinterpret_cast<const TOKEN_MANDATORY_LABEL*>(integrity.data());
     const auto count = *GetSidSubAuthorityCount(label->Label.Sid);
     if (!count) return {};
+    caller.session = *reinterpret_cast<const DWORD*>(session.data());
     const auto rid = *GetSidSubAuthority(label->Label.Sid, count - 1u);
     std::wstring image(32768, L'\0');
     DWORD length = static_cast<DWORD>(image.size());
     if (installed.empty() || !QueryFullProcessImageNameW(caller.process.get(), 0, image.data(), &length) ||
         !CallerAllowed(image.c_str(), installed.c_str(), caller.session, console, rid,
-            *reinterpret_cast<const DWORD*>(container.data()) != 0, FileMatches(image.c_str(), installed.c_str()))) return {};
+            *reinterpret_cast<const DWORD*>(container.data()) != 0, TokenUserSid(token.get()).c_str(), consoleUser.c_str())) return {};
     return caller.Current(console) ? std::move(caller) : Caller{};
 }
 
