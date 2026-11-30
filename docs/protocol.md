@@ -193,7 +193,7 @@ type that is missing a field) and closes, or:
 
 followed by `bluetooth`, `settings` (the settings the phone owns), `battery`, `ringState` and
 `grants`, in that order, then `phoneInfo` and, when the phone wants agent updates, `beaconWatch`.
-The PC answers `welcome` with `awayEndpoints`, `screenState`, `audioState`, `pcScreenState`, `pcAudioState`, `pcRingState`, `pcInfo`, `beacon` (when
+The PC answers `welcome` with `awayEndpoints`, `screenState`, `audioState`, `pcScreenState`, `pcAudioState`, `pcRingState`, `pcInfo`, `pcStatus`, `beacon` (when
 there is something to say) and `settings` (the settings the PC owns). The phone holds one session at
 a time. On a move to a preferred route, the PC opens the new session first and closes the previous
 one when the phone answers `welcome`.

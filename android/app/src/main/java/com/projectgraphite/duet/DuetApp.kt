@@ -18,6 +18,7 @@ import com.projectgraphite.duet.feature.notifications.NotificationsFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
 import com.projectgraphite.duet.feature.pcscreen.PcScreenFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
+import com.projectgraphite.duet.feature.screen.WirelessSettingsOwner
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.feature.media.MediaFeature
 import com.projectgraphite.duet.feature.status.StatusFeature
@@ -58,6 +59,7 @@ class DuetApp : Application() {
     override fun onCreate() {
         super.onCreate()
         DuetNotifications.createChannels(this)
+        WirelessSettingsOwner.of(this).restoreIfNeeded()
     }
 }
 

@@ -24,6 +24,22 @@ class PcScreenRetryTest {
     }
 
     @Test
+    fun anAttemptStillOpeningIsLeftAloneAndOnlyAnIdleTickStartsOne() {
+        var now = 0L
+        val retry = PcScreenRetry { now }
+        now = 2_000L
+        assertTrue(retry.attemptDue(inFlight = false))
+        retry.attempted()
+        for (tick in 1..10) {
+            now += 2_000L
+            assertFalse(retry.attemptDue(inFlight = true))
+        }
+        assertTrue(retry.attemptDue(inFlight = false))
+        now = 30_000L
+        assertFalse(retry.attemptDue(inFlight = false))
+    }
+
+    @Test
     fun aLateAttemptCannotExtendTheDeadline() {
         var now = 0L
         val retry = PcScreenRetry { now }

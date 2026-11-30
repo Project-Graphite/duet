@@ -630,7 +630,7 @@ struct DuetDesktopCapture {
                 lastOutput = now;
             }
             packets.clear();
-            if (now - lastOutput > 5s) return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+            if (now - (std::max)(lastOutput, lastOpened) > 5s) return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
         }
         return S_OK;
     }

@@ -653,7 +653,10 @@ namespace Duet.E2E
                 screen.SetEnabled(false);
                 await Until("the switch and its warning to stay visible with the permission off", () => rows.Visibility == Visibility.Visible &&
                     warning.Visibility == Visibility.Visible && toggle.IsEnabled && toggle.IsChecked == true, 5);
+                link.SetDesktopState(true, false);
                 screen.SetEnabled(true);
+                Expect(((object[])(await LatestPcState())["monitors"]).Length > 0, "the monitor list to be read when the PC was locked before the list was ever filled");
+                link.SetDesktopState(false, false);
 
                 toggle.IsChecked = false;
                 Click(toggle);

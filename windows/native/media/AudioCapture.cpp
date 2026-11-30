@@ -292,7 +292,7 @@ private:
             pending_.push_back(FloatToInt16(right));
             resamplePos_ += step;
         }
-        const size_t consumed = static_cast<size_t>(resamplePos_);
+        const size_t consumed = (std::min)(static_cast<size_t>(resamplePos_), totalFrames);
         if (consumed > 0) {
             resampleBuffer_.erase(resampleBuffer_.begin(), resampleBuffer_.begin() + static_cast<std::ptrdiff_t>(consumed * OutputChannels));
             resamplePos_ -= static_cast<double>(consumed);

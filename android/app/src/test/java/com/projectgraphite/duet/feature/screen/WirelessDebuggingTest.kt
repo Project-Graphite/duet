@@ -60,8 +60,9 @@ class WirelessDebuggingTest {
         supported: () -> Boolean = { true },
         graceMillis: Long = 60_000L,
         lateApprovalMillis: Long = 150L,
+        pollMillis: Long = 20L,
         lookup: suspend () -> AdbPortLookup = { AdbPortLookup.Found(37123) },
-    ) = WirelessDebuggingController(settings, store, grant, supported, lookup, graceMillis, lateApprovalMillis, 20L)
+    ) = WirelessDebuggingController(settings, store, grant, supported, lookup, graceMillis, lateApprovalMillis, pollMillis)
 
     private suspend fun CoroutineScope.mirror(controller: WirelessDebuggingController, pc: String = "pc-1", connect: Boolean = true): WirelessResult {
         if (connect) controller.sessionConnected(pc, RouteKind.WiFi, this)
@@ -348,6 +349,74 @@ class WirelessDebuggingTest {
     }
 
     @Test
+    fun approvingTheNetworkYourselfIsNotUndoneWhileThePortIsNotFound() = runBlocking {
+        val settings = FakeGlobalSettings(0, 0, 0)
+        val store = MemorySnapshotStore()
+        val controller = controller(settings, store, lateApprovalMillis = 1_000L, pollMillis = 50L, lookup = { AdbPortLookup.NotFound })
+        assertEquals(WirelessResult.Failed("network-not-allowed"), mirror(controller))
+        controller.approveNetwork(this)
+
+        settings.values[wifi] = 1
+        settings.values[adb] = 1
+        settings.values[dev] = 1
+        delay(300L)
+        assertEquals(1, settings.getInt(wifi, -1))
+        assertEquals(1, settings.getInt(adb, -1))
+        assertEquals(1, settings.getInt(dev, -1))
+        assertNotNull(store.load())
+        controller.restoreIfNeeded()
+    }
+
+    @Test
+    fun onceThePortIsFoundTheNetworkIsApprovedAndTheSettingsAreRestored() = runBlocking {
+        val settings = FakeGlobalSettings(0, 0, 0)
+        val store = MemorySnapshotStore()
+        var lookup: AdbPortLookup = AdbPortLookup.NotFound
+        val controller = controller(settings, store, lateApprovalMillis = 1_000L, pollMillis = 50L, lookup = { lookup })
+        assertEquals(WirelessResult.Failed("network-not-allowed"), mirror(controller))
+        controller.approveNetwork(this)
+        settings.values[wifi] = 1
+        settings.values[adb] = 1
+        settings.values[dev] = 1
+        delay(150L)
+        assertEquals(1, settings.getInt(wifi, -1))
+
+        lookup = AdbPortLookup.Found(37123)
+        delay(200L)
+        assertEquals(0, settings.getInt(wifi, -1))
+        assertEquals(0, settings.getInt(adb, -1))
+        assertEquals(0, settings.getInt(dev, -1))
+        assertNull(store.load())
+    }
+
+    @Test
+    fun anApprovalThatNeverHappensEndsWithTheSettingsRestoredAtTheEndOfTheWindow() = runBlocking {
+        val settings = FakeGlobalSettings(0, 0, 0)
+        val store = MemorySnapshotStore()
+        val controller = controller(settings, store, lateApprovalMillis = 300L, pollMillis = 50L, lookup = { AdbPortLookup.NotFound })
+        assertEquals(WirelessResult.Failed("network-not-allowed"), mirror(controller))
+        controller.approveNetwork(this)
+        settings.values[wifi] = 1
+        settings.values[dev] = 1
+        delay(150L)
+        assertEquals(1, settings.getInt(wifi, -1))
+        assertNotNull(store.load())
+
+        delay(300L)
+        assertEquals(0, settings.getInt(wifi, -1))
+        assertEquals(0, settings.getInt(dev, -1))
+        assertNull(store.load())
+    }
+
+    @Test
+    fun approvingTheNetworkWithNothingToApproveDoesNothing() = runBlocking {
+        val settings = FakeGlobalSettings(0, 0, 0)
+        val controller = controller(settings, MemorySnapshotStore())
+        controller.approveNetwork(this)
+        assertTrue(settings.writes.isEmpty())
+    }
+
+    @Test
     fun aRecordKeptForALateApprovalIsRestoredAtStartup() = runBlocking {
         val settings = FakeGlobalSettings(0, 0, 0)
         val store = MemorySnapshotStore()
@@ -391,6 +460,66 @@ class WirelessDebuggingTest {
         controller.release("mirror")
         assertEquals(0, settings.getInt(wifi, -1))
         assertEquals(0, settings.getInt(dev, -1))
+        assertNull(store.load())
+    }
+
+    @Test
+    fun releasingOneHolderWhileTheOtherLooksUpThePortLeavesTheOtherAttemptValid() = runBlocking {
+        val settings = FakeGlobalSettings(0, 0, 0)
+        val store = MemorySnapshotStore()
+        val gates = listOf(CompletableDeferred<AdbPortLookup>(), CompletableDeferred<AdbPortLookup>())
+        var next = 0
+        val controller = controller(settings, store, lookup = { gates[next++].await() })
+        controller.sessionConnected("pc-1", RouteKind.WiFi, this)
+        val migration = async { controller.enable("migration", "pc-1", controller.currentEpoch, true, this@runBlocking) }
+        delay(30L)
+        val mirror = async { controller.enable("mirror", "pc-1", controller.currentEpoch, true, this@runBlocking) }
+        delay(30L)
+
+        gates[0].complete(AdbPortLookup.Found(1111))
+        assertEquals(WirelessResult.Ready(1111), migration.await())
+        controller.release("migration")
+        assertEquals(1, settings.getInt(wifi, 0))
+
+        gates[1].complete(AdbPortLookup.Found(2222))
+        assertEquals(WirelessResult.Ready(2222), mirror.await())
+        assertEquals(1, settings.getInt(wifi, 0))
+        assertNotNull(store.load())
+
+        controller.release("mirror")
+        assertEquals(0, settings.getInt(dev, -1))
+        assertEquals(0, settings.getInt(adb, -1))
+        assertEquals(0, settings.getInt(wifi, -1))
+        assertNull(store.load())
+    }
+
+    @Test
+    fun everyAttemptThatFailsOrIsSupersededLeavesNoHolderAndTheSettingsRestored() = runBlocking {
+        val settings = FakeGlobalSettings(0, 0, 0)
+        val store = MemorySnapshotStore()
+        val gates = List(3) { CompletableDeferred<AdbPortLookup>() }
+        var next = 0
+        val controller = controller(settings, store, lookup = { gates[next++].await() })
+        controller.sessionConnected("pc-1", RouteKind.WiFi, this)
+        val migration = async { controller.enable("migration", "pc-1", controller.currentEpoch, true, this@runBlocking) }
+        delay(30L)
+        val first = async { controller.enable("mirror", "pc-1", controller.currentEpoch, true, this@runBlocking) }
+        delay(30L)
+        val second = async { controller.enable("mirror", "pc-1", controller.currentEpoch, true, this@runBlocking) }
+        delay(30L)
+
+        gates[1].complete(AdbPortLookup.Found(2222))
+        assertEquals(WirelessResult.Failed("unavailable"), first.await())
+        assertEquals(1, settings.getInt(wifi, 0))
+
+        controller.sessionEnded(this)
+        gates[0].complete(AdbPortLookup.Found(1111))
+        gates[2].complete(AdbPortLookup.Found(3333))
+        assertEquals(WirelessResult.Failed("unavailable"), migration.await())
+        assertEquals(WirelessResult.Failed("unavailable"), second.await())
+        assertEquals(0, settings.getInt(dev, -1))
+        assertEquals(0, settings.getInt(adb, -1))
+        assertEquals(0, settings.getInt(wifi, -1))
         assertNull(store.load())
     }
 

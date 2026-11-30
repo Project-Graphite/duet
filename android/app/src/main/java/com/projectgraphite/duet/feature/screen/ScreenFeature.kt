@@ -267,6 +267,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                     HomeAction("Developer options") {
                         needsNetworkAllow.value = false
                         notifications.cancel(NETWORK_ALLOW_ID)
+                        scope?.let { wireless.approveNetwork(it) }
                         val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
                         else context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

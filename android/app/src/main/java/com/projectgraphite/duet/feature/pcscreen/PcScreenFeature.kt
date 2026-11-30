@@ -450,13 +450,12 @@ internal class PcScreenFeature(
                         finish("timeout", notifyPc = true)
                         return@launch
                     }
-                    val authorization = if (current?.stream == null) authorize(viewing.authorization.monitor.id) else null
+                    val authorization = if (retry.attemptDue(current != null)) authorize(viewing.authorization.monitor.id) else null
                     if (authorization != null) {
                         if (!viewing.authorization.samePc(authorization)) {
                             finish("connection-lost", notifyPc = false)
                             return@launch
                         }
-                        detach(notifyPc = true)
                         begin(viewing.owner, authorization, viewing.surface, viewing.limits, viewing.mode)
                     }
                     retry.attempted()

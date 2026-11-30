@@ -122,6 +122,8 @@ internal class AudioTrackSink(
             track.pause()
             track.flush()
             writtenFrames.set(0L)
+            lastHead = 0L
+            headWraps = 0L
         }
     }
 
@@ -133,6 +135,8 @@ internal class AudioTrackSink(
             track.stop()
         }
         writtenFrames.set(0L)
+        lastHead = 0L
+        headWraps = 0L
     }
 
     @Synchronized
@@ -153,11 +157,13 @@ internal class MediaCodecAacDecoder(
     private var lastConfig: ByteArray? = null
     private val info = MediaCodec.BufferInfo()
     private var scratch = ByteArray(8192)
+    private var closed = false
 
+    @Synchronized
     override fun configure(config: ByteArray) {
         if (config.size !in 2..64) throw IOException("AAC codec config out of range")
-        if (codec != null && lastConfig?.contentEquals(config) == true) return
-        close()
+        if (closed || (codec != null && lastConfig?.contentEquals(config) == true)) return
+        release()
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, channels).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(config))
             setInteger(MediaFormat.KEY_IS_ADTS, 0)
@@ -176,6 +182,7 @@ internal class MediaCodecAacDecoder(
         }
     }
 
+    @Synchronized
     override fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int, Long) -> Unit) {
         val decoder = codec ?: return
         drain(decoder, 0L, onPcm)
@@ -210,7 +217,13 @@ internal class MediaCodecAacDecoder(
         }
     }
 
+    @Synchronized
     override fun close() {
+        closed = true
+        release()
+    }
+
+    private fun release() {
         val decoder = codec
         codec = null
         lastConfig = null

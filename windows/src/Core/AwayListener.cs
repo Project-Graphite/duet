@@ -111,6 +111,7 @@ namespace Duet
         {
             if (Trusted(source, now) || !failures.TryGetValue(source, out var recent)) return false;
             while (recent.Count > 0 && recent.Peek() <= now - Seconds(60)) recent.Dequeue();
+            if (recent.Count == 0) failures.Remove(source);
             return recent.Count >= MaxFailuresPerMinute;
         }
 

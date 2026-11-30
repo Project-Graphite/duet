@@ -76,7 +76,8 @@ class WirelessDebuggingController(
     private var graceJob: Job? = null
     private var lateApprovalJob: Job? = null
     private var ownerPcId: String? = null
-    private val holders = mutableSetOf<String>()
+    private var attempts = 0
+    private val holders = mutableMapOf<String, Int>()
 
     val currentEpoch: Int get() = synchronized(lock) { epoch }
 
@@ -122,24 +123,28 @@ class WirelessDebuggingController(
             ) {
                 return WirelessResult.Failed("unavailable")
             }
-            holders += holder
+            val mine = ++attempts
+            holders[holder] = mine
             ownerPcId = pcId
             if (!turnOnLocked()) {
                 releaseLocked(holder)
                 return WirelessResult.Failed("unavailable")
             }
             ++generation
+            mine
         }
         val lookup = try {
             findPort()
         } catch (cancelled: CancellationException) {
             synchronized(lock) {
-                if (generation == attempt) releaseLocked(holder)
+                if (holders[holder] == attempt) releaseLocked(holder)
             }
             throw cancelled
         }
         return synchronized(lock) {
-            if (generation != attempt || !live || sessionEpoch != epoch) {
+            val owned = holders[holder] == attempt
+            if (!owned || !live || sessionEpoch != epoch) {
+                if (owned) releaseLocked(holder)
                 WirelessResult.Failed("unavailable")
             } else when (lookup) {
                 is AdbPortLookup.Found -> WirelessResult.Ready(lookup.port)
@@ -163,11 +168,6 @@ class WirelessDebuggingController(
     fun release(holder: String) {
         synchronized(lock) {
             if (holder !in holders) return
-            generation++
-            graceJob?.cancel()
-            graceJob = null
-            lateApprovalJob?.cancel()
-            lateApprovalJob = null
             releaseLocked(holder)
         }
     }
@@ -230,6 +230,25 @@ class WirelessDebuggingController(
         }
     }
 
+    fun approveNetwork(scope: CoroutineScope) {
+        synchronized(lock) {
+            if (lateApprovalJob == null) return
+            generation++
+            val mine = generation
+            lateApprovalJob?.cancel()
+            lateApprovalJob = scope.launch {
+                withTimeoutOrNull(lateApprovalMillis) {
+                    var found = false
+                    while (!found && synchronized(lock) { generation == mine && holders.isEmpty() }) {
+                        found = findPort() is AdbPortLookup.Found
+                        if (!found) delay(lateApprovalPollMillis)
+                    }
+                }
+                endLateApproval(mine)
+            }
+        }
+    }
+
     private fun watchLateApprovalLocked(scope: CoroutineScope) {
         val mine = generation
         lateApprovalJob?.cancel()
@@ -243,17 +262,26 @@ class WirelessDebuggingController(
                 }
                 if (stop) return@launch
             }
-            synchronized(lock) {
-                if (generation != mine) return@synchronized
-                lateApprovalJob = null
-                if (holders.isEmpty()) restoreLocked()
-            }
+            endLateApproval(mine)
+        }
+    }
+
+    private fun endLateApproval(mine: Int) {
+        synchronized(lock) {
+            if (generation != mine) return@synchronized
+            lateApprovalJob = null
+            if (holders.isEmpty()) restoreLocked()
         }
     }
 
     private fun releaseLocked(holder: String) {
         holders -= holder
         if (holders.isEmpty()) {
+            generation++
+            graceJob?.cancel()
+            graceJob = null
+            lateApprovalJob?.cancel()
+            lateApprovalJob = null
             ownerPcId = null
             restoreLocked()
         }

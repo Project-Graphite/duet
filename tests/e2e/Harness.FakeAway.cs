@@ -9,6 +9,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 
 namespace Duet.E2E
@@ -242,6 +244,19 @@ namespace Duet.E2E
                     "only the local setup and scrcpy actions to be unavailable");
                 Expect(!link.Send(Json.Message("pair")) && !link.Send(Json.Message("discover")), "pairing and discovery to be refused over Away");
                 await RenderPages("away", "Overview", "Settings", "Clipboard", "Photos", "Screen", "PC screen");
+                var screenWindow = new MainWindow(link, features);
+                try
+                {
+                    Navigate(screenWindow, "Screen");
+                    await Task.Yield();
+                    Expect(OnPage<UIElement>(screenWindow, "EmptyState").Visibility == Visibility.Collapsed && OnPage<UIElement>(screenWindow, "MainButton").Visibility == Visibility.Visible
+                        && OnPage<UIElement>(screenWindow, "MethodNote").Visibility == Visibility.Visible && OnPage<TextBlock>(screenWindow, "MethodNote").Text.EndsWith("Wi-Fi."),
+                        "the Screen page to stay usable on Away with only scrcpy unavailable, for the Wi-Fi reason");
+                }
+                finally
+                {
+                    screenWindow.Close();
+                }
                 await AwayStream(endpoint, nonce);
                 await AwayTransfer(endpoint);
                 link.Settings.PcScreenFps = "60";

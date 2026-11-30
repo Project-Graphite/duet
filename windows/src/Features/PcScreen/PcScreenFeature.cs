@@ -166,7 +166,7 @@ namespace Duet
         void RefreshMonitors()
         {
             monitors = !Enabled || DesktopError() != null ? new PcScreenMonitor[0] :
-                locked && ElevatedNow ? monitors : host?.Monitors() ?? new PcScreenMonitor[0];
+                locked && ElevatedNow && monitors.Length > 0 ? monitors : host?.Monitors() ?? new PcScreenMonitor[0];
             var session = current;
             if (session != null)
             {
