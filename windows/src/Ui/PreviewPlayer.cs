@@ -1,0 +1,133 @@
+using System;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace Duet
+{
+    sealed class PreviewPlayer : DockPanel
+    {
+        readonly MediaElement media;
+        readonly DispatcherTimer timer;
+        readonly Button play = PreviewPane.Button("Play", true);
+        readonly Slider seek = new Slider { IsEnabled = false, Margin = new Thickness(0, 0, 0, 8) };
+        readonly Slider volume = new Slider { Maximum = 1, Value = .7, Width = 96, VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock time = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+        bool ready;
+        bool playing;
+        bool updating;
+        bool closed;
+
+        public PreviewPlayer(string path, Action failed)
+        {
+            play.IsEnabled = false;
+            volume.IsEnabled = false;
+            seek.SetResourceReference(StyleProperty, "Seek");
+            volume.SetResourceReference(StyleProperty, "Seek");
+            time.SetResourceReference(StyleProperty, "Muted");
+            AutomationProperties.SetName(seek, "Seek");
+            AutomationProperties.SetName(volume, "Volume");
+            var buttons = new DockPanel();
+            SetDock(play, Dock.Left);
+            SetDock(volume, Dock.Right);
+            buttons.Children.Add(play);
+            buttons.Children.Add(volume);
+            buttons.Children.Add(time);
+            var controls = new StackPanel();
+            controls.Children.Add(seek);
+            controls.Children.Add(buttons);
+            SetDock(controls, Dock.Bottom);
+            Children.Add(controls);
+            if (NativeMedia.Headless)
+            {
+                Children.Add(new Border());
+                return;
+            }
+            media = new MediaElement
+            {
+                LoadedBehavior = MediaState.Manual, UnloadedBehavior = MediaState.Close, Volume = 0
+            };
+            timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            timer.Tick += (s, e) => UpdatePosition();
+            play.Click += (s, e) =>
+            {
+                if (!ready) return;
+                if (playing) Pause();
+                else
+                {
+                    if (seek.IsEnabled && media.Position.TotalSeconds >= seek.Maximum) media.Position = TimeSpan.Zero;
+                    media.Volume = volume.Value;
+                    media.Play();
+                    playing = true;
+                    play.Content = "Pause";
+                    timer.Start();
+                }
+            };
+            seek.ValueChanged += (s, e) =>
+            {
+                if (updating || !ready || !seek.IsEnabled) return;
+                media.Position = TimeSpan.FromSeconds(seek.Value);
+                UpdateTime();
+            };
+            volume.ValueChanged += (s, e) =>
+            {
+                if (playing) media.Volume = volume.Value;
+            };
+            media.MediaOpened += (s, e) =>
+            {
+                if (closed) return;
+                media.Pause();
+                ready = play.IsEnabled = volume.IsEnabled = true;
+                seek.IsEnabled = media.NaturalDuration.HasTimeSpan;
+                if (seek.IsEnabled) seek.Maximum = media.NaturalDuration.TimeSpan.TotalSeconds;
+                UpdatePosition();
+            };
+            media.MediaEnded += (s, e) =>
+            {
+                if (closed) return;
+                Pause();
+                media.Position = TimeSpan.Zero;
+                UpdatePosition();
+            };
+            media.MediaFailed += (s, e) =>
+            {
+                if (closed) return;
+                Close();
+                failed();
+            };
+            Children.Add(media);
+            media.Source = new Uri(path, UriKind.Absolute);
+            media.Pause();
+        }
+
+        static string Clock(TimeSpan span) => span.TotalHours >= 1 ? span.ToString(@"h\:mm\:ss") : span.ToString(@"m\:ss");
+
+        void UpdateTime() => time.Text = Clock(TimeSpan.FromSeconds(seek.Value)) + (seek.IsEnabled ? " / " + Clock(TimeSpan.FromSeconds(seek.Maximum)) : "");
+
+        void UpdatePosition()
+        {
+            updating = true;
+            seek.Value = media.Position.TotalSeconds;
+            updating = false;
+            UpdateTime();
+        }
+
+        void Pause()
+        {
+            media.Pause();
+            playing = false;
+            play.Content = "Play";
+            timer.Stop();
+        }
+
+        public void Close()
+        {
+            if (closed) return;
+            closed = true;
+            timer?.Stop();
+            media?.Close();
+            ready = play.IsEnabled = seek.IsEnabled = volume.IsEnabled = false;
+        }
+    }
+}

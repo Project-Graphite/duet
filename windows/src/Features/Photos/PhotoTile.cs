@@ -19,6 +19,12 @@ namespace Duet
       <Border Visibility='{Binding Mark}' HorizontalAlignment='Left' VerticalAlignment='Bottom' Margin='6' Padding='4' CornerRadius='6' Background='{DynamicResource Scrim}'>
         <Viewbox Width='14' Height='14'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Scissors}' Stroke='White'/></Viewbox>
       </Border>
+      <Border Visibility='{Binding VideoMark}' HorizontalAlignment='Left' VerticalAlignment='Bottom' Margin='6' Padding='4' CornerRadius='6' Background='{DynamicResource Scrim}'>
+        <StackPanel Orientation='Horizontal'>
+          <Viewbox Width='14' Height='14'><Path Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Play}' Stroke='White'/></Viewbox>
+          <TextBlock Text='{Binding Photo.Duration}' Foreground='White' Margin='4,0,0,0'/>
+        </StackPanel>
+      </Border>
     </Grid>
   </Border>
   <DataTemplate.Triggers>
@@ -47,6 +53,7 @@ namespace Duet
         public bool Ready => image != null;
 
         public Visibility Mark => Photo.Screenshot ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility VideoMark => Photo.IsVideo ? Visibility.Visible : Visibility.Collapsed;
 
         public double Size
         {

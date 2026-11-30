@@ -400,9 +400,9 @@ namespace Duet
             HadSession = false;
             trust.Forget(phoneId);
             BankingSafe.ClearReport();
-            DiskCache.Clear(phoneId);
             CloseStreams("forgotten");
             Forgotten?.Invoke();
+            DiskCache.Clear(phoneId);
         }
 
         public List<FoundPhone> NearbyPhones => found.Values

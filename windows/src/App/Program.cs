@@ -93,6 +93,7 @@ namespace Duet
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.DispatcherUnhandledException += (s, e) => LogCrash(e.Exception);
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => LogCrash(e.ExceptionObject as Exception);
+                DiskCache.RemoveAbandonedPreviews();
                 var link = new PhoneLink(app.Dispatcher);
                 Design.Use(link.Settings.Theme ?? "dark");
                 var features = new Features(link);
