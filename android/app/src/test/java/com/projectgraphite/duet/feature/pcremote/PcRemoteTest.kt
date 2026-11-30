@@ -93,4 +93,43 @@ class PcRemoteTest {
         assertFalse(pending.finish(request))
         assertEquals(2L, pending.begin())
     }
+
+    @Test
+    fun aWholeSharedLinkIsSentAsItIs() {
+        assertEquals("https://example.com/search?q=why?", firstLink("https://example.com/search?q=why?"))
+        assertEquals("https://example.com/a.", firstLink("  https://example.com/a.\n"))
+        assertEquals("https://example.com/a)", firstLink("https://example.com/a)"))
+        assertEquals("https://example.com/search?q=why", firstLink("Try https://example.com/search?q=why?"))
+        assertEquals("https://example.com/a", firstLink("https://example.com/a. Then https://example.com/b"))
+    }
+
+    @Test
+    fun disconnectingTellsWhetherARequestWasOutstanding() {
+        val pending = PendingLinks()
+        assertFalse(pending.clear())
+        pending.begin()
+        assertTrue(pending.clear())
+        assertFalse(pending.clear())
+    }
+
+    @Test
+    fun onlyAPcOnTwoPointSevenOrNewerUnderstandsTheRemote() {
+        assertFalse(pcUnderstandsRemote("2.6.9"))
+        assertFalse(pcUnderstandsRemote("2.6.0"))
+        assertFalse(pcUnderstandsRemote("1.9.9"))
+        assertTrue(pcUnderstandsRemote("2.7.0"))
+        assertTrue(pcUnderstandsRemote("2.7.3"))
+        assertTrue(pcUnderstandsRemote("2.10.0"))
+        assertTrue(pcUnderstandsRemote("3.0.0"))
+    }
+
+    @Test
+    fun aDevelopmentOrUnreadableVersionCountsAsNewEnough() {
+        assertTrue(pcUnderstandsRemote("0.0.0"))
+        assertTrue(pcUnderstandsRemote(""))
+        assertTrue(pcUnderstandsRemote(null))
+        assertTrue(pcUnderstandsRemote("dev"))
+        assertTrue(pcUnderstandsRemote("2.7"))
+        assertTrue(pcUnderstandsRemote("2.7.0-beta"))
+    }
 }

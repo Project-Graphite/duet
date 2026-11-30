@@ -171,6 +171,8 @@ namespace Duet
                 if (step.Key == 1) InputBindings.Add(new KeyBinding(command, Key.OemPlus, ModifierKeys.Control | ModifierKeys.Shift));
             }
             Design.InterfaceSizeChanged += LimitSize;
+            LocationChanged += (s, e) => LimitSize();
+            DpiChanged += (s, e) => LimitSize(e.NewDpi);
             Find<Button>("SearchButton").ToolTip = Design.Tip("Search and commands", "Ctrl+K");
             Find<Button>("SearchButton").Click += (s, e) => palette.Open();
             Find<Button>("NoticeButton").Click += (s, e) => Open(about);
@@ -202,10 +204,21 @@ namespace Duet
 
         T Find<T>(string name) where T : class => root.FindName(name) as T;
 
-        void LimitSize()
+        void LimitSize() => LimitSize(VisualTreeHelper.GetDpi(this));
+
+        void LimitSize(DpiScale dpi)
         {
-            MinWidth = Math.Min(560 * Design.Zoom.ScaleX, SystemParameters.WorkArea.Width);
-            MinHeight = Math.Min(480 * Design.Zoom.ScaleX, SystemParameters.WorkArea.Height);
+            var handle = new WindowInteropHelper(this).Handle;
+            var width = SystemParameters.WorkArea.Width;
+            var height = SystemParameters.WorkArea.Height;
+            if (handle != IntPtr.Zero)
+            {
+                var working = System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+                width = working.Width / dpi.DpiScaleX;
+                height = working.Height / dpi.DpiScaleY;
+            }
+            MinWidth = Math.Min(560 * Design.Zoom.ScaleX, width);
+            MinHeight = Math.Min(480 * Design.Zoom.ScaleX, height);
         }
 
         void StepInterfaceSize(int step)

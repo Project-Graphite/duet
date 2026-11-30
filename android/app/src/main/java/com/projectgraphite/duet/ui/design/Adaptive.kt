@@ -50,15 +50,15 @@ fun Beside(modifier: Modifier = Modifier, gap: Dp = Space.m, start: @Composable 
             val startPlaceable = first.measure(Constraints(maxWidth = total - endPlaceable.width - gapPx))
             val height = maxOf(startPlaceable.height, endPlaceable.height)
             layout(total, height) {
-                startPlaceable.place(0, (height - startPlaceable.height) / 2)
-                endPlaceable.place(total - endPlaceable.width, (height - endPlaceable.height) / 2)
+                startPlaceable.placeRelative(0, (height - startPlaceable.height) / 2)
+                endPlaceable.placeRelative(total - endPlaceable.width, (height - endPlaceable.height) / 2)
             }
         } else {
             val startPlaceable = first.measure(loose)
             val endPlaceable = last.measure(loose)
             layout(total, startPlaceable.height + gapPx / 2 + endPlaceable.height) {
-                startPlaceable.place(0, 0)
-                endPlaceable.place(total - endPlaceable.width, startPlaceable.height + gapPx / 2)
+                startPlaceable.placeRelative(0, 0)
+                endPlaceable.placeRelative(total - endPlaceable.width, startPlaceable.height + gapPx / 2)
             }
         }
     }

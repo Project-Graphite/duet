@@ -24,6 +24,7 @@ interface FeatureHost {
     val context: Context
     val preferences: AppPreferences
     val connectedPc: StateFlow<PairedPc?>
+    val connectedPcApp: StateFlow<String?>
     val connectedRoute: StateFlow<RouteKind?>
     val status: StateFlow<LinkStatus>
     val settings: SharedSettings

@@ -21,6 +21,9 @@ namespace Duet.E2E
         {
             public readonly ConcurrentQueue<string> Opened = new ConcurrentQueue<string>();
             public volatile bool Failing;
+            public volatile bool Interactive = true;
+
+            public bool DesktopInteractive => Interactive;
 
             public void Open(string url)
             {
@@ -107,6 +110,18 @@ namespace Duet.E2E
                 link.SetDesktopState(false, false);
             }
             Expect(linkOpener.Opened.Count == opened, "a locked PC to open nothing");
+
+            await Task.Delay(1100);
+            linkOpener.Interactive = false;
+            try
+            {
+                await ExpectOpenUrl(next++, "https://example.com/not-interactive", "locked");
+            }
+            finally
+            {
+                linkOpener.Interactive = true;
+            }
+            Expect(linkOpener.Opened.Count == opened, "a desktop that is not the interactive one, with the lock flag clear, to open nothing");
 
             await Task.Delay(1100);
             await ExpectOpenUrl(next++, "https://example.com/before-lock", null);

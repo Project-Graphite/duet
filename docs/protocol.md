@@ -1259,7 +1259,10 @@ no PC screen session.
 
 The PC opens a link only when all of this holds, checked in this order: the URL is text of at most
 2048 characters with no control characters, is absolute, uses `http` or `https` and has a host
-(otherwise `invalid`); the PC is unlocked (otherwise `locked`); and no other link was opened in the
-last second (otherwise `busy`). It opens the normalised absolute URI, never the raw text. `failed`
+(otherwise `invalid`); the PC is unlocked, meaning no lock was seen on this session and the
+desktop that receives input right now is the interactive one, and a PC that cannot read that
+desktop counts as locked (otherwise `locked`); and no link launch was attempted in the last second
+(otherwise `busy`). The limit is one launch attempt a second, so a launch that ends in `failed` also
+uses the second. It opens the normalised absolute URI, never the raw text. `failed`
 means Windows could not start a handler for the link. The PC writes neither the URL nor the key to
 its log.

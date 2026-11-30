@@ -18,7 +18,9 @@ private val LINK = Regex("""https?://[^\s<>"/?#]+[^\s<>"]*""", RegexOption.IGNOR
 private val CLOSERS = mapOf(')' to '(', ']' to '[', '}' to '{')
 
 fun firstLink(text: String?): String? {
-    var link = text?.let(LINK::find)?.value ?: return null
+    val source = text ?: return null
+    LINK.matchEntire(source.trim())?.let { return it.value }
+    var link = LINK.find(source)?.value ?: return null
     while (true) {
         val last = link.last()
         val opener = CLOSERS[last]
@@ -37,7 +39,7 @@ class PendingLinks {
 
     fun finish(request: Long): Boolean = pending.remove(request)
 
-    fun clear() = pending.clear()
+    fun clear(): Boolean = pending.isNotEmpty().also { pending.clear() }
 }
 
 fun OpenUrlResult.message(pcName: String): String = when {
@@ -46,4 +48,9 @@ fun OpenUrlResult.message(pcName: String): String = when {
     error == "busy" -> "Try again in a moment."
     error == "failed" -> "Your PC could not open the link."
     else -> "That link cannot be opened."
+}
+
+fun pcUnderstandsRemote(pcApp: String?): Boolean {
+    val parts = pcApp?.split('.')?.takeIf { it.size == 3 }?.map { it.toIntOrNull() ?: return true } ?: return true
+    return parts.all { it == 0 } || parts[0] > 2 || parts[0] == 2 && parts[1] >= 7
 }
