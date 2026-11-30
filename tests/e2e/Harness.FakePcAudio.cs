@@ -339,6 +339,37 @@ namespace Duet.E2E
             }
             screen.SetEnabled(false);
 
+            screen.SetEnabled(true);
+            await BothPcStates(null, null, "idle");
+            using (var video = await OpenPcCapture(50))
+            using (var audio = await OpenPcAudio(50))
+            {
+                var sink = pcScreenHost.Sink;
+                var before = sink.Events;
+                var gate = pcAudioHost.BlockDispose();
+                var probe = Task.Run(() =>
+                {
+                    Expect(gate.Entered.Wait(5000), "the audio capture stop to start");
+                    var ending = ReadUntilEnd(video);
+                    if (Task.WhenAny(ending, Task.Delay(1000)).GetAwaiter().GetResult() == ending) return Tuple.Create(ending.Result, false);
+                    WritePcFrame(video, Line(Json.Message("pointer", "action", "down", "button", "left", "x", 0.25, "y", 0.75)));
+                    Thread.Sleep(500);
+                    return Tuple.Create("not-ended", sink.Events != before);
+                }).ContinueWith(task =>
+                {
+                    gate.Release.Set();
+                    return task.Result;
+                });
+                screen.SetEnabled(false);
+                var (videoEnd, applied) = await probe;
+                Expect(videoEnd == "disabled" && !applied && !sink.Held,
+                    "the PC screen to end and refuse input before the PC audio capture has finished stopping (got end=" + videoEnd + ", input applied=" + applied + ")");
+                Expect(await ReadUntilEnd(audio) == "disabled", "PC audio to end with disabled");
+                var (screenStopped, audioStopped) = await BothPcStates(50, 50, "idle");
+                Expect(screenStopped.Str("error") == "disabled" && audioStopped.Str("error") == "disabled" && !pcScreenHost.IndicatorVisible && pcScreenHost.Capture.Disposed && pcAudioHost.Capture.Disposed,
+                    "both stops to be reported and both captures closed");
+            }
+
             await CheckPcAudioAway();
         }
 
@@ -430,14 +461,21 @@ namespace Duet.E2E
                 paused = false;
                 await Until("the PC to resume discovery on Away", () => relay.LastHeard > DateTime.UtcNow.AddSeconds(-5), 8);
                 relay.Announce(fake.AnnounceAs(FakePhone.Id, "Fake phone", "Fake"));
-                var (local, _) = await fake.AcceptHelloAsync(10);
+                await Task.Delay(2500);
+                Expect(link.OverAway && link.IsConnected && away.EndReason == null && screen.Active && screen.AudioState == StreamState.On,
+                    "Away to keep PC screen and PC audio running while their pipes are open even though Wi-Fi is back");
+                fakeSession.Write(PcAudioRequest(2, false));
+                fakeSession.Write(PcRequest(1, false));
+                var awayEnds = await Task.WhenAll(ReadUntilEnd(pcScreenPipe.Item2), ReadUntilEnd(audioPipe));
+                var accepting = fake.AcceptHelloAsync(15);
+                while (await Task.WhenAny(accepting, Task.Delay(500)) != accepting) relay.Announce(fake.AnnounceAs(FakePhone.Id, "Fake phone", "Fake"));
+                var (local, _) = await accepting;
                 fakeSession = local;
                 local.Write(FakePhone.Welcome);
                 await Until("move back to Wi-Fi closes Away session", () => link.IsConnected && !link.OverAway && away.EndReason != null, 8);
-                var awayEnds = await Task.WhenAll(ReadUntilEnd(pcScreenPipe.Item2), ReadUntilEnd(audioPipe));
-                Expect(awayEnds[0] == "connection-lost" && awayEnds[1] == "connection-lost" &&
+                Expect(awayEnds[0] == "stopped-on-pc" && awayEnds[1] == "stopped-on-pc" &&
                     pcAudioHost.Capture.Disposed && screen.AudioState == StreamState.Idle && screen.State == StreamState.Idle,
-                    "moving from Away back to Wi-Fi closes both PC screen and PC audio pipes cleanly");
+                    "moving from Away back to Wi-Fi waits until PC screen and PC audio have been stopped");
             }
             finally
             {
@@ -526,6 +564,9 @@ namespace Duet.E2E
             public bool LastAac;
             public int LastBitrate;
             public FakeAudioCapture Capture;
+            public volatile DisposeGate Gate;
+
+            public DisposeGate BlockDispose() => Gate = new DisposeGate();
 
             public IDisposable Start(bool aac, int bitrate, Action<PacketFlags, long, byte[]> packet, Action<string> ended)
             {
@@ -534,7 +575,7 @@ namespace Duet.E2E
                 LastBitrate = bitrate;
                 var inner = synthetic.Start(aac, bitrate, packet, ended);
                 if (inner == null) return null;
-                return Capture = new FakeAudioCapture(inner, ended);
+                return Capture = new FakeAudioCapture(inner, ended, () => Gate);
             }
         }
 
@@ -542,21 +583,35 @@ namespace Duet.E2E
         {
             readonly IDisposable inner;
             readonly Action<string> ended;
+            readonly Func<DisposeGate> gate;
             public volatile bool Disposed;
 
-            public FakeAudioCapture(IDisposable inner, Action<string> ended)
+            public FakeAudioCapture(IDisposable inner, Action<string> ended, Func<DisposeGate> gate)
             {
                 this.inner = inner;
                 this.ended = ended;
+                this.gate = gate;
             }
 
             public void LoseCapture() => ended("capture-lost");
 
             public void Dispose()
             {
+                var blocking = gate();
+                if (blocking != null)
+                {
+                    blocking.Entered.Set();
+                    blocking.Release.Wait(10000);
+                }
                 Disposed = true;
                 inner.Dispose();
             }
+        }
+
+        sealed class DisposeGate
+        {
+            public readonly ManualResetEventSlim Entered = new ManualResetEventSlim();
+            public readonly ManualResetEventSlim Release = new ManualResetEventSlim();
         }
     }
 }

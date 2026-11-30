@@ -190,6 +190,8 @@ namespace Duet
             }
         }
 
+        public static FileStream OpenShared(string path) => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
         public static void Clear(string phoneId)
         {
             lock (Gate)

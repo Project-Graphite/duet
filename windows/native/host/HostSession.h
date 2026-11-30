@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -17,6 +18,7 @@ class VideoSink {
 public:
     virtual ~VideoSink() = default;
     virtual int Packet(uint8_t flags, int64_t pts, const uint8_t* data, int32_t size) = 0;
+    virtual void Withheld() = 0;
     virtual void Ended(uint8_t reason) = 0;
 };
 
@@ -35,26 +37,44 @@ public:
 
 class VideoWriter final : public VideoSink {
 public:
-    explicit VideoWriter(HANDLE pipe) : pipe_(pipe) {}
+    VideoWriter(HANDLE pipe, std::function<void(bool)> delivering) : pipe_(pipe), delivering_(std::move(delivering)) {}
 
     int Packet(uint8_t flags, int64_t pts, const uint8_t* data, int32_t size) override
     {
         std::lock_guard lock(gate_);
-        if (!ended_ && (size < 1 || !Frame(pipe_, flags, pts, data, static_cast<uint32_t>(size)))) failed_ = true;
+        if (ended_) return 0;
+        if (size < 1 || !Frame(pipe_, flags, pts, data, static_cast<uint32_t>(size))) failed_ = true;
+        else if ((flags & ~PacketKeyFrame) == 0) Deliver(true);
         return 0;
+    }
+
+    void Withheld() override
+    {
+        std::lock_guard lock(gate_);
+        Deliver(false);
     }
 
     void Ended(uint8_t reason) override
     {
         std::lock_guard lock(gate_);
         if (ended_.exchange(true)) return;
+        Deliver(false);
         Frame(pipe_, PacketEnd, 0, &reason, 1);
     }
 
     bool Alive() const { return !ended_ && !failed_; }
 
 private:
+    void Deliver(bool on)
+    {
+        if (shown_ == on) return;
+        shown_ = on;
+        delivering_(on);
+    }
+
     HANDLE pipe_;
+    std::function<void(bool)> delivering_;
+    bool shown_ = false;
     std::mutex gate_;
     std::atomic<bool> ended_{false}, failed_{false};
 };
@@ -133,7 +153,7 @@ bool RunDesktopSession(const SessionPaths& where, DesktopBackend& backend, Verif
     const auto waiting = [&] { return keepRunning() && GetTickCount64() < expires; };
     if (!Connect(commands.get(), waiting) || !Connect(video.get(), waiting)) return false;
 
-    VideoWriter writer(video.get());
+    VideoWriter writer(video.get(), streaming);
     const auto alive = [&] { return keepRunning() && writer.Alive(); };
     uint8_t type = 0;
     std::vector<uint8_t> payload;
@@ -148,12 +168,10 @@ bool RunDesktopSession(const SessionPaths& where, DesktopBackend& backend, Verif
         writer.Ended(EndUnavailable);
         return false;
     }
-    streaming(true);
     bool valid = true;
     while (valid && ReadCommand(commands.get(), type, payload, alive)) valid = Apply(backend, type, payload);
-    streaming(false);
-    backend.Stop();
     writer.Ended(keepRunning() ? EndUnavailable : EndSessionChanged);
+    backend.Stop();
     return true;
 }
 

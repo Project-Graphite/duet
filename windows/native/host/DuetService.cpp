@@ -287,10 +287,12 @@ bool Install()
 
 bool Uninstall()
 {
-    bool done = Disable();
+    const bool disabled = Disable();
+    bool done = disabled;
     const auto manager = OpenManager();
     if (const auto service = manager ? OpenOwnService(manager.get()) : ServiceHandle())
         done = DeleteService(service.get()) && done;
+    if (!disabled) return false;
     const auto removed = RegDeleteKeyW(HKEY_LOCAL_MACHINE, SettingsKey);
     return (removed == ERROR_SUCCESS || removed == ERROR_FILE_NOT_FOUND) && done;
 }

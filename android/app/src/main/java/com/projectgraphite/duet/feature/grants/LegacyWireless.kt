@@ -11,7 +11,7 @@ class LegacyWireless(private val owner: WirelessDebuggingController) {
     @Volatile private var offLater: Job? = null
 
     suspend fun enable(pcId: String, sessionEpoch: Int, scope: CoroutineScope): Int? {
-        val ready = owner.enable(HOLDER, pcId, sessionEpoch, onWifi = true, scope) as? WirelessResult.Ready ?: return null
+        val ready = owner.enable(HOLDER, pcId, sessionEpoch, onWifi = true, scope, wifiFlagOnly = true) as? WirelessResult.Ready ?: return null
         synchronized(this) {
             offLater?.cancel()
             offLater = scope.launch {

@@ -121,7 +121,7 @@ namespace Duet
 
         public static string ReadText(string path, bool known)
         {
-            using (var file = File.OpenRead(path))
+            using (var file = DiskCache.OpenShared(path))
             {
                 var bytes = new byte[(int)Math.Min(file.Length, TextLimit)];
                 for (var offset = 0; offset < bytes.Length;)
@@ -150,7 +150,7 @@ namespace Duet
         public static async Task<List<ImageSource>> ReadPdf(string path, CancellationToken stop)
         {
             var pages = new List<ImageSource>();
-            using (var file = File.OpenRead(path))
+            using (var file = DiskCache.OpenShared(path))
             using (var random = file.AsRandomAccessStream())
             {
                 var document = await PdfDocument.LoadFromStreamAsync(random).AsTask(stop).ConfigureAwait(false);

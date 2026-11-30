@@ -465,7 +465,7 @@ namespace Duet
 
         bool CanMoveTo(RouteKind kind) =>
             (nextSession == null || kind == RouteKind.WiFi && nextSession.Route.Kind == RouteKind.Bluetooth)
-            && (OverAway && kind != RouteKind.Away && (State == LinkState.Connected || State == LinkState.Connecting)
+            && (OverAway && kind != RouteKind.Away && (State == LinkState.Connected || State == LinkState.Connecting) && !AwayPipesRunning
                 || OverBluetooth && kind == RouteKind.WiFi && Settings.ConnectOver == ConnectOver.Auto
                 && State == LinkState.Connected && !RouteHeld && DateTime.UtcNow >= noMoveBefore);
 

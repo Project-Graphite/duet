@@ -187,13 +187,13 @@ namespace Duet
                 }
                 var preface = AwayPreface.Parse(bytes);
                 if (preface == null || !authentic(preface)) return;
-                Release(client, source);
                 if (!preface.WithinClock(DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
                 {
                     LogClock();
                     return;
                 }
                 handoff = admit(this, preface);
+                Release(client, source);
                 if (handoff == null) return;
                 Trust(source);
                 transport.WriteTimeout = 4000;

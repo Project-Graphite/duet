@@ -56,6 +56,8 @@ namespace Duet.E2E
             [DllImport("DuetHostTest.dll")]
             public static extern void DuetHostTestSwitch(IntPtr host);
             [DllImport("DuetHostTest.dll")]
+            public static extern void DuetHostTestHold(IntPtr host, int holding);
+            [DllImport("DuetHostTest.dll")]
             public static extern void DuetHostTestClear(IntPtr host);
             [DllImport("DuetHostTest.dll")]
             public static extern int DuetHostTestLaunched(IntPtr host);
@@ -411,7 +413,20 @@ namespace Duet.E2E
             await Send(first.Control, 2);
             await Task.Delay(300);
             Expect(Occurrences(HostTest.Record(lockHost), "sas") == 0, "Ctrl+Alt+Del before the helper streams to do nothing");
+            HostTest.DuetHostTestHold(lockHost, 1);
             await StartRaw(first, 1);
+            await Send(first.Control, 2);
+            await Task.Delay(300);
+            Expect(Occurrences(HostTest.Record(lockHost), "sas") == 0, "Ctrl+Alt+Del before the first picture has been delivered to do nothing");
+            HostTest.DuetHostTestHold(lockHost, 0);
+            await Task.Delay(300);
+            HostTest.DuetHostTestHold(lockHost, 1);
+            await Task.Delay(300);
+            await Send(first.Control, 2);
+            await Task.Delay(300);
+            Expect(Occurrences(HostTest.Record(lockHost), "sas") == 0, "Ctrl+Alt+Del to do nothing while the picture is withheld again");
+            HostTest.DuetHostTestHold(lockHost, 0);
+            await Task.Delay(300);
             await Send(first.Control, 2);
             await Until("Ctrl+Alt+Del once the helper streams", () => Occurrences(HostTest.Record(lockHost), "sas") == 1, 5);
             var clock = System.Diagnostics.Stopwatch.StartNew();

@@ -110,7 +110,15 @@ namespace Duet
             }
         }
 
-        public void Dispose() => Stream.Dispose();
+        Action closed;
+
+        public void OnClosed(Action action) => closed = action;
+
+        public void Dispose()
+        {
+            Stream.Dispose();
+            Interlocked.Exchange(ref closed, null)?.Invoke();
+        }
 
         public static byte[] SHA256Hash(byte[] data)
         {

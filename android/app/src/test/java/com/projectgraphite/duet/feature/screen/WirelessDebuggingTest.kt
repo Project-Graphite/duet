@@ -523,6 +523,71 @@ class WirelessDebuggingTest {
         assertNull(store.load())
     }
 
+    private suspend fun CoroutineScope.migration(controller: WirelessDebuggingController): WirelessResult =
+        controller.enable("migration", "pc-1", controller.currentEpoch, true, this, wifiFlagOnly = true)
+
+    @Test
+    fun migrationAloneChangesOnlyTheWifiFlagAndRestoresIt() = runBlocking {
+        val settings = FakeGlobalSettings(0, 0, 0)
+        val store = MemorySnapshotStore()
+        val controller = controller(settings, store)
+        controller.sessionConnected("pc-1", RouteKind.WiFi, this)
+        assertEquals(WirelessResult.Ready(37123), migration(controller))
+        assertEquals(listOf(wifi to 1), settings.writes)
+        assertEquals(0, settings.getInt(dev, -1))
+        assertEquals(0, settings.getInt(adb, -1))
+
+        controller.release("migration")
+        assertEquals(listOf(wifi to 1, wifi to 0), settings.writes)
+        assertEquals(0, settings.getInt(wifi, -1))
+        assertNull(store.load())
+    }
+
+    @Test
+    fun migrationLeavesAnotherSettingTheUserSwitchedOnDuringItAlone() = runBlocking {
+        val settings = FakeGlobalSettings(0, 0, 0)
+        val store = MemorySnapshotStore()
+        val controller = controller(settings, store)
+        controller.sessionConnected("pc-1", RouteKind.WiFi, this)
+        assertEquals(WirelessResult.Ready(37123), migration(controller))
+        settings.values[dev] = 1
+
+        controller.release("migration")
+        assertEquals(1, settings.getInt(dev, -1))
+        assertEquals(0, settings.getInt(wifi, -1))
+        assertNull(store.load())
+    }
+
+    @Test
+    fun migrationAndMirrorRestoreEverythingToTheOriginalValuesInEveryOrder() = runBlocking {
+        for (migrationFirst in listOf(true, false)) {
+            for (releaseMigrationFirst in listOf(true, false)) {
+                val settings = FakeGlobalSettings(0, 1, 0)
+                val store = MemorySnapshotStore()
+                val controller = controller(settings, store)
+                controller.sessionConnected("pc-1", RouteKind.WiFi, this)
+                if (migrationFirst) {
+                    assertEquals(WirelessResult.Ready(37123), migration(controller))
+                    assertEquals(WirelessResult.Ready(37123), controller.enable("mirror", "pc-1", controller.currentEpoch, true, this))
+                } else {
+                    assertEquals(WirelessResult.Ready(37123), controller.enable("mirror", "pc-1", controller.currentEpoch, true, this))
+                    assertEquals(WirelessResult.Ready(37123), migration(controller))
+                }
+                val label = "migrationFirst=$migrationFirst releaseMigrationFirst=$releaseMigrationFirst"
+                assertEquals(label, WirelessSnapshot(0, 1, 0), store.load())
+                assertEquals(label, 1, settings.getInt(dev, -1))
+
+                controller.release(if (releaseMigrationFirst) "migration" else "mirror")
+                assertNotNull(label, store.load())
+                controller.release(if (releaseMigrationFirst) "mirror" else "migration")
+                assertEquals(label, 0, settings.getInt(dev, -1))
+                assertEquals(label, 1, settings.getInt(adb, -1))
+                assertEquals(label, 0, settings.getInt(wifi, -1))
+                assertNull(label, store.load())
+            }
+        }
+    }
+
     @Test
     fun releasingAHolderThatIsNotHeldChangesNothing() = runBlocking {
         val settings = FakeGlobalSettings(0, 0, 0)

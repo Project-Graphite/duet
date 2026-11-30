@@ -277,8 +277,9 @@ namespace Duet
             if (session == null || current != session) return;
             current = null;
             desktopWatch.Stop();
+            session.Revoke(reason);
             audio.Stop(reason);
-            session.Stop(reason);
+            session.Release();
             if (!Enabled) monitors = new PcScreenMonitor[0];
             else if (reason == "monitor-lost") monitors = host.Monitors();
             State = StreamState.Idle;
@@ -373,7 +374,7 @@ namespace Duet
                 }
             }
 
-            public void Stop(string reason)
+            public void Revoke(string reason)
             {
                 lock (gate)
                 {
@@ -381,6 +382,10 @@ namespace Duet
                     input.Release();
                     Stream.Close(reason ?? "stopped-on-pc");
                 }
+            }
+
+            public void Release()
+            {
                 capture?.Dispose();
                 Indicator?.Dispose();
             }

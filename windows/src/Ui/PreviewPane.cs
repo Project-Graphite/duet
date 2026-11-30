@@ -37,6 +37,7 @@ namespace Duet
         public PreviewPane(PhoneLink link, Grid split, FrameworkElement list, Action restoreFocus, FrameworkElement actions = null, Panel bar = null)
         {
             this.link = link;
+            link.Forgotten += Close;
             this.split = split;
             this.list = list;
             this.restoreFocus = restoreFocus;

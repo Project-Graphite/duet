@@ -40,7 +40,9 @@ With `link.away` on, the PC listens on TCP 47824 on all interfaces. The phone di
 endpoint, sends the preface and waits for acceptance. The phone then splices the socket to its local
 TLS server on loopback. The PC starts TLS as the client with the existing pinned phone certificate.
 The route preference is Wi-Fi, Bluetooth, then Away. While connected over Away, the PC keeps looking
-for local routes and switches after a local `welcome`. The phone tries the saved endpoints in their
+for local routes and switches after a local `welcome`, but not while a transfer or stream is open over
+an Away pipe; it switches once none is. Disconnect, forgetting the phone, turning Away off and a lost Away link still end them.
+The phone tries the saved endpoints in their
 advertised order. It retries when it has no session, subject to the disconnect rules below.
 
 The phone sends precisely 93 bytes before TLS:
@@ -64,7 +66,10 @@ its UI thread against the paired phone's key. It admits at most 64 unfinished pr
 at most two per source address (an IPv6 source is one address per /64). A source that sent 20
 connections in a minute that failed the preface is refused until the minute passes. Connections that
 passed the preface are not counted, and a source that passed one in the last 10 minutes is not
-refused for failures. The PC keeps at most 4096 sources in each table.
+refused for failures. The PC keeps at most 4096 sources in each table. A connection keeps its
+unfinished-preface slot until the PC has decided on it. The PC records a nonce only for a preface
+that it will act on (a control connection it expects now, or an unclaimed pipe it is waiting for), keeps
+at most 4096 nonces for five minutes each, and refuses further prefaces while that table is full.
 The PC sends the endpoints after every `welcome` and whenever the list changes:
 
 ```json
@@ -74,8 +79,11 @@ The PC sends the endpoints after every `welcome` and whenever the list changes:
 The order is the PC's custom address if set, the router's public external IPv4 address and mapped
 port, then the PC's global non-temporary IPv6 addresses with port 47824. The PC uses Windows UPnP to
 map external TCP 47824 or a free external port to TCP 47824 on the PC. It refreshes the mapping while
-Away is on. When Away is off, when Duet exits, and at start-up, it removes every TCP mapping described "Duet" that
-points at one of the PC's addresses, so a crash cannot leave a forward behind. The phone saves the list per paired
+Away is on and records the mapping it made (external port, the PC address and the port it points at)
+in `away-mapping.json` in Duet's data folder. When the PC's address changes, when Away is off, when
+Duet exits, and at start-up, it removes every TCP mapping described "Duet" that points at one of the
+PC's current addresses and the recorded mapping, so a crash or a new address cannot leave a forward
+behind. The record is kept until the router has removed that mapping or no longer has it. The phone saves the list per paired
 PC. Away off, or `Connect over` set to Wi-Fi or Bluetooth only, closes the listener and publishes an empty list. If the home address changes while the
 phone is away, it learns the new address the next time it connects at home.
 
@@ -880,7 +888,9 @@ pipe client's token and require the caller to be the console session's user:
   (4 bytes, little endian) and a random 32 digit hex nonce. The helper runs as SYSTEM in the console
   session. The pipe then stays open for the whole view; byte `2` asks for Ctrl+Alt+Del (`SendSAS`),
   at most once a second (across connections) and only while the helper is streaming, which it
-  signals through an event only the service and the helper can open. Closing the pipe, a change of the console
+  signals through an event only the service and the helper can open. The helper raises the event
+  when a picture has been written to the video pipe, and lowers it when the video ends or when no
+  picture can be sent because the desktop has no notice. Closing the pipe, a change of the console
   session, switching the feature off or stopping the service ends the helper.
 - `DuetDesktopHost.exe`, started by the service from its own install directory with the fixed
   arguments `--desktop <nonce>`, serves two pipes named `ProjectGraphite.Duet.Desktop.<session>.<nonce>`
@@ -909,7 +919,8 @@ drawn without control and invisible formatting characters.
 The service sets `SoftwareSASGeneration` in `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`
 (1, or 3 if it was 2) only if Ctrl+Alt+Del from a service is not already allowed, records what it
 changed under `HKLM\SOFTWARE\ProjectGraphite\Duet`, and `--disable` and uninstall restore the old
-value only if nothing else changed it since.
+value only if nothing else changed it since. Uninstall deletes the records only when the old value
+was restored (or needed no restore); otherwise it keeps them and reports failure.
 
 ## PC audio stream
 
@@ -1039,7 +1050,7 @@ Duet 1.0 and 1.1 streamed through wireless debugging and gave the phone app
    `{"t":"enableWirelessDebugging"}` and waits up to 15 seconds for an `adb` message.
 3. Unless `legacyWireless` is true when the message arrives and the session is not over Bluetooth,
    the phone answers `{"t":"adb","tlsPort":null}` at once. Otherwise it switches wireless debugging
-   on if it is off, looks for its own
+   on if it is off (only that setting, never Developer options or USB debugging), looks for its own
    `_adb-tls-connect._tcp` service on one of its own IPv4 addresses for up to 10 seconds, and
    answers `{"t":"adb","tlsPort":37411}` with the port, or `null` when it found none.
 4. With a port, the PC runs `adb connect <address>:<port>` against the session's address. When adb
@@ -1110,7 +1121,7 @@ unlock; questions open the app instead.
 When `screen.method` is `"scrcpy"` (allowed only on a Wi-Fi session while the phone holds `WRITE_SECURE_SETTINGS`), "Show screen" on either device mirrors and controls the phone with the bundled scrcpy over Android's wireless debugging instead of Duet's screen stream and accessibility service ("Safe for banking apps" does not limit it):
 
 1. The PC sends `{"t":"screenState","state":"connecting"}` and `{"t":"wirelessDebugging","on":true,"id":"<new id>"}` on the paired PC's authenticated Wi-Fi session.
-2. Only while that authenticated session is active, the phone checks `WRITE_SECURE_SETTINGS` and that the session runs over Wi-Fi. It persists the current values of `Settings.Global.DEVELOPMENT_SETTINGS_ENABLED`, `ADB_ENABLED` and `adb_wifi_enabled` before changing any of them, turns on what is off, waits up to 10 seconds for its own `_adb-tls-connect._tcp` service on a local IPv4 address, and answers `{"t":"wirelessDebuggingState","id":"<the request id>","on":true,"port":37123}` or `{"t":"wirelessDebuggingState","id":"<the request id>","on":false,"error":"<reason>"}` with `needs-extras`, `needs-wifi`, `network-not-allowed` (the phone also shows the instruction to allow wireless debugging on this Wi-Fi network once) or `unavailable`. The phone changes nothing until it has durably stored the original values, and ties the work to the session that asked: if that session is replaced first, the request is dropped and nothing is answered. On any failure it restores the three settings immediately, and it keeps the stored values until it has read all three back as restored (it tries again at the next start-up, link start or connection). After `network-not-allowed` it keeps the stored values for 10 minutes and undoes a late approval of Android's dialog. A setting that was on before and that the user switched off during the mirror stays off. The older `enableWirelessDebugging` migration uses the same stored values, so the two never record each other's temporary changes.
+2. Only while that authenticated session is active, the phone checks `WRITE_SECURE_SETTINGS` and that the session runs over Wi-Fi. It persists the current values of `Settings.Global.DEVELOPMENT_SETTINGS_ENABLED`, `ADB_ENABLED` and `adb_wifi_enabled` before changing any of them, turns on what is off, waits up to 10 seconds for its own `_adb-tls-connect._tcp` service on a local IPv4 address, and answers `{"t":"wirelessDebuggingState","id":"<the request id>","on":true,"port":37123}` or `{"t":"wirelessDebuggingState","id":"<the request id>","on":false,"error":"<reason>"}` with `needs-extras`, `needs-wifi`, `network-not-allowed` (the phone also shows the instruction to allow wireless debugging on this Wi-Fi network once) or `unavailable`. The phone changes nothing until it has durably stored the original values, and ties the work to the session that asked: if that session is replaced first, the request is dropped and nothing is answered. On any failure it restores the three settings immediately, and it keeps the stored values until it has read all three back as restored (it tries again at the next start-up, link start or connection). After `network-not-allowed` it keeps the stored values for 10 minutes and undoes a late approval of Android's dialog. A setting that was on before and that the user switched off during the mirror stays off. The older `enableWirelessDebugging` migration uses the same stored values and changes only `adb_wifi_enabled`: it records and restores only that setting, and a setting the mirror records later is read at that time, so the two never record each other's temporary changes.
 3. The PC runs its bundled `adb connect <phone address>:<port>` (on adb server port 5038, with `ADB_SERVER_SOCKET` removed, `ADB` set to the bundled adb for scrcpy and `ADB_MDNS_AUTO_CONNECT=none`) and checks authorisation. If adb reports the PC is not authorised, the PC disconnects, sends `{"t":"wirelessDebugging","on":false,"id":"<the request id>"}`, reports `screenState` `idle` with `error` `not-authorised`, and tells its user "Connect the USB cable once to allow this PC".
 4. Otherwise the PC launches its bundled scrcpy against that serial with the USB mirroring options plus `--max-size` (omitted for `native`), `--max-fps` and `--video-bit-rate` from `screen.size`, `screen.fps` and `screen.quality`, and sends `{"t":"screenState","state":"on","via":"scrcpy"}`. Both apps show "Showing with scrcpy" with Stop.
 5. When the scrcpy window closes, on Stop, on disconnect, on PC lock or sleep when `link.stopOnLock` is on, or on exit, the PC kills scrcpy if running, runs `adb disconnect <serial>`, sends `{"t":"wirelessDebugging","on":false,"id":"<the request id>"}`, and sends `screenState` `idle`. The phone restores `adb_wifi_enabled`, `ADB_ENABLED` and `DEVELOPMENT_SETTINGS_ENABLED` to their remembered values and clears the saved snapshot.

@@ -473,7 +473,10 @@ private:
     {
         RealDesktop* const desktop = active_;
         if (desktop == nullptr) return 1;
-        if (!desktop->Permitted()) return 1;
+        if (!desktop->Permitted()) {
+            desktop->sink_->Withheld();
+            return 1;
+        }
         return desktop->sink_->Packet(flags, pts, data, size);
     }
 

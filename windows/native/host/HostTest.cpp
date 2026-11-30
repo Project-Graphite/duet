@@ -42,10 +42,7 @@ public:
     void SwitchDesktop();
 
 private:
-    void Emit(uint8_t flags, const uint8_t* data, int32_t size)
-    {
-        sink_->Packet(flags, pts_, data, size);
-    }
+    void Emit(uint8_t flags, const uint8_t* data, int32_t size);
 
     void Restart()
     {
@@ -173,6 +170,7 @@ public:
     std::atomic<bool> enabled_{true};
     std::atomic<DWORD> console_{0};
     std::atomic<int> launched_{0};
+    std::atomic<bool> holding_{false};
     std::atomic<int> pointers_{0};
 
 private:
@@ -209,6 +207,12 @@ std::wstring Fixed(const wchar_t* format, ...)
     vswprintf_s(line, format, arguments);
     va_end(arguments);
     return line;
+}
+
+void TestDesktop::Emit(uint8_t flags, const uint8_t* data, int32_t size)
+{
+    if (host_.holding_) sink_->Withheld();
+    else sink_->Packet(flags, pts_, data, size);
 }
 
 bool TestDesktop::Start(const StartData& start, VideoSink& sink)
@@ -318,6 +322,8 @@ DUET_HOST_TEST void DuetHostTestDesktop(void* host, const wchar_t* name, int not
 {
     static_cast<TestHost*>(host)->SetDesktop(name, noticeShown != 0);
 }
+
+DUET_HOST_TEST void DuetHostTestHold(void* host, int holding) { static_cast<TestHost*>(host)->holding_ = holding != 0; }
 
 DUET_HOST_TEST void DuetHostTestSwitch(void* host) { static_cast<TestHost*>(host)->Switch(); }
 

@@ -28,7 +28,11 @@ data class WirelessSnapshot(
     val developmentSettingsEnabled: Int,
     val adbEnabled: Int,
     val adbWifiEnabled: Int,
-)
+) {
+    companion object {
+        const val UNTOUCHED = -1
+    }
+}
 
 interface WirelessSnapshotStore {
     fun load(): WirelessSnapshot?
@@ -103,7 +107,7 @@ class WirelessDebuggingController(
         restoreIfNeeded()
     }
 
-    suspend fun enable(holder: String, pcId: String, sessionEpoch: Int, onWifi: Boolean, scope: CoroutineScope): WirelessResult {
+    suspend fun enable(holder: String, pcId: String, sessionEpoch: Int, onWifi: Boolean, scope: CoroutineScope, wifiFlagOnly: Boolean = false): WirelessResult {
         if (!hasGrant()) return WirelessResult.Failed("needs-extras")
         if (!onWifi) return WirelessResult.Failed("needs-wifi")
         if (!supported()) return WirelessResult.Failed("unavailable")
@@ -113,20 +117,20 @@ class WirelessDebuggingController(
             graceJob = null
             lateApprovalJob?.cancel()
             lateApprovalJob = null
-            if (store.load() == null && !store.save(
-                    WirelessSnapshot(
-                        settings.getInt(DEVELOPMENT_SETTINGS_ENABLED, 0),
-                        settings.getInt(ADB_ENABLED, 0),
-                        settings.getInt(ADB_WIFI_ENABLED, 0),
-                    ),
+            val keys = if (wifiFlagOnly) listOf(ADB_WIFI_ENABLED) else listOf(DEVELOPMENT_SETTINGS_ENABLED, ADB_ENABLED, ADB_WIFI_ENABLED)
+            val stored = store.load()
+            val recorded = (stored ?: WirelessSnapshot(WirelessSnapshot.UNTOUCHED, WirelessSnapshot.UNTOUCHED, WirelessSnapshot.UNTOUCHED)).let { snapshot ->
+                WirelessSnapshot(
+                    recordedValue(snapshot.developmentSettingsEnabled, DEVELOPMENT_SETTINGS_ENABLED, keys),
+                    recordedValue(snapshot.adbEnabled, ADB_ENABLED, keys),
+                    recordedValue(snapshot.adbWifiEnabled, ADB_WIFI_ENABLED, keys),
                 )
-            ) {
-                return WirelessResult.Failed("unavailable")
             }
+            if (recorded != stored && !store.save(recorded)) return WirelessResult.Failed("unavailable")
             val mine = ++attempts
             holders[holder] = mine
             ownerPcId = pcId
-            if (!turnOnLocked()) {
+            if (!keys.all(::ensureOn)) {
                 releaseLocked(holder)
                 return WirelessResult.Failed("unavailable")
             }
@@ -287,8 +291,8 @@ class WirelessDebuggingController(
         }
     }
 
-    private fun turnOnLocked(): Boolean =
-        ensureOn(DEVELOPMENT_SETTINGS_ENABLED) && ensureOn(ADB_ENABLED) && ensureOn(ADB_WIFI_ENABLED)
+    private fun recordedValue(recorded: Int, key: String, keys: List<String>) =
+        if (recorded == WirelessSnapshot.UNTOUCHED && key in keys) settings.getInt(key, 0) else recorded
 
     private fun ensureOn(key: String): Boolean =
         settings.getInt(key, 0) != 0 || settings.putInt(key, 1)

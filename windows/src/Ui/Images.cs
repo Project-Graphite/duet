@@ -29,7 +29,7 @@ namespace Duet
 
         public static Task<ImageSource> Decode(byte[] bytes, int width) => Task.Run(() => Load(new MemoryStream(bytes), width));
 
-        public static Task<ImageSource> Decode(string path, int width, bool preview = false) => Task.Run(() => Load(File.OpenRead(path), width, preview));
+        public static Task<ImageSource> Decode(string path, int width, bool preview = false) => Task.Run(() => Load(DiskCache.OpenShared(path), width, preview));
 
         static ushort? Query(BitmapMetadata metadata, string query)
         {

@@ -36,6 +36,86 @@ namespace Duet.E2E
             }
         }
 
+        sealed class FakeRouter : IRouter
+        {
+            public readonly List<RouterMapping> Mappings = new List<RouterMapping>();
+            public bool Fail;
+
+            public T Open<T>(Func<IRouterTable, T> action) => action(new Table(this));
+
+            public RouterMapping At(int port) => Mappings.SingleOrDefault(mapping => mapping.ExternalPort == port);
+
+            sealed class Table : IRouterTable
+            {
+                readonly FakeRouter router;
+                public Table(FakeRouter router) { this.router = router; }
+                public List<RouterMapping> List() => router.Mappings.ToList();
+                public void Enable(int externalPort) => router.At(externalPort).Enabled = true;
+
+                public RouterMapping Add(int externalPort, int internalPort, string client)
+                {
+                    var mapping = new RouterMapping { Protocol = "TCP", Description = "Duet", InternalClient = client, InternalPort = internalPort,
+                        ExternalPort = externalPort, Enabled = true, ExternalIPAddress = "203.0.113.7" };
+                    router.Mappings.Add(mapping);
+                    return mapping;
+                }
+
+                public void Remove(int externalPort)
+                {
+                    if (router.Fail) throw new IOException("router unreachable");
+                    router.Mappings.RemoveAll(mapping => mapping.ExternalPort == externalPort);
+                }
+            }
+        }
+
+        static void CheckAwayMapper()
+        {
+            var record = Path.Combine(Log.DataDir, "away-mapping-test.json");
+            File.Delete(record);
+            var router = new FakeRouter();
+            var address = "192.168.1.20";
+            var local = new[] { "192.168.1.20" };
+            Func<AwayPortMapper> open = () => new AwayPortMapper(router, () => address, () => local, record);
+            var other = new RouterMapping { Protocol = "TCP", Description = "Duet", InternalClient = "192.168.1.99", InternalPort = 47824, ExternalPort = 47824, Enabled = true };
+            router.Mappings.Add(other);
+            var mapper = open();
+            var endpoint = mapper.Refresh(47824);
+            Expect(endpoint != null && endpoint.Port == 49152 && router.At(49152)?.InternalClient == address && File.Exists(record),
+                "the mapper to create its own mapping next to another machine's and remember it");
+
+            address = "192.168.1.21";
+            local = new[] { "192.168.1.21" };
+            endpoint = mapper.Refresh(47824);
+            Expect(router.Mappings.All(mapping => mapping.InternalClient != "192.168.1.20") && router.At(49152)?.InternalClient == "192.168.1.21" && router.At(47824) == other && endpoint?.Port == 49152,
+                "a new LAN address to remove the old forward and leave another machine's mapping alone");
+
+            address = "192.168.1.22";
+            local = new[] { "192.168.1.22" };
+            router.Fail = true;
+            Expect(open().Refresh(47824) == null && router.At(49152)?.InternalClient == "192.168.1.21", "a failed removal after a restart to create nothing new and keep the old forward");
+            router.Fail = false;
+            Expect(open().Refresh(47824) != null && router.Mappings.All(mapping => mapping.InternalClient != "192.168.1.21") && router.Mappings.Count(mapping => mapping.InternalClient == "192.168.1.22") == 1,
+                "the next refresh after a restart to remove the remembered forward and map the new address");
+
+            address = "192.168.1.23";
+            local = new[] { "192.168.1.23" };
+            router.Fail = true;
+            mapper = open();
+            mapper.Remove();
+            Expect(File.Exists(record) && router.Mappings.Any(mapping => mapping.InternalClient == "192.168.1.22"), "a failed removal to keep the record");
+            router.Fail = false;
+            open().Remove();
+            Expect(!File.Exists(record) && router.Mappings.Count == 1 && router.At(47824) == other,
+                "Away off at start-up to remove the remembered forward even when that address is no longer this PC's, and nothing else");
+
+            router.Mappings.Clear();
+            router.Mappings.Add(other);
+            File.WriteAllText(record, Json.Write(new AwayMappingRecord { Client = "192.168.1.30", ExternalPort = 49200, InternalPort = 47824 }));
+            open().Remove();
+            Expect(!File.Exists(record) && router.Mappings.Count == 1, "a record for a mapping the router no longer has to be dropped");
+            File.Delete(record);
+        }
+
         static void AwayPrefaceVector()
         {
             var nonce = Enumerable.Range(0x10, 16).Select(value => (byte)value).ToArray();
@@ -164,6 +244,7 @@ namespace Duet.E2E
         async Task FakeAwayRoute()
         {
             AwayPrefaceVector();
+            CheckAwayMapper();
             if (fake == null) await FakePair();
             await Until("the mapping cleanup at start-up", () => Volatile.Read(ref awayMapper.Removals) > 0, 5);
             var previousConnectOver = link.Settings.ConnectOver;
@@ -211,6 +292,8 @@ namespace Duet.E2E
                 endpoint = link.AwayListenEndpoint;
                 await Until("the mapping to refresh after re-enabling Away", () => Volatile.Read(ref awayMapper.MappedPort) == endpoint.Port, 5);
 
+                var early = Guid.NewGuid().ToByteArray();
+                Expect(await PrefaceReply(endpoint, fake.AwayOpening(nonce: early)) == -1, "an Away control preface to be refused while Wi-Fi is connected");
                 fake.PauseWiFi();
                 paused = true;
                 fakeSession.Dispose();
@@ -219,7 +302,7 @@ namespace Duet.E2E
                 byte[] nonce;
                 for (var attempt = 0; ; attempt++)
                 {
-                    nonce = Guid.NewGuid().ToByteArray();
+                    nonce = attempt == 0 ? early : Guid.NewGuid().ToByteArray();
                     try
                     {
                         away = await fake.JoinAway(endpoint, fake.AwayOpening(nonce: nonce));
@@ -266,14 +349,20 @@ namespace Duet.E2E
                 paused = false;
                 await Until("the PC to continue local discovery on Away", () => relay.LastHeard > DateTime.UtcNow.AddSeconds(-5), 8);
                 relay.Announce(fake.AnnounceAs(FakePhone.Id, "Fake phone", "Fake"));
-                var (local, localHello) = await fake.AcceptHelloAsync(10);
-                fakeSession = local;
-                Expect(localHello.Str("pcId") == link.PcId && link.OverAway, "Away to stay active until the Wi-Fi welcome");
-                local.Write(FakePhone.Welcome);
-                await Until("Connected · Wi-Fi and the Away pipe closed", () => LinkText.State(link) == "Connected · Wi-Fi" && away.EndReason != null, 8);
-                await ExpectPcEnd(pcScreenPipe.Item2, 1, "connection-lost", false);
+                await Task.Delay(2500);
+                Expect(link.OverAway && link.IsConnected && away.EndReason == null && Of<PcScreenFeature>().Active,
+                    "Away to keep running while a PC screen pipe is open even though Wi-Fi is back");
+                fakeSession.Write(PcRequest(1, false));
+                await ExpectPcEnd(pcScreenPipe.Item2, 1, "stopped-on-pc", false);
                 pcScreenPipe.Item1.Dispose();
                 pcScreenPipe = null;
+                var accepting = fake.AcceptHelloAsync(15);
+                while (await Task.WhenAny(accepting, Task.Delay(500)) != accepting) relay.Announce(fake.AnnounceAs(FakePhone.Id, "Fake phone", "Fake"));
+                var (local, localHello) = await accepting;
+                fakeSession = local;
+                Expect(localHello.Str("pcId") == link.PcId && link.OverAway, "Away to stay active until the Wi-Fi welcome, once no pipe is running");
+                local.Write(FakePhone.Welcome);
+                await Until("Connected · Wi-Fi and the Away session closed", () => LinkText.State(link) == "Connected · Wi-Fi" && away.EndReason != null, 8);
 
                 var removals = Volatile.Read(ref awayMapper.Removals);
                 Expect(link.Away.Set(false) && link.AwayListenEndpoint == null && await PrefaceReply(endpoint, fake.AwayOpening()) == -1, "Away off to close the listener");

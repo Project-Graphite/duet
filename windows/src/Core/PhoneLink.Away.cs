@@ -28,7 +28,9 @@ namespace Duet
         readonly IPEndPoint awayBind;
         readonly Func<int, string[]> ipv6Endpoints;
         readonly Dictionary<string, AwayPipe> awayPipes = new Dictionary<string, AwayPipe>();
-        readonly Dictionary<string, long> awayNonces = new Dictionary<string, long>();
+        readonly Dictionary<TlsChannel, PhoneSession> runningAwayPipes = new Dictionary<TlsChannel, PhoneSession>();
+        readonly HashSet<string> awayNonces = new HashSet<string>();
+        readonly Queue<KeyValuePair<string, long>> awayNonceOrder = new Queue<KeyValuePair<string, long>>();
         bool AwayWanted => Settings.Away && Settings.ConnectOver == ConnectOver.Auto;
         volatile AwayListener awayListener;
         object awayOpening;
@@ -202,15 +204,11 @@ namespace Duet
             if (listener != awayListener || phone == null || string.IsNullOrEmpty(phone.Fingerprint) || State == LinkState.Pairing
                 || !(awayKey is byte[] key) || !preface.Matches(key)) return null;
             var now = Stopwatch.GetTimestamp();
-            foreach (var expired in awayNonces.Where(entry => entry.Value <= now - 300 * Stopwatch.Frequency).Select(entry => entry.Key).ToArray())
-                awayNonces.Remove(expired);
-            var nonce = preface.Nonce;
-            if (awayNonces.ContainsKey(nonce)) return null;
-            awayNonces.Add(nonce, now);
             if (preface.Kind == 1)
             {
                 if (!IsConnected || !OverAway || !awayPipes.TryGetValue(preface.Id, out var pipe) || pipe.Claimed
-                    || pipe.Source != session || pipe.Source.IsClosed || pipe.Transport.Task.IsCompleted || now >= pipe.Deadline) return null;
+                    || pipe.Source != session || pipe.Source.IsClosed || pipe.Transport.Task.IsCompleted || now >= pipe.Deadline
+                    || !RememberAwayNonce(preface.Nonce, now)) return null;
                 pipe.Claimed = true;
                 return transport =>
                 {
@@ -219,10 +217,19 @@ namespace Duet
                 };
             }
             if (session != null || connecting || awayOpening != null
-                || phone.Disconnected && DisconnectedHere != false) return null;
+                || phone.Disconnected && DisconnectedHere != false || !RememberAwayNonce(preface.Nonce, now)) return null;
             var attempt = awayOpening = new object();
             var epoch = linkEpoch;
             return transport => OpenAwayControl(transport, phone, epoch, attempt);
+        }
+
+        bool RememberAwayNonce(string nonce, long now)
+        {
+            while (awayNonceOrder.Count > 0 && awayNonceOrder.Peek().Value <= now - 300 * Stopwatch.Frequency)
+                awayNonces.Remove(awayNonceOrder.Dequeue().Key);
+            if (awayNonces.Count >= 4096 || !awayNonces.Add(nonce)) return false;
+            awayNonceOrder.Enqueue(new KeyValuePair<string, long>(nonce, now));
+            return true;
         }
 
         void OpenAwayControl(NetworkStream transport, PairedPhone phone, int epoch, object attempt)
@@ -291,7 +298,12 @@ namespace Duet
                     using (stop.Register(transport.Dispose))
                     {
                         var channel = AuthenticateAway(transport, fingerprint);
-                        if (session == source && !source.IsClosed) return channel;
+                        if (session == source && !source.IsClosed)
+                        {
+                            lock (runningAwayPipes) runningAwayPipes.Add(channel, source);
+                            channel.OnClosed(() => { lock (runningAwayPipes) runningAwayPipes.Remove(channel); });
+                            return channel;
+                        }
                         channel.Dispose();
                         throw new TransferRefused("disconnected");
                     }
@@ -311,8 +323,15 @@ namespace Duet
             }
         }
 
+        bool AwayPipesRunning
+        {
+            get { lock (runningAwayPipes) return runningAwayPipes.Count != 0; }
+        }
+
         void CloseAwayPipes(PhoneSession source)
         {
+            lock (runningAwayPipes)
+                foreach (var channel in runningAwayPipes.Where(entry => entry.Value == source).Select(entry => entry.Key).ToArray()) runningAwayPipes.Remove(channel);
             foreach (var pipe in awayPipes.Values.Where(pipe => pipe.Source == source))
                 pipe.Transport.TrySetException(new TransferRefused("disconnected"));
         }

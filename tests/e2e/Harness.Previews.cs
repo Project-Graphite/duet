@@ -160,6 +160,14 @@ namespace Duet.E2E
             }
             DiskCache.Clear(phone);
             Expect(!Directory.Exists(Path.GetDirectoryName(Path.GetDirectoryName(held))), "clearing again to remove the released file");
+            Directory.CreateDirectory(Path.GetDirectoryName(held));
+            File.WriteAllBytes(held, new byte[1]);
+            using (DiskCache.OpenShared(held))
+            {
+                DiskCache.Clear(phone);
+                Expect(!File.Exists(held), "clearing a phone to remove a cached file that a preview still has open");
+            }
+            DiskCache.Clear(phone);
         }
 
         async Task FakePreviews()
