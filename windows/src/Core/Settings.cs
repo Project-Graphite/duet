@@ -13,7 +13,14 @@ namespace Duet
         public bool Away;
         public string AwayAddress = "";
 
-        public static Settings Load() => Json.Load<Settings>(FilePath) ?? new Settings();
+        public static Settings Load()
+        {
+            var settings = Json.Load<Settings>(FilePath) ?? new Settings();
+            if (!File.Exists(FilePath) || !File.ReadAllText(FilePath).Contains("\"RelayUrl\"")) return settings;
+            settings.Away = false;
+            settings.Save();
+            return settings;
+        }
 
         public void Save() => Json.Save(FilePath, this);
     }

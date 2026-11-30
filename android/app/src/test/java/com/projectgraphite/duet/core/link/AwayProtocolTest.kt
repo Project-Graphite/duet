@@ -13,7 +13,7 @@ class AwayProtocolTest {
     @Test
     fun controlPrefaceMatchesTheSharedVector() {
         val hash = MessageDigest.getInstance("SHA-256").digest(ByteArray(32) { it.toByte() })
-        val packet = awayPreface(Base64.getEncoder().encodeToString(hash), null, 1700000000, ByteArray(16) { (it + 16).toByte() })
+        val packet = awayPreface(Base64.getEncoder().encodeToString(hash), null, "e895355ee46d7dab38abb070dbcc0f64bc5c8d1e3589e35ce47491c01139a344".chunked(2).map { it.toInt(16).toByte() }.toByteArray(), 1700000000, ByteArray(16) { (it + 16).toByte() })
         assertEquals(93, packet.size)
         assertEquals(
             "4455413100000000006553f100101112131415161718191a1b1c1d1e1fe895355ee46d7dab38abb070dbcc0f64bc5c8d1e3589e35ce47491c01139a344cc0facbf31baf14776be99b637c6fc618eebb1450629992c32ef20bd08840b25",
@@ -23,9 +23,19 @@ class AwayProtocolTest {
 
     @Test
     fun pipePrefaceUsesTheAnnouncedIdAndKindOne() {
-        val packet = awayPreface(Base64.getEncoder().encodeToString(ByteArray(32)), "A1".repeat(32), 1700000000, ByteArray(16))
+        val packet = awayPreface(Base64.getEncoder().encodeToString(ByteArray(32)), "A1".repeat(32), ByteArray(32), 1700000000, ByteArray(16))
         assertEquals(1, packet[4].toInt())
         assertEquals("a1".repeat(32), packet.copyOfRange(29, 61).joinToString("") { "%02x".format(it) })
+    }
+
+    @Test
+    fun controlPrefacesCarryTheGivenIdAndDifferWhenTheIdDiffers() {
+        val token = Base64.getEncoder().encodeToString(ByteArray(32))
+        val first = awayPreface(token, null, ByteArray(32) { 1 }, 1700000000, ByteArray(16))
+        val second = awayPreface(token, null, ByteArray(32) { 2 }, 1700000000, ByteArray(16))
+        assertEquals(0, first[4].toInt())
+        assertEquals(List(32) { 1.toByte() }, first.copyOfRange(29, 61).toList())
+        assertFalse(first.copyOfRange(29, 61).contentEquals(second.copyOfRange(29, 61)))
     }
 
     @Test

@@ -38,9 +38,7 @@ namespace Duet.E2E
         {
             var nonce = Enumerable.Range(0x10, 16).Select(value => (byte)value).ToArray();
             var key = AwayPreface.Key(Convert.ToBase64String(Enumerable.Range(0, 32).Select(value => (byte)value).ToArray()));
-            var room = AwayPreface.Room(key);
-            var bytes = AwayPreface.Create(0, 1700000000, nonce, room, key);
-            Expect(TlsChannel.Hex(room) == "e895355ee46d7dab38abb070dbcc0f64bc5c8d1e3589e35ce47491c01139a344", "the shared Away room vector");
+            var bytes = AwayPreface.Create(0, 1700000000, nonce, FakePhone.HexBytes("e895355ee46d7dab38abb070dbcc0f64bc5c8d1e3589e35ce47491c01139a344"), key);
             Expect(TlsChannel.Hex(bytes) == "4455413100000000006553f100101112131415161718191a1b1c1d1e1fe895355ee46d7dab38abb070dbcc0f64bc5c8d1e3589e35ce47491c01139a344cc0facbf31baf14776be99b637c6fc618eebb1450629992c32ef20bd08840b25", "the shared 93-byte Away preface vector");
             Expect(AwayPreface.Read(bytes, 1700000120)?.Matches(key) == true && AwayPreface.Read(bytes, 1699999880) != null
                 && AwayPreface.Read(bytes, 1700000121) == null && AwayPreface.Read(bytes, 1699999879) == null, "the inclusive 120-second clock window");
@@ -80,37 +78,52 @@ namespace Duet.E2E
         async Task CheckAwayLimits()
         {
             var good = fake.AwayOpening();
-            using (var listener = new AwayListener(new IPEndPoint(IPAddress.Loopback, 0), (_, preface) => transport => transport?.Dispose()))
+            var bad = fake.AwayOpening(key: new byte[32]);
+            var key = AwayPreface.Key(fake.Token);
+            Func<AwayListener> open = () => new AwayListener(new IPEndPoint(IPAddress.Loopback, 0), preface => preface.Matches(key),
+                (_, preface) => transport => transport?.Dispose());
+            using (var listener = open())
             {
                 var pending = new List<TcpClient>();
                 try
                 {
-                    for (var i = 0; i < 8; i++)
+                    for (var i = 0; i < 2; i++)
                     {
                         var client = new TcpClient();
                         pending.Add(client);
                         await client.ConnectAsync(listener.Endpoint.Address, listener.Endpoint.Port);
                         client.GetStream().WriteByte(good[0]);
                     }
-                    Expect(await PrefaceReply(listener.Endpoint, good) == -1, "the ninth unfinished preface to close silently");
+                    Expect(await PrefaceReply(listener.Endpoint, good) == -1, "the third unfinished preface from one address to close silently");
                     foreach (var client in pending)
                     {
                         var transport = client.GetStream();
                         await transport.WriteAsync(good, 1, good.Length - 1);
                         var reply = new byte[1];
-                        Expect(await transport.ReadAsync(reply, 0, 1) == 1 && reply[0] == 1, "each of the first eight sockets to have a preface slot");
+                        Expect(await transport.ReadAsync(reply, 0, 1) == 1 && reply[0] == 1, "each of the first two sockets to have a preface slot");
                     }
-                    for (var i = 9; i < 20; i++)
-                        Expect(await PrefaceReply(listener.Endpoint, good) == 1, "each of the first twenty connections from the address to be counted");
-                    Expect(await PrefaceReply(listener.Endpoint, good) == -1, "the twenty-first connection from the address to close silently");
                 }
                 finally
                 {
                     foreach (var client in pending) client.Dispose();
                 }
             }
+            using (var listener = open())
+            {
+                for (var i = 0; i < 20; i++)
+                    Expect(await PrefaceReply(listener.Endpoint, bad) == -1, "a preface with a wrong tag to close silently");
+                Expect(await PrefaceReply(listener.Endpoint, good) == -1, "an address with twenty failed prefaces in a minute to be closed even with a good preface");
+            }
+            using (var listener = open())
+            {
+                for (var i = 0; i < 25; i++)
+                    Expect(await PrefaceReply(listener.Endpoint, good) == 1, "successful connections not to be charged against the per-minute budget");
+                for (var i = 0; i < 25; i++)
+                    Expect(await PrefaceReply(listener.Endpoint, bad) == -1, "a wrong tag to close silently from an address that authenticated");
+                Expect(await PrefaceReply(listener.Endpoint, good) == 1, "an address that authenticated in the last ten minutes to be exempt from the budget");
+            }
             var tail = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using (var listener = new AwayListener(new IPEndPoint(IPAddress.Loopback, 0), (_, preface) => transport =>
+            using (var listener = new AwayListener(new IPEndPoint(IPAddress.Loopback, 0), preface => preface.Matches(key), (_, preface) => transport =>
             {
                 using (transport) tail.TrySetResult(transport?.ReadByte() ?? -1);
             }))
@@ -121,7 +134,6 @@ namespace Duet.E2E
                 Expect(await tail.Task == 42, "the listener to consume exactly 93 bytes before handing off the stream");
             }
         }
-
         async Task CheckAwayPrefaceRefusals(IPEndPoint endpoint)
         {
             var wrongMagic = fake.AwayOpening();
@@ -137,19 +149,24 @@ namespace Duet.E2E
                 Tuple.Create("future timestamp", fake.AwayOpening(time: time + 125)),
                 Tuple.Create("tag", wrongTag),
                 Tuple.Create("unknown key", fake.AwayOpening(key: new byte[32])),
-                Tuple.Create("wrong room with a valid tag", fake.AwayOpening(id: new string('0', 64))),
                 Tuple.Create("unannounced pipe", fake.AwayOpening(1, new string('1', 64)))
             })
                 Expect(await PrefaceReply(endpoint, sample.Item2) == -1, "the PC to close silently on " + sample.Item1);
             var timer = System.Diagnostics.Stopwatch.StartNew();
-            Expect(await PrefaceReply(endpoint, fake.AwayOpening().Take(92).ToArray()) == -1 && timer.Elapsed.TotalSeconds >= 4.5
-                && timer.Elapsed.TotalSeconds < 7, "an incomplete preface to close silently at five seconds");
+            Expect(await PrefaceReply(endpoint, fake.AwayOpening().Take(92).ToArray()) == -1 && timer.Elapsed.TotalSeconds >= 1.5
+                && timer.Elapsed.TotalSeconds < 4, "an incomplete preface to close silently at two seconds");
+            var log = File.ReadAllText(Path.Combine(Log.LogsDir, "duet.log"));
+            Expect(Regex.Matches(log, "Away preface rejected: clock").Count == 1, "a wrong clock to leave exactly one rate-limited log line");
         }
 
         async Task FakeAwayRoute()
         {
             AwayPrefaceVector();
             if (fake == null) await FakePair();
+            await Until("the mapping cleanup at start-up", () => Volatile.Read(ref awayMapper.Removals) > 0, 5);
+            var previousConnectOver = link.Settings.ConnectOver;
+            link.Settings.ConnectOver = ConnectOver.Auto;
+            link.ApplyConnectOver();
             await CheckAwayLimits();
             var paused = false;
             FakeSession away = null;
@@ -181,7 +198,14 @@ namespace Duet.E2E
                     "no route change while Wi-Fi stays up, and the fake mapping to target the listening port");
                 await RenderAwaySettings("valid", null);
                 await RenderAwaySettings("valid-open", null, true);
-                await CheckPhoneCannotChangeAwayAddress(expected[0]);
+                link.Settings.ConnectOver = ConnectOver.WiFi;
+                link.ApplyConnectOver();
+                Expect(link.AwayListenEndpoint == null && link.AwayReachability == "Away mode needs Connect over set to Auto" && await PrefaceReply(endpoint, fake.AwayOpening()) == -1,
+                    "Away to stop listening and say so when Connect over is not Auto");
+                link.Settings.ConnectOver = ConnectOver.Auto;
+                link.ApplyConnectOver();
+                Expect(link.AwayListenEndpoint != null, "Away to listen again once Connect over is Auto");
+                await CheckPhoneCannotChangeAway(expected[0]);
                 endpoint = link.AwayListenEndpoint;
                 await Until("the mapping to refresh after re-enabling Away", () => Volatile.Read(ref awayMapper.MappedPort) == endpoint.Port, 5);
 
@@ -190,8 +214,20 @@ namespace Duet.E2E
                 fakeSession.Dispose();
                 await Until("the PC to lose Wi-Fi", () => !link.IsConnected, 8);
                 await CheckAwayPrefaceRefusals(endpoint);
-                var nonce = Guid.NewGuid().ToByteArray();
-                away = await fake.JoinAway(endpoint, fake.AwayOpening(nonce: nonce));
+                byte[] nonce;
+                for (var attempt = 0; ; attempt++)
+                {
+                    nonce = Guid.NewGuid().ToByteArray();
+                    try
+                    {
+                        away = await fake.JoinAway(endpoint, fake.AwayOpening(nonce: nonce));
+                        break;
+                    }
+                    catch (IOException) when (attempt < 8)
+                    {
+                        await Task.Delay(1000);
+                    }
+                }
                 fakeSession = away;
                 var hello = await away.ReadAsync(5);
                 Expect(hello.Str("t") == "hello" && hello.Str("pcId") == link.PcId && hello.Str("token") == fake.Token, "the pinned TLS session to open with the existing pairing");
@@ -242,23 +278,25 @@ namespace Duet.E2E
                 if (paused) fake.ResumeWiFi();
                 link.Away.Set(false);
                 link.AwayAddress.Set("");
+                link.Settings.ConnectOver = previousConnectOver;
+                link.ApplyConnectOver();
             }
         }
 
-        async Task CheckPhoneCannotChangeAwayAddress(string address)
+        async Task CheckPhoneCannotChangeAway(string address)
         {
             fakeSession.Write(Json.Message("setSetting", "id", "link.away", "value", false));
             await Until("the phone can turn Away off", () => !link.Settings.Away && !Settings.Load().Away && link.AwayListenEndpoint == null, 5);
-            fakeSession.Write(Json.Message("setSetting", "id", "link.away", "value", true));
-            await Until("the phone can turn Away on", () => link.Settings.Away && Settings.Load().Away && link.AwayListenEndpoint != null, 5);
             var stopOnLock = link.Settings.StopOnLock;
+            fakeSession.Write(Json.Message("setSetting", "id", "link.away", "value", true));
             fakeSession.Write(Json.Message("setSetting", "id", "link.awayAddress", "value", "other.example"));
             fakeSession.Write(Json.Message("setSetting", "id", "link.stopOnLock", "value", !stopOnLock));
-            await Until("the line after the address change to be handled", () => link.Settings.StopOnLock == !stopOnLock, 5);
+            await Until("the lines after the Away requests to be handled", () => link.Settings.StopOnLock == !stopOnLock, 5);
+            Expect(!link.Settings.Away && !Settings.Load().Away && link.AwayListenEndpoint == null, "the phone to be unable to turn Away on");
             Expect(link.Settings.AwayAddress == address && Settings.Load().AwayAddress == address, "the phone to be unable to change the PC's Away address");
             link.StopOnLock.Set(stopOnLock);
+            Expect(link.Away.Set(true) && link.AwayListenEndpoint != null, "the PC to turn Away on");
         }
-
         async Task CheckPhoneUnpairs()
         {
             var mark = toasts.Count;

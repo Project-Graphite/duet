@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
 
@@ -33,10 +34,17 @@ internal class Session(private val socket: SSLSocket, private val output: Output
 
     private val pipeJobs = ConcurrentHashMap<String, Pair<String, Job>>()
 
-    fun openPipe(id: String, type: String, bridge: suspend () -> Unit): Job? {
+    private val pipeDials = ArrayDeque<Long>()
+
+    private fun pipeDialAllowed(now: Long) = synchronized(pipeDials) {
+        while (pipeDials.isNotEmpty() && now - pipeDials.first() >= TimeUnit.MINUTES.toNanos(1)) pipeDials.removeFirst()
+        (pipeDials.size < AWAY_MAX_PIPE_DIALS_PER_MINUTE).also { if (it) pipeDials.addLast(now) }
+    }
+
+    fun openPipe(id: String, type: String, now: Long = System.nanoTime(), bridge: suspend () -> Unit): Job? {
         val pipe = pipes.launch(start = CoroutineStart.LAZY) { bridge() }
         val opening = type to pipe
-        if (pipeJobs.size >= AWAY_MAX_PIPES || pipeJobs.putIfAbsent(id, opening) != null) {
+        if (pipeJobs.size >= AWAY_MAX_PIPES || !pipeDialAllowed(now) || pipeJobs.putIfAbsent(id, opening) != null) {
             pipe.cancel()
             return null
         }

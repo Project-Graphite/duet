@@ -337,9 +337,9 @@ class Link(
         stopStreams(pcId, "phone forgot this PC")
     }
 
-    fun setAway(pcId: String, on: Boolean) {
-        val active = session.value?.takeIf { it.pcId == pcId }
-        if (active?.post(SetSetting(AWAY_MODE, JsonPrimitive(on))) != true) away.choose(pcId, on)
+    fun setAway(pcId: String, dial: Boolean) {
+        away.dial(pcId, dial)
+        if (!dial) session.value?.takeIf { it.pcId == pcId }?.post(SetSetting(AWAY_MODE, JsonPrimitive(false)))
     }
 
     private fun stopStreams(pcId: String, cause: String) {
@@ -537,7 +537,7 @@ class Link(
             when {
                 pc == null -> output.writeMessage(Rejected("unknown-pc"))
                 !trust.verify(hello.pcId, hello.token) -> output.writeMessage(Rejected("bad-token"))
-                route == RouteKind.Away && (pipe?.pcId != pc.id || !away.of(pc.id).on) -> output.writeMessage(Rejected("needs-local"))
+                route == RouteKind.Away && (pipe?.pcId != pc.id || !away.of(pc.id).dials) -> output.writeMessage(Rejected("needs-local"))
                 disconnectRefusal(preferences.disconnected.state.value, disconnectedOnPc.state.value, route, hello.resume) != null -> output.writeMessage(Rejected("disconnected"))
                 else -> {
                     if (hello.resume) preferences.disconnected.set(false)
@@ -554,7 +554,7 @@ class Link(
         val linkScope = scope ?: return
         val active = synchronized(session) {
             val previous = session.value
-            if (route == RouteKind.Away && (preferences.disconnected.state.value || previous != null || !away.of(pcId).on)) {
+            if (route == RouteKind.Away && (preferences.disconnected.state.value || previous != null || !away.of(pcId).dials)) {
                 return output.writeMessage(Rejected("needs-local"))
             }
             val next = Session(socket, output, pcId, route, linkScope)
@@ -700,7 +700,7 @@ class Link(
     private suspend fun watchAway(port: Int) = coroutineScope {
         val attempts = mutableMapOf<String, Pair<AwayTarget, Job>>()
         val targets = combine(trust.pcs, away.all, localNetworks.defaultNetwork, localNetworks.available) { pcs, choices, network, onWifi ->
-            pcs.mapNotNull { pc -> choices[pc.id]?.takeIf { it.on }?.let { AwayTarget(pc, it.dialEndpoints(), network, onWifi) } }
+            pcs.mapNotNull { pc -> choices[pc.id]?.takeIf { it.dials }?.let { AwayTarget(pc, it.dialEndpoints(), network, onWifi) } }
         }
         combine(targets, session, preferences.disconnected.state, disconnectedOnPc.state) { available, active, disconnected, byPc ->
             when (active?.route) {
@@ -725,7 +725,7 @@ class Link(
                     if (target.onWifi) delay(AWAY_WIFI_DELAY_MILLIS)
                     var retry = 0
                     while (isActive) {
-                        if ((!preferences.disconnected.state.value || disconnectedOnPc.state.value) && session.value == null && away.of(target.pc.id).on) {
+                        if ((!preferences.disconnected.state.value || disconnectedOnPc.state.value) && session.value == null && away.of(target.pc.id).dials) {
                             if (awayBridge.bridge(
                                     network.socketFactory, network::awayAddresses, target.endpoints, target.pc.tokenHash,
                                     port, AwayBridge.Pipe(target.pc.id),
@@ -744,7 +744,7 @@ class Link(
         if (session.value !== active) return@synchronized
         val values = body["values"] as? JsonObject ?: return@synchronized
         val on = (values[AWAY_MODE] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: return@synchronized
-        if (away.receive(active.pcId, on)) active.post(SetSetting(AWAY_MODE, JsonPrimitive(away.of(active.pcId).on)))
+        away.receive(active.pcId, on)
     }
 
     private fun sessionTimeout(route: RouteKind) =

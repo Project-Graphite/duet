@@ -95,6 +95,15 @@ class SessionTest {
     }
 
     @Test(timeout = 10_000)
+    fun pipeDialsAreLimitedPerMinuteAndTheWindowSlides() = runBlocking {
+        val minute = TimeUnit.MINUTES.toNanos(1)
+        repeat(AWAY_MAX_PIPE_DIALS_PER_MINUTE) { session.openPipe("%064x".format(it), "fileGet", it.toLong()) { }!!.join() }
+        assertNull(session.openPipe("f".repeat(64), "fileGet", minute - 1) { error("dial over the limit started") })
+        assertNotNull(session.openPipe("f".repeat(64), "fileGet", minute + 1) { })
+        session.finish()
+    }
+
+    @Test(timeout = 10_000)
     fun aFloodOfPipesIsBoundedPerSession() = runBlocking {
         val pipes = (0 until AWAY_MAX_PIPES).map { session.openPipe("%064x".format(it), "fileGet") { awaitCancellation() } }
         assertTrue(pipes.all { it != null })

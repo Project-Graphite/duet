@@ -16,6 +16,7 @@ internal const val AWAY_MAX_VIDEO_FPS = 30
 internal const val AWAY_MAX_VIDEO_BITRATE = 3_000_000
 internal const val AWAY_MAX_ENDPOINTS = 8
 internal const val AWAY_MAX_PIPES = 8
+internal const val AWAY_MAX_PIPE_DIALS_PER_MINUTE = 120
 
 internal data class AwayEndpoint(val host: String, val port: Int)
 
@@ -44,12 +45,12 @@ internal fun awayEndpoints(values: List<String>): List<AwayEndpoint> = values.as
 
 internal fun InetAddress.awayDialable() = !(isLoopbackAddress || isLinkLocalAddress || isAnyLocalAddress || isMulticastAddress)
 
-internal fun awayPreface(tokenHash: String, pipeId: String?, time: Long, nonce: ByteArray): ByteArray {
-    require(nonce.size == 16 && (pipeId == null || AWAY_PIPE_ID.matches(pipeId)))
+internal fun awayPreface(tokenHash: String, pipeId: String?, controlId: ByteArray, time: Long, nonce: ByteArray): ByteArray {
+    require(nonce.size == 16 && controlId.size == 32 && (pipeId == null || AWAY_PIPE_ID.matches(pipeId)))
     val mac = Mac.getInstance("HmacSHA256").apply {
         init(SecretKeySpec(Base64.getDecoder().decode(tokenHash), "HmacSHA256"))
     }
-    val id = if (pipeId == null) mac.doFinal("duet-away-room-v1".toByteArray(Charsets.US_ASCII))
+    val id = if (pipeId == null) controlId
     else ByteArray(32) { pipeId.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
     val packet = ByteBuffer.allocate(93)
         .put("DUA1".toByteArray(Charsets.US_ASCII))

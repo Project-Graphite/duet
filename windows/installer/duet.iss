@@ -90,7 +90,7 @@ Filename: "{app}\Duet.exe"; Description: "Open Duet"; Flags: nowait postinstall 
 Filename: "{app}\Duet.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [UninstallRun]
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Duet Away"" dir=in program=""{app}\Duet.exe"""; Flags: runhidden; RunOnceId: "DuetAwayFirewall"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Duet Away"""; Flags: runhidden; RunOnceId: "DuetAwayFirewall"
 
 [UninstallDelete]
 Type: files; Name: "{userstartup}\Duet.lnk"
@@ -215,11 +215,11 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="Duet Away" dir=in program="' + ExpandConstant('{app}\Duet.exe') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
+    Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="Duet Away"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode);
     if not Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall add rule name="Duet Away" dir=in action=allow protocol=TCP localport=47824 program="' + ExpandConstant('{app}\Duet.exe') + '"', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-      RaiseException('Setup could not start netsh to add the Duet Away firewall rule: ' + SysErrorMessage(ExitCode));
-    if ExitCode <> 0 then
-      RaiseException('Setup could not add the Duet Away firewall rule (netsh exit code ' + IntToStr(ExitCode) + ').');
+      Log('Setup could not start netsh to add the Duet Away firewall rule: ' + SysErrorMessage(ExitCode))
+    else if ExitCode <> 0 then
+      Log('Setup could not add the Duet Away firewall rule (netsh exit code ' + IntToStr(ExitCode) + ').');
     Installed := True;
   end;
   Camera := ExpandConstant('{app}\camera\DuetCamera.dll');

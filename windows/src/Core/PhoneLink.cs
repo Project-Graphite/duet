@@ -35,7 +35,7 @@ namespace Duet
         bool desktopLocked, desktopSleeping;
         PhoneSession nextSession;
         DateTime lastDirectAttempt = DateTime.MinValue;
-        bool connecting;
+        bool connecting, shutDown;
         bool resumeRequested;
         DateTime searchingSince = DateTime.UtcNow;
         DateTime noMoveBefore = DateTime.MinValue;
@@ -115,7 +115,7 @@ namespace Duet
                 UpdateProbing();
                 TryDirectReconnect();
                 TryBluetooth();
-                if (Settings.Away && awayListener == null && DateTime.UtcNow >= refreshMappingAt) ApplyAwaySettings();
+                if (AwayWanted && awayListener == null && DateTime.UtcNow >= refreshMappingAt) ApplyAwaySettings();
                 else RefreshMapping();
             };
             SystemEvents.SessionSwitch += (s, e) =>
@@ -169,6 +169,11 @@ namespace Duet
             {
                 var id = message.Str("id");
                 if (id == null || !shared.TryGetValue(id, out var setting) || setting.OnPhone || setting == AwayAddress || !message.TryGetValue("value", out var value)) return;
+                if (setting == Away && true.Equals(value))
+                {
+                    PublishSettings();
+                    return;
+                }
                 if (!setting.Set(value)) PublishSettings();
             });
             StopOnLock = Share("link.stopOnLock", value => value is bool, () => Settings.StopOnLock, value =>
@@ -324,7 +329,11 @@ namespace Duet
             Notify();
         }
 
-        void Notify() => Changed?.Invoke();
+        void Notify()
+        {
+            SyncAwayKey();
+            Changed?.Invoke();
+        }
 
         void Warn(string title, string text)
         {
@@ -381,9 +390,8 @@ namespace Duet
             ClearReinstall();
             Failure = null;
             HadSession = false;
-            awayKeyPhone = null;
-            awayKey = null;
             trust.Forget(phoneId);
+            SyncAwayKey();
             BankingSafe.ClearReport();
             DiskCache.Clear(phoneId);
             CloseStreams("forgotten");
@@ -1010,11 +1018,14 @@ namespace Duet
                 SessionEnding?.Invoke();
                 Detach("connect over changed to " + Settings.ConnectOver);
             }
+            ApplyAwaySettings();
             Notify();
         }
 
         public void Shutdown()
         {
+            if (shutDown) return;
+            shutDown = true;
             started = false;
             reconnect.Stop();
             StopAway();

@@ -80,11 +80,14 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
             add { ToggleRow("Stay available", "Keeps Duet reachable in the background.", stayAvailable) { link.preferences.stayAvailable.set(it) } }
             link.settings.declared("link.stopOnLock")?.let { add { SettingRow(it, values[it.id], connected, "Connect to your PC to change this.".takeIf { !connected }) { value -> link.settings.change(it.id, value) } } }
             pcs.forEach { paired ->
+                val choice = awayChoices[paired.id] ?: AwayChoice()
                 add {
                     ToggleRow(
                         if (pcs.size == 1) "Away mode" else "Away mode for ${paired.name}",
-                        "Stay connected when the phone and PC are on different networks. Opens one port on your router.",
-                        (awayChoices[paired.id] ?: AwayChoice()).on,
+                        if (choice.on) "Stay connected when the phone and PC are on different networks. Opens one port on your router."
+                        else "Turn Away mode on in Duet on your PC.",
+                        choice.dials,
+                        choice.on,
                     ) { link.setAway(paired.id, it) }
                 }
             }

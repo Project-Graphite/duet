@@ -9,13 +9,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class AwayChoice(val on: Boolean = false, val endpoints: List<String> = emptyList(), val pending: Boolean = false) {
-    fun dialEndpoints() = if (on) awayEndpoints(endpoints) else emptyList()
+internal data class AwayChoice(val on: Boolean = false, val endpoints: List<String> = emptyList(), val dial: Boolean = true) {
+    val dials get() = on && dial
 
-    fun received(on: Boolean): Pair<AwayChoice, Boolean> = when {
-        pending && on != this.on -> this to true
-        else -> copy(on = on, pending = false) to false
-    }
+    fun dialEndpoints() = if (dials) awayEndpoints(endpoints) else emptyList()
 }
 
 internal class AwayChoices(context: Context) {
@@ -26,14 +23,10 @@ internal class AwayChoices(context: Context) {
     fun of(pcId: String) = _all.value[pcId] ?: AwayChoice()
 
     @Synchronized
-    fun receive(pcId: String, on: Boolean): Boolean {
-        val (updated, mustSend) = of(pcId).received(on)
-        save(pcId, updated)
-        return mustSend
-    }
+    fun receive(pcId: String, on: Boolean) = save(pcId, of(pcId).copy(on = on))
 
     @Synchronized
-    fun choose(pcId: String, on: Boolean) = save(pcId, of(pcId).copy(on = on, pending = true))
+    fun dial(pcId: String, dial: Boolean) = save(pcId, of(pcId).copy(dial = dial))
 
     @Synchronized
     fun storeEndpoints(pcId: String, endpoints: List<String>) = save(pcId, of(pcId).copy(endpoints = endpoints))

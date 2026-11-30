@@ -90,7 +90,7 @@ internal class AwayBridge {
                     remote.soTimeout = millisLeft(deadline).takeIf { it > 0 } ?: return@coroutineScope false
                     val input = remote.getInputStream()
                     val output = remote.getOutputStream()
-                    output.write(awayPreface(tokenHash, pipeId, System.currentTimeMillis() / 1000, ByteArray(16).also(random::nextBytes)))
+                    output.write(awayPreface(tokenHash, pipeId, ByteArray(32).also(random::nextBytes), System.currentTimeMillis() / 1000, ByteArray(16).also(random::nextBytes)))
                     if (input.read() != 1) return@coroutineScope false
                     ensureActive()
                     remote.soTimeout = 0

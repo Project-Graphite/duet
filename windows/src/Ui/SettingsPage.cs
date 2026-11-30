@@ -53,7 +53,7 @@ namespace Duet
   <TextBlock Style='{DynamicResource Section}' Text='Away'/>"
             + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail) + @"
       <TextBlock x:Name='AwayReachability' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
-      <TextBlock Style='{DynamicResource Muted}' Margin='0,0,0,8' Text='If your home address changes while you are away, your phone cannot learn the new address until it connects at home again.'/>
+      <TextBlock Style='{DynamicResource Muted}' Margin='0,0,0,8' Text='If your home address changes while you are away, your phone cannot learn the new address until it connects at home again. If Duet is closed unexpectedly, the port can stay open on your router until Duet next runs.'/>
       <Border Style='{DynamicResource SettingRow}' BorderThickness='0'>
         <Expander x:Name='AwayDisclosure' Style='{DynamicResource Disclosure}' Header='Custom address'>
           <StackPanel>

@@ -18,20 +18,23 @@ namespace Duet
 
         AwayPreface(byte[] bytes) => this.bytes = bytes;
 
+        public static AwayPreface Parse(byte[] bytes) =>
+            bytes.Length == Size && Magic.SequenceEqual(bytes.Take(4)) && bytes[4] <= 1 ? new AwayPreface(bytes) : null;
+
         public static AwayPreface Read(byte[] bytes, long now)
         {
-            if (bytes.Length != Size || !Magic.SequenceEqual(bytes.Take(4)) || bytes[4] > 1) return null;
+            var preface = Parse(bytes);
+            return preface != null && preface.WithinClock(now) ? preface : null;
+        }
+
+        public bool WithinClock(long now)
+        {
             long time = 0;
             for (var i = 5; i < 13; i++) time = (time << 8) | bytes[i];
-            return time >= now - 120 && time <= now + 120 ? new AwayPreface(bytes) : null;
+            return time >= now - 120 && time <= now + 120;
         }
 
         public static byte[] Key(string token) => TlsChannel.SHA256Hash(Convert.FromBase64String(token));
-
-        public static byte[] Room(byte[] key)
-        {
-            using (var mac = new HMACSHA256(key)) return mac.ComputeHash(Encoding.ASCII.GetBytes("duet-away-room-v1"));
-        }
 
         public bool Matches(byte[] key)
         {

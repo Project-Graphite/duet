@@ -90,8 +90,10 @@ namespace Duet.E2E
         {
             key = key ?? AwayPreface.Key(Token);
             return AwayPreface.Create(kind, time ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds(), nonce ?? Guid.NewGuid().ToByteArray(),
-                id == null ? AwayPreface.Room(key) : Enumerable.Range(0, 32).Select(i => Convert.ToByte(id.Substring(i * 2, 2), 16)).ToArray(), key);
+                id == null ? Guid.NewGuid().ToByteArray().Concat(Guid.NewGuid().ToByteArray()).ToArray() : HexBytes(id), key);
         }
+
+        public static byte[] HexBytes(string hex) => Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(i * 2, 2), 16)).ToArray();
 
         public async Task<(FakeSession, Dictionary<string, object>)> AcceptHelloAsync(int seconds)
         {

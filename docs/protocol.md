@@ -51,17 +51,20 @@ The phone sends precisely 93 bytes before TLS:
 | 4 | Kind, `0` for control or `1` for a pipe |
 | 5–12 | Unix time in seconds, signed 64-bit big-endian |
 | 13–28 | A random 16-byte nonce |
-| 29–60 | The 32-byte room for control or the announced 32-byte id for a pipe |
+| 29–60 | For a pipe, the announced 32-byte id. For control, 32 random bytes that the PC ignores |
 | 61–92 | HMAC-SHA256 of bytes 0–60 using key `K` |
 
-`K` is SHA-256 of the raw 32-byte pairing token. The room is
-`HMAC-SHA256(K, ASCII("duet-away-room-v1"))`, sent as bytes. The PC replies with the single byte
-`0x01` before starting TLS. It closes silently on invalid magic or kind, a preface incomplete after
-five seconds, timestamps more than 120 seconds off, a tag that matches no paired phone, a nonce
-seen in the previous five minutes, a room that does not match the pairing, or a pipe id it is
-not waiting for. The PC reads exactly 93 bytes before making these checks. It admits at most eight
-unfinished prefaces at a time and at most 20 new connections per source address in a minute.
-
+`K` is SHA-256 of the raw 32-byte pairing token. The PC replies with the single byte
+`0x01` before starting TLS and gives the TLS handshake 10 seconds in all. It closes silently on invalid
+magic or kind, a preface incomplete after two seconds, timestamps more than 120 seconds off, a tag
+that matches no paired phone, a nonce seen in the previous five minutes, or a pipe id it is not
+waiting for. A preface that is authentic but outside the clock window leaves one log line a minute.
+The PC reads exactly 93 bytes, asynchronously, before making these checks, and checks the tag off
+its UI thread against the paired phone's key. It admits at most 64 unfinished prefaces at a time and
+at most two per source address (an IPv6 source is one address per /64). A source that sent 20
+connections in a minute that failed the preface is refused until the minute passes. Connections that
+passed the preface are not counted, and a source that passed one in the last 10 minutes is not
+refused for failures. The PC keeps at most 4096 sources in each table.
 The PC sends the endpoints after every `welcome` and whenever the list changes:
 
 ```json
@@ -71,8 +74,9 @@ The PC sends the endpoints after every `welcome` and whenever the list changes:
 The order is the PC's custom address if set, the router's public external IPv4 address and mapped
 port, then the PC's global non-temporary IPv6 addresses with port 47824. The PC uses Windows UPnP to
 map external TCP 47824 or a free external port to TCP 47824 on the PC. It refreshes the mapping while
-Away is on and removes it when Away is turned off or Duet exits. The phone saves the list per paired
-PC. Away off closes the listener and publishes an empty list. If the home address changes while the
+Away is on. When Away is off, when Duet exits, and at start-up, it removes every TCP mapping described "Duet" that
+points at one of the PC's addresses, so a crash cannot leave a forward behind. The phone saves the list per paired
+PC. Away off, or `Connect over` set to Wi-Fi or Bluetooth only, closes the listener and publishes an empty list. If the home address changes while the
 phone is away, it learns the new address the next time it connects at home.
 
 Pairing, discovery, Hands-free setup, USB and wireless scrcpy, and the phone update hand-off require
@@ -279,7 +283,7 @@ ignored.
 | `clipboard.sync` | PC | `true` when `clipboard.mode` is not `"off"`; setting `true` or `false` sets `"both"` or `"off"` | `true` |
 | `notifications.mirror` | PC | `true`, `false` | `true` |
 | `link.stopOnLock` | PC | `true`, `false` | `true` |
-| `link.away` | PC | `true`, `false` | `false` |
+| `link.away` | PC; the phone may only turn it off | `true`, `false` | `false` |
 | `link.awayAddress` | PC, never from the phone | Custom host name or IP address with optional port (defaults to 47824), or an empty string | `""` |
 | `phone.bankingSafe` | phone only | `true`, `false` | `true` |
 | `notification.quickAction` | phone | `"audio"`, `"screen"`, `"clipboard"`, `"ring"`, `"none"` | `"audio"` |
@@ -288,7 +292,8 @@ ignored.
 ignores PC `setSetting` requests for this id.
 
 The phone remembers `link.away` per paired PC and can change it from the phone, including while
-disconnected. The PC ignores a `setSetting` for `link.awayAddress` from the phone. The custom
+disconnected. Because it opens a port on the internet, only the PC's own user can turn Away on: the PC ignores a `setSetting` for `link.away` with `true`
+and one for `link.awayAddress` from the phone, and answers the first with its current `settings`. The custom
 address is edited on the PC and included in the advertised endpoints.
 
 `notification.quickAction` is the button on the phone's own ongoing notification ("Notification

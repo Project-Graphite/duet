@@ -6,12 +6,9 @@ import org.junit.Test
 
 class AwayChoiceTest {
     @Test
-    fun aPcValueIsStoredUnlessThePhoneChoseAnotherValueOffline() {
-        val endpoints = listOf("home.example.net:47824", "[2001:db8::10]:47824")
-        assertEquals(AwayChoice(true) to false, AwayChoice().received(true))
-        assertEquals(AwayChoice(false, endpoints) to false, AwayChoice(true, endpoints).received(false))
-        assertEquals(AwayChoice(false, endpoints, pending = true) to true, AwayChoice(false, endpoints, pending = true).received(true))
-        assertEquals(AwayChoice(true, endpoints) to false, AwayChoice(true, endpoints, pending = true).received(true))
+    fun thePhoneDialsOnlyWhenThePcHasAwayOnAndThePhoneAgrees() {
+        assertEquals(listOf(false, false, false, true), listOf(AwayChoice(), AwayChoice(dial = false), AwayChoice(true, dial = false), AwayChoice(true)).map { it.dials })
+        assertEquals(emptyList<AwayEndpoint>(), AwayChoice(true, listOf("home.example.net"), dial = false).dialEndpoints())
     }
 
     @Test
@@ -23,8 +20,8 @@ class AwayChoiceTest {
 
     @Test
     fun savedChoicesPreserveAdvertisedEndpointsAndDefaultMissingEndpointsToEmpty() {
-        val choice = AwayChoice(true, listOf("home.example.net", "203.0.113.7:48500"), pending = true)
+        val choice = AwayChoice(true, listOf("home.example.net", "203.0.113.7:48500"), dial = false)
         assertEquals(choice, DuetJson.decodeFromString<AwayChoice>(DuetJson.encodeToString(choice)))
-        assertEquals(AwayChoice(true, pending = true), DuetJson.decodeFromString<AwayChoice>("""{"on":true,"pending":true}"""))
+        assertEquals(AwayChoice(true), DuetJson.decodeFromString<AwayChoice>("""{"on":true,"pending":true}"""))
     }
 }
