@@ -70,9 +70,11 @@ quick-settings tiles and shortcuts.
 
 | | |
 | :---: | :---: |
-| ![The Screen page with smoothness, sharpness and quality](.images/windows-screen.png) | ![The Camera page with which camera, orientation, quality and frame rate](.images/windows-camera.png) |
-| ![The Phone page with model, battery, storage, display and network](.images/windows-phone.png) | ![Duet for Android: the paired PC, quick actions and what is left to set up](.images/android-home.png) |
-| ![The PC screen page with the switch that allows the phone to view and control the PC](.images/windows-pc-screen.png) | ![The Overview while connected in Away mode](.images/windows-away.png) |
+| ![The Screen page with the choice between Duet and scrcpy over Wi-Fi](.images/windows-screen.png) | ![The Camera page with which camera, orientation, quality and frame rate](.images/windows-camera.png) |
+| ![The Phone page with model, battery, storage, display and network](.images/windows-phone.png) | ![Duet for Android: the paired PC, quick actions, the PC's status and what is left to set up](.images/android-home.png) |
+| ![The PC screen page with the switches that allow the phone to view and control the PC, also at the lock screen](.images/windows-pc-screen.png) | ![The Overview while connected in Away mode, directly over the internet](.images/windows-away.png) |
+
+![The Files page with a picture from the phone open in the preview pane](.images/windows-preview.png)
 
 **Wi-Fi or Bluetooth:** Duet uses Wi-Fi when both are on the same network and Bluetooth otherwise.
 Notifications, files, clipboard, ringing and Bluetooth audio work over both; the screen, the camera
