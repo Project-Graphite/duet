@@ -58,7 +58,7 @@ namespace Duet
     </WrapPanel>
   </Grid>
   </Grid>
-</DockPanel>");
+</DockPanel>", wide: true);
 
         const double Gap = 6;
         const double MinimumTile = 150;
@@ -164,7 +164,7 @@ namespace Duet
             var width = Find<ListBox>("Grid").ActualWidth - 10;
             var columns = width < MinimumTile ? 3 : Math.Max(2, (int)((width + Gap) / (MinimumTile + Gap)));
             var size = width < MinimumTile ? MinimumTile : Math.Floor((width - Gap * (columns - 1)) / columns - Gap / columns);
-            if (built != photos.Revision || builtColumns != columns || builtSize != size) Rebuild(columns, size);
+            if (Find<ListBox>("Grid").ActualWidth > 0 && (built != photos.Revision || builtColumns != columns || builtSize != size)) Rebuild(columns, size);
             foreach (var tile in tiles.Values) tile.Selected = tile.Photo.Id == photos.Selected;
             var at = photos.Items.FindIndex(photo => photo.Id == photos.Selected);
             if (reveal && at >= 0 && Find<ListBox>("Grid").ActualWidth > 0)

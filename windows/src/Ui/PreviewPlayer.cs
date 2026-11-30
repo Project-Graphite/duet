@@ -1,7 +1,9 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace Duet
@@ -18,8 +20,10 @@ namespace Duet
         bool playing;
         bool updating;
         bool closed;
+        bool started;
+        readonly Image cover = new Image { Stretch = Stretch.Uniform, MaxWidth = 512, MaxHeight = 512, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
 
-        public PreviewPlayer(string path, Action failed)
+        public PreviewPlayer(string path, Action failed, Action expand, Task<ImageSource> poster)
         {
             play.IsEnabled = false;
             volume.IsEnabled = false;
@@ -39,9 +43,16 @@ namespace Duet
             controls.Children.Add(buttons);
             SetDock(controls, Dock.Bottom);
             Children.Add(controls);
+            var stage = new Grid { Background = Brushes.Black };
+            stage.MouseLeftButtonDown += (s, e) =>
+            {
+                if (e.ClickCount == 2) expand();
+            };
+            Children.Add(stage);
             if (NativeMedia.Headless)
             {
-                Children.Add(new Border());
+                stage.Children.Add(cover);
+                ShowPoster(poster);
                 return;
             }
             media = new MediaElement
@@ -56,6 +67,8 @@ namespace Duet
                 if (playing) Pause();
                 else
                 {
+                    started = true;
+                    cover.Visibility = Visibility.Collapsed;
                     if (seek.IsEnabled && media.Position.TotalSeconds >= seek.Maximum) media.Position = TimeSpan.Zero;
                     media.Volume = volume.Value;
                     media.Play();
@@ -96,9 +109,27 @@ namespace Duet
                 Close();
                 failed();
             };
-            Children.Add(media);
+            stage.Children.Add(media);
+            stage.Children.Add(cover);
+            ShowPoster(poster);
             media.Source = new Uri(path, UriKind.Absolute);
             media.Pause();
+        }
+
+        async void ShowPoster(Task<ImageSource> poster)
+        {
+            if (poster == null) return;
+            try
+            {
+                var image = await poster;
+                if (closed || started) return;
+                cover.Source = image;
+                cover.Visibility = Visibility.Visible;
+            }
+            catch (Exception error)
+            {
+                Log.Write("preview poster: " + Log.Describe(error));
+            }
         }
 
         static string Clock(TimeSpan span) => span.TotalHours >= 1 ? (int)span.TotalHours + span.ToString(@"\:mm\:ss") : span.ToString(@"m\:ss");

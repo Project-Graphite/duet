@@ -34,6 +34,7 @@ namespace Duet
         public PreviewKind Kind;
         public bool Sniff;
         public bool HasThumbnail;
+        public Func<Task<ImageSource>> Poster;
         public Func<bool, Dictionary<string, object>> Request;
         public Func<string, bool, string> FindExisting;
 

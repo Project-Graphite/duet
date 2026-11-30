@@ -30,13 +30,13 @@ namespace Duet.E2E
                             else Navigate(window, page);
                             await Task.Yield();
                             var name = page.ToLowerInvariant().Replace(' ', '-');
-                            Snapshot(window, name + "-" + theme + "-1024", 1024, 768);
-                            Snapshot(window, name + "-" + theme + "-760", 760, 768);
+                            SnapshotWidths(window, name + "-" + theme);
                             CheckLayout(window, page, theme);
                             if (!(OnPage<ToggleButton>(window, "SettingsButton") is ToggleButton settings)) continue;
                             settings.IsChecked = true;
                             Click(settings);
                             Snapshot(window, name + "-settings-" + theme + "-1024", 1024, 768);
+                            Snapshot(window, name + "-settings-" + theme + "-2560", 2560, 1440);
                             CheckLayout(window, page + " (settings panel)", theme);
                             settings.IsChecked = false;
                             Click(settings);
@@ -46,8 +46,7 @@ namespace Duet.E2E
                         {
                             var palette = (CommandPalette)Root(window).FindName("OverlayPalette");
                             palette.Open();
-                            Snapshot(window, "palette-" + theme + "-1024", 1024, 768);
-                            Snapshot(window, "palette-" + theme + "-760", 760, 768);
+                            SnapshotWidths(window, "palette-" + theme);
                             CheckLayout(window, "Command palette", theme);
                             palette.Close();
                         }

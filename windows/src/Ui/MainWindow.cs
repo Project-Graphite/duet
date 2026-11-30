@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -13,10 +15,37 @@ namespace Duet
     partial class Settings
     {
         public bool RailCollapsed;
+        public int[] WindowPlacement;
     }
 
     sealed class MainWindow : Window
     {
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Placement
+        {
+            public int Length;
+            public int Flags;
+            public int ShowCommand;
+            public int MinX;
+            public int MinY;
+            public int MaxX;
+            public int MaxY;
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        internal const int ShowNormal = 1;
+        internal const int ShowMaximized = 3;
+        internal const int RestoreToMaximized = 2;
+
+        [DllImport("user32.dll")]
+        static extern bool GetWindowPlacement(IntPtr window, ref Placement placement);
+
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPlacement(IntPtr window, ref Placement placement);
+
         const string Layout = @"
 <Grid x:Name='Shell' Background='{DynamicResource Backdrop}'>
   <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -52,7 +81,7 @@ namespace Duet
         </DockPanel>
       </Border>
       <ScrollViewer x:Name='Scroller' Style='{DynamicResource Scroller}' Padding='32,12,28,28'>
-        <ContentControl x:Name='PageHost' MaxWidth='1280' Focusable='False'/>
+        <ContentControl x:Name='PageHost' Focusable='False'/>
       </ScrollViewer>
     </DockPanel>
   </Border>
@@ -80,13 +109,14 @@ namespace Duet
             Title = "Duet";
             Width = Math.Min(1080, SystemParameters.WorkArea.Width);
             Height = Math.Min(720, SystemParameters.WorkArea.Height);
-            MinWidth = Math.Min(560, Width);
-            MinHeight = Math.Min(480, Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            if (link.Settings.WindowPlacement != null) WindowStartupLocation = WindowStartupLocation.Manual;
+            LimitSize();
             using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
                 Icon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             Design.Chrome(this);
             root = Design.Parse(Layout);
+            root.LayoutTransform = Design.Zoom;
             Content = root;
             using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
                 Find<Image>("HeaderMark").Source = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderByDescending(f => f.PixelWidth).First();
@@ -120,10 +150,10 @@ namespace Duet
             {
                 link.Settings.RailCollapsed = railToggle.IsChecked != true;
                 link.Settings.Save();
-                ShowRailLabels(ActualWidth > 0 ? ActualWidth : Width);
+                ShowRailLabels(root.ActualWidth > 0 ? root.ActualWidth : Width / Design.Zoom.ScaleX);
             };
             root.SizeChanged += (s, e) => ShowRailLabels(e.NewSize.Width);
-            ShowRailLabels(Width);
+            ShowRailLabels(Width / Design.Zoom.ScaleX);
             Find<RadioButton>("SettingsNav").ToolTip = Design.Tip("Settings", "Ctrl+,");
             PreviewKeyDown += Shortcut;
             palette = new CommandPalette(Palette) { Name = "OverlayPalette" };
@@ -133,6 +163,14 @@ namespace Duet
             var openPalette = new RoutedCommand();
             CommandBindings.Add(new CommandBinding(openPalette, (s, e) => palette.Open()));
             InputBindings.Add(new KeyBinding(openPalette, Key.K, ModifierKeys.Control));
+            foreach (var step in new Dictionary<int, Key[]> { [1] = new[] { Key.OemPlus, Key.Add }, [-1] = new[] { Key.OemMinus, Key.Subtract }, [0] = new[] { Key.D0, Key.NumPad0 } })
+            {
+                var command = new RoutedCommand();
+                CommandBindings.Add(new CommandBinding(command, (s, e) => StepInterfaceSize(step.Key)));
+                foreach (var key in step.Value) InputBindings.Add(new KeyBinding(command, key, ModifierKeys.Control));
+                if (step.Key == 1) InputBindings.Add(new KeyBinding(command, Key.OemPlus, ModifierKeys.Control | ModifierKeys.Shift));
+            }
+            Design.InterfaceSizeChanged += LimitSize;
             Find<Button>("SearchButton").ToolTip = Design.Tip("Search and commands", "Ctrl+K");
             Find<Button>("SearchButton").Click += (s, e) => palette.Open();
             Find<Button>("NoticeButton").Click += (s, e) => Open(about);
@@ -146,8 +184,13 @@ namespace Duet
             foreach (var feature in features.All) feature.Changed += Render;
             foreach (var feature in featurePages.Keys) feature.OpenRequested += () => Open(featurePages[feature]);
             link.Paired += ShowOverview;
+            Closing += (s, e) =>
+            {
+                if (IsLoaded) SavePlacement(CurrentPlacement());
+            };
             Closed += (s, e) =>
             {
+                Design.InterfaceSizeChanged -= LimitSize;
                 link.Changed -= Render;
                 foreach (var feature in features.All) feature.Changed -= Render;
                 link.Paired -= ShowOverview;
@@ -158,6 +201,39 @@ namespace Duet
         }
 
         T Find<T>(string name) where T : class => root.FindName(name) as T;
+
+        void LimitSize()
+        {
+            MinWidth = Math.Min(560 * Design.Zoom.ScaleX, SystemParameters.WorkArea.Width);
+            MinHeight = Math.Min(480 * Design.Zoom.ScaleX, SystemParameters.WorkArea.Height);
+        }
+
+        void StepInterfaceSize(int step)
+        {
+            var sizes = Design.InterfaceSizes;
+            link.Settings.UseInterfaceSize(step == 0 ? 100 : sizes[Math.Max(0, Math.Min(sizes.Length - 1, Array.IndexOf(sizes, Design.InterfaceSize) + step))]);
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            if (!(link.Settings.WindowPlacement is int[] saved) || saved.Length != 5) return;
+            var placement = new Placement { Length = Marshal.SizeOf(typeof(Placement)), ShowCommand = saved[4] == 1 ? ShowMaximized : ShowNormal, MinX = -1, MinY = -1, MaxX = -1, MaxY = -1, Left = saved[0], Top = saved[1], Right = saved[2], Bottom = saved[3] };
+            SetWindowPlacement(new WindowInteropHelper(this).Handle, ref placement);
+        }
+
+        internal Placement CurrentPlacement()
+        {
+            var placement = new Placement { Length = Marshal.SizeOf(typeof(Placement)) };
+            GetWindowPlacement(new WindowInteropHelper(this).Handle, ref placement);
+            return placement;
+        }
+
+        internal void SavePlacement(Placement placement)
+        {
+            link.Settings.WindowPlacement = new[] { placement.Left, placement.Top, placement.Right, placement.Bottom, placement.ShowCommand == ShowMaximized || (placement.Flags & RestoreToMaximized) != 0 ? 1 : 0 };
+            link.Settings.Save();
+        }
 
         internal void ShowRailLabels(double width)
         {

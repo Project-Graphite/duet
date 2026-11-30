@@ -23,8 +23,7 @@ namespace Duet.E2E
                             Navigate(window, page);
                             await Task.Yield();
                             var file = name + "-" + page.ToLowerInvariant().Replace(' ', '-') + "-" + theme;
-                            Snapshot(window, file + "-1024", 1024, 768);
-                            Snapshot(window, file + "-760", 760, 768);
+                            SnapshotWidths(window, file);
                             CheckLayout(window, name + " " + page, theme);
                         }
                     }
@@ -41,6 +40,11 @@ namespace Duet.E2E
             ReportLayout();
         }
 
+        void SnapshotWidths(MainWindow window, string name)
+        {
+            foreach (var width in new double[] { 1024, 760, 1600, 2560 }) Snapshot(window, name + "-" + width, width, width >= 2560 ? 1440 : width >= 1600 ? 900 : 768);
+        }
+
         async Task FillCheck(MainWindow window)
         {
             var root = Root(window);
@@ -49,11 +53,12 @@ namespace Duet.E2E
             {
                 Navigate(window, page);
                 await Task.Yield();
-                foreach (var height in new double[] { 480, 768, 1200 })
+                foreach (var size in new[] { new Size(1024, 480), new Size(1024, 768), new Size(1024, 1200), new Size(2560, 1440) })
                 {
-                    ShowRail(window, 1024);
-                    root.Measure(new Size(1024, height));
-                    root.Arrange(new Rect(0, 0, 1024, height));
+                    var height = size.Height;
+                    ShowRail(window, size.Width);
+                    root.Measure(size);
+                    root.Arrange(new Rect(size));
                     for (var pass = 0; pass < 6; pass++) root.UpdateLayout();
                     var shown = CurrentPage(window);
                     Expect(height == 480 ? shown.ActualHeight >= scroller.ViewportHeight - 2 : Math.Abs(shown.ActualHeight - scroller.ViewportHeight) <= 2, page + " to fill a " + height + " window, page " + shown.ActualHeight + " viewport " + scroller.ViewportHeight);
@@ -77,8 +82,7 @@ namespace Duet.E2E
                         await Task.Yield();
                         if (address != null) OnPage<TextBox>(window, "AwayAddress").Text = address;
                         if (open) OnPage<Expander>(window, "AwayDisclosure").IsExpanded = true;
-                        Snapshot(window, "away-settings-" + state + "-" + theme + "-1024", 1024, 768);
-                        Snapshot(window, "away-settings-" + state + "-" + theme + "-760", 760, 768);
+                        SnapshotWidths(window, "away-settings-" + state + "-" + theme);
                         CheckLayout(window, "Settings Away " + state, theme);
                     }
                     finally

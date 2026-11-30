@@ -97,6 +97,7 @@ namespace Duet
                 var link = new PhoneLink(app.Dispatcher);
                 app.SessionEnding += (s, e) => link.Shutdown();
                 Design.Use(link.Settings.Theme ?? "dark");
+                Design.UseInterfaceSize(link.Settings.InterfaceSize);
                 var features = new Features(link);
                 MainWindow window = null;
                 Action open = () =>

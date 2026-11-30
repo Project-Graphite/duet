@@ -123,7 +123,7 @@ namespace Duet
       </Grid>
     </Grid>
   </Border>
-</Grid>", "NewButton");
+</Grid>", "NewButton", wide: true);
 
         const double NarrowWidth = 640;
 
@@ -218,7 +218,7 @@ namespace Duet
             narrow = ActualWidth > 0 && ActualWidth < NarrowWidth;
             var listShown = !narrow || !open;
             var threadShown = !narrow || open;
-            Find<ColumnDefinition>("ListColumn").Width = narrow ? (listShown ? new GridLength(1, GridUnitType.Star) : new GridLength(0)) : new GridLength(320);
+            Find<ColumnDefinition>("ListColumn").Width = narrow ? (listShown ? new GridLength(1, GridUnitType.Star) : new GridLength(0)) : new GridLength(Math.Max(320, Math.Min(420, ActualWidth * .26)));
             Find<ColumnDefinition>("ThreadColumn").Width = threadShown ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             Show("ListPane", listShown);
             Show("ThreadPane", threadShown);

@@ -18,6 +18,7 @@ namespace Duet
         {
             Design.Chrome(this);
             var root = Design.Parse(Layout);
+            root.LayoutTransform = Design.Zoom;
             Content = root;
             Title = "Duet";
             SizeToContent = SizeToContent.WidthAndHeight;

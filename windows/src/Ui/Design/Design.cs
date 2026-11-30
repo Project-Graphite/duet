@@ -45,6 +45,21 @@ namespace Duet
             return new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Text = label }, keys } };
         }
 
+        public static readonly int[] InterfaceSizes = { 90, 100, 110, 125, 150 };
+
+        public static readonly ScaleTransform Zoom = new ScaleTransform(1, 1);
+
+        public static int InterfaceSize { get; private set; } = 100;
+
+        public static event Action InterfaceSizeChanged;
+
+        public static void UseInterfaceSize(int percent)
+        {
+            InterfaceSize = InterfaceSizes.Contains(percent) ? percent : 100;
+            Zoom.ScaleX = Zoom.ScaleY = InterfaceSize / 100.0;
+            InterfaceSizeChanged?.Invoke();
+        }
+
         static readonly string Namespaces = "xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:duet='clr-namespace:Duet;assembly=" + typeof(Design).Assembly.GetName().Name + "'";
 
         public static readonly ResourceDictionary Shared = Build();
@@ -511,13 +526,13 @@ namespace Duet
     <Style TargetType='ToolTip'>
       <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='FontSize' Value='12'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ToolTip'>
-        <Border Background='{DynamicResource SurfaceOverlay}' CornerRadius='6' Padding='8,4'><ContentPresenter/></Border>
+        <Border Background='{DynamicResource SurfaceOverlay}' CornerRadius='6' Padding='8,4'><Border.LayoutTransform><ScaleTransform ScaleX='{Binding ScaleX, Source={x:Static duet:Design.Zoom}}' ScaleY='{Binding ScaleY, Source={x:Static duet:Design.Zoom}}'/></Border.LayoutTransform><ContentPresenter/></Border>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType='ContextMenu'>
       <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='FontSize' Value='14'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContextMenu'>
-        <Border Background='{DynamicResource SurfaceRaised}' BorderBrush='{DynamicResource Outline}' BorderThickness='1' CornerRadius='" + Number(DesignTokens.Radius.M) + @"' Padding='4'><StackPanel IsItemsHost='True'/></Border>
+        <Border Background='{DynamicResource SurfaceRaised}' BorderBrush='{DynamicResource Outline}' BorderThickness='1' CornerRadius='" + Number(DesignTokens.Radius.M) + @"' Padding='4'><Border.LayoutTransform><ScaleTransform ScaleX='{Binding ScaleX, Source={x:Static duet:Design.Zoom}}' ScaleY='{Binding ScaleY, Source={x:Static duet:Design.Zoom}}'/></Border.LayoutTransform><StackPanel IsItemsHost='True'/></Border>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType='MenuItem'>

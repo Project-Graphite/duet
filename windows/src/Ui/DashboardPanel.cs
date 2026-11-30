@@ -22,7 +22,7 @@ namespace Duet
 
         static double Most(UIElement element) => GetSpan(element) == "tall" || GetSpan(element) == "large" ? 552 : 364;
 
-        static int Columns(double width) => width < 560 ? 1 : width < 1100 ? 2 : width < 1260 ? 3 : 4;
+        static int Columns(double width) => width < 560 ? 1 : width < 1100 ? 2 : width < 1260 ? 3 : Math.Max(4, Math.Min(8, (int)((width + Gap) / (320 + Gap))));
 
         protected override Size MeasureOverride(Size available)
         {
@@ -45,15 +45,17 @@ namespace Duet
             foreach (var row in rows.Where(row => row.Count > 0))
             {
                 var spans = row.Select(child => Math.Min(columns, Wide(child))).ToList();
-                spans[spans.Count - 1] += columns - spans.Sum();
-                var sizes = row.Select((child, index) => new Size(spans[index] * columnWidth + (spans[index] - 1) * Gap, Most(child))).ToList();
+                if (columns <= 4) spans[spans.Count - 1] += columns - spans.Sum();
+                var unit = (width + Gap) / spans.Sum() - Gap;
+                if (unit > columnWidth * 1.5 || unit < columnWidth) unit = columnWidth;
+                var sizes = row.Select((child, index) => new Size(spans[index] * unit + (spans[index] - 1) * Gap, Most(child))).ToList();
                 for (var index = 0; index < row.Count; index++) row[index].Measure(sizes[index]);
                 var height = row.Select((child, index) => Math.Min(child.DesiredSize.Height, sizes[index].Height)).Max();
-                var column = 0;
+                var left = 0.0;
                 for (var index = 0; index < row.Count; index++)
                 {
-                    rects[row[index]] = new Rect(column * (columnWidth + Gap), top, sizes[index].Width, height);
-                    column += spans[index];
+                    rects[row[index]] = new Rect(left, top, sizes[index].Width, height);
+                    left += sizes[index].Width + Gap;
                 }
                 top += height + Gap;
             }
