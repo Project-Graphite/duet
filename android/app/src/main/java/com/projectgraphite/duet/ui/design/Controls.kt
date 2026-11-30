@@ -239,7 +239,7 @@ fun NavCard(title: String, value: String?, accent: Color? = null, badge: (@Compo
 }
 
 @Composable
-fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Boolean, detail: String? = null, onPick: (Int) -> Unit) {
+fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Boolean, detail: String? = null, allowed: List<Boolean>? = null, onPick: (Int) -> Unit) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fits = with(LocalDensity.current) {
@@ -248,12 +248,12 @@ fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Bool
                 (maxWidth - TRACK_INSET * 2).roundToPx(), TRACK_INSET.roundToPx(), Space.s.roundToPx(),
             )
         }
-        if (fits) Segments(title, detail, options, selected, enabled, maxWidth, onPick) else PickerRow(title, detail, options, selected, enabled, onPick)
+        if (fits) Segments(title, detail, options, selected, enabled, allowed, maxWidth, onPick) else PickerRow(title, detail, options, selected, enabled, allowed, onPick)
     }
 }
 
 @Composable
-private fun Segments(title: String, detail: String?, options: List<String>, selected: Int, enabled: Boolean, width: Dp, onPick: (Int) -> Unit) {
+private fun Segments(title: String, detail: String?, options: List<String>, selected: Int, enabled: Boolean, allowed: List<Boolean>?, width: Dp, onPick: (Int) -> Unit) {
     val colors = Duet.colors
     val slot = (width - TRACK_INSET * (options.size + 1)) / options.size
     val position by animateFloatAsState(selected.toFloat(), motion(), label = "segment")
@@ -267,17 +267,18 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(TRACK_INSET)) {
                 options.forEachIndexed { index, option ->
                     val chosen = index == selected
+                    val itemEnabled = enabled && (allowed?.getOrNull(index) != false)
                     val ink by animateColorAsState(if (chosen) colors.onAccent else colors.textMuted, motion(Motion.fast), label = "ink")
                     Box(
                         Modifier
                             .weight(1f)
                             .heightIn(min = 40.dp)
                             .clip(SEGMENT_SHAPE)
-                            .selectable(chosen, enabled = enabled, role = Role.RadioButton) { onPick(index) }
+                            .selectable(chosen, enabled = itemEnabled, role = Role.RadioButton) { onPick(index) }
                             .padding(horizontal = Space.s),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(option, style = TypeScale.label, maxLines = 1, color = if (enabled || chosen) ink else colors.textFaint)
+                        Text(option, style = TypeScale.label, maxLines = 1, color = if (itemEnabled || chosen) ink else colors.textFaint)
                     }
                 }
             }
@@ -286,7 +287,7 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
 }
 
 @Composable
-private fun PickerRow(title: String, detail: String?, options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+private fun PickerRow(title: String, detail: String?, options: List<String>, selected: Int, enabled: Boolean, allowed: List<Boolean>?, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val colors = Duet.colors
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
@@ -294,7 +295,7 @@ private fun PickerRow(title: String, detail: String?, options: List<String>, sel
             Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = "Choose") { open = true }),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint, modifier = Modifier.weight(1f))
+            Text(title, style = TypeScale.bodyStrong, color = if (enabled) Color.Unspecified else colors.textFaint, modifier = Modifier.weight(1f))
             options.getOrNull(selected)?.let { Text(it, style = TypeScale.small, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Space.s)) }
             Chevron(0f, color = if (enabled) colors.textMuted else colors.textFaint)
         }
@@ -304,7 +305,8 @@ private fun PickerRow(title: String, detail: String?, options: List<String>, sel
         Sheet(title, { open = false }) { close ->
             Column(Modifier.selectableGroup()) {
                 options.forEachIndexed { index, option ->
-                    RadioRow(option, index == selected) {
+                    val itemEnabled = enabled && (allowed?.getOrNull(index) != false)
+                    RadioRow(option, index == selected, itemEnabled) {
                         onPick(index)
                         close()
                     }
@@ -340,17 +342,17 @@ fun Sheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.(
 }
 
 @Composable
-fun RadioRow(label: String, chosen: Boolean, onClick: () -> Unit) {
+fun RadioRow(label: String, chosen: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = Duet.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.selectable(chosen, role = Role.RadioButton, onClick = onClick)),
+        Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = onClick)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(20.dp).border(2.dp, if (chosen) colors.accent else colors.outlineStrong, CircleShape), contentAlignment = Alignment.Center) {
-            if (chosen) Box(Modifier.size(10.dp).background(colors.accent, CircleShape))
+        Box(Modifier.size(20.dp).border(2.dp, if (!enabled) colors.textFaint else if (chosen) colors.accent else colors.outlineStrong, CircleShape), contentAlignment = Alignment.Center) {
+            if (chosen) Box(Modifier.size(10.dp).background(if (enabled) colors.accent else colors.textFaint, CircleShape))
         }
         Spacer(Modifier.width(Space.l))
-        Text(label, style = if (chosen) TypeScale.bodyStrong else TypeScale.body, modifier = Modifier.weight(1f))
+        Text(label, style = if (chosen) TypeScale.bodyStrong else TypeScale.body, color = if (enabled) Color.Unspecified else colors.textFaint, modifier = Modifier.weight(1f))
     }
 }
 

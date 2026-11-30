@@ -118,7 +118,7 @@ namespace Duet.E2E
                 link.SetDesktopState(locked, false);
             }
             var values = Values(seen["settings"]);
-            Expect(new[] { "link.stopOnLock", "audio.over", "camera.enabled", "camera.facing", "camera.orientation", "camera.quality", "camera.fps", "clipboard.mode", "notifications.mirror", "screen.fps", "screen.quality", "screen.size" }.All(values.ContainsKey) && !values.ContainsKey("audio.silencePhone") && !values.ContainsKey("phone.bankingSafe"),
+            Expect(new[] { "link.stopOnLock", "audio.over", "camera.enabled", "camera.facing", "camera.orientation", "camera.quality", "camera.fps", "clipboard.mode", "notifications.mirror", "screen.method", "screen.fps", "screen.quality", "screen.size" }.All(values.ContainsKey) && !values.ContainsKey("audio.silencePhone") && !values.ContainsKey("phone.bankingSafe"),
                 "every PC-owned setting and no phone-owned one in settings, got " + Json.Write(values));
             Expect(!seen["pcRingState"].Bool("ringing"), "pcRingState not ringing after the welcome");
 

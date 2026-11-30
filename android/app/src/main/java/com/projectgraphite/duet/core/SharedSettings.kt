@@ -49,6 +49,12 @@ class SharedSettings(private val read: (id: String) -> String?, private val writ
     @Volatile private var byId = emptyMap<String, SharedSetting>()
     private val _values = MutableStateFlow(emptyMap<String, JsonPrimitive>())
     val values: StateFlow<Map<String, JsonPrimitive>> = _values.asStateFlow()
+    private val _advertised = MutableStateFlow(emptySet<String>())
+    val advertised: StateFlow<Set<String>> = _advertised.asStateFlow()
+
+    fun newSession() {
+        _advertised.value = emptySet()
+    }
 
     @Synchronized
     fun declare(settings: List<SharedSetting>) {
@@ -81,6 +87,7 @@ class SharedSettings(private val read: (id: String) -> String?, private val writ
                     byId[id]?.takeIf { it.owner == Owner.Pc && it.accepts(value) }?.let { id to value as JsonPrimitive }
                 }.toMap()
                 accepted.forEach { (id, value) -> write(id, value.toString()) }
+                _advertised.update { it + received.keys }
                 _values.update { it + accepted }
             }
             "setSetting" -> {

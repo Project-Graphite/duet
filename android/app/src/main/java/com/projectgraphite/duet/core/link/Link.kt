@@ -578,6 +578,7 @@ class Link(
             reconnecting.value = false
             _connectedRoute.value = route
             _connectedPc.value = trust.find(pcId)
+            settings.newSession()
             settings.announce()
             features.forEach { it.connected(route) }
             next

@@ -1,12 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 
 namespace Duet
 {
     partial class Settings
     {
+        public string ScreenMethod = "duet";
         public string ScreenFps = "auto";
         public string ScreenQuality = "balanced";
         public string ScreenSize = "1920";
@@ -105,12 +110,21 @@ namespace Duet
 
         static uint Chord(uint modifiers) => modifiers & (NativeMedia.ModifierControl | NativeMedia.ModifierAlt);
 
+        readonly ScrcpyProcess wirelessEngine;
         ScreenStream stream;
+        int wirelessAttempt;
+        TaskCompletionSource<Dictionary<string, object>> wirelessReply;
+        Task wirelessDisconnect = Task.CompletedTask;
+        string wirelessSerial;
+        string wirelessId;
+        Task wirelessConnect = Task.CompletedTask;
+        bool wirelessRequested;
         bool phoneAsked;
         string toasted;
 
         public ScreenFeature(PhoneLink link) : base(link)
         {
+            wirelessEngine = new ScrcpyProcess(link.OnUi);
             link.On("screenRequest", message =>
             {
                 if (!message.Bool("on")) Stop();
@@ -120,6 +134,10 @@ namespace Duet
                     Start();
                 }
             });
+            link.On("wirelessDebuggingState", message =>
+            {
+                if (wirelessId != null && message.Str("id") == wirelessId) wirelessReply?.TrySetResult(message);
+            });
             link.Connected += () =>
             {
                 Error = null;
@@ -127,37 +145,58 @@ namespace Duet
                 Notify();
             };
             link.SessionEnding += Stop;
+            link.SessionClosed += () =>
+            {
+                if (wirelessRequested || wirelessSerial != null || wirelessEngine.Running || (State != StreamState.Idle && stream == null)) Stop();
+            };
             link.PcAway += Stop;
             link.GrantsChanged += () =>
             {
-                if (stream == null || link.Grants == null) return;
-                stream.SetControl(link.Grants.Accessibility && !link.BankingControlBlocked);
+                if (stream != null && link.Grants != null) stream.SetControl(link.Grants.Accessibility && !link.BankingControlBlocked);
                 Notify();
             };
+            Method = link.Share("screen.method", value => value is string method && (method == "duet" || (method == "scrcpy" && CanUseScrcpy)), () => link.Settings.ScreenMethod, value => Restart(() => link.Settings.ScreenMethod = (string)value, whileConnecting: true));
             Fps = link.Share("screen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
             Quality = link.Share("screen.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality), () => link.Settings.ScreenQuality, value => Restart(() => link.Settings.ScreenQuality = (string)value));
             Size = link.Share("screen.size", StreamQuality.AcceptsSize, () => StreamQuality.Stored(link.Settings.ScreenSize), value => Restart(() => link.Settings.ScreenSize = value.ToString()));
+            if (link.Settings.ScreenMethod != "duet" && link.Settings.ScreenMethod != "scrcpy") link.Settings.ScreenMethod = "duet";
             if (!Fps.Valid) link.Settings.ScreenFps = "auto";
             if (!Quality.Valid) link.Settings.ScreenQuality = "balanced";
             if (!Size.Valid) link.Settings.ScreenSize = "1920";
         }
 
+        public SharedSetting Method { get; }
         public SharedSetting Fps { get; }
         public SharedSetting Quality { get; }
         public SharedSetting Size { get; }
         public int? DisplayRefresh { get; private set; }
         public int? ActualFps { get; private set; }
+        public bool UsingScrcpy => Link.Settings.ScreenMethod == "scrcpy";
+        public bool CanUseScrcpy => Link.IsConnected && Link.Route?.Kind == RouteKind.WiFi && Link.Grants?.SecureSettings == true;
 
-        void Restart(Action change)
+        public string ScrcpyUnavailableReason
+        {
+            get
+            {
+                if (CanUseScrcpy) return null;
+                if (!Link.IsConnected) return "Needs Wi-Fi.";
+                var wifi = Link.Route?.Kind == RouteKind.WiFi;
+                var extras = Link.Grants?.SecureSettings == true;
+                return !wifi && !extras ? "Needs Hands-free extras and Wi-Fi." : !extras ? "Needs Hands-free extras." : "Needs Wi-Fi.";
+            }
+        }
+
+        void Restart(Action change, bool whileConnecting = false)
         {
             change();
             Link.Settings.Save();
-            if (State != StreamState.On) return;
+            if (State != StreamState.On && !(whileConnecting && State == StreamState.Connecting)) return;
             Stop();
             Start();
         }
 
         public StreamState State { get; private set; }
+        public string Via { get; private set; }
         public string Error { get; private set; }
         public string Waiting { get; private set; }
         public bool Control => stream != null && stream.Control;
@@ -170,7 +209,7 @@ namespace Duet
 
         public override string Status => !Link.IsConnected ? null
             : Link.OverRelay ? LinkText.NeedsLocal
-            : State == StreamState.On ? (Control ? "On" : "On · control off")
+            : State == StreamState.On ? (Via == "scrcpy" ? "Showing with scrcpy" : Control ? "On" : "On · control off")
             : State == StreamState.Connecting ? StreamText.Waiting(Waiting)
             : Link.OverBluetooth ? "Needs Wi-Fi"
             : StreamText.Problem(Error) ?? "Ready";
@@ -186,13 +225,15 @@ namespace Duet
         void SendState()
         {
             var message = Json.Message("screenState", "state", State.ToString().ToLowerInvariant());
+            if (State == StreamState.On && Via != null) message["via"] = Via;
             if (Error != null) message["error"] = Error;
             Link.Send(message);
         }
 
-        void Set(StreamState state, string error)
+        void Set(StreamState state, string via, string error)
         {
             State = state;
+            Via = via;
             Error = error;
             Waiting = null;
             SendState();
@@ -207,7 +248,7 @@ namespace Duet
             if (Link.OverRelay)
             {
                 phoneAsked = false;
-                Set(StreamState.Idle, "needs-wifi");
+                Set(StreamState.Idle, null, "needs-wifi");
                 return;
             }
             toasted = null;
@@ -215,31 +256,217 @@ namespace Duet
             if (Link.OverBluetooth)
             {
                 phoneAsked = false;
-                Set(StreamState.Idle, "needs-wifi");
+                Set(StreamState.Idle, null, "needs-wifi");
                 ReportError("Showing the screen needs Wi-Fi", Link.Phone.Name + " is connected over Bluetooth. Connect both to the same Wi-Fi, or mirror over a USB cable.");
+                return;
+            }
+            if (UsingScrcpy)
+            {
+                phoneAsked = false;
+                StartWirelessScrcpy();
                 return;
             }
             if (!NativeMedia.Usable)
             {
                 phoneAsked = false;
-                Set(StreamState.Idle, "unavailable");
+                Set(StreamState.Idle, null, "unavailable");
                 ReportError("Could not show your phone's screen", NativeMedia.UnusableMessage);
                 return;
             }
             var opening = new ScreenStream(this, Link.Phone.Name, phoneAsked);
             phoneAsked = false;
             stream = opening;
-            Set(StreamState.Connecting, null);
+            Set(StreamState.Connecting, null, null);
             opening.Channel = Link.OpenStream("screen", new Dictionary<string, object> { ["maxSize"] = Link.Settings.ScreenSize == "native" ? 8192 : int.Parse(Link.Settings.ScreenSize), ["fps"] = RequestedFps, ["bitrate"] = RequestedBitrate, ["control"] = true }, opening);
+        }
+
+        static bool IsAdbUnauthorized(string text) => text != null
+            && (text.IndexOf("failed to authenticate", StringComparison.OrdinalIgnoreCase) >= 0
+                || text.IndexOf("unauthorized", StringComparison.OrdinalIgnoreCase) >= 0);
+
+        async void StartWirelessScrcpy()
+        {
+            var current = ++wirelessAttempt;
+            var phone = Link.Phone;
+            var host = Link.Route?.Host;
+            if (host == null || host.AddressFamily != AddressFamily.InterNetwork)
+            {
+                Set(StreamState.Idle, null, "needs-wifi");
+                ReportError("Showing the screen needs Wi-Fi", "Showing with scrcpy needs an IPv4 Wi-Fi connection.");
+                return;
+            }
+            Set(StreamState.Connecting, null, null);
+            await wirelessEngine.Stopped;
+            await wirelessDisconnect;
+            if (current != wirelessAttempt || !Link.IsConnected || Link.Route?.Kind != RouteKind.WiFi) return;
+            var reply = new TaskCompletionSource<Dictionary<string, object>>();
+            wirelessReply = reply;
+            wirelessId = Guid.NewGuid().ToString("N").Substring(0, 12);
+            wirelessRequested = true;
+            if (!Link.Send(Json.Message("wirelessDebugging", "on", true, "id", wirelessId)))
+            {
+                wirelessReply = null;
+                wirelessRequested = false;
+                Set(StreamState.Idle, null, "unavailable");
+                return;
+            }
+            var answer = await Task.WhenAny(reply.Task, Task.Delay(15000)) == reply.Task ? reply.Task.Result : null;
+            if (wirelessReply == reply) wirelessReply = null;
+            if (current != wirelessAttempt) return;
+            if (answer == null)
+            {
+                StopWireless(sendOff: true);
+                Set(StreamState.Idle, null, "timeout");
+                ReportError("Could not show your phone's screen", phone.Name + " didn't turn on wireless debugging in time.");
+                return;
+            }
+            if (!answer.Bool("on"))
+            {
+                wirelessRequested = false;
+                var reason = answer.Str("error") ?? "unavailable";
+                switch (reason)
+                {
+                    case "needs-extras":
+                        Set(StreamState.Idle, null, "needs-extras");
+                        ReportError("Hands-free extras needed", "Set up Hands-free extras once with a USB cable to use scrcpy over Wi-Fi.");
+                        break;
+                    case "needs-wifi":
+                        Set(StreamState.Idle, null, "needs-wifi");
+                        ReportError("Showing the screen needs Wi-Fi", phone.Name + " must be connected over Wi-Fi to use scrcpy over Wi-Fi.");
+                        break;
+                    case "network-not-allowed":
+                        Set(StreamState.Idle, null, "network-not-allowed");
+                        ReportError("Allow wireless debugging on this Wi-Fi", "On " + phone.Name + ", turn on Wireless debugging in Developer options once to allow this Wi-Fi network, then try again.");
+                        break;
+                    default:
+                        Set(StreamState.Idle, null, "unavailable");
+                        ReportError("Could not show your phone's screen", phone.Name + " couldn't start wireless debugging.");
+                        break;
+                }
+                return;
+            }
+            var port = answer.Int("port");
+            if (port == null || port < 1024 || port > 65535)
+            {
+                StopWireless(sendOff: true);
+                Set(StreamState.Idle, null, "unavailable");
+                ReportError("Could not show your phone's screen", phone.Name + " reported an invalid wireless debugging port.");
+                return;
+            }
+            var target = host + ":" + port.Value;
+            string connectOutput;
+            string deviceState = null;
+            wirelessSerial = target;
+            try
+            {
+                var connecting = Task.Run(() => Adb.Run("connect " + target, 10000));
+                wirelessConnect = connecting;
+                connectOutput = await connecting;
+                if (current != wirelessAttempt) return;
+                if (!IsAdbUnauthorized(connectOutput) && connectOutput.IndexOf("connected to", StringComparison.OrdinalIgnoreCase) >= 0)
+                    deviceState = await Task.Run(() => Adb.DeviceState(target));
+            }
+            catch (Win32Exception error)
+            {
+                if (current != wirelessAttempt) return;
+                Log.Write("wireless scrcpy: " + Log.Describe(error));
+                StopWireless(sendOff: true);
+                Set(StreamState.Idle, null, "unavailable");
+                ReportError("Could not show your phone's screen", new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? "Duet's mirroring engine is missing. Reinstall Duet." : "Windows couldn't start adb: " + error.Message);
+                return;
+            }
+            if (current != wirelessAttempt) return;
+            if (IsAdbUnauthorized(connectOutput) || deviceState == "unauthorized")
+            {
+                StopWireless(sendOff: true);
+                Set(StreamState.Idle, null, "not-authorised");
+                ReportError("Connect the USB cable once to allow this PC", "Turn on USB debugging on " + phone.Name + ", connect the USB cable once and allow this PC, then try again.");
+                return;
+            }
+            if (connectOutput.IndexOf("connected to", StringComparison.OrdinalIgnoreCase) < 0 || deviceState == "offline")
+            {
+                StopWireless(sendOff: true);
+                Set(StreamState.Idle, null, "unavailable");
+                ReportError("Could not show your phone's screen", "Could not connect to " + phone.Name + " over wireless debugging.");
+                return;
+            }
+            try
+            {
+                wirelessEngine.Launch(target, new ScrcpyOptions
+                {
+                    VideoBitrate = RequestedBitrate.ToString(CultureInfo.InvariantCulture),
+                    MaxFps = RequestedFps,
+                    MaxSize = Link.Settings.ScreenSize == "native" ? 0 : int.Parse(Link.Settings.ScreenSize),
+                    AudioDelayMs = Link.Settings.AudioDelayMs,
+                    TurnScreenOff = Link.Settings.TurnScreenOff
+                }, phone.Name, (failedEarly, reason) => OnWirelessScrcpyExited(current, failedEarly, reason));
+            }
+            catch (Win32Exception error)
+            {
+                Log.Write("wireless scrcpy: " + Log.Describe(error));
+                StopWireless(sendOff: true);
+                Set(StreamState.Idle, null, "unavailable");
+                ReportError("Could not show your phone's screen", new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? "Duet's mirroring engine is missing. Reinstall Duet." : "Windows couldn't start scrcpy: " + error.Message);
+                return;
+            }
+            Set(StreamState.On, "scrcpy", null);
+        }
+
+        void OnWirelessScrcpyExited(int current, bool failedEarly, string reason)
+        {
+            if (current != wirelessAttempt) return;
+            StopWireless(sendOff: true);
+            if (failedEarly && IsAdbUnauthorized(reason))
+            {
+                Set(StreamState.Idle, null, "not-authorised");
+                ReportError("Connect the USB cable once to allow this PC", "Turn on USB debugging on " + (Link.Phone?.Name ?? "your phone") + ", connect the USB cable once and allow this PC, then try again.");
+                return;
+            }
+            Set(StreamState.Idle, null, failedEarly ? "unavailable" : null);
+            if (failedEarly) ReportError("Showing the screen stopped", reason);
+        }
+
+        void StopWireless(bool sendOff, bool sync = false)
+        {
+            wirelessEngine.Kill();
+            var serial = wirelessSerial;
+            wirelessSerial = null;
+            var requested = wirelessRequested;
+            wirelessRequested = false;
+            if (sendOff && requested) Link.Send(Json.Message("wirelessDebugging", "on", false, "id", wirelessId));
+            if (serial != null) DisconnectSerial(serial, sync);
+        }
+
+        void DisconnectSerial(string serial, bool sync = false)
+        {
+            var connecting = wirelessConnect;
+            Action disconnect = () =>
+            {
+                Task.WaitAny(new[] { connecting }, sync ? 3000 : 12000);
+                try
+                {
+                    Adb.Run("disconnect " + serial, 5000);
+                }
+                catch (Win32Exception error)
+                {
+                    Log.Write("wireless scrcpy disconnect: " + Log.Describe(error));
+                }
+            };
+            if (sync) disconnect();
+            else wirelessDisconnect = Task.Run(disconnect);
         }
 
         public void Stop()
         {
             phoneAsked = false;
+            wirelessAttempt++;
+            wirelessReply?.TrySetResult(null);
+            wirelessReply = null;
             var closing = stream;
             stream = null;
             closing?.Channel?.Close("stopped-on-pc");
-            if (State != StreamState.Idle) Set(StreamState.Idle, null);
+            StopWireless(sendOff: true);
+            if (State != StreamState.Idle) Set(StreamState.Idle, null, null);
         }
 
         void OnPending(ScreenStream from, string reason)
@@ -258,12 +485,12 @@ namespace Duet
             if (from != stream) return;
             if (problem == null)
             {
-                Set(StreamState.On, null);
+                Set(StreamState.On, "duet", null);
                 return;
             }
             stream = null;
             from.Channel.Close("window-failed");
-            Set(StreamState.Idle, "unavailable");
+            Set(StreamState.Idle, null, "unavailable");
             ReportError("Could not show your phone's screen", problem);
         }
 
@@ -271,7 +498,7 @@ namespace Duet
         {
             if (from != stream) return;
             stream = null;
-            Set(StreamState.Idle, from.Failure != null ? "unavailable" : StreamErrors.For(reason));
+            Set(StreamState.Idle, null, from.Failure != null ? "unavailable" : StreamErrors.For(reason));
             var explanation = from.Failure ?? (reason == "declined" ? "Sharing was declined on the phone."
                 : reason == "timeout" ? "Nobody allowed sharing on the phone in time."
                 : reason == "capture-lost" ? "The phone stopped sharing its screen."
@@ -281,7 +508,14 @@ namespace Duet
             if (explanation != null) ReportError("Showing the screen stopped", explanation);
         }
 
-        public override void Shutdown() => stream?.Channel?.Close("stopped-on-pc");
+        public override void Shutdown()
+        {
+            wirelessAttempt++;
+            wirelessReply?.TrySetResult(null);
+            wirelessReply = null;
+            stream?.Channel?.Close("stopped-on-pc");
+            StopWireless(sendOff: true, sync: true);
+        }
 
         sealed class ScreenStream : IStreamReceiver
         {

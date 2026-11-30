@@ -15,20 +15,29 @@ namespace Duet
         public const string ServerPortVariable = "ANDROID_ADB_SERVER_PORT";
         public const string ServerPort = "5038";
 
-        public static readonly string EngineDir = Path.Combine(Path.GetDirectoryName(typeof(Adb).Assembly.Location), "engine");
-        static readonly string AdbPath = Path.Combine(EngineDir, "adb.exe");
+        public static string EngineDir = Path.Combine(Path.GetDirectoryName(typeof(Adb).Assembly.Location), "engine");
+        static string AdbPath => Path.Combine(EngineDir, "adb.exe");
         static readonly Regex SafeSerial = new Regex(@"^[A-Za-z0-9._:\-\[\]]{1,128}$");
 
-        static ProcessStartInfo Start(string arguments, bool redirect) => new ProcessStartInfo(AdbPath, arguments)
+        static ProcessStartInfo Start(string arguments, bool redirect) => Pinned(new ProcessStartInfo(AdbPath, arguments)
         {
             CreateNoWindow = true,
             UseShellExecute = false,
             RedirectStandardOutput = redirect,
             RedirectStandardError = redirect,
             StandardOutputEncoding = redirect ? Encoding.UTF8 : null,
-            WorkingDirectory = EngineDir,
-            EnvironmentVariables = { [ServerPortVariable] = ServerPort }
-        };
+            WorkingDirectory = EngineDir
+        });
+
+        public static ProcessStartInfo Pinned(ProcessStartInfo info)
+        {
+            var variables = info.EnvironmentVariables;
+            variables.Remove("ADB_SERVER_SOCKET");
+            variables[ServerPortVariable] = ServerPort;
+            variables["ADB"] = AdbPath;
+            variables["ADB_MDNS_AUTO_CONNECT"] = "none";
+            return info;
+        }
 
         public static string Run(string arguments, int timeoutMs)
         {
@@ -91,6 +100,13 @@ namespace Duet
                 return null;
             }
         }
+
+        public static string[][] AllDevices() => Run("devices -l", 5000).Split('\n')
+            .Select(line => Regex.Split(line.Trim(), @"\s+"))
+            .Where(parts => parts.Length >= 2 && SafeSerial.IsMatch(parts[0]) && parts[0] != "List")
+            .ToArray();
+
+        public static string DeviceState(string serial) => AllDevices().FirstOrDefault(device => device[0] == serial)?[1];
 
         public static string[][] UsbDevices() => Run("devices -l", 5000).Split('\n')
             .Select(line => Regex.Split(line.Trim(), @"\s+"))

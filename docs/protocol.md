@@ -222,13 +222,14 @@ seconds without receiving anything.
 | `{"t":"ringState","ringing":false}` | Whether the phone is ringing. Sent at session start and whenever ringing starts or stops, including when the user stopped it on the phone or it ran out after 60 seconds |
 | `{"t":"disconnect"}` | The phone's user disconnected; the phone closes the session (see Disconnecting) |
 | `{"t":"adb","tlsPort":37411}` | Only for the wireless debugging migration: the answer to `enableWirelessDebugging` (see Wireless debugging migration) |
+| `{"t":"wirelessDebuggingState","id":"4f1c9a0b7d2e","on":true,"port":37123}` | Answer to a `wirelessDebugging` request that turns it on (see Wireless scrcpy). `id` echoes the request's `id`; the PC ignores an answer with any other `id`. With `on: false`, `error` (optional) is `needs-extras`, `needs-wifi`, `network-not-allowed` or `unavailable` |
 
 ## PC to phone
 
 | Message | Meaning |
 | :--- | :--- |
 | `{"t":"audioState","state":"on","via":"wifi"}` | The PC's audio. `state`: `idle`, `connecting` or `on`. `via`, only with `on`: `wifi` (an audio stream) or `bluetooth` (see Audio over Bluetooth). `error`, only with `idle` and only after a failure: `bluetooth-unavailable`, `needs-wifi`, `declined`, `timeout` or `unavailable`. Sent after `welcome` and on every change; drives the phone's audio button, tile and notification |
-| `{"t":"screenState","state":"idle","error":"needs-wifi"}` | The same for the screen, without `via`. `error`: `needs-wifi`, `declined`, `timeout` or `unavailable` |
+| `{"t":"screenState","state":"on","via":"scrcpy"}` | The same for the screen. `via`, only with `on`: `duet` or `scrcpy`. `error`, only with `idle` and only after a failure: `needs-wifi`, `needs-extras`, `network-not-allowed`, `not-authorised`, `declined`, `timeout` or `unavailable` |
 | `{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
@@ -241,6 +242,7 @@ seconds without receiving anything.
 | `{"t":"unpaired"}` | Phone to PC: the phone's user forgot this PC. Sent on the authenticated session just before the phone drops its trust and closes. The PC handles it like `rejected` / `unknown-pc`: it forgets the phone, stops every retry including the relay, and offers to pair again |
 | `{"t":"disconnect"}` | The PC's user disconnected; the phone closes the session (see Disconnecting) |
 | `{"t":"enableWirelessDebugging"}` / `{"t":"disableWirelessDebugging"}` | Only for the wireless debugging migration (see Wireless debugging migration) |
+| `{"t":"wirelessDebugging","on":true,"id":"4f1c9a0b7d2e"}` | Ask the phone to turn wireless debugging on for wireless scrcpy, or off and restore Developer options and adb settings (see Wireless scrcpy). `id` is a new random string for every request; an off message repeats the `id` of the request it ends and gets no answer |
 
 Both directions also carry `settings` and `setSetting` (see Shared settings).
 
@@ -269,6 +271,7 @@ ignored.
 | `camera.orientation` | PC | `"auto"`, `"landscape"`, `"portrait"` | `"auto"` |
 | `camera.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
 | `camera.fps` | PC | `30`, `60` | `30` |
+| `screen.method` | PC | `"duet"`, `"scrcpy"` | `"duet"` |
 | `screen.fps` | PC | `"auto"`, `30`, `60`, `90`, `120` | `"auto"` |
 | `screen.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
 | `screen.size` | PC | `1280`, `1920`, `2560`, `"native"` | `1920` |
@@ -1002,6 +1005,17 @@ successful `beaconDetail` also carries `lastMessage` (up to 16 KiB) and the sess
 
 On the phone, notifications for a pending request offer Allow and Deny only behind the phone's
 unlock; questions open the app instead.
+
+## Wireless scrcpy
+
+When `screen.method` is `"scrcpy"` (allowed only on a Wi-Fi session while the phone holds `WRITE_SECURE_SETTINGS`), "Show screen" on either device mirrors and controls the phone with the bundled scrcpy over Android's wireless debugging instead of Duet's screen stream and accessibility service ("Safe for banking apps" does not limit it):
+
+1. The PC sends `{"t":"screenState","state":"connecting"}` and `{"t":"wirelessDebugging","on":true,"id":"<new id>"}` on the paired PC's authenticated Wi-Fi session.
+2. Only while that authenticated session is active, the phone checks `WRITE_SECURE_SETTINGS` and that the session runs over Wi-Fi. It persists the current values of `Settings.Global.DEVELOPMENT_SETTINGS_ENABLED`, `ADB_ENABLED` and `adb_wifi_enabled` before changing any of them, turns on what is off, waits up to 10 seconds for its own `_adb-tls-connect._tcp` service on a local IPv4 address, and answers `{"t":"wirelessDebuggingState","id":"<the request id>","on":true,"port":37123}` or `{"t":"wirelessDebuggingState","id":"<the request id>","on":false,"error":"<reason>"}` with `needs-extras`, `needs-wifi`, `network-not-allowed` (the phone also shows the instruction to allow wireless debugging on this Wi-Fi network once) or `unavailable`. The phone changes nothing until it has durably stored the original values, and ties the work to the session that asked: if that session is replaced first, the request is dropped and nothing is answered. On any failure it restores the three settings immediately, and it keeps the stored values until it has read all three back as restored (it tries again at the next start-up, link start or connection). After `network-not-allowed` it keeps the stored values for 10 minutes and undoes a late approval of Android's dialog. A setting that was on before and that the user switched off during the mirror stays off. The older `enableWirelessDebugging` migration uses the same stored values, so the two never record each other's temporary changes.
+3. The PC runs its bundled `adb connect <phone address>:<port>` (on adb server port 5038, with `ADB_SERVER_SOCKET` removed, `ADB` set to the bundled adb for scrcpy and `ADB_MDNS_AUTO_CONNECT=none`) and checks authorisation. If adb reports the PC is not authorised, the PC disconnects, sends `{"t":"wirelessDebugging","on":false,"id":"<the request id>"}`, reports `screenState` `idle` with `error` `not-authorised`, and tells its user "Connect the USB cable once to allow this PC".
+4. Otherwise the PC launches its bundled scrcpy against that serial with the USB mirroring options plus `--max-size` (omitted for `native`), `--max-fps` and `--video-bit-rate` from `screen.size`, `screen.fps` and `screen.quality`, and sends `{"t":"screenState","state":"on","via":"scrcpy"}`. Both apps show "Showing with scrcpy" with Stop.
+5. When the scrcpy window closes, on Stop, on disconnect, on PC lock or sleep when `link.stopOnLock` is on, or on exit, the PC kills scrcpy if running, runs `adb disconnect <serial>`, sends `{"t":"wirelessDebugging","on":false,"id":"<the request id>"}`, and sends `screenState` `idle`. The phone restores `adb_wifi_enabled`, `ADB_ENABLED` and `DEVELOPMENT_SETTINGS_ENABLED` to their remembered values and clears the saved snapshot.
+6. If the session ends without `{"t":"wirelessDebugging","on":false}`, the phone restores the three settings after a 60-second grace (or sooner if the PC reconnects and reports `screenState` `idle`, reconnects on a non-Wi-Fi route, or another PC connects). The phone also restores immediately when the link stops and at start-up if a previous process left them changed.
 
 ## USB mirroring
 

@@ -17,6 +17,7 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.post
+import com.projectgraphite.duet.feature.screen.WirelessSettingsOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,8 @@ import kotlinx.serialization.json.JsonObject
 class GrantsFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val ops = context.getSystemService(AppOpsManager::class.java)
-    private val legacy = LegacyWireless(context, host.preferences.flag("wirelessDebuggingByDuet", false))
+    private val owner = WirelessSettingsOwner.of(context)
+    private val legacy = LegacyWireless(owner)
     private val watcher = AppOpsManager.OnOpChangedListener { _, _ -> scope?.launch { refresh() } }
     @Volatile private var scope: CoroutineScope? = null
 
@@ -74,7 +76,12 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
             "checkGrants" -> sendGrants()
             "enableWirelessDebugging" -> scope?.let { linkScope ->
                 refresh()
-                linkScope.launch { host.post(AdbPort(if (grants.value.legacyWireless && host.connectedRoute.value == RouteKind.WiFi) legacy.enable(linkScope) else null)) }
+                val sessionEpoch = owner.currentEpoch
+                val pcId = host.connectedPc.value?.id
+                linkScope.launch {
+                    val port = if (pcId != null && grants.value.legacyWireless && host.connectedRoute.value == RouteKind.WiFi) legacy.enable(pcId, sessionEpoch, linkScope) else null
+                    if (owner.isCurrent(sessionEpoch)) host.post(AdbPort(port))
+                }
             }
             "disableWirelessDebugging" -> if (host.connectedRoute.value != RouteKind.Relay) legacy.disable()
         }

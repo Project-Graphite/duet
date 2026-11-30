@@ -25,6 +25,16 @@ class SharedSettingsTest {
     private fun receive(line: String) = parseMessage(line)!!.let { (type, body) -> settings.receive(type, body) }
 
     @Test
+    fun onlySettingsTheCurrentPcSentAreAdvertisedAndANewSessionForgetsThem() {
+        assertTrue(settings.advertised.value.isEmpty())
+        receive("""{"t":"settings","values":{"screen.fps":120,"unknown":1}}""")
+        assertTrue("screen.fps" in settings.advertised.value)
+        assertFalse("clipboard.sync" in settings.advertised.value)
+        settings.newSession()
+        assertTrue(settings.advertised.value.isEmpty())
+    }
+
+    @Test
     fun defaultsApplyUntilSomethingIsStored() {
         assertTrue(settings.isOn("audio.silencePhone"))
         assertEquals(JsonPrimitive("auto"), settings.value("screen.fps"))
