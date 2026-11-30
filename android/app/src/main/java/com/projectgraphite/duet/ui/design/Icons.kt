@@ -62,4 +62,5 @@ object DuetIcons {
     val dialpad: ImageVector by icon("M6 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM6 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM6 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 20a1 1 0 1 0 0 2 1 1 0 0 0 0-2z")
     val reply: ImageVector by icon("M10 8 4 13l6 5M4 13h10a6 6 0 0 1 6 6")
     val pin: ImageVector by icon("M9 4h6l-1 6 4 3v1H6v-1l4-3zM12 14v7")
+    val file: ImageVector by icon("M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M9 13h6M9 17h6")
 }
