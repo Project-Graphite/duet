@@ -13,8 +13,10 @@ import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.JsonObject
+
+class LinkToOpen(val url: String, val pcName: String)
 
 class PcRemoteFeature(private val host: FeatureHost) : Feature {
     private val main = Handler(Looper.getMainLooper())
@@ -22,7 +24,9 @@ class PcRemoteFeature(private val host: FeatureHost) : Feature {
 
     override val messageTypes = setOf("openUrlResult")
 
-    override fun disconnected() = pending.clear()
+    override fun disconnected() {
+        if (pending.clear()) say(NO_ANSWER)
+    }
 
     override fun receive(type: String, body: JsonObject) {
         val result = body.decode<OpenUrlResult>()
@@ -33,30 +37,38 @@ class PcRemoteFeature(private val host: FeatureHost) : Feature {
         host.post(PcMediaKey(key))
     }
 
-    fun openOnPc(intent: Intent) {
+    fun linkToOpen(intent: Intent): LinkToOpen? {
         val url = firstLink(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
-        if (url == null) {
-            say("No link to open.")
-            return
+        val unavailable = host.status.value.unavailable
+        when {
+            url == null -> say("No link to open.")
+            unavailable != null -> say(unavailable)
+            !pcUnderstandsRemote(host.connectedPcApp.value) -> say("Update Duet on your PC to use this.")
+            else -> return LinkToOpen(url, host.connectedPc.value?.name ?: "your PC")
         }
+        return null
+    }
+
+    fun openOnPc(url: String) {
         val request = pending.begin()
         if (!host.post(OpenUrl(request, url))) {
             pending.finish(request)
             say(host.status.value.unavailable ?: LinkService.NOT_CONNECTED)
             return
         }
-        main.postDelayed({ if (pending.finish(request)) say("Your PC did not answer.") }, ANSWER_MILLIS)
+        main.postDelayed({ if (pending.finish(request)) say(NO_ANSWER) }, ANSWER_MILLIS)
     }
 
     private fun say(message: String) {
         main.post { Toast.makeText(host.context, message, Toast.LENGTH_LONG).show() }
     }
 
-    override val home: Flow<FeatureHome> = host.status.map { link ->
-        FeatureHome(widgets = if (link.state == LinkState.Connected) listOf(DashWidget("pcMedia", "PC media") { PcMediaWidget(this) }) else emptyList())
+    override val home: Flow<FeatureHome> = combine(host.status, host.connectedPcApp) { link, pcApp ->
+        FeatureHome(widgets = if (link.state == LinkState.Connected && pcUnderstandsRemote(pcApp)) listOf(DashWidget("pcMedia", "PC media") { PcMediaWidget(this) }) else emptyList())
     }
 
     private companion object {
         const val ANSWER_MILLIS = 10_000L
+        const val NO_ANSWER = "Your PC did not answer."
     }
 }

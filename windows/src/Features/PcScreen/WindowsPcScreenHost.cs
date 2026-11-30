@@ -25,7 +25,7 @@ namespace Duet
 
         public IPcScreenInputSink Input() => new WindowsPcScreenInput();
 
-        public string DesktopError() => WindowsPcScreenInput.Interactive() ? null : "secure-desktop";
+        public string DesktopError() => InputDesktop.Interactive() ? null : "secure-desktop";
 
         public IDisposable ShowIndicator(string phone, Action stop) => PcScreenView.ShowIndicator(phone, stop);
 

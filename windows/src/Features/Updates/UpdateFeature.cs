@@ -74,7 +74,7 @@ namespace Duet
         bool updating;
         CancellationTokenSource cancel;
         long received;
-        int lastReported;
+        long lastReported;
 
         public UpdateFeature(PhoneLink link) : base(link)
         {
@@ -164,10 +164,10 @@ namespace Duet
 
         public void CheckNow() => Check(true);
 
-        public void TryAgain()
+        public async void TryAgain()
         {
             if (assets == null) CheckNow();
-            else DownloadAndInstall();
+            else await Obtain(updating);
         }
 
         public void Cancel() => cancel?.Cancel();
@@ -278,8 +278,8 @@ namespace Duet
         void Report(long bytes)
         {
             Interlocked.Add(ref received, bytes);
-            var now = Environment.TickCount;
-            if (now - lastReported < 100) return;
+            var now = Stopwatch.GetTimestamp();
+            if (now - lastReported < Stopwatch.Frequency / 10) return;
             lastReported = now;
             schedule.Dispatcher.BeginInvoke(new Action(Notify));
         }
@@ -323,10 +323,11 @@ namespace Duet
             }
         }
 
-        static HttpWebResponse Open(string url, string[] hosts, string accept)
+        static HttpWebResponse Open(string url, string[] hosts, string accept, CancellationToken token)
         {
             for (var hops = 0; hops < 5; hops++)
             {
+                token.ThrowIfCancellationRequested();
                 var uri = new Uri(url);
                 if (uri.Scheme != Source.Scheme || !hosts.Contains(uri.Host)) throw new UpdateProblem("a download pointed outside GitHub");
                 var request = (HttpWebRequest)WebRequest.Create(uri);
@@ -336,14 +337,17 @@ namespace Duet
                 request.Timeout = 30000;
                 request.ReadWriteTimeout = 30000;
                 HttpWebResponse response;
-                try
+                using (token.Register(request.Abort))
                 {
-                    response = (HttpWebResponse)request.GetResponse();
-                }
-                catch (WebException error)
-                {
-                    error.Response?.Dispose();
-                    throw;
+                    try
+                    {
+                        response = (HttpWebResponse)request.GetResponse();
+                    }
+                    catch (WebException error)
+                    {
+                        error.Response?.Dispose();
+                        throw;
+                    }
                 }
                 if ((int)response.StatusCode < 300 || (int)response.StatusCode >= 400) return response;
                 using (response) url = new Uri(uri, response.Headers["Location"] ?? throw new UpdateProblem("a redirect had no address")).ToString();
@@ -353,7 +357,7 @@ namespace Duet
 
         static string Download(string url, string[] hosts, string accept)
         {
-            using (var response = Open(url, hosts, accept))
+            using (var response = Open(url, hosts, accept, CancellationToken.None))
             using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
             {
                 var buffer = new char[1024 * 1024 + 1];
@@ -401,6 +405,7 @@ namespace Duet
 
         static UpdateFile Fetch(Dictionary<string, object>[] assets, string name, string folder, CancellationToken token, Action<long> progress)
         {
+            token.ThrowIfCancellationRequested();
             var asset = assets.FirstOrDefault(item => item.Str("name") == name) ?? throw new UpdateProblem("the release has no " + name);
             var expected = Regex.Match(asset.Str("digest") ?? "", "^sha256:([0-9a-fA-F]{64})$").Groups[1].Value.ToLowerInvariant();
             if (expected.Length == 0) throw new UpdateProblem("the release has no checksum for " + name);
@@ -416,7 +421,7 @@ namespace Duet
             var partial = target + ".part";
             try
             {
-                using (var response = Open(asset.Str("browser_download_url") ?? "", Source.AssetHosts, "application/octet-stream"))
+                using (var response = Open(asset.Str("browser_download_url") ?? "", Source.AssetHosts, "application/octet-stream", token))
                 using (token.Register(response.Close))
                 using (var body = response.GetResponseStream())
                 using (var file = File.Create(partial))

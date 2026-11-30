@@ -13,6 +13,7 @@ namespace Duet
 
     interface ILinkOpener
     {
+        bool DesktopInteractive { get; }
         void Open(string url);
     }
 
@@ -63,7 +64,7 @@ namespace Duet
             if (!(message.TryGetValue("url", out var raw) && raw is string text && text.Length <= 2048 && !text.Any(char.IsControl) &&
                 Uri.TryCreate(text, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)))
                 return "invalid";
-            if (Link.DesktopLocked) return "locked";
+            if (Link.DesktopLocked || !opener.DesktopInteractive) return "locked";
             var now = Stopwatch.GetTimestamp();
             lock (gate)
             {

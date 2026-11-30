@@ -115,6 +115,57 @@ namespace Duet.E2E
         static void Publish(UpdateServer server, string tag, string body, params Dictionary<string, object>[] assets) =>
             server.Files["/api"] = System.Text.Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { ["tag_name"] = tag, ["body"] = body, ["assets"] = assets }));
 
+        async Task RetryUpdates(UpdateServer server, UpdateFeature updates, List<System.Diagnostics.ProcessStartInfo> starts, byte[] setup, byte[] apk)
+        {
+            var broken = (byte[])setup.Clone();
+            broken[0] ^= 1;
+            var installed = starts.Count;
+
+            server.Files["/files/Duet-Setup-1.3.9.exe"] = broken;
+            server.Files["/files/Duet-1.3.9.apk"] = apk;
+            Publish(server, "v1.3.9", "background", Asset("Duet-Setup-1.3.9.exe", server.Url("127.0.0.1", "/files/Duet-Setup-1.3.9.exe"), setup), Asset("Duet-1.3.9.apk", server.Url("127.0.0.1", "/files/Duet-1.3.9.apk"), apk));
+            updates.Check();
+            await Until("the background download to fail", () => updates.State == UpdateState.Failed, 20);
+            Expect(updates.Summary.StartsWith("Couldn't check: "), "a failed background download reported as a check, got " + updates.Summary);
+            server.Files["/files/Duet-Setup-1.3.9.exe"] = setup;
+            updates.TryAgain();
+            await Until("the retried background download to finish", () => updates.State == UpdateState.Ready, 20);
+            await Task.Delay(500);
+            Expect(starts.Count == installed, "Try again after a failed background download installed nothing, got " + (starts.Count - installed));
+
+            server.Files["/files/Duet-Setup-1.3.10.exe"] = broken;
+            Publish(server, "v1.3.10", "install", Asset("Duet-Setup-1.3.10.exe", server.Url("127.0.0.1", "/files/Duet-Setup-1.3.10.exe"), setup), Asset("Duet-1.3.10.apk", server.Url("127.0.0.1", "/files/Duet-1.3.9.apk"), apk));
+            updates.CheckNow();
+            await Until("the manual check to stop", () => updates.State == UpdateState.Found, 20);
+            updates.DownloadAndInstall();
+            await Until("the install download to fail", () => updates.State == UpdateState.Failed, 20);
+            Expect(updates.Summary.StartsWith("Couldn't update: "), "a failed Download and install reported as an update, got " + updates.Summary);
+            server.Files["/files/Duet-Setup-1.3.10.exe"] = setup;
+            updates.TryAgain();
+            await Until("the retried install to start", () => starts.Count == installed + 1, 20);
+            Expect(starts[installed].FileName.EndsWith("Duet-Setup-1.3.10.exe"), "Try again after a failed Download and install installed, got " + starts[installed].FileName);
+
+            Publish(server, "v1.3.11", "slow", Asset("Duet-Setup-1.3.11.exe", server.Url("127.0.0.1", "/files/Duet-Setup-1.3.11.exe"), setup));
+            server.Files["/files/Duet-Setup-1.3.11.exe"] = setup;
+            updates.CheckNow();
+            await Until("the manual check to stop", () => updates.State == UpdateState.Found, 20);
+            server.HeaderDelay = 15000;
+            try
+            {
+                var asked = server.Requests.Count;
+                updates.DownloadAndInstall();
+                await Until("the download to wait for headers", () => server.Requests.Count > asked, 10);
+                var waited = System.Diagnostics.Stopwatch.StartNew();
+                updates.Cancel();
+                await Until("Cancel to return to Found while the server holds back its headers", () => updates.State == UpdateState.Found, 5);
+                Expect(waited.Elapsed < TimeSpan.FromSeconds(5) && starts.Count == installed + 1, "Cancel ended a request waiting for headers and installed nothing");
+            }
+            finally
+            {
+                server.HeaderDelay = 0;
+            }
+        }
+
         async Task StaleOffer(UpdateServer server, UpdateFeature updates, string folder, byte[] setup, byte[] apk)
         {
             var source = UpdateFeature.Source;
@@ -233,6 +284,8 @@ namespace Duet.E2E
                 Expect(updates.State == UpdateState.Found && server.Requests.Count == before + 1, "Check now after a failure fetched the release again, got " + updates.Summary);
                 updates.DownloadAndInstall();
                 await Until("the corrected release to install", () => updates.State == UpdateState.Ready && starts.Count == 2, 20);
+
+                await RetryUpdates(server, updates, starts, setup, apk);
 
                 await StaleOffer(server, updates, folder, setup, apk);
             }

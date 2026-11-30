@@ -4,6 +4,8 @@
         <item name="android:windowBackground">@color/window_background</item>
     </style>
 
+    <style name="Theme.Duet.Translucent" parent="android:Theme.Translucent.NoTitleBar" />
+
     <style name="Theme.Duet.Invisible" parent="android:Theme.Translucent.NoTitleBar">
         <item name="android:windowNoDisplay">true</item>
     </style>

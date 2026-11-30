@@ -15,10 +15,17 @@ namespace Duet.E2E
             throw new System.TimeoutException("waited 10 s for the phone to " + (shown ? "show" : "stop showing") + " a toast");
         }
 
-        async Task ShareLinkToPc()
+        async Task StartShareToPc()
         {
             await WaitForPhoneToast(false);
             await phone.ShellAsync("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'see https://example.com/a_(b).' -n " + Phone.Package + "/.feature.pcremote.OpenOnPcActivity");
+            await phone.WaitForAsync("the confirmation", n => n.Text.StartsWith("Open on ") && n.Text.EndsWith("?"), 15);
+        }
+
+        async Task ShareLinkToPc()
+        {
+            await StartShareToPc();
+            await phone.TapAsync("Open");
         }
 
         async Task PhonePcRemote()
@@ -42,6 +49,16 @@ namespace Duet.E2E
             await WaitForPhoneToast(true);
             await Until("the shared link to reach the recording opener", () => linkOpener.Opened.Count == opened + 1, 10);
             Expect(linkOpener.Opened.Last() == "https://example.com/a_(b)", "the opened link to be https://example.com/a_(b), got " + linkOpener.Opened.Last());
+
+            await Task.Delay(1100);
+            await StartShareToPc();
+            await phone.WaitForAsync("the link's host on the confirmation", n => n.Text == "example.com", 5);
+            await Task.Delay(3000);
+            Expect(linkOpener.Opened.Count == opened + 1, "a shared link that was not confirmed to open nothing");
+            await phone.TapAsync("Cancel");
+            await phone.WaitUntilGoneAsync("the confirmation", n => n.Text == "Cancel", 10);
+            await Task.Delay(1000);
+            Expect(linkOpener.Opened.Count == opened + 1, "a cancelled share to open nothing");
 
             await Task.Delay(1100);
             link.SetDesktopState(true, false);

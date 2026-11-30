@@ -59,7 +59,16 @@ namespace Duet.E2E
                     : Files.TryGetValue(path, out var body) ? "HTTP/1.1 200 OK\r\nContent-Length: " + body.Length + "\r\n"
                     : "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n";
                 var bytes = Encoding.ASCII.GetBytes(head + "Connection: close\r\n\r\n");
-                stream.Write(bytes, 0, bytes.Length);
+                try
+                {
+                    if (HeaderDelay > 0) Thread.Sleep(HeaderDelay);
+                    stream.Write(bytes, 0, bytes.Length);
+                }
+                catch (IOException)
+                {
+                    Aborted++;
+                    return;
+                }
                 if (!head.StartsWith("HTTP/1.1 200")) return;
                 var content = Files[path];
                 try
@@ -78,6 +87,8 @@ namespace Duet.E2E
         }
 
         public volatile int ChunkDelay;
+
+        public volatile int HeaderDelay;
 
         public int Aborted;
 

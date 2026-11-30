@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace Duet
 {
@@ -174,15 +173,6 @@ namespace Duet
         }
 
         [DllImport("user32.dll")]
-        static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
-
-        [DllImport("user32.dll")]
-        static extern bool CloseDesktop(IntPtr desktop);
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        static extern bool GetUserObjectInformation(IntPtr desktop, int index, StringBuilder name, int length, out int needed);
-
-        [DllImport("user32.dll")]
         static extern int GetSystemMetrics(int index);
 
         [DllImport("user32.dll")]
@@ -195,25 +185,12 @@ namespace Duet
         internal PcScreenMonitor monitor;
         bool unreleased;
 
-        public WindowsPcScreenInput() : this(events => SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))), Interactive) { }
+        public WindowsPcScreenInput() : this(events => SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))), InputDesktop.Interactive) { }
 
         internal WindowsPcScreenInput(Func<Input[], uint> send, Func<bool> interactive)
         {
             this.send = send;
             this.interactive = interactive;
-        }
-
-        public static bool Interactive()
-        {
-            var desktop = OpenInputDesktop(0, false, 1);
-            if (desktop == IntPtr.Zero) return false;
-            try
-            {
-                var name = new StringBuilder(64);
-                return GetUserObjectInformation(desktop, 2, name, name.Capacity * sizeof(char), out _) &&
-                    string.Equals(name.ToString(), "Default", StringComparison.OrdinalIgnoreCase);
-            }
-            finally { CloseDesktop(desktop); }
         }
 
         public string Check(PcScreenMonitor selected)

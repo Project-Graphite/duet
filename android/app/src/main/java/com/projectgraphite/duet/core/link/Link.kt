@@ -169,6 +169,9 @@ class Link(
     private val _connectedPc = MutableStateFlow<PairedPc?>(null)
     override val connectedPc: StateFlow<PairedPc?> = _connectedPc.asStateFlow()
 
+    private val _connectedPcApp = MutableStateFlow<String?>(null)
+    override val connectedPcApp: StateFlow<String?> = _connectedPcApp.asStateFlow()
+
     private val _connectedRoute = MutableStateFlow<RouteKind?>(null)
     override val connectedRoute: StateFlow<RouteKind?> = _connectedRoute.asStateFlow()
 
@@ -294,6 +297,7 @@ class Link(
             session.value?.finish()
             connections.forEach { socket -> closeLogging("a connection", socket::close) }
             _connectedPc.value = null
+            _connectedPcApp.value = null
             _connectedRoute.value = null
         }
         runBlocking { withTimeoutOrNull(TEARDOWN_MILLIS) { teardown.join() } }
@@ -542,7 +546,7 @@ class Link(
                 else -> {
                     if (hello.resume) preferences.disconnected.set(false)
                     if (pc.name != hello.pcName) trust.rename(pc.id, hello.pcName)
-                    runSession(socket, input, output, pc.id, route, pipe, ready)
+                    runSession(socket, input, output, pc.id, route, pipe, ready, hello.app)
                 }
             }
         } finally {
@@ -550,7 +554,7 @@ class Link(
         }
     }
 
-    private fun runSession(socket: SSLSocket, input: InputStream, output: OutputStream, pcId: String, route: RouteKind, pipe: AwayBridge.Pipe? = null, ready: () -> Unit = { }) {
+    private fun runSession(socket: SSLSocket, input: InputStream, output: OutputStream, pcId: String, route: RouteKind, pipe: AwayBridge.Pipe? = null, ready: () -> Unit = { }, pcApp: String = "") {
         val linkScope = scope ?: return
         val active = synchronized(session) {
             val previous = session.value
@@ -573,6 +577,7 @@ class Link(
             reconnecting.value = false
             _connectedRoute.value = route
             _connectedPc.value = trust.find(pcId)
+            _connectedPcApp.value = pcApp
             settings.newSession()
             settings.announce()
             features.forEach { it.connected(route) }
@@ -605,6 +610,7 @@ class Link(
                     sessionStreamFeatures.forEach { it.sessionChanged(null, canResume) }
                     expectBack(pcId)
                     _connectedPc.value = null
+                    _connectedPcApp.value = null
                     _connectedRoute.value = null
                     val ending = streams.ownedBy(active)
                     ending.forEach { linkScope.launch { it.stop("session with the PC ended") } }

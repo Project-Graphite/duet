@@ -51,6 +51,8 @@ namespace Duet
 
     sealed class ShellLinkOpener : ILinkOpener
     {
+        public bool DesktopInteractive => InputDesktop.Interactive();
+
         public void Open(string url)
         {
             if (NativeMedia.Headless) throw new InvalidOperationException("Opening a browser is unavailable under the test harness.");

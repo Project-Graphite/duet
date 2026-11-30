@@ -205,7 +205,7 @@
             android:label="Open on PC"
             android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.Duet.Invisible">
+            android:theme="@style/Theme.Duet.Translucent">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
