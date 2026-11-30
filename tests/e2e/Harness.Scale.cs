@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,6 +16,9 @@ namespace Duet.E2E
 {
     sealed partial class Harness
     {
+        [DllImport("user32.dll")]
+        static extern int GetSystemMetrics(int index);
+
         void Lay(MainWindow window, double width, double height)
         {
             var root = Root(window);
@@ -25,6 +30,25 @@ namespace Duet.E2E
 
         static int Columns(Panel panel) =>
             panel.Children.Cast<UIElement>().Where(child => child.Visibility == Visibility.Visible).Select(child => Math.Round(LayoutInformation.GetLayoutSlot((FrameworkElement)child).X)).Distinct().Count();
+
+        static IEnumerable<Border> TileFrames(DependencyObject parent)
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, index);
+                if (child is Border border && border.DataContext is PhotoTile && !double.IsNaN(border.Width)) yield return border;
+                foreach (var inner in TileFrames(child)) yield return inner;
+            }
+        }
+
+        static (int, double) RealisedRow(ListBox grid)
+        {
+            var frames = TileFrames(grid).Select(frame => new { frame, at = frame.TranslatePoint(new Point(), grid) }).ToList();
+            Expect(frames.Count > 0, "realised Photos tiles");
+            var top = frames.Min(tile => tile.at.Y);
+            var row = frames.Where(tile => Math.Abs(tile.at.Y - top) < 1).ToList();
+            return (row.Select(tile => Math.Round(tile.at.X)).Distinct().Count(), row[0].frame.ActualWidth);
+        }
 
         void PreviewPaneRules()
         {
@@ -87,20 +111,31 @@ namespace Duet.E2E
             layoutFailures.Clear();
             layoutSkipped.Clear();
             var settings = link.Settings;
+            var added = Enumerable.Range(0, 60).Select(index => new Photo { Id = "scale-" + index, Date = PhotoBase - index * 60000L, Mime = "image/jpeg" }).ToList();
+            for (var index = 0; index < added.Count; index++)
+            {
+                var path = PhotoPath(added[index], "thumb", ".jpg");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, PhotoBytes(index));
+            }
             var window = new MainWindow(link, features);
             try
             {
+                Of<PhotosFeature>().Items.AddRange(added);
                 Navigate(window, "Photos");
                 await Task.Yield();
                 Of<PhotosFeature>().Select(null);
                 var gallery = (PhotosView)CurrentPage(window);
+                var grid = OnPage<ListBox>(window, "Grid");
                 Lay(window, 1024, 768);
                 gallery.Refresh();
-                var narrow = gallery.Columns;
-                var narrowSize = gallery.TileSize;
+                Lay(window, 1024, 768);
+                var (narrow, narrowSize) = RealisedRow(grid);
                 Lay(window, 2560, 1440);
                 gallery.Refresh();
-                Expect(gallery.Columns >= narrow + 4 && narrowSize >= 150 && narrowSize <= 220 && gallery.TileSize >= 150 && gallery.TileSize <= 220, "more Photos columns on a wide window with tiles between 150 and 220, got " + narrow + " then " + gallery.Columns + " at " + narrowSize + " and " + gallery.TileSize);
+                Lay(window, 2560, 1440);
+                var (wide, wideSize) = RealisedRow(grid);
+                Expect(wide >= narrow + 4 && narrowSize >= 150 && narrowSize <= 220 && wideSize >= 150 && wideSize <= 220, "more Photos columns on a wide window with tiles between 150 and 220, got " + narrow + " then " + wide + " at " + narrowSize + " and " + wideSize);
 
                 var fill = OnPage<DockPanel>(window, "Gallery");
                 Expect(fill.ActualHeight > 1000, "the Photos area to fill a 1440 high window, got " + fill.ActualHeight + " page " + CurrentPage(window).ActualHeight + " viewport " + ((ScrollViewer)Root(window).FindName("Scroller")).ViewportHeight + " root " + Root(window).ActualHeight);
@@ -154,27 +189,31 @@ namespace Duet.E2E
                 Expect(Design.InterfaceSize == 125, "the saved size to come back at the next start");
                 settings.UseInterfaceSize(100);
 
-                window.SaveBounds(new Rect(40, 50, 900, 700), true);
-                var restored = new MainWindow(link, features);
-                try
+                const int minimized = 2;
+                MainWindow.Placement Reopened(int command, int flags, int left, int top, int right, int bottom)
                 {
-                    Expect(restored.Left == 40 && restored.Top == 50 && restored.Width == 900 && restored.Height == 700 && restored.WindowState == WindowState.Maximized, "the window to reopen where it was, got " + restored.Left + "," + restored.Top + " " + restored.Width + "x" + restored.Height);
+                    window.SavePlacement(new MainWindow.Placement { ShowCommand = command, Flags = flags, Left = left, Top = top, Right = right, Bottom = bottom });
+                    var reopened = new MainWindow(link, features);
+                    try
+                    {
+                        new WindowInteropHelper(reopened).EnsureHandle();
+                        Expect(!reopened.IsVisible, "a window restored from its saved placement to stay hidden until shown");
+                        return reopened.CurrentPlacement();
+                    }
+                    finally
+                    {
+                        reopened.Close();
+                    }
                 }
-                finally
-                {
-                    restored.Close();
-                }
-                window.SaveBounds(new Rect(-30000, -30000, 900, 700), false);
-                var offscreen = new MainWindow(link, features);
-                try
-                {
-                    Expect(!MainWindow.OnScreen(-30000, -30000, 900, 700) && offscreen.WindowStartupLocation == WindowStartupLocation.CenterScreen && offscreen.Width == Math.Min(1080, SystemParameters.WorkArea.Width), "an off-screen rectangle to fall back to the default size and place");
-                }
-                finally
-                {
-                    offscreen.Close();
-                }
-                window.SaveBounds(new Rect(0, 0, 0, 0), false);
+                var maximised = Reopened(minimized, MainWindow.RestoreToMaximized, 40, 50, 940, 750);
+                Expect(settings.WindowPlacement.SequenceEqual(new[] { 40, 50, 940, 750, 1 }) && Settings.Load().WindowPlacement.SequenceEqual(settings.WindowPlacement), "a window closed minimised after being maximised to be saved as maximised, got " + string.Join(",", settings.WindowPlacement));
+                Expect(maximised.ShowCommand == MainWindow.ShowMaximized && maximised.Left == 40 && maximised.Top == 50 && maximised.Right == 940 && maximised.Bottom == 750, "the window to reopen maximised over its restored rectangle, got " + maximised.ShowCommand + " " + maximised.Left + "," + maximised.Top + "," + maximised.Right + "," + maximised.Bottom);
+                var normal = Reopened(MainWindow.ShowNormal, 0, 60, 70, 960, 770);
+                Expect(settings.WindowPlacement.SequenceEqual(new[] { 60, 70, 960, 770, 0 }) && normal.ShowCommand == MainWindow.ShowNormal && normal.Left == 60 && normal.Top == 70 && normal.Right == 960 && normal.Bottom == 770, "the window to reopen where it was, got " + normal.ShowCommand + " " + normal.Left + "," + normal.Top + "," + normal.Right + "," + normal.Bottom);
+                var lost = Reopened(MainWindow.ShowNormal, 0, -30000, -30000, -29100, -29300);
+                Expect(lost.Right > GetSystemMetrics(76) && lost.Left < GetSystemMetrics(76) + GetSystemMetrics(78) && lost.Bottom > GetSystemMetrics(77) && lost.Top < GetSystemMetrics(77) + GetSystemMetrics(79), "a saved placement off every screen to open on a screen, got " + lost.Left + "," + lost.Top + "," + lost.Right + "," + lost.Bottom);
+                settings.WindowPlacement = null;
+                settings.Save();
 
                 foreach (var size in new[] { 90, 150 })
                 {
@@ -193,6 +232,8 @@ namespace Duet.E2E
                 Design.UseInterfaceSize(100);
                 settings.InterfaceSize = 100;
                 window.Close();
+                Of<PhotosFeature>().Items.RemoveAll(photo => added.Contains(photo));
+                foreach (var photo in added) File.Delete(PhotoPath(photo, "thumb", ".jpg"));
             }
             ReportLayout();
         }

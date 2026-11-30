@@ -1,7 +1,7 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
-using System.Threading.Tasks;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -21,7 +21,7 @@ namespace Duet
         bool updating;
         bool closed;
         bool started;
-        readonly Image cover = new Image { Stretch = Stretch.Uniform, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        readonly Image cover = new Image { Stretch = Stretch.Uniform, MaxWidth = 512, MaxHeight = 512, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
 
         public PreviewPlayer(string path, Action failed, Action expand, Task<ImageSource> poster)
         {
@@ -43,7 +43,7 @@ namespace Duet
             controls.Children.Add(buttons);
             SetDock(controls, Dock.Bottom);
             Children.Add(controls);
-            var stage = new Grid { Background = Brushes.Transparent };
+            var stage = new Grid { Background = Brushes.Black };
             stage.MouseLeftButtonDown += (s, e) =>
             {
                 if (e.ClickCount == 2) expand();
@@ -115,7 +115,6 @@ namespace Duet
             media.Source = new Uri(path, UriKind.Absolute);
             media.Pause();
         }
-
 
         async void ShowPoster(Task<ImageSource> poster)
         {

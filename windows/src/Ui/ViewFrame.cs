@@ -5,7 +5,7 @@ namespace Duet
         public static string Xaml(string title, string body, string primary = null, string settings = null, string settingsLabel = null, bool wide = false) => @"
 <DockPanel>
   <Grid DockPanel.Dock='Top'>
-    <Grid.ColumnDefinitions><ColumnDefinition" + (wide ? "" : " MaxWidth='760'") + @"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition" + (wide ? "" : " x:Name='HeaderColumn' MaxWidth='760'") + @"/></Grid.ColumnDefinitions>
     <StackPanel>
   <DockPanel Height='40' Margin='0,0,0,20'>"
             + (settings == null ? "" : "<ToggleButton x:Name='SettingsButton' DockPanel.Dock='Right' Style='{DynamicResource IconTile}' duet:Design.Glyph='{DynamicResource Icon.Settings}' Margin='8,0,0,0' ToolTip='" + (settingsLabel ?? title + " settings") + "' AutomationProperties.Name='" + (settingsLabel ?? title + " settings") + "'/>")
@@ -19,7 +19,7 @@ namespace Duet
   <ContentControl x:Name='EmptyState' Style='{DynamicResource Empty}' Padding='0,64' Visibility='Collapsed'/>
     </StackPanel>
   </Grid>
-  <" + (wide ? "StackPanel" : "duet:SectionFlow") + " x:Name='Body'>" + body + "</" + (wide ? "StackPanel" : "duet:SectionFlow") + @">
+  <" + (wide ? "StackPanel" : "duet:SectionFlow HorizontalAlignment='Left'") + " x:Name='Body'>" + body + "</" + (wide ? "StackPanel" : "duet:SectionFlow") + @">
 </DockPanel>";
 
         public static string Sheet(string rows) => "<Border Style='{DynamicResource SettingsSheet}'><StackPanel Grid.IsSharedSizeScope='True'>" + rows + "</StackPanel></Border>";

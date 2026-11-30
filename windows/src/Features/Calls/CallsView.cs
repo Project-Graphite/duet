@@ -18,6 +18,7 @@ namespace Duet
         static readonly string Layout = ViewFrame.Xaml("Calls", @"
   <StackPanel.Resources>
     <DataTemplate x:Key='CallRow'>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth='720'/></Grid.ColumnDefinitions>
       <DockPanel>
         <Path DockPanel.Dock='Right' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Call}' Margin='12,0,0,0' VerticalAlignment='Center'/>
         <StackPanel>
@@ -32,12 +33,15 @@ namespace Duet
           </TextBlock>
         </StackPanel>
       </DockPanel>
+      </Grid>
     </DataTemplate>
     <DataTemplate x:Key='ContactRow'>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth='720'/></Grid.ColumnDefinitions>
       <DockPanel>
         <TextBlock DockPanel.Dock='Right' Text='{Binding Number}' Style='{DynamicResource Muted}' Margin='12,0,0,0' VerticalAlignment='Center'/>
         <TextBlock Text='{Binding Name}' Style='{DynamicResource BodyStrong}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
       </DockPanel>
+      </Grid>
     </DataTemplate>
   </StackPanel.Resources>
   <Border x:Name='CurrentCall' Style='{DynamicResource Panel}' Background='{DynamicResource SurfaceRaised}' Visibility='Collapsed'>
@@ -54,7 +58,7 @@ namespace Duet
     </DockPanel>
   </Border>
   <TextBlock x:Name='DialError' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Margin='0,0,0,12' TextWrapping='Wrap' Visibility='Collapsed'/>
-  <Grid>
+  <Grid x:Name='Panes' Height='520' MinHeight='370'>
     <Grid.ColumnDefinitions><ColumnDefinition x:Name='DialColumn' Width='300'/><ColumnDefinition x:Name='RecentColumn' Width='*'/></Grid.ColumnDefinitions>
     <Border x:Name='DialPane' Style='{DynamicResource Panel}' Margin='0,0,12,0' VerticalAlignment='Top'>
       <StackPanel>
@@ -71,17 +75,22 @@ namespace Duet
         <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Margin='0,12,0,0' TextWrapping='Wrap' Text='The call&apos;s audio stays on the phone.'/>
       </StackPanel>
     </Border>
-    <Border x:Name='RecentPane' Grid.Column='1' Style='{DynamicResource Panel}' VerticalAlignment='Top'>
+    <Border x:Name='RecentPane' Grid.Column='1' Style='{DynamicResource Panel}'>
+      <Grid>
+      <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition/></Grid.RowDefinitions>
       <StackPanel>
         <TextBox x:Name='SearchField' Style='{DynamicResource Field}' Tag='Search contacts' AutomationProperties.Name='Search contacts'/>
         <TextBlock x:Name='ResultsHeading' Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Text='Contacts' Margin='2,12,0,0' Visibility='Collapsed'/>
         <ListBox x:Name='Results' Style='{DynamicResource List}' ItemTemplate='{StaticResource ContactRow}' MaxHeight='190' Margin='0,4,0,0' Visibility='Collapsed' AutomationProperties.Name='Contacts'/>
         <TextBlock x:Name='NoResults' Style='{DynamicResource Muted}' Margin='2,10,0,0' Text='No matches' Visibility='Collapsed'/>
-        <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Text='Recent' Margin='2,16,0,6'/>"
+        <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Text='Recent' Margin='2,16,0,6'/>
+      </StackPanel>
+      <Grid Grid.Row='1'>"
             + MessagesView.Skeletons("HistorySkeleton", 5) + @"
         <ContentControl x:Name='NoHistory' Style='{DynamicResource Empty}'/>
-        <ListBox x:Name='HistoryList' Style='{DynamicResource List}' ItemTemplate='{StaticResource CallRow}' MaxHeight='360' AutomationProperties.Name='Recent calls'/>
-      </StackPanel>
+        <ListBox x:Name='HistoryList' Style='{DynamicResource List}' ItemTemplate='{StaticResource CallRow}' AutomationProperties.Name='Recent calls'/>
+      </Grid>
+      </Grid>
     </Border>
   </Grid>", "DialButton", wide: true);
 
@@ -97,6 +106,7 @@ namespace Duet
         public CallsView(PhoneLink link, CallsFeature calls) : base(link, new Feature[] { calls }, Layout)
         {
             this.calls = calls;
+            Fill(Find<FrameworkElement>("Panes"));
             Find<ListBox>("HistoryList").ItemsSource = calls.History;
             Find<ListBox>("Results").ItemsSource = results;
             Find<Button>("DialButton").Content = "Dial";

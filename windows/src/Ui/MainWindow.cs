@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -13,15 +15,37 @@ namespace Duet
     partial class Settings
     {
         public bool RailCollapsed;
-        public double WindowLeft;
-        public double WindowTop;
-        public double WindowWidth;
-        public double WindowHeight;
-        public bool WindowMaximized;
+        public int[] WindowPlacement;
     }
 
     sealed class MainWindow : Window
     {
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Placement
+        {
+            public int Length;
+            public int Flags;
+            public int ShowCommand;
+            public int MinX;
+            public int MinY;
+            public int MaxX;
+            public int MaxY;
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        internal const int ShowNormal = 1;
+        internal const int ShowMaximized = 3;
+        internal const int RestoreToMaximized = 2;
+
+        [DllImport("user32.dll")]
+        static extern bool GetWindowPlacement(IntPtr window, ref Placement placement);
+
+        [DllImport("user32.dll")]
+        static extern bool SetWindowPlacement(IntPtr window, ref Placement placement);
+
         const string Layout = @"
 <Grid x:Name='Shell' Background='{DynamicResource Backdrop}'>
   <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -86,7 +110,7 @@ namespace Duet
             Width = Math.Min(1080, SystemParameters.WorkArea.Width);
             Height = Math.Min(720, SystemParameters.WorkArea.Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Remember();
+            if (link.Settings.WindowPlacement != null) WindowStartupLocation = WindowStartupLocation.Manual;
             LimitSize();
             using (var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
                 Icon = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -162,7 +186,7 @@ namespace Duet
             link.Paired += ShowOverview;
             Closing += (s, e) =>
             {
-                if (IsLoaded) SaveBounds(RestoreBounds, WindowState == WindowState.Maximized);
+                if (IsLoaded) SavePlacement(CurrentPlacement());
             };
             Closed += (s, e) =>
             {
@@ -190,31 +214,25 @@ namespace Duet
             link.Settings.UseInterfaceSize(step == 0 ? 100 : sizes[Math.Max(0, Math.Min(sizes.Length - 1, Array.IndexOf(sizes, Design.InterfaceSize) + step))]);
         }
 
-        internal static bool OnScreen(double left, double top, double width, double height)
+        protected override void OnSourceInitialized(EventArgs e)
         {
-            if (width < 200 || height < 200) return false;
-            using (var graphics = System.Drawing.Graphics.FromHwnd(IntPtr.Zero))
-            {
-                var scale = graphics.DpiX / 96;
-                var title = new System.Drawing.Rectangle((int)(left * scale), (int)(top * scale), (int)(width * scale), (int)(48 * scale));
-                return System.Windows.Forms.Screen.AllScreens.Any(screen => { var seen = System.Drawing.Rectangle.Intersect(screen.WorkingArea, title); return seen.Width >= 80 * scale && seen.Height >= 24 * scale; });
-            }
+            base.OnSourceInitialized(e);
+            if (!(link.Settings.WindowPlacement is int[] saved) || saved.Length != 5) return;
+            var placement = new Placement { Length = Marshal.SizeOf(typeof(Placement)), ShowCommand = saved[4] == 1 ? ShowMaximized : ShowNormal, MinX = -1, MinY = -1, MaxX = -1, MaxY = -1, Left = saved[0], Top = saved[1], Right = saved[2], Bottom = saved[3] };
+            SetWindowPlacement(new WindowInteropHelper(this).Handle, ref placement);
         }
 
-        internal void SaveBounds(Rect bounds, bool maximized)
+        internal Placement CurrentPlacement()
         {
-            var saved = link.Settings;
-            (saved.WindowLeft, saved.WindowTop, saved.WindowWidth, saved.WindowHeight, saved.WindowMaximized) = (bounds.Left, bounds.Top, bounds.Width, bounds.Height, maximized);
-            saved.Save();
+            var placement = new Placement { Length = Marshal.SizeOf(typeof(Placement)) };
+            GetWindowPlacement(new WindowInteropHelper(this).Handle, ref placement);
+            return placement;
         }
 
-        void Remember()
+        internal void SavePlacement(Placement placement)
         {
-            var saved = link.Settings;
-            if (!OnScreen(saved.WindowLeft, saved.WindowTop, saved.WindowWidth, saved.WindowHeight)) return;
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            (Left, Top, Width, Height) = (saved.WindowLeft, saved.WindowTop, saved.WindowWidth, saved.WindowHeight);
-            if (saved.WindowMaximized) WindowState = WindowState.Maximized;
+            link.Settings.WindowPlacement = new[] { placement.Left, placement.Top, placement.Right, placement.Bottom, placement.ShowCommand == ShowMaximized || (placement.Flags & RestoreToMaximized) != 0 ? 1 : 0 };
+            link.Settings.Save();
         }
 
         internal void ShowRailLabels(double width)

@@ -26,6 +26,11 @@ namespace Duet
             Content = root;
             Focusable = false;
             if (Find<ToggleButton>("SettingsButton") is ToggleButton settings) settings.Click += (s, e) => Show("SettingsPanel", settings.IsChecked == true);
+            if (Find<SectionFlow>("Body") is SectionFlow flow)
+            {
+                var column = Find<ColumnDefinition>("HeaderColumn");
+                flow.SizeChanged += (s, e) => column.MaxWidth = flow.ActualWidth > 0 ? flow.ActualWidth : 760;
+            }
         }
 
         public void Attach()

@@ -57,7 +57,7 @@ namespace Duet
         <ListBox.ItemTemplate>
           <DataTemplate>
             <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width='30'/><ColumnDefinition/><ColumnDefinition Width='84'/><ColumnDefinition Width='110'/></Grid.ColumnDefinitions>
+              <Grid.ColumnDefinitions><ColumnDefinition Width='30'/><ColumnDefinition MaxWidth='720'/><ColumnDefinition Width='84'/><ColumnDefinition Width='110'/></Grid.ColumnDefinitions>
               <Path Data='{Binding Glyph}' Style='{DynamicResource Icon}' HorizontalAlignment='Left'/>
               <TextBlock Grid.Column='1' Text='{Binding DisplayName}' Style='{DynamicResource Body}' TextWrapping='NoWrap' TextTrimming='CharacterEllipsis'/>
               <TextBlock Grid.Column='2' Text='{Binding SizeText}' Style='{DynamicResource Muted}' TextAlignment='Right'/>
