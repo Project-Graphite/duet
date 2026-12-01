@@ -327,6 +327,7 @@ namespace Duet.E2E
                     "only the local setup and scrcpy actions to be unavailable");
                 Expect(!link.Send(Json.Message("pair")) && !link.Send(Json.Message("discover")), "pairing and discovery to be refused over Away");
                 await RenderPages("away", "Home", "Settings", "Phone", "Photos", "Screens");
+                await RenderStates("away", "Screens", "Audio", "Camera");
                 var screenWindow = new MainWindow(link, features);
                 try
                 {

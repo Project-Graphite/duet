@@ -524,6 +524,7 @@ namespace Duet.E2E
                 await Until("the always-visible warning", () => warning.Visibility == Visibility.Visible, 5);
                 Expect(((System.Windows.Controls.TextBlock)warning).Text == ElevatedWarning, "the warning to carry the agreed words");
                 await RenderPages("pcscreen-elevated", "Screens");
+                await RenderStates("pcscreen-elevated", "Screens");
 
                 var launched = HostTest.DuetHostTestLaunched(lockHost);
                 using (var stream = await OpenLockCapture(20))

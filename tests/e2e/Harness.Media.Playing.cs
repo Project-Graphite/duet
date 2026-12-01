@@ -62,6 +62,7 @@ namespace Duet.E2E
                 var view = ((ComposedPage)CurrentPage(window)).Hosted<MediaView>();
                 Expect(Named<TextBlock>(view, "TrackTitle").Text == "Blue Hour" && Named<TextBlock>(view, "TrackSubtitle").Text == "Nova · Dusk" && Named<TextBlock>(view, "AppName").Text == "Tunes"
                     && Named<Border>(view, "ArtTile").Background is ImageBrush && Named<UIElement>(view, "Player").Visibility == Visibility.Visible, "the view to show the track, album, app and art");
+                await RenderStates("media-playing", "Audio");
                 await PressMedia(view, "PlayButton", "play");
                 await PressMedia(view, "PreviousButton", "previous");
                 await PressMedia(view, "NextButton", "next");
@@ -75,6 +76,7 @@ namespace Duet.E2E
                 Expect(!media.WidgetShown && media.Quick == null && Named<UIElement>(view, "NothingPlaying").Visibility == Visibility.Visible
                     && Named<UIElement>(view, "Player").Visibility == Visibility.Collapsed, "an empty nowPlaying to hide the player and show the empty view");
                 Snapshot(window, "m-empty-view");
+                await RenderStates("media-empty", "Audio");
                 Navigate(window, "Home");
                 Expect(frame.Visibility == Visibility.Collapsed, "an empty nowPlaying to hide the widget");
             }

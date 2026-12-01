@@ -223,6 +223,7 @@ namespace Duet.E2E
             try
             {
                 await RenderPages("banking", "Phone", "Screens");
+                await RenderStates("banking", "Screens");
                 Navigate(window, "Phone");
                 Expect(OnPage<TextBlock>(window, "ModeNote").Text.Contains("Phone to PC is manual while Safe for banking apps is on: on the phone, select text and choose Copy to PC, or use Send clipboard."), "the Clipboard view explains manual phone-to-PC copying");
 
