@@ -169,6 +169,25 @@ namespace Duet.E2E
                         Navigate(themed, "Notifications");
                         Snapshot(themed, "n-" + theme + "-feed");
                         Expect(OnPage<UIElement>(themed, "NotificationsSwitch").Visibility == Visibility.Visible, "the notification settings inline on the page");
+                        var banners = OnPage<ToggleButton>(themed, "BannersSwitch");
+                        var bannersWere = Popups.Allows(link.Settings, PopupKind.Banners);
+                        Popups.Set(link.Settings, PopupKind.Banners, false);
+                        Expect(banners.IsChecked == false && OnPage<UIElement>(themed, "BannerOffer").Visibility == Visibility.Collapsed, "Windows banners off and no offer before an app is set to Banner");
+                        notifications.SetMode("com.chat", "feed");
+                        var bannerChoice = Descendants<RadioButton>(CurrentPage(themed)).Single(radio => Equals(radio.Content, "Banner") && AutomationProperties.GetName(radio) == "Chatty: Banner");
+                        bannerChoice.IsChecked = true;
+                        Expect(notifications.ModeOf("com.chat") == "banner" && OnPage<UIElement>(themed, "BannerOffer").Visibility == Visibility.Visible, "choosing Banner while Windows banners are off to offer turning them on");
+                        Click(OnPage<Button>(themed, "BannerOfferButton"));
+                        Expect(Popups.Allows(link.Settings, PopupKind.Banners) && banners.IsChecked == true && OnPage<UIElement>(themed, "BannerOffer").Visibility == Visibility.Collapsed, "the offer to turn Windows banners on in place");
+                        Navigate(themed, "Settings");
+                        var kindSwitch = Descendants<ToggleButton>(CurrentPage(themed)).Single(toggle => Equals(toggle.Content, "Windows banners"));
+                        Expect(kindSwitch.IsChecked == true, "Settings > Pop-ups to show the same Windows banners value");
+                        kindSwitch.IsChecked = false;
+                        Click(kindSwitch);
+                        Expect(!Popups.Allows(link.Settings, PopupKind.Banners), "the Settings switch to turn Windows banners off");
+                        Navigate(themed, "Notifications");
+                        Expect(OnPage<ToggleButton>(themed, "BannersSwitch").IsChecked == false, "the Notifications switch to follow Settings");
+                        Popups.Set(link.Settings, PopupKind.Banners, bannersWere);
                     }
                     finally
                     {

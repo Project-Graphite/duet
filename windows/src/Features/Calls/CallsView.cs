@@ -18,7 +18,6 @@ namespace Duet
         static readonly string Layout = ViewFrame.Xaml("Calls", @"
   <StackPanel.Resources>
     <DataTemplate x:Key='CallRow'>
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth='720'/></Grid.ColumnDefinitions>
       <DockPanel>
         <Path DockPanel.Dock='Right' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Call}' Margin='12,0,0,0' VerticalAlignment='Center'/>
         <StackPanel>
@@ -33,15 +32,12 @@ namespace Duet
           </TextBlock>
         </StackPanel>
       </DockPanel>
-      </Grid>
     </DataTemplate>
     <DataTemplate x:Key='ContactRow'>
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth='720'/></Grid.ColumnDefinitions>
       <DockPanel>
         <TextBlock DockPanel.Dock='Right' Text='{Binding Number}' Style='{DynamicResource Muted}' Margin='12,0,0,0' VerticalAlignment='Center'/>
         <TextBlock Text='{Binding Name}' Style='{DynamicResource BodyStrong}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
       </DockPanel>
-      </Grid>
     </DataTemplate>
   </StackPanel.Resources>
   <Border x:Name='CurrentCall' Style='{DynamicResource Panel}' Background='{DynamicResource SurfaceRaised}' Visibility='Collapsed'>
@@ -76,7 +72,7 @@ namespace Duet
       </StackPanel>
     </Border>
     <Border x:Name='RecentPane' Grid.Column='1' Style='{DynamicResource Panel}'>
-      <Grid>
+      <Grid MaxWidth='760'>
       <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition/></Grid.RowDefinitions>
       <StackPanel>
         <TextBox x:Name='SearchField' Style='{DynamicResource Field}' Tag='Search contacts' AutomationProperties.Name='Search contacts'/>

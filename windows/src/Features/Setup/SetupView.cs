@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Windows.Controls;
 
 namespace Duet
@@ -18,18 +19,24 @@ namespace Duet
       </DockPanel>";
 
         static readonly string Layout = ViewFrame.Xaml("Hands-free extras", @"
-  <TextBlock Style='{DynamicResource Lead}' Text='Optional. One USB cable, once.'/>
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
-      <TextBlock x:Name='GrantsNote' Style='{DynamicResource Muted}'/>"
+      <ContentControl x:Name='SummaryBadge' Style='{DynamicResource Pill}'/>
+      <TextBlock x:Name='GrantsNote' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
+      <StackPanel x:Name='AwayNotice' Margin='0,12,0,0'>
+        <ContentControl x:Name='AwayBadge' Style='{DynamicResource Pill}' Foreground='{DynamicResource Warning}' Content='Needs the same network'/>
+        <TextBlock Style='{DynamicResource Muted}' Margin='14,2,0,0' Text='Connect your phone and PC to the same network to use this.'/>
+      </StackPanel>
+      <Expander x:Name='Details' Style='{DynamicResource Disclosure}' Header='Details' Margin='0,12,0,0'>
+        <StackPanel>"
             + Row("ProjectMediaBadge", "No prompt on the phone when you start")
             + Row("OverlayBadge", "Start while the phone is locked or in your pocket")
             + Row("SecureSettingsBadge", "Control the phone from this PC")
             + Row("InstallUpdatesBadge", "Update the phone app without a settings trip", "InstallUpdatesRow")
-            + Row("DndAccessBadge", "Change Do not disturb from this PC", "DndAccessRow")
+            + Row("DndAccessBadge", "Change Do Not Disturb from this PC", "DndAccessRow")
             + Row("AllFilesBadge", "Browse the phone&apos;s files from this PC", "AllFilesRow") + @"
-      <Expander Style='{DynamicResource Disclosure}' Header='More' Margin='0,16,0,0'>
-        <TextBlock Style='{DynamicResource Muted}' Text='Without a prompt, the phone shares its screen and audio straight away. From the background, it can start while locked. Control turns on Duet&apos;s accessibility service only while the screen shows here. Everything works without these, with a tap on the phone instead.'/>
+          <TextBlock Style='{DynamicResource Muted}' Margin='0,16,0,0' Text='Optional. One USB cable, once. Without a prompt, the phone shares its screen and audio straight away. From the background, it can start while locked. Control turns on Duet&apos;s accessibility service only while the screen shows here. Everything works without these, with a tap on the phone instead.'/>
+        </StackPanel>
       </Expander>
     </StackPanel>
   </Border>
@@ -40,7 +47,7 @@ namespace Duet
             + StepXaml(2, "Allow USB debugging on the phone")
             + StepXaml(3, "Run the setup", @"
           <TextBlock x:Name='ProblemText' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Margin='0,12,0,0'/>
-          <Button x:Name='RunButton' Style='{DynamicResource AccentButton}' Margin='0,12,0,0'/>") + @"
+          <Button x:Name='RunButton' Style='{DynamicResource Button}' HorizontalAlignment='Left' Margin='0,12,0,0'/>") + @"
     </StackPanel>
   </Border>
 ");
@@ -56,13 +63,12 @@ namespace Duet
 
         protected override void Hidden() => setup.WatchUsb(false);
 
+        bool? wasComplete;
+
         public override void Render()
         {
-            if (!RequireLocal())
-            {
-                Show("RunButton", false);
-                return;
-            }
+            var away = Link.OverAway;
+            Show("AwayNotice", away);
             var grants = Link.Grants;
             Grant("ProjectMediaBadge", grants?.ProjectMedia);
             Grant("OverlayBadge", grants?.Overlay);
@@ -74,8 +80,16 @@ namespace Duet
             Badge("AllFilesBadge", grants?.AllFiles == true ? "On" : "Optional", grants?.AllFiles == true ? "Positive" : "TextMuted");
             Show("AllFilesRow", grants?.AllFiles != null);
             var complete = grants?.Complete == true;
-            Text("GrantsNote", grants == null ? (Link.IsConnected ? "The phone hasn't reported these. Update Duet on it." : "Connect your phone to see these.") : complete ? "All on" : "");
-            Show("GrantsNote", grants == null || complete);
+            var reported = new[] { grants?.ProjectMedia, grants?.Overlay, grants?.SecureSettings, grants?.InstallUpdates, grants?.DndAccess, grants?.AllFiles }.Where(on => on != null).ToList();
+            Badge("SummaryBadge", grants == null ? "Not reported" : complete ? "All on" : reported.Count(on => on == true) + " of " + reported.Count + " on", complete ? "Positive" : "TextMuted");
+            Text("GrantsNote", grants == null ? (Link.IsConnected ? "The phone hasn't reported these. Update Duet on it." : "Connect your phone to see these.") : "");
+            Show("GrantsNote", grants == null);
+            Show("Details", grants != null);
+            if (wasComplete != complete)
+            {
+                wasComplete = complete;
+                Find<Expander>("Details").IsExpanded = !complete;
+            }
             Show("StepsCard", !complete);
             var seen = setup.Usb == UsbState.NeedsAllow || setup.Usb == UsbState.Ready;
             Step(1, seen, !seen);
@@ -88,8 +102,7 @@ namespace Duet
             Text("Step3Text", setup.Usb == UsbState.Ready ? "Afterwards you can turn USB debugging off." : "After the steps above");
             var run = Find<Button>("RunButton");
             run.Content = setup.Running ? "Setting up…" : "Set up";
-            run.IsEnabled = setup.Usb == UsbState.Ready && !setup.Running;
-            Show("RunButton", !complete);
+            run.IsEnabled = setup.Usb == UsbState.Ready && !setup.Running && !away;
             Text("ProblemText", setup.Problem ?? "");
             Show("ProblemText", setup.Problem != null);
         }

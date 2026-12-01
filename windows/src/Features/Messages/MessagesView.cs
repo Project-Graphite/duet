@@ -38,7 +38,7 @@ namespace Duet
     <DataTemplate x:Key='Bubble'>
       <StackPanel Margin='0,2'>
         <TextBlock Text='{Binding Separator}' Visibility='{Binding HasSeparator, Converter={StaticResource BoolVisible}}' Style='{DynamicResource Caption}' HorizontalAlignment='Center' Margin='0,12,0,8'/>
-        <Border CornerRadius='16' Padding='12,8' MaxWidth='420'>
+        <Border CornerRadius='16' Padding='12,8' MaxWidth='680'>
           <Border.Style>
             <Style TargetType='Border'>
               <Setter Property='Background' Value='{DynamicResource SurfaceRaised}'/>
@@ -104,8 +104,8 @@ namespace Duet
   </Border>
   <Border x:Name='ThreadPane' Grid.Column='1' Style='{DynamicResource Panel}' Padding='12' Margin='0'>
     <Grid>
-      <ContentControl x:Name='NoThread' Style='{DynamicResource Empty}' Content='Pick a conversation' Tag='Or start a new message with a number. Only SMS and MMS pictures can be sent from here.'/>
-      <Grid x:Name='ThreadBody'>
+      <ContentControl x:Name='NoThread' Style='{DynamicResource Empty}' VerticalAlignment='Center' Content='Pick a conversation' Tag='Or start a new message with a number. Only SMS and MMS pictures can be sent from here.'/>
+      <Grid x:Name='ThreadBody' MaxWidth='760'>
         <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
         <DockPanel Margin='0,0,0,8'>
           <Button x:Name='BackButton' DockPanel.Dock='Left' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Back}' AutomationProperties.Name='Back to conversations'/>

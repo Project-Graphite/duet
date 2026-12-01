@@ -150,7 +150,6 @@ namespace Duet
                 toggle.Click += (s, e) =>
                 {
                     Popups.Set(settings, kind.Item1, toggle.IsChecked == true);
-                    Refresh();
                 };
                 Find<StackPanel>("PopupSwitches").Children.Add(toggle);
                 popupSwitches.Add(Tuple.Create(kind.Item1, toggle));
@@ -158,7 +157,6 @@ namespace Duet
             On("PopupsOffButton", () =>
             {
                 Popups.SetAll(settings, false);
-                Refresh();
             });
             On("PairOtherButton", pairAnother);
             On("FolderButton", () =>
@@ -194,12 +192,14 @@ namespace Duet
         protected override void Shown()
         {
             Design.InterfaceSizeChanged += Refresh;
+            Popups.Changed += Refresh;
             foreach (var page in hosted) page.Attach();
         }
 
         protected override void Hidden()
         {
             Design.InterfaceSizeChanged -= Refresh;
+            Popups.Changed -= Refresh;
             Confirming(false);
             foreach (var page in hosted) page.Detach();
         }

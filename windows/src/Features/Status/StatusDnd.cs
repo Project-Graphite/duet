@@ -4,7 +4,13 @@ namespace Duet
 {
     sealed class StatusDnd : Page
     {
-        static readonly string Layout = ViewFrame.Sheet(ViewFrame.SettingRow("Mode", ViewFrame.Segments("DndOptions"), true));
+        static readonly string Layout = @"
+<Border Style='{DynamicResource SettingsSheet}'>
+  <StackPanel Margin='0,12'>
+    <Border Style='{DynamicResource SegmentGroup}' HorizontalAlignment='Stretch' Margin='0'><UniformGrid x:Name='DndOptions' Rows='1'/></Border>
+    <TextBlock Style='{DynamicResource Muted}' Margin='0,10,0,0' Text='The same setting as on Home and on the phone.'/>
+  </StackPanel>
+</Border>";
 
         public StatusDnd(PhoneLink link, StatusFeature status) : base(link, new Feature[] { status }, Layout)
         {

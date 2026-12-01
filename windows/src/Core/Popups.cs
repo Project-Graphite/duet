@@ -14,7 +14,7 @@ namespace Duet
     {
         public static readonly Tuple<PopupKind, string, string>[] Kinds =
         {
-            Tuple.Create(PopupKind.Banners, "Notification banners", "The phone's notifications, for the apps set to Banner on the Notifications page."),
+            Tuple.Create(PopupKind.Banners, "Windows banners", "The phone's notifications, for the apps set to Banner on the Notifications page."),
             Tuple.Create(PopupKind.Messages, "New messages", "A text message arrives, with a reply box."),
             Tuple.Create(PopupKind.Calls, "Incoming calls", "The phone is ringing, with Answer and Decline."),
             Tuple.Create(PopupKind.Screenshots, "New screenshots", "A screenshot was taken on the phone."),
@@ -25,6 +25,8 @@ namespace Duet
             Tuple.Create(PopupKind.Errors, "Errors and transfers", "Failures, taps the phone is waiting for, and files sent or received.")
         };
 
+        public static event Action Changed;
+
         public static bool Allows(Settings settings, PopupKind kind) => settings.Popups.TryGetValue(kind.ToString(), out var on) && on;
 
         public static bool AllOff(Settings settings) => !settings.Popups.ContainsValue(true);
@@ -33,12 +35,14 @@ namespace Duet
         {
             settings.Popups[kind.ToString()] = on;
             settings.Save();
+            Changed?.Invoke();
         }
 
         public static void SetAll(Settings settings, bool on)
         {
             foreach (var kind in Kinds) settings.Popups[kind.Item1.ToString()] = on;
             settings.Save();
+            Changed?.Invoke();
         }
     }
 }

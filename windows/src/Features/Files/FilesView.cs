@@ -47,7 +47,7 @@ namespace Duet
       <Button x:Name='CancelEdit' Grid.Column='2' Style='{DynamicResource SubtleButton}' Content='Cancel'/>
     </Grid>
     <DockPanel x:Name='DeleteRow' DockPanel.Dock='Top' Margin='0,12,0,0' Visibility='Collapsed'>
-      <Button x:Name='CancelDelete' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='Keep'/>
+      <Button x:Name='CancelDelete' DockPanel.Dock='Right' Style='{DynamicResource SubtleButton}' Content='Cancel'/>
       <Button x:Name='ConfirmDelete' DockPanel.Dock='Right' Style='{DynamicResource DangerButton}' Content='Move to recycle'/>
       <TextBlock x:Name='DeleteText' Style='{DynamicResource Body}' VerticalAlignment='Center' TextWrapping='Wrap'/>
     </DockPanel>
@@ -56,8 +56,8 @@ namespace Duet
       <ListBox x:Name='StorageList' Style='{DynamicResource List}' SelectionMode='Extended' AutomationProperties.Name='Phone storage'>
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition Width='30'/><ColumnDefinition MaxWidth='720'/><ColumnDefinition Width='84'/><ColumnDefinition Width='110'/></Grid.ColumnDefinitions>
+            <Grid MaxWidth='944'>
+              <Grid.ColumnDefinitions><ColumnDefinition Width='30'/><ColumnDefinition/><ColumnDefinition Width='84'/><ColumnDefinition Width='110'/></Grid.ColumnDefinitions>
               <Path Data='{Binding Glyph}' Style='{DynamicResource Icon}' HorizontalAlignment='Left'/>
               <TextBlock Grid.Column='1' Text='{Binding DisplayName}' Style='{DynamicResource Body}' TextWrapping='NoWrap' TextTrimming='CharacterEllipsis'/>
               <TextBlock Grid.Column='2' Text='{Binding SizeText}' Style='{DynamicResource Muted}' TextAlignment='Right'/>
@@ -71,8 +71,7 @@ namespace Duet
     </Grid>
   </DockPanel>
 </Border>
-</Grid>", "ChooseButton", ViewFrame.SettingRow("Received files", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Content='Open folder'/>", true)
-            + "<TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' Margin='0,0,0,12' TextWrapping='Wrap'/>", "Files settings", wide: true);
+</Grid>", "ChooseButton", wide: true);
 
         readonly StorageBrowser storage;
         readonly ListBox list;
@@ -96,12 +95,16 @@ namespace Duet
             Find<Button>("RefreshButton").ToolTip = Design.Tip("Refresh", "F5");
             Find<Button>("UpButton").ToolTip = Design.Tip("Up one folder", "Alt+Up");
             On("ChooseButton", files.ChooseFiles);
-            On("FolderButton", () =>
+            var folder = new Button { Style = Look("Button"), Content = "Received folder", Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            Design.SetGlyph(folder, (Geometry)Design.Shared["Icon.Folder"]);
+            DockPanel.SetDock(folder, Dock.Right);
+            var titleRow = Find<DockPanel>("TitleRow");
+            titleRow.Children.Insert(1, folder);
+            folder.Click += (s, e) =>
             {
                 Directory.CreateDirectory(FileTransfer.ReceiveFolder);
                 Process.Start("explorer.exe", "\"" + FileTransfer.ReceiveFolder + "\"");
-            });
-            Text("ReceiveText", FileTransfer.ReceiveFolder);
+            };
             On("RefreshButton", () => _ = storage.Refresh());
             On("MoreChip", () => _ = storage.LoadMore());
             list.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) =>
