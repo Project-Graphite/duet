@@ -66,4 +66,10 @@ object DuetIcons {
     val volumeDown: ImageVector by icon("M3 9h3l5-4v14l-5-4H3zM15 12h6")
     val volumeUp: ImageVector by icon("M3 9h3l5-4v14l-5-4H3zM15 12h6M18 9v6")
     val volumeMute: ImageVector by icon("M3 9h3l5-4v14l-5-4H3zM15 9l6 6M21 9l-6 6")
+    val keyboard: ImageVector by icon("M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10h1M11.5 10h1M16 10h1M8 14h8")
+    val fit: ImageVector by icon("M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4")
+    val resize: ImageVector by icon("M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7")
+    val usb: ImageVector by icon("M12 3v13.5M10 5.5 12 3l2 2.5M12 12.5l-4.5-4V8M12 10l4.5-3M7.5 5.8a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zM15.5 4.5h2v2h-2zM12 16.5a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5z")
+    val cursor: ImageVector by icon("M5 3l5.5 17 2.5-7 7-2.5z")
+    val touch: ImageVector by icon("M9 14V5.5a1.5 1.5 0 0 1 3 0V11M12 10.5a1.5 1.5 0 0 1 3 0V12M15 11.5a1.5 1.5 0 0 1 3 0V16a5 5 0 0 1-5 5h-1a5 5 0 0 1-4-2l-3.2-4.3a1.5 1.5 0 0 1 2.3-1.8L9 15.5")
 }

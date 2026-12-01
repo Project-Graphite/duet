@@ -160,17 +160,20 @@ fun ListRow(icon: ImageVector?, title: String, detail: String?, modifier: Modifi
 
 @Composable
 fun EmptyState(icon: ImageVector, title: String, detail: String? = null, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Column(
-        modifier.fillMaxWidth().padding(vertical = Space.xxl, horizontal = Space.l),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.s),
-    ) {
-        Box(Modifier.size(56.dp).background(Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) { DuetIcon(icon, tint = Duet.colors.textMuted) }
-        Text(title, style = TypeScale.headline, textAlign = TextAlign.Center)
-        detail?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, textAlign = TextAlign.Center) }
-        action?.let {
-            Spacer(Modifier.height(Space.s))
-            it()
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 320.dp).padding(vertical = Space.xxl, horizontal = Space.l),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            Box(Modifier.size(44.dp).background(Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) { DuetIcon(icon, tint = Duet.colors.textMuted, size = Size.iconSmall) }
+            Spacer(Modifier.height(Space.xs))
+            Text(title, style = TypeScale.bodyStrong, textAlign = TextAlign.Center)
+            detail?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, textAlign = TextAlign.Center) }
+            action?.let {
+                Spacer(Modifier.height(Space.s))
+                it()
+            }
         }
     }
 }

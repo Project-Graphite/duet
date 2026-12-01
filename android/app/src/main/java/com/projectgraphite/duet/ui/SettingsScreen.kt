@@ -43,7 +43,7 @@ import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.Expandable
 import com.projectgraphite.duet.ui.design.NavRow
 import com.projectgraphite.duet.ui.design.PageScaffold
-import com.projectgraphite.duet.ui.design.StatusBadge
+import com.projectgraphite.duet.ui.design.StatusLine
 import com.projectgraphite.duet.ui.design.TwoColumns
 import com.projectgraphite.duet.ui.design.ToggleRow
 import com.projectgraphite.duet.ui.design.TypeScale
@@ -153,9 +153,9 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
                         extra.title, more, { setMore(!more) },
                         badge = {
                             when (extra.state) {
-                                ExtraState.On -> StatusBadge("On", Duet.colors.positive)
-                                ExtraState.Off -> StatusBadge("Off", Duet.colors.textMuted)
-                                ExtraState.Reset -> StatusBadge("Turned off", Duet.colors.warning)
+                                ExtraState.On -> StatusLine("On", Duet.colors.positive)
+                                ExtraState.Off -> StatusLine("Off", Duet.colors.textMuted)
+                                ExtraState.Reset -> StatusLine("Turned off", Duet.colors.warning)
                             }
                         },
                     ) {

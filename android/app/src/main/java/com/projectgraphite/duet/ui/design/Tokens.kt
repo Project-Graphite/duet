@@ -30,6 +30,9 @@ class Palette(
     val positive: Color,
     val warning: Color,
     val danger: Color,
+    val dangerSoft: Color,
+    val warningSoft: Color,
+    val positiveSoft: Color,
     val scrim: Color,
 )
 
@@ -52,6 +55,9 @@ val DarkPalette = Palette(
     positive = Color(0xFF46B97A),
     warning = Color(0xFFD7A54A),
     danger = Color(0xFFF2A09A),
+    dangerSoft = Color(0x1FF2A09A),
+    warningSoft = Color(0x1FD7A54A),
+    positiveSoft = Color(0x1F46B97A),
     scrim = Color(0xB3000000),
 )
 
@@ -74,6 +80,9 @@ val LightPalette = Palette(
     positive = Color(0xFF1F7A4C),
     warning = Color(0xFF8A5A00),
     danger = Color(0xFFB3261E),
+    dangerSoft = Color(0x14B3261E),
+    warningSoft = Color(0x148A5A00),
+    positiveSoft = Color(0x141F7A4C),
     scrim = Color(0x660C0C0E),
 )
 

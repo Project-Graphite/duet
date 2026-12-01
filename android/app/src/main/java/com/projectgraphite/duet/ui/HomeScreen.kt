@@ -101,7 +101,7 @@ import com.projectgraphite.duet.ui.design.WIDE_MAX_WIDTH
 import com.projectgraphite.duet.ui.design.balancedRowSize
 import com.projectgraphite.duet.ui.design.fitColumns
 import com.projectgraphite.duet.ui.design.Space
-import com.projectgraphite.duet.ui.design.StatusBadge
+import com.projectgraphite.duet.ui.design.StatusLine
 import com.projectgraphite.duet.ui.design.TypeScale
 import com.projectgraphite.duet.ui.design.WidgetFrame
 import com.projectgraphite.duet.ui.design.toneColor
@@ -421,7 +421,7 @@ private fun RunningNow(link: Link, running: List<Pair<String, Ongoing>>, modifie
 @Composable
 private fun WaitingCard(waiting: Waiting) {
     Card(accent = Duet.colors.warning) {
-        StatusBadge("Waiting for you", Duet.colors.warning)
+        StatusLine("Waiting for you", Duet.colors.warning)
         Text(waiting.title, style = TypeScale.headline, modifier = Modifier.semantics { heading() })
         ActionButton(waiting.action, ButtonStyle.Primary)
     }

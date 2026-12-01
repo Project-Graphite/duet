@@ -109,17 +109,16 @@ fun DuetButton(
     val colors = Duet.colors
     val background = when {
         !enabled -> if (style == ButtonStyle.Quiet) Color.Transparent else colors.surfaceRaised
-        style == ButtonStyle.Primary -> colors.accent
         style == ButtonStyle.Secondary -> colors.surfaceRaised
+        style == ButtonStyle.Danger -> colors.dangerSoft
         else -> Color.Transparent
     }
     val fill by animateColorAsState(background, motion(Motion.fast), label = "fill")
     val source = remember { MutableInteractionSource() }
     val content = when {
         !enabled -> colors.textFaint
-        style == ButtonStyle.Primary -> colors.onAccent
         style == ButtonStyle.Danger -> colors.danger
-        style == ButtonStyle.Quiet -> colors.accent
+        style == ButtonStyle.Quiet -> colors.textMuted
         else -> colors.text
     }
     Row(
@@ -129,7 +128,11 @@ fun DuetButton(
             .pressFeedback(source, null)
             .clip(Shapes.medium)
             .drawBehind { drawRect(fill) }
-            .then(if (!enabled && style != ButtonStyle.Quiet) Modifier.border(1.dp, colors.outlineStrong, Shapes.medium) else Modifier)
+            .then(
+                if (!enabled && style != ButtonStyle.Quiet) Modifier.border(1.dp, colors.outlineStrong, Shapes.medium)
+                else if (style == ButtonStyle.Primary) Modifier.border(PRIMARY_BORDER, colors.accent, Shapes.medium)
+                else Modifier,
+            )
             .clickable(interactionSource = source, indication = ripple(color = content), enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { description?.let { contentDescription = it } }
             .padding(horizontal = if (compact) Space.m else Space.l, vertical = Space.s),
@@ -169,7 +172,7 @@ fun ActionButton(action: HomeAction, style: ButtonStyle, modifier: Modifier = Mo
         }
     }
     Column(modifier) {
-        DuetButton(confirmed ?: action.label, style, action.unavailable == null, Modifier.fillMaxWidth(), compact = compact, icon = if (confirmed != null) DuetIcons.check else null) {
+        DuetButton(confirmed ?: action.label, style, action.unavailable == null, if (style == ButtonStyle.Primary) Modifier else Modifier.fillMaxWidth(), compact = compact, icon = if (confirmed != null) DuetIcons.check else null) {
             if (confirmed == null) {
                 action.run()
                 confirmed = action.done
@@ -263,13 +266,21 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
             Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
             detail?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
         }
-        Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(Shapes.medium).background(colors.surfaceRaised).padding(TRACK_INSET)) {
-            if (selected >= 0) Box(Modifier.offset { IntOffset(((slot + TRACK_INSET).toPx() * position).roundToInt(), 0) }.width(slot).fillMaxHeight().background(if (enabled) colors.accent else colors.accent.copy(alpha = DISABLED_FILL), SEGMENT_SHAPE))
+        Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(Shapes.small).background(colors.surfaceRaised).padding(TRACK_INSET)) {
+            if (selected >= 0) Box(
+                Modifier
+                    .offset { IntOffset(((slot + TRACK_INSET).toPx() * position).roundToInt(), 0) }
+                    .width(slot)
+                    .fillMaxHeight()
+                    .graphicsLayer { alpha = if (enabled) 1f else DISABLED_FILL }
+                    .background(colors.background, SEGMENT_SHAPE)
+                    .border(1.dp, colors.outlineStrong, SEGMENT_SHAPE),
+            )
             Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(TRACK_INSET)) {
                 options.forEachIndexed { index, option ->
                     val chosen = index == selected
                     val itemEnabled = enabled && (allowed?.getOrNull(index) != false)
-                    val ink by animateColorAsState(if (chosen) colors.onAccent else colors.textMuted, motion(Motion.fast), label = "ink")
+                    val ink by animateColorAsState(if (chosen) colors.text else colors.textMuted, motion(Motion.fast), label = "ink")
                     Box(
                         Modifier
                             .weight(1f)
@@ -358,15 +369,24 @@ fun RadioRow(label: String, chosen: Boolean, enabled: Boolean = true, onClick: (
 }
 
 @Composable
-fun StatusBadge(text: String, tone: Color) {
+fun StatusLine(text: String, tone: Color, modifier: Modifier = Modifier) {
     val color by animateColorAsState(tone, motion(Motion.fast), label = "tone")
-    Row(
-        Modifier.heightIn(min = 24.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(horizontal = Space.s, vertical = Space.xxs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).background(color, CircleShape))
-        Spacer(Modifier.width(6.dp))
-        StatusText(text, TypeScale.caption, color, maxLines = 1)
+        Spacer(Modifier.width(Space.s))
+        StatusText(text, TypeScale.label, color, maxLines = 1)
+    }
+}
+
+@Composable
+fun WarningCallout(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        color = Duet.colors.warningSoft,
+        shape = Shapes.large,
+        border = BorderStroke(1.dp, Duet.colors.warning.copy(alpha = CALLOUT_BORDER)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s), content = content)
     }
 }
 
@@ -484,7 +504,7 @@ fun NeedRow(title: String, why: String?, granted: Boolean, optional: Boolean, la
             if (!granted && why != null) Text(if (optional) "Optional · $why" else why, style = TypeScale.small, color = Duet.colors.textMuted)
         }
     }) {
-        if (granted) StatusBadge("On", Duet.colors.positive) else DuetButton(label, ButtonStyle.Secondary, true, compact = true, description = "$label: $title", onClick = onClick)
+        if (granted) StatusLine("On", Duet.colors.positive) else DuetButton(label, ButtonStyle.Secondary, true, compact = true, description = "$label: $title", onClick = onClick)
     }
 }
 
@@ -512,7 +532,7 @@ fun ConfirmDialog(title: String, detail: String, confirm: String, dismiss: () ->
                 Text(detail, style = TypeScale.small, color = Duet.colors.textMuted)
                 Row(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     DuetButton("Cancel", ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = dismiss)
-                    DuetButton(confirm, ButtonStyle.Primary, true, Modifier.weight(1f), onClick = accept)
+                    DuetButton(confirm, ButtonStyle.Danger, true, Modifier.weight(1f), onClick = accept)
                 }
             }
         }
@@ -522,8 +542,10 @@ fun ConfirmDialog(title: String, detail: String, confirm: String, dismiss: () ->
 const val CONFIRM_MILLIS = 1_600L
 private val ROW_MIN = 56.dp
 private val TRACK_INSET = 3.dp
-private val SEGMENT_SHAPE = RoundedCornerShape(10.dp)
+private val SEGMENT_SHAPE = RoundedCornerShape(5.dp)
+private val PRIMARY_BORDER = 1.5.dp
 private const val MAX_SEGMENTS = 4
 private const val ACCENT_FILL = 0.08f
 private const val DISABLED_FILL = 0.4f
 private const val ACCENT_BORDER = 0.30f
+private const val CALLOUT_BORDER = 0.35f
