@@ -7,7 +7,7 @@ namespace Duet.E2E
 {
     sealed partial class Harness
     {
-        const string NoScreenLock = "Set a screen lock on your phone to use PC screen.";
+        const string NoScreenLock = "Set a phone screen lock";
         const string Pin = "1234";
 
         async Task<string> PhoneLog() => await phone.ShellAsync("logcat -d -s Duet");
@@ -20,10 +20,67 @@ namespace Duet.E2E
 
         async Task EnterPin()
         {
-            await phone.WaitForAsync("the device credential prompt", n => n.Text == "Unlock PC screen" || n.Text == "Confirm your identity.", 15);
+            await phone.WaitForAsync("the device credential prompt", n => n.Text == "Unlock PC screen" || n.Text == "Confirm your identity", 15);
             await Task.Delay(1500);
             await phone.ShellAsync("input text " + Pin);
             await phone.ShellAsync("input keyevent KEYCODE_ENTER");
+        }
+
+        async Task OpenSessionMenu()
+        {
+            await phone.TapAsync("Open session menu");
+            await phone.WaitForAsync("the session menu", n => n.Text == "Input mode", 10);
+        }
+
+        async Task DisconnectFromSessionMenu(PcScreenFeature screen)
+        {
+            await OpenSessionMenu();
+            await phone.TapAsync("Disconnect");
+            await Until("the PC to be idle after Disconnect", () => screen.State == StreamState.Idle && !pcScreenHost.IndicatorVisible && !pcScreenHost.Sink.Held, 15);
+        }
+
+        async Task UseSessionMenu(PcScreenFeature screen)
+        {
+            await OpenSessionMenu();
+            await phone.TapAsync("Display");
+            await phone.WaitForAsync("the portrait display in the list", n => n.Text == "1080 × 1920 · Portrait", 10);
+            await phone.WaitForAsync("the landscape display in the list", n => n.Text == "2560 × 1440", 10);
+            var before = pcScreenHost.Encoded;
+            await phone.TapAsync("1080 × 1920 · Portrait");
+            await Until("the PC to stream the portrait display", () => pcScreenHost.Encoded != before && pcScreenHost.LastStart[1] > pcScreenHost.LastStart[0] && screen.State == StreamState.On, 30);
+            await WaitForPhoneLog("a decoded frame of the portrait display", l => System.Text.RegularExpressions.Regex.Matches(l, "PC screen: first frame decoded").Count >= 2, 20);
+
+            await phone.WaitForAsync("the viewer to show the picture with its handle", n => n.Text == "Open session menu", 10);
+            var presses = pcScreenHost.Sink.Presses;
+            await phone.ShellAsync("input tap 540 1200");
+            await Until("a tap on the portrait display to reach the PC", () => pcScreenHost.Sink.Presses > presses, 10);
+            Expect(pcScreenHost.Sink.LastX >= 0.3 && pcScreenHost.Sink.LastX <= 0.7 && pcScreenHost.Sink.LastY >= 0.3 && pcScreenHost.Sink.LastY <= 0.7, "the tap on the portrait display to land near its middle");
+
+            var bitrate = pcScreenHost.LastStart[3];
+            before = pcScreenHost.Encoded;
+            await OpenSessionMenu();
+            await phone.TapAsync("Quality");
+            await phone.TapAsync("Saver");
+            await Until("the PC to restart at the Saver bitrate", () => pcScreenHost.Encoded != before && pcScreenHost.LastStart[3] < bitrate && screen.State == StreamState.On, 30);
+
+            await OpenSessionMenu();
+            await phone.TapAsync("PC sound");
+            await Until("PC sound to stop", () => screen.AudioState != StreamState.On, 15);
+            await phone.TapAsync("PC sound");
+            await Until("PC sound to start again", () => screen.AudioState == StreamState.On, 15);
+            await phone.TapAsync("Keyboard");
+            await phone.WaitForAsync("the key strip", n => n.Text == "Esc", 10);
+            var events = pcScreenHost.Sink.Events;
+            await phone.TapAsync("Esc");
+            await Until("Esc to reach the PC", () => pcScreenHost.Sink.Events > events && pcScreenHost.Sink.LastKey == 0x1B, 10);
+            await phone.TapAsync("Hide keyboard");
+            await phone.WaitUntilGoneAsync("the key strip", n => n.Text == "Esc", 10);
+
+            await phone.ShellAsync("input keyevent KEYCODE_BACK");
+            await phone.WaitForAsync("the session menu opened by Back with nothing open", n => n.Text == "Input mode", 10);
+            await phone.ShellAsync("input keyevent KEYCODE_BACK");
+            await phone.WaitUntilGoneAsync("the session menu closed by Back", n => n.Text == "Input mode", 10);
+            Expect(screen.State == StreamState.On, "Back to leave the viewer running");
         }
 
         async Task<string> WaitForPhoneLog(string what, Func<string, bool> found, int seconds)
@@ -75,6 +132,12 @@ namespace Duet.E2E
                 log => Regex.Matches(log, "PC screen: first frame decoded").Count >= 2, 15);
         }
 
+        static readonly PcScreenMonitor[] TwoDisplays =
+        {
+            new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor { Device = TestDisplay, Right = 2560, Bottom = 1440, Refresh = 60, Primary = 1 } },
+            new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor { Device = @"\\.\DISPLAY2", Left = -1080, Right = 0, Bottom = 1920, Refresh = 60 } }
+        };
+
         async Task PhonePcScreen()
         {
             var screen = Of<PcScreenFeature>();
@@ -83,6 +146,7 @@ namespace Duet.E2E
             var locked = false;
             try
             {
+                pcScreenHost.Layout = TwoDisplays;
                 screen.SetEnabled(true);
                 await Until("the PC to allow PC screen", () => screen.Enabled, 5);
                 await Task.Delay(3000);
@@ -97,6 +161,7 @@ namespace Duet.E2E
                 await ViewPcScreen(screen, true);
                 var local = pcScreenHost.LastStart;
                 Console.WriteLine("  PC capture over Wi-Fi: " + string.Join("x", local.Take(2)) + " at " + local[2] + " fps, " + local[3] + " bit/s");
+                await UseSessionMenu(screen);
                 await RecoverPcScreen(screen);
                 await StopPcScreenOnPc(screen);
 
@@ -111,7 +176,7 @@ namespace Duet.E2E
                     var decoded = Regex.Match(await PhoneLog(), @"Video decoder configured: \S+ (\d+)x(\d+)");
                     Expect(decoded.Success && Math.Max(int.Parse(decoded.Groups[1].Value), int.Parse(decoded.Groups[2].Value)) <= 1280, "the phone's decoder to be configured for at most 1280 over Away, got " + decoded.Value);
                     await RecoverPcScreen(screen);
-                    await StopPcScreenOnPc(screen);
+                    await DisconnectFromSessionMenu(screen);
                     await LeaveAway();
                 }
                 finally
@@ -124,6 +189,7 @@ namespace Duet.E2E
             {
                 screen.SetEnabled(false);
                 pcScreenHost.Synthetic = false;
+                pcScreenHost.Layout = null;
                 pcScreenHost.PhoneName = "Fake phone";
                 pcScreenHost.Encoded = null;
                 if (locked) await phone.ShellAsync("locksettings clear --old " + Pin);

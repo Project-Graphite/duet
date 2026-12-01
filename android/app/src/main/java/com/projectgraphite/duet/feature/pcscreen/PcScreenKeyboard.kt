@@ -152,6 +152,8 @@ internal class PcModifiers {
         }
     }
 
+    fun sendsKey(name: String) = name !in PC_MODIFIER_KEYS || name == "win" && states[name] == PcModifierState.Armed
+
     fun take() = states.keys.toList().also { clearArmed() }
 
     fun clearArmed() {
