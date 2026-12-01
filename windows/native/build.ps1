@@ -80,6 +80,9 @@ try {
         ($mediaFoundation + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib", "d3d11.lib", "dxgi.lib", "user32.lib", "gdi32.lib", "advapi32.lib", "avrt.lib", "dwmapi.lib", "shell32.lib")) `
         @("/LD", "/DDUET_MEDIA_EXPORTS") @("/DELAYLOAD:mfsensorgroup.dll")
     Build-Binary "DuetFeed.exe" "Duet test feed" @((Join-Path $PSScriptRoot "tools\Feed.cpp"), $patternEncoder, $encoder, $cameraLink) ($toolLibraries + @("mfsensorgroup.lib", "delayimp.lib", "ntdll.lib")) @() @("/DELAYLOAD:mfsensorgroup.dll")
+    Build-Binary "DuetGeometryTest.exe" "Duet desktop geometry test" @(Join-Path $PSScriptRoot "tools\DesktopGeometryTest.cpp") @("user32.lib")
+    & (Join-Path $stage "DuetGeometryTest.exe")
+    if ($LASTEXITCODE) { throw "The desktop geometry checks failed." }
     Build-Binary "DuetCameraClient.exe" "Duet camera test client" @(Join-Path $PSScriptRoot "tools\CameraClient.cpp") ($mediaFoundation + "mf.lib")
     Build-Binary "DuetLatency.exe" "Duet latency probe" @((Join-Path $PSScriptRoot "tools\Latency.cpp"), $patternEncoder, $encoder, $cameraLink, $decoder) ($toolLibraries + "mf.lib")
     $hostSources = Join-Path $PSScriptRoot "host"
