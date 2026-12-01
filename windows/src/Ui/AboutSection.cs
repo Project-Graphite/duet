@@ -7,9 +7,10 @@ using System.Windows.Controls;
 
 namespace Duet
 {
-    sealed class AboutPage : Page
+    sealed class AboutSection : Page
     {
-        static readonly string Layout = ViewFrame.Xaml("About", @"
+        const string Layout = @"
+<StackPanel>
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <TextBlock x:Name='VersionText' Style='{DynamicResource Headline}'/>
@@ -21,13 +22,14 @@ namespace Duet
     </StackPanel>
   </Border>
   <StackPanel x:Name='SectionsHost'/>
-  <Border Style='{DynamicResource SettingsSheet}'><StackPanel x:Name='Documents'/></Border>");
+  <Border Style='{DynamicResource SettingsSheet}'><StackPanel x:Name='Documents'/></Border>
+</StackPanel>";
 
         static readonly string Folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "legal");
 
         readonly Page[] sections;
 
-        public AboutPage(PhoneLink link, Page[] sections) : base(link, new Feature[0], Layout)
+        public AboutSection(PhoneLink link, Page[] sections) : base(link, new Feature[0], Layout)
         {
             this.sections = sections;
             foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section);
@@ -61,6 +63,8 @@ namespace Duet
             }
             return new Border { Style = Look("SettingRow"), Child = expander };
         }
+
+        public override FrameworkElement Resolve(string name) => base.Resolve(name) ?? sections.Select(page => page.Resolve(name)).FirstOrDefault(found => found != null);
 
         public override void Render()
         {

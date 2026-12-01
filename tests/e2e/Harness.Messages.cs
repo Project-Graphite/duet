@@ -156,7 +156,7 @@ namespace Duet.E2E
                 var reopened = await PcSent("smsThread again", message => message.Str("t") == "smsThread" && message.Str("threadId") == "t1");
                 fakeSession.Write(Json.Message("smsMessages", "request", reopened.Int("request"), "threadId", "t1", "items", new object[0]));
 
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 var widget = Descendants<MessagesWidget>(CurrentPage(window)).Single();
                 Expect(messages.WidgetSize == "tall" && PageInner<TextBlock>(widget, "Name0").Text == "Ada Lovelace" && PageInner<TextBlock>(widget, "Snippet0").Text == "On my way" && PageInner<TextBlock>(widget, "Name1").Text == "+15550102" && PageInner<FrameworkElement>(widget, "Row2").Visibility == Visibility.Visible, "the widget's three conversations");
                 Expect(PageInner<Grid>(widget, "Reply0").Visibility == Visibility.Collapsed, "the reply box hidden until hover or focus");
@@ -179,7 +179,7 @@ namespace Duet.E2E
                 var tapped = await PcSent("smsThread t2", message => message.Str("t") == "smsThread" && message.Str("threadId") == "t2");
                 fakeSession.Write(Json.Message("smsMessages", "request", tapped.Int("request"), "threadId", "t2", "items", new object[0]));
 
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 var silent = richToasts.Count;
                 var unreadBefore = messages.Unread;
                 fakeSession.Write(Json.Message("smsNew", "threadId", "t4", "name", "Alan Turing", "message", SmsItem("", "+15550104", "Quiet hello", DateTime.Now, false)));

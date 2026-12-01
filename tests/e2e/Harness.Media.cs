@@ -173,7 +173,7 @@ namespace Duet.E2E
         {
             var screen = Of<ScreenFeature>();
             var shell = new MainWindow(link, features);
-            Navigate(shell, "Screen");
+            Navigate(shell, "Screens");
             var landscape = await EncodedPattern(1280, 720, 4);
             var portrait = await EncodedPattern(720, 1280, 2);
             var mark = toasts.Count;
@@ -204,9 +204,9 @@ namespace Duet.E2E
             Expect(!IsWindowVisible(window), "the mirror window to stay hidden under the harness");
             Expect(WindowTitle(window).Contains(ScreenFeature.Shortcuts), "the window title to list the shortcuts, got " + WindowTitle(window));
             Snapshot(shell, "41-screen-on");
-            Navigate(shell, "Overview");
+            Navigate(shell, "Home");
             Snapshot(shell, "42-overview-screen-on");
-            Navigate(shell, "Screen");
+            Navigate(shell, "Screens");
             var client = Client(window);
             Expect(client.Right > client.Bottom, "a landscape window for the landscape stream, got " + client.Right + "x" + client.Bottom);
             var centre = At(client.Right / 2, client.Bottom / 2);
@@ -280,7 +280,7 @@ namespace Duet.E2E
             phoneSide.Write(Json.Message("rejected", "reason", "declined"));
             await PcState("screenState", "idle", "declined");
             await Toasted("Showing the screen stopped", mark, 5);
-            Expect(screen.ResultLine == "Showing the screen stopped. Sharing was declined on the phone." && screen.ResultFailed && screen.Attention == 1 && Badge(shell, "Screen") == "1", "the stop reason kept as a line in the view and counted on the rail item, got " + screen.ResultLine);
+            Expect(screen.ResultLine == "Showing the screen stopped. Sharing was declined on the phone." && screen.ResultFailed && screen.Attention == 1 && Badge(shell, "Screens") == "1", "the stop reason kept as a line in the view and counted on the rail item, got " + screen.ResultLine);
             Snapshot(shell, "44-screen-declined");
             phoneSide.Dispose();
             await AcceptFakeReconnect();
@@ -431,7 +431,7 @@ namespace Duet.E2E
             var window = new MainWindow(link, features);
             try
             {
-                Navigate(window, "Hands-free extras");
+                Navigate(window, "Phone");
                 Func<string, string> badge = name => (string)OnPage<ContentControl>(window, name).Content;
                 Expect(badge("ProjectMediaBadge") == "On" && badge("OverlayBadge") == "Off" && badge("SecureSettingsBadge") == "On", "the page to show the reset grant as off and the others as on, got " + badge("ProjectMediaBadge") + " / " + badge("OverlayBadge") + " / " + badge("SecureSettingsBadge"));
                 Expect(OnPage<DockPanel>(window, "DndAccessRow").Visibility == Visibility.Collapsed && OnPage<DockPanel>(window, "AllFilesRow").Visibility == Visibility.Collapsed, "the Do Not Disturb and files rows to stay hidden while the phone does not report them");

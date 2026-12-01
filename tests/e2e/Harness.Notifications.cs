@@ -168,10 +168,7 @@ namespace Duet.E2E
                         Snapshot(themed, "n-" + theme + "-dashboard");
                         Navigate(themed, "Notifications");
                         Snapshot(themed, "n-" + theme + "-feed");
-                        var settings = OnPage<ToggleButton>(themed, "SettingsButton");
-                        settings.IsChecked = true;
-                        Click(settings);
-                        Snapshot(themed, "n-" + theme + "-feed-settings");
+                        Expect(OnPage<UIElement>(themed, "NotificationsSwitch").Visibility == Visibility.Visible, "the notification settings inline on the page");
                     }
                     finally
                     {

@@ -117,6 +117,10 @@ namespace Duet
             : ReasonText(error);
         public override FrameworkElement CreateView() => new PcScreenView(Link, this);
         public override FeatureAction MainAction => null;
+        public override IEnumerable<FeatureAction> HeaderActions()
+        {
+            if (StopAction != null) yield return StopAction;
+        }
         public FeatureAction StopAction => current == null ? null : new FeatureAction("Stop sharing", () => Stop(current, null));
         public override IEnumerable<FeatureAction> TrayItems()
         {

@@ -60,5 +60,10 @@ namespace Duet
         public override string WidgetSize => "wide";
 
         public override System.Windows.FrameworkElement CreateWidget() => new StatusWidget(Link, this);
+
+        public override IEnumerable<PageSection> CreateSections()
+        {
+            yield return new PageSection("Do Not Disturb", new StatusDnd(Link, this));
+        }
     }
 }

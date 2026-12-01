@@ -84,7 +84,7 @@ namespace Duet.E2E
                 Click(OnPage<Button>(window, "DeclineButton"));
                 await PcSent("callEnd from the view", message => message.Str("t") == "callEnd");
 
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 var widget = Descendants<CallsWidget>(CurrentPage(window)).Single();
                 Expect(calls.WidgetSize == "small" && PageInner<FrameworkElement>(widget, "CallPanel").Visibility == Visibility.Visible && PageInner<FrameworkElement>(widget, "AnswerChip").Visibility == Visibility.Visible && PageInner<FrameworkElement>(widget, "DeclineChip").Visibility == Visibility.Visible, "the widget shows the ringing call with Answer and Decline");
                 Click(PageInner<Button>(widget, "AnswerChip"));
@@ -103,7 +103,7 @@ namespace Duet.E2E
                 Expect(OnPage<FrameworkElement>(window, "CurrentCall").Visibility == Visibility.Collapsed && !calls.Active && calls.Status == null, "idle clears the call");
                 await PcSent("callLog after the call ends", message => message.Str("t") == "callLog");
 
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 Expect(PageInner<FrameworkElement>(widget, "IdlePanel").Visibility == Visibility.Visible && PageInner<TextBlock>(widget, "RecentName0").Text == "Ada Lovelace" && PageInner<TextBlock>(widget, "RecentName1").Text == "+15550102" && PageInner<TextBlock>(widget, "RecentName2").Text == "Grace Hopper", "the widget's call-back chips, one per number");
                 Click(PageInner<Button>(widget, "Recent1"));
                 await PcSent("call from a widget chip", message => message.Str("t") == "call" && message.Str("number") == "+15550102");
@@ -112,7 +112,7 @@ namespace Duet.E2E
 
                 Navigate(window, "Calls");
                 SnapshotThemes(window, "calls");
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 SnapshotThemes(window, "calls-dashboard");
                 Design.Use("light");
             }

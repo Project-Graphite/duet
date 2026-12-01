@@ -37,7 +37,7 @@ namespace Duet
         public bool PcRinging { get; private set; }
         public bool WindowShown { get; private set; }
 
-        public override string Title => "Find my device";
+        public override string Title => "Find & lock";
         public override string Glyph => "Locate";
         public override bool Active => Ringing || PcRinging;
         public override int Unread => PcRinging ? 1 : 0;

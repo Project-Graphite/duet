@@ -33,7 +33,7 @@ namespace Duet.E2E
             {
                 fakeSession.Write(playing(true, 30000));
                 await Until("now playing with its art decoded", () => media.Present && media.Art != null, 5);
-                Expect(media.WidgetShown && media.Quick.Label == "Pause phone music", "the widget shown and Quick to pause while playing");
+                Expect(media.WidgetShown && media.Quick.Label == "Pause phone media", "the widget shown and Quick to pause while playing");
                 var widget = Descendants<MediaWidget>(CurrentPage(window)).Single();
                 var frame = (FrameworkElement)((FrameworkElement)widget.Parent).Parent;
                 await Until("the widget to show the track", () => Named<TextBlock>(widget, "TrackTitle").Text == "Blue Hour" && Named<Border>(widget, "ArtTile").Background is ImageBrush, 5);
@@ -53,13 +53,13 @@ namespace Duet.E2E
                 fakeSession.Write(playing(false, 90000));
                 await Until("the widget to show paused", () => System.Windows.Automation.AutomationProperties.GetName(Named<Button>(widget, "PlayButton")) == "Play" && Math.Abs(seek.Value - 90000) < 1000, 5);
                 await Task.Delay(1200);
-                Expect(Math.Abs(seek.Value - 90000) < 600 && media.Quick.Label == "Play phone music", "the position to hold while paused");
+                Expect(Math.Abs(seek.Value - 90000) < 600 && media.Quick.Label == "Play phone media", "the position to hold while paused");
                 await PressMedia(widget, "PlayButton", "play");
 
                 var tile = Named<Border>(widget, "ArtTile");
                 tile.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
-                Expect(CurrentPage(window) is MediaView, "a tap on the art to open the now playing view, got " + CurrentPage(window).GetType().Name);
-                var view = (MediaView)CurrentPage(window);
+                Expect(CurrentPage(window) is ComposedPage audioPage && audioPage.Features.Contains(media), "a tap on the art to open the now playing view, got " + CurrentPage(window).GetType().Name);
+                var view = ((ComposedPage)CurrentPage(window)).Hosted<MediaView>();
                 Expect(Named<TextBlock>(view, "TrackTitle").Text == "Blue Hour" && Named<TextBlock>(view, "TrackSubtitle").Text == "Nova · Dusk" && Named<TextBlock>(view, "AppName").Text == "Tunes"
                     && Named<Border>(view, "ArtTile").Background is ImageBrush && Named<UIElement>(view, "Player").Visibility == Visibility.Visible, "the view to show the track, album, app and art");
                 await PressMedia(view, "PlayButton", "play");
@@ -75,7 +75,7 @@ namespace Duet.E2E
                 Expect(!media.WidgetShown && media.Quick == null && Named<UIElement>(view, "NothingPlaying").Visibility == Visibility.Visible
                     && Named<UIElement>(view, "Player").Visibility == Visibility.Collapsed, "an empty nowPlaying to hide the player and show the empty view");
                 Snapshot(window, "m-empty-view");
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 Expect(frame.Visibility == Visibility.Collapsed, "an empty nowPlaying to hide the widget");
             }
             finally
@@ -96,7 +96,7 @@ namespace Duet.E2E
                         PhoneNotifies("m1", "com.chat", "Chatty", "Sam", "Are you coming tonight?", PhoneAction("reply", "Reply", true), PhoneAction("mark", "Mark as read"));
                         await Until("art and the notification", () => media.Art != null && Of<NotificationsFeature>().Items.Any(n => n.Icon != null), 5);
                         Snapshot(themed, "m-" + theme + "-dashboard");
-                        Navigate(themed, "Now playing");
+                        Navigate(themed, "Audio");
                         Snapshot(themed, "m-" + theme + "-view");
                     }
                     finally

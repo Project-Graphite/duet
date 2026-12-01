@@ -22,13 +22,16 @@ namespace Duet
 
         static double Most(UIElement element) => GetSpan(element) == "tall" || GetSpan(element) == "large" ? 552 : 364;
 
-        static int Columns(double width) => width < 560 ? 1 : width < 1100 ? 2 : width < 1260 ? 3 : Math.Max(4, Math.Min(8, (int)((width + Gap) / (320 + Gap))));
+        const double MaxColumn = 640;
+
+        static int Columns(double width) => width < 560 ? 1 : width < 1100 ? 2 : 3;
 
         protected override Size MeasureOverride(Size available)
         {
             var width = double.IsInfinity(available.Width) ? 1040 : available.Width;
             var columns = Columns(width);
-            var columnWidth = (width - Gap * (columns - 1)) / columns;
+            var columnWidth = Math.Min(MaxColumn, (width - Gap * (columns - 1)) / columns);
+            width = columns * columnWidth + Gap * (columns - 1);
             rects.Clear();
             var rows = new List<List<UIElement>> { new List<UIElement>() };
             foreach (UIElement child in InternalChildren)
@@ -45,7 +48,7 @@ namespace Duet
             foreach (var row in rows.Where(row => row.Count > 0))
             {
                 var spans = row.Select(child => Math.Min(columns, Wide(child))).ToList();
-                if (columns <= 4) spans[spans.Count - 1] += columns - spans.Sum();
+                spans[spans.Count - 1] += columns - spans.Sum();
                 var unit = (width + Gap) / spans.Sum() - Gap;
                 if (unit > columnWidth * 1.5 || unit < columnWidth) unit = columnWidth;
                 var sizes = row.Select((child, index) => new Size(spans[index] * unit + (spans[index] - 1) * Gap, Most(child))).ToList();

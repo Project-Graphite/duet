@@ -1,47 +1,79 @@
+using System;
 using System.Linq;
 
 namespace Duet
 {
+    sealed class RailPage
+    {
+        public readonly string Title;
+        public readonly string Glyph;
+        public readonly Feature[] Features;
+        public readonly Func<Page> Create;
+
+        public RailPage(string title, string glyph, Feature[] features, Func<Page> create)
+        {
+            Title = title;
+            Glyph = glyph;
+            Features = features;
+            Create = create;
+        }
+    }
+
     sealed class Features
     {
         public readonly Feature[][] Groups;
+        public readonly RailPage[][] Rail;
 
         public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null)
         {
             AudioFeature audio = null;
             PcScreenFeature pcScreen = null;
+            ScreenFeature screen;
+            ScrcpyFeature scrcpy;
+            MediaFeature media;
+            CameraFeature camera;
+            MessagesFeature messages;
+            CallsFeature calls;
+            PhotosFeature photos;
+            FilesFeature files;
+            ClipboardFeature clipboard;
+            NotificationsFeature notifications;
+            RingFeature ring;
+            InfoFeature info;
+            SetupFeature setup;
+            StatusFeature status;
             Groups = new[]
             {
                 new Feature[]
                 {
-                    new StatusFeature(link),
-                    new ScreenFeature(link),
+                    status = new StatusFeature(link),
+                    screen = new ScreenFeature(link),
                     pcScreen = new PcScreenFeature(link,
                         NativeMedia.Headless ? pcScreenHost : ServicePcScreenHost.Windows(new WindowsPcScreenHost()),
                         NativeMedia.Headless ? pcAudioHost : new WindowsPcAudioHost(),
                         () => audio != null && audio.State != StreamState.Idle),
                     audio = new AudioFeature(link),
-                    new MediaFeature(link),
-                    new CameraFeature(link)
+                    media = new MediaFeature(link),
+                    camera = new CameraFeature(link)
                 },
                 new Feature[]
                 {
-                    new MessagesFeature(link),
-                    new CallsFeature(link)
+                    messages = new MessagesFeature(link),
+                    calls = new CallsFeature(link)
                 },
                 new Feature[]
                 {
-                    new PhotosFeature(link),
-                    new FilesFeature(link),
-                    new ClipboardFeature(link),
-                    new NotificationsFeature(link),
-                    new RingFeature(link)
+                    photos = new PhotosFeature(link),
+                    files = new FilesFeature(link),
+                    clipboard = new ClipboardFeature(link),
+                    notifications = new NotificationsFeature(link),
+                    ring = new RingFeature(link)
                 },
                 new Feature[]
                 {
-                    new InfoFeature(link),
-                    new ScrcpyFeature(link),
-                    new SetupFeature(link),
+                    info = new InfoFeature(link),
+                    scrcpy = new ScrcpyFeature(link),
+                    setup = new SetupFeature(link),
                     new BatteryFeature(link),
                     new LockFeature(link),
                     new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener()),
@@ -50,6 +82,29 @@ namespace Duet
                 }
             };
             audio.Changed += pcScreen.OnPhoneAudioChanged;
+            RailPage Alone(string title, Feature feature) => new RailPage(title, feature.Glyph, new[] { feature }, () => (Page)feature.CreateView());
+            RailPage Merged(string title, string glyph, Feature primaryFeature, Func<FeatureAction> primary, params Feature[] parts) => new RailPage(title, glyph, parts, () => new ComposedPage(link, title, primary, primaryFeature, parts));
+            Rail = new[]
+            {
+                new[]
+                {
+                    Merged("Screens", "Screen", screen, () => screen.MainAction, screen, scrcpy, pcScreen),
+                    Merged("Audio", "Speaker", audio, () => audio.MainAction, audio, media),
+                    Alone("Camera", camera)
+                },
+                new[]
+                {
+                    Alone("Messages", messages),
+                    Alone("Calls", calls),
+                    Alone("Notifications", notifications)
+                },
+                new[]
+                {
+                    Alone("Photos", photos),
+                    Alone("Files", files),
+                    Merged("Phone", "Phone", ring, () => link.IsConnected ? ring.TrayItems().Last() : null, clipboard, status, ring, setup, info)
+                }
+            };
         }
 
         public Feature[] All => Groups.SelectMany(group => group).ToArray();

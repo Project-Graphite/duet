@@ -29,14 +29,14 @@ namespace Duet.E2E
                 Expect(((Button)Root(window).FindName("SearchButton")).ToolTip is StackPanel tip && tip.Children.OfType<TextBlock>().Any(text => text.Text == "Ctrl+K"), "the header search button to show Ctrl+K in its tooltip");
                 ((RoutedCommand)shortcut.Command).Execute(null, window);
                 var rows = PaletteRows(results);
-                Expect(palette.IsOpen && rows.First() == "# Views" && rows.Contains("Overview") && rows.Contains("Settings") && rows.Contains("About") && rows.Contains("# Actions") && rows.Contains("Ring phone"), "Ctrl+K to open the palette with views and actions, got " + string.Join(", ", rows));
+                Expect(palette.IsOpen && rows.First() == "# Views" && rows.Contains("Home") && rows.Contains("Settings") && rows.Contains("About") && rows.Contains("# Actions") && rows.Contains("Ring phone"), "Ctrl+K to open the palette with views and actions, got " + string.Join(", ", rows));
                 Snapshot(window, "palette-open");
                 var first = Selected(results);
-                Expect(first == "Overview" && palette.Press(Key.Down) && Selected(results) != first && palette.Press(Key.Up) && Selected(results) == first, "Down and Up to move the selection, starting on " + first);
+                Expect(first == "Home" && palette.Press(Key.Down) && Selected(results) != first && palette.Press(Key.Up) && Selected(results) == first, "Down and Up to move the selection, starting on " + first);
                 query.Text = "sett";
                 Expect(PaletteRows(results).Contains("Settings") && Selected(results) == "Settings", "typing to find the Settings view, got " + string.Join(", ", PaletteRows(results)));
                 Expect(palette.Press(Key.Enter) && !palette.IsOpen && CurrentPage(window) is SettingsPage, "Enter to open the Settings view and close the palette");
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 palette.Open();
                 query.Text = "ring phone";
                 Expect(PaletteRows(results).Contains("# Actions") && Selected(results) == "Ring phone", "typing to find the Ring phone action, got " + string.Join(", ", PaletteRows(results)));

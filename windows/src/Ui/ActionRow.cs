@@ -70,7 +70,7 @@ namespace Duet
                 shown = actions.TakeWhile((action, index) =>
                 {
                     used += Gap + action.DesiredSize.Width;
-                    return index == 0 || used <= width;
+                    return used <= width;
                 }).ToList();
                 hidden = actions.Skip(shown.Count).ToList();
             }

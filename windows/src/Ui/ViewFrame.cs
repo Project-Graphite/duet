@@ -2,25 +2,18 @@ namespace Duet
 {
     static class ViewFrame
     {
-        public static string Xaml(string title, string body, string primary = null, string settings = null, string settingsLabel = null, bool wide = false) => @"
-<DockPanel>
-  <Grid DockPanel.Dock='Top'>
-    <Grid.ColumnDefinitions><ColumnDefinition" + (wide ? "" : " x:Name='HeaderColumn' MaxWidth='760'") + @"/></Grid.ColumnDefinitions>
-    <StackPanel>
-  <DockPanel Height='40' Margin='0,0,0,20'>"
-            + (settings == null ? "" : "<ToggleButton x:Name='SettingsButton' DockPanel.Dock='Right' Style='{DynamicResource IconTile}' duet:Design.Glyph='{DynamicResource Icon.Settings}' Margin='8,0,0,0' ToolTip='" + (settingsLabel ?? title + " settings") + "' AutomationProperties.Name='" + (settingsLabel ?? title + " settings") + "'/>")
+        public static string Xaml(string title, string body, string primary = null, string settings = null, string settingsLabel = null, bool wide = false) =>
+            (wide ? "<DockPanel>" : "<duet:PageColumn>") + @"
+  <DockPanel x:Name='TitleRow' " + (wide ? "DockPanel.Dock='Top' " : "") + @"Height='40' Margin='0,0,0,20'>"
             + (primary == null ? "" : "<Button x:Name='" + primary + "' DockPanel.Dock='Right' Style='{DynamicResource AccentButton}' VerticalAlignment='Center' Margin='8,0,0,0'/>")
-            + "<TextBlock Style='{DynamicResource Title}' Text='" + title + @"' VerticalAlignment='Center'/>
-  </DockPanel>"
-            + (settings == null ? "" : "<Grid><Grid.ColumnDefinitions><ColumnDefinition MaxWidth='760'/></Grid.ColumnDefinitions><Border x:Name='SettingsPanel' Style='{DynamicResource SettingsSheet}' Visibility='Collapsed'><StackPanel Grid.IsSharedSizeScope='True'>" + settings + "</StackPanel></Border></Grid>")
-            + @"
-  <TextBlock x:Name='ErrorLine' Style='{DynamicResource Body}' Foreground='{DynamicResource Danger}' Margin='0,0,0,12' Visibility='Collapsed'/>
-  <DockPanel x:Name='StatusLine' Margin='0,0,0,16' Visibility='Collapsed'><Ellipse x:Name='StateDot' DockPanel.Dock='Left' Width='8' Height='8' Margin='0,0,10,0' VerticalAlignment='Center'/><TextBlock x:Name='StatusText' Style='{DynamicResource Body}' VerticalAlignment='Center'/></DockPanel>
-  <ContentControl x:Name='EmptyState' Style='{DynamicResource Empty}' Padding='0,64' Visibility='Collapsed'/>
-    </StackPanel>
-  </Grid>
-  <" + (wide ? "StackPanel" : "duet:SectionFlow HorizontalAlignment='Left'") + " x:Name='Body'>" + body + "</" + (wide ? "StackPanel" : "duet:SectionFlow") + @">
-</DockPanel>";
+            + "<TextBlock x:Name='TitleText' Style='{DynamicResource Title}' Text='" + title + @"' VerticalAlignment='Center'/>
+  </DockPanel>
+  <TextBlock x:Name='ErrorLine' " + (wide ? "DockPanel.Dock='Top' " : "") + @"Style='{DynamicResource Body}' Foreground='{DynamicResource Danger}' Margin='0,0,0,12' Visibility='Collapsed'/>
+  <DockPanel x:Name='StatusLine' " + (wide ? "DockPanel.Dock='Top' " : "") + @"Margin='0,0,0,16' Visibility='Collapsed'><Ellipse x:Name='StateDot' DockPanel.Dock='Left' Width='8' Height='8' Margin='0,0,10,0' VerticalAlignment='Center'/><TextBlock x:Name='StatusText' Style='{DynamicResource Body}' VerticalAlignment='Center'/></DockPanel>
+  <ContentControl x:Name='EmptyState' " + (wide ? "DockPanel.Dock='Top' " : "") + @"Style='{DynamicResource Empty}' Padding='0,64' Visibility='Collapsed'/>
+  <" + (wide ? "StackPanel" : "duet:SectionFlow") + " x:Name='Body'>"
+            + (settings == null ? "" : "<TextBlock Style='{DynamicResource Section}' Text='" + (settingsLabel ?? "Settings") + "'/>" + Sheet(settings))
+            + body + "</" + (wide ? "StackPanel" : "duet:SectionFlow") + ">" + (wide ? "</DockPanel>" : "</duet:PageColumn>");
 
         public static string Sheet(string rows) => "<Border Style='{DynamicResource SettingsSheet}'><StackPanel Grid.IsSharedSizeScope='True'>" + rows + "</StackPanel></Border>";
 

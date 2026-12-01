@@ -61,7 +61,7 @@ namespace Duet.E2E
                 var window = new MainWindow(link, features);
                 try
                 {
-                    ((System.Windows.Controls.Primitives.ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
+                    OpenAbout(window);
                     Snapshot(window, "84-about-update-ready");
                 }
                 finally
@@ -215,7 +215,7 @@ namespace Duet.E2E
             try
             {
                 Design.Use("dark");
-                ((System.Windows.Controls.Primitives.ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
+                OpenAbout(window);
                 updates.CheckNow();
                 await Until("the manual check to stop", () => updates.State != UpdateState.Checking, 20);
                 Expect(updates.State == UpdateState.Found && updates.Summary == "Duet 1.3.5 is available" && updates.Notes.StartsWith("What's new\nProgress"), "a manual check stopped at Found with notes, got " + updates.Summary);

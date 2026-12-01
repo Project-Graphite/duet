@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls.Primitives;
 
 namespace Duet.E2E
 {
@@ -23,23 +22,16 @@ namespace Duet.E2E
                     var window = new MainWindow(link, features);
                     try
                     {
-                        var pages = NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).Concat(new[] { "About" }).Where(page => only.Count == 0 || only.Contains(page, StringComparer.OrdinalIgnoreCase)).ToList();
+                        var pages = NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).Where(page => only.Count == 0 || only.Contains(page, StringComparer.OrdinalIgnoreCase)).ToList();
                         foreach (var page in pages)
                         {
-                            if (page == "About") ((ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
-                            else Navigate(window, page);
+                            Navigate(window, page);
                             await Task.Yield();
                             var name = page.ToLowerInvariant().Replace(' ', '-');
                             SnapshotWidths(window, name + "-" + theme);
                             CheckLayout(window, page, theme);
-                            if (!(OnPage<ToggleButton>(window, "SettingsButton") is ToggleButton settings)) continue;
-                            settings.IsChecked = true;
-                            Click(settings);
-                            Snapshot(window, name + "-settings-" + theme + "-1024", 1024, 768);
-                            Snapshot(window, name + "-settings-" + theme + "-2560", 2560, 1440);
-                            CheckLayout(window, page + " (settings panel)", theme);
-                            settings.IsChecked = false;
-                            Click(settings);
+                            Snapshot(window, name + "-" + theme + "-2560", 2560, 1440);
+                            CheckLayout(window, page + " at 2560", theme);
                         }
                         if (theme == "dark" && only.Count == 0) await FillCheck(window);
                         if (only.Count == 0 || only.Contains("Palette", StringComparer.OrdinalIgnoreCase))

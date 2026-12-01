@@ -326,11 +326,11 @@ namespace Duet.E2E
                     && Of<FilesFeature>().Status == "Ready" && Of<AudioFeature>().Quick != null && Of<ScreenFeature>().Quick != null,
                     "only the local setup and scrcpy actions to be unavailable");
                 Expect(!link.Send(Json.Message("pair")) && !link.Send(Json.Message("discover")), "pairing and discovery to be refused over Away");
-                await RenderPages("away", "Overview", "Settings", "Clipboard", "Photos", "Screen", "PC screen");
+                await RenderPages("away", "Home", "Settings", "Phone", "Photos", "Screens");
                 var screenWindow = new MainWindow(link, features);
                 try
                 {
-                    Navigate(screenWindow, "Screen");
+                    Navigate(screenWindow, "Screens");
                     await Task.Yield();
                     Expect(OnPage<UIElement>(screenWindow, "EmptyState").Visibility == Visibility.Collapsed && OnPage<UIElement>(screenWindow, "MainButton").Visibility == Visibility.Visible
                         && OnPage<UIElement>(screenWindow, "MethodNote").Visibility == Visibility.Visible && OnPage<TextBlock>(screenWindow, "MethodNote").Text.EndsWith("Wi-Fi."),

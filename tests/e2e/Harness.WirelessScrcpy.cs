@@ -178,7 +178,7 @@ static class Program
                 {
                     Environment.SetEnvironmentVariable("ADB_SERVER_SOCKET", "tcp:127.0.0.1:1");
                     Environment.SetEnvironmentVariable("ADB", Path.Combine(Log.DataDir, "not-the-bundled-adb.exe"));
-                    Navigate(window, "Screen");
+                    Navigate(window, "Screens");
                     fakeSession.Write(Grants(false, false, false, false, false));
                     await Until("grants without secureSettings", () => link.Grants != null && !link.Grants.SecureSettings, 5);
                     Expect(!screen.CanUseScrcpy && screen.ScrcpyUnavailableReason == "Needs Hands-free extras.", "scrcpy unavailable without Hands-free extras, got " + screen.ScrcpyUnavailableReason);

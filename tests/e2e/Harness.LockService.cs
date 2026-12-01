@@ -510,20 +510,20 @@ namespace Duet.E2E
                 screen.SetEnabled(true);
                 Expect(!(await LatestPcState()).ContainsKey("elevated") && !screen.Elevated, "the elevated switch to start off and not be advertised");
 
-                Navigate(window, "PC screen");
+                Navigate(window, "Screens");
                 await Task.Yield();
                 var toggle = OnPage<ToggleButton>(window, "Elevated");
                 var warning = OnPage<FrameworkElement>(window, "ElevatedWarning");
                 Expect(toggle.IsEnabled && toggle.IsChecked != true && OnPage<FrameworkElement>(window, "ElevatedRows").Visibility == Visibility.Visible &&
                     warning.Visibility != Visibility.Visible, "the lock screen switch to show off, with no warning");
-                await RenderPages("pcscreen-elevated-off", "PC screen");
+                await RenderPages("pcscreen-elevated-off", "Screens");
                 toggle.IsChecked = true;
                 Click(toggle);
                 await Until("the one administrator approval", () => lockApprovals == 1 && !screen.ChangingElevated, 5);
                 Expect(screen.Elevated && (await LatestPcState()).Bool("elevated"), "turning the switch on to take one approval and advertise elevated");
                 await Until("the always-visible warning", () => warning.Visibility == Visibility.Visible, 5);
                 Expect(((System.Windows.Controls.TextBlock)warning).Text == ElevatedWarning, "the warning to carry the agreed words");
-                await RenderPages("pcscreen-elevated", "PC screen");
+                await RenderPages("pcscreen-elevated", "Screens");
 
                 var launched = HostTest.DuetHostTestLaunched(lockHost);
                 using (var stream = await OpenLockCapture(20))

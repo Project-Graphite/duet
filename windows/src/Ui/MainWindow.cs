@@ -55,7 +55,6 @@ namespace Duet
       <Image x:Name='HeaderMark' Width='22' Height='22' Margin='10,0,8,0' VerticalAlignment='Center'/>
       <TextBlock x:Name='HeaderTitle' Text='Duet' Style='{DynamicResource Headline}' VerticalAlignment='Center'/>
     </StackPanel>
-    <RadioButton x:Name='AboutNav' DockPanel.Dock='Bottom' Margin='0,0,8,2' GroupName='Nav' Style='{DynamicResource RailItem}' duet:Design.Glyph='{DynamicResource Icon.Info}' Content='About' ToolTip='About'/>
     <RadioButton x:Name='SettingsNav' DockPanel.Dock='Bottom' Margin='0,0,8,2' GroupName='Nav' Style='{DynamicResource RailItem}' duet:Design.Glyph='{DynamicResource Icon.Settings}' Content='Settings' ToolTip='Settings'/>
     <Border DockPanel.Dock='Bottom' Height='1' Margin='4,8,12,8' Background='{DynamicResource Outline}'/>
     <ScrollViewer Style='{DynamicResource Scroller}' Padding='0,0,8,0'><StackPanel x:Name='Nav' AutomationProperties.Name='Pages'/></ScrollViewer>
@@ -93,11 +92,11 @@ namespace Duet
         readonly Page overview;
         readonly Page pair;
         readonly Page settings;
-        readonly Page about;
         readonly Dictionary<Page, RadioButton> navigation = new Dictionary<Page, RadioButton>();
+        readonly Dictionary<Page, RailPage> railPages = new Dictionary<Page, RailPage>();
         readonly Dictionary<Feature, Page> featurePages = new Dictionary<Feature, Page>();
         readonly CommandPalette palette;
-        readonly Border navGap = new Border { Height = 12 };
+        readonly List<Border> navGaps = new List<Border>();
         string notice;
         bool compact;
         Page current;
@@ -126,23 +125,28 @@ namespace Duet
                 if (e.Data.GetData(DataFormats.FileDrop) is string[] files) features.All.Any(feature => feature.TakeFiles(files));
             };
 
-            foreach (var feature in features.All)
-            {
-                if (feature.CreateView() is Page page) featurePages[feature] = page;
-            }
+            foreach (var group in features.Rail)
+                foreach (var rail in group)
+                {
+                    var page = rail.Create();
+                    railPages[page] = rail;
+                    foreach (var feature in rail.Features) featurePages[feature] = page;
+                }
             overview = new OverviewPage(link, features.All, featurePages.ContainsKey, feature => Open(featurePages[feature]));
             pair = new PairPage(link);
-            settings = new SettingsPage(link, () => Open(pair), features.All.Select(feature => feature.CreateSettingsSection()).OfType<Page>().ToArray(), features.All.Select(feature => feature.CreateExtension()).OfType<Page>().ToArray());
+            settings = new SettingsPage(link, () => Open(pair), features.All.Select(feature => feature.CreateSettingsSection()).OfType<Page>().ToArray(), features.All.Select(feature => feature.CreateExtension()).OfType<Page>().ToArray(), features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
             var nav = Find<StackPanel>("Nav");
-            Navigate(overview, "Overview", "Dashboard", nav);
-            nav.Children.Add(navGap);
-            foreach (var page in featurePages) Navigate(page.Value, page.Key.Title, page.Key.Glyph, nav);
-            Navigate(pair, "Add a phone", "Plus", nav);
+            Navigate(overview, "Home", "Home", nav);
+            foreach (var group in features.Rail)
+            {
+                var gap = new Border { Height = 12 };
+                navGaps.Add(gap);
+                nav.Children.Add(gap);
+                foreach (var rail in group) Navigate(railPages.Single(entry => entry.Value == rail).Key, rail.Title, rail.Glyph, nav);
+            }
+            Navigate(pair, "Pair a phone", "Plus", nav);
             navigation[settings] = Find<RadioButton>("SettingsNav");
             navigation[settings].Checked += (s, e) => Open(settings);
-            about = new AboutPage(link, features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
-            navigation[about] = Find<RadioButton>("AboutNav");
-            navigation[about].Checked += (s, e) => Open(about);
 
             var railToggle = Find<ToggleButton>("RailToggle");
             railToggle.IsChecked = !link.Settings.RailCollapsed;
@@ -175,8 +179,15 @@ namespace Duet
             DpiChanged += (s, e) => LimitSize(e.NewDpi);
             Find<Button>("SearchButton").ToolTip = Design.Tip("Search and commands", "Ctrl+K");
             Find<Button>("SearchButton").Click += (s, e) => palette.Open();
-            Find<Button>("NoticeButton").Click += (s, e) => Open(about);
-            Find<Button>("ResultDismiss").Click += (s, e) => featurePages.FirstOrDefault(entry => entry.Value == current).Key?.ClearResult();
+            Find<Button>("NoticeButton").Click += (s, e) =>
+            {
+                Open(settings);
+                ((SettingsPage)settings).ShowAbout();
+            };
+            Find<Button>("ResultDismiss").Click += (s, e) =>
+            {
+                foreach (var feature in Shown()) feature.ClearResult();
+            };
             Find<Button>("LinkButton").Click += (s, e) =>
             {
                 if (link.State == LinkState.Disconnected) link.Reconnect();
@@ -185,7 +196,7 @@ namespace Duet
             link.Changed += Render;
             foreach (var feature in features.All) feature.Changed += Render;
             foreach (var feature in featurePages.Keys) feature.OpenRequested += () => Open(featurePages[feature]);
-            link.Paired += ShowOverview;
+            link.Paired += ShowHome;
             Closing += (s, e) =>
             {
                 if (IsLoaded) SavePlacement(CurrentPlacement());
@@ -195,7 +206,7 @@ namespace Duet
                 Design.InterfaceSizeChanged -= LimitSize;
                 link.Changed -= Render;
                 foreach (var feature in features.All) feature.Changed -= Render;
-                link.Paired -= ShowOverview;
+                link.Paired -= ShowHome;
                 current?.Detach();
             };
             Open(link.Phone == null ? pair : overview);
@@ -255,7 +266,7 @@ namespace Duet
             compact = width < 760;
             var shown = labels ? Visibility.Visible : Visibility.Collapsed;
             if (!Equals(root.Resources["RailLabels"], shown)) root.Resources["RailLabels"] = shown;
-            Find<DockPanel>("Rail").MinWidth = labels ? 184 : 60;
+            Find<DockPanel>("Rail").MinWidth = labels ? 204 : 60;
             Find<ToggleButton>("RailToggle").Visibility = automatic ? Visibility.Collapsed : Visibility.Visible;
             Find<Image>("HeaderMark").Visibility = labels || automatic ? Visibility.Visible : Visibility.Collapsed;
             Find<TextBlock>("HeaderTitle").Visibility = shown;
@@ -282,7 +293,11 @@ namespace Duet
 
         IEnumerable<Tuple<string, PaletteEntry>> Palette(string query)
         {
-            var views = RailItems().Select((item, index) => ViewEntry(item, index < 9 ? "Ctrl+" + (index + 1) : "")).Concat(new[] { ViewEntry(navigation[settings], "Ctrl+,"), ViewEntry(navigation[about], "") });
+            var views = RailItems().Select((item, index) => ViewEntry(item, index < 9 ? "Ctrl+" + (index + 1) : "")).Concat(new[] { ViewEntry(navigation[settings], "Ctrl+,"), new PaletteEntry("About", "", Design.GetGlyph(navigation[settings]), () =>
+            {
+                navigation[settings].IsChecked = true;
+                ((SettingsPage)settings).ShowAbout();
+            }) });
             foreach (var view in views.Where(view => Matches(view.Title, query))) yield return Tuple.Create("Views", view);
             if (link.IsConnected)
                 foreach (var feature in features.All)
@@ -313,7 +328,7 @@ namespace Duet
             nav.Children.Add(item);
         }
 
-        void ShowOverview() => Open(overview);
+        void ShowHome() => Open(overview);
 
         void Open(Page page)
         {
@@ -328,41 +343,45 @@ namespace Duet
             Render();
         }
 
+        IEnumerable<Feature> Shown() => railPages.TryGetValue(current ?? overview, out var rail) ? rail.Features : Enumerable.Empty<Feature>();
+
         void Render()
         {
             var phone = link.Phone;
-            if (phone == null && current != pair && current != settings && current != about)
+            if (phone == null && current != pair && current != settings)
             {
                 Open(pair);
                 return;
             }
-            foreach (var entry in navigation.Where(entry => entry.Key != settings && entry.Key != about))
+            foreach (var entry in navigation.Where(entry => entry.Key != settings))
                 entry.Value.Visibility = entry.Key == pair ? (phone == null || current == pair ? Visibility.Visible : Visibility.Collapsed) : phone == null ? Visibility.Collapsed : Visibility.Visible;
-            navGap.Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var gap in navGaps) gap.Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
             Find<TextBlock>("PhoneName").Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
             var badge = Find<ContentControl>("StatusBadge");
             var state = link.State;
             if (!Equals(badge.Content, LinkText.State(link))) Design.Settle(badge);
             badge.Content = LinkText.State(link);
-            var cardShown = current == overview && (!link.IsConnected || link.OverBluetooth || link.OverAway);
-            badge.Visibility = cardShown ? Visibility.Collapsed : Visibility.Visible;
             badge.SetResourceReference(ForegroundProperty, LinkText.Tone(link));
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }
                 .Concat(features.All.Where(feature => feature.Title == null).Select(feature => feature.Status))
                 .Where(part => !string.IsNullOrEmpty(part)));
             var items = RailItems();
             for (var index = 0; index < items.Count; index++) items[index].ToolTip = Design.Tip((string)items[index].Content, index < 9 ? "Ctrl+" + (index + 1) : null);
-            foreach (var entry in featurePages) Design.SetBadge(navigation[entry.Value], entry.Key.Attention == 0 ? null : entry.Key.Attention > 99 ? "99+" : entry.Key.Attention.ToString());
-            var shown = featurePages.FirstOrDefault(entry => entry.Value == current).Key;
+            foreach (var entry in railPages)
+            {
+                var attention = entry.Value.Features.Sum(feature => feature.Attention);
+                Design.SetBadge(navigation[entry.Key], attention == 0 ? null : attention > 99 ? "99+" : attention.ToString());
+            }
+            var shown = Shown().FirstOrDefault(feature => feature.ResultLine != null);
             Find<Border>("ResultBand").Visibility = shown?.ResultLine == null ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("ResultText").Text = shown?.ResultLine;
             Find<TextBlock>("ResultText").SetResourceReference(TextBlock.ForegroundProperty, shown?.ResultFailed == true ? "Danger" : "Text");
             notice = features.All.Select(feature => feature.Notice).FirstOrDefault(text => text != null);
             ShowNotice();
             var button = Find<Button>("LinkButton");
-            var offeredOnOverview = current == overview && !link.IsConnected && (state == LinkState.Disconnected || link.PhoneReinstalled);
-            button.Visibility = phone == null || state == LinkState.Pairing || current == pair || offeredOnOverview ? Visibility.Collapsed : Visibility.Visible;
+            var offeredOnHome = current == overview && !link.IsConnected && (state == LinkState.Disconnected || link.PhoneReinstalled);
+            button.Visibility = phone == null || state == LinkState.Pairing || current == pair || offeredOnHome ? Visibility.Collapsed : Visibility.Visible;
             button.Content = state == LinkState.Disconnected ? "Connect" : state == LinkState.Connected ? "Disconnect" : "Cancel";
         }
     }

@@ -203,7 +203,7 @@ namespace Duet
         public NativeMedia.Latency? Latency => stream?.Latency;
         public override bool HoldsRoute => State != StreamState.Idle;
 
-        public override string Title => "Screen";
+        public override string Title => "Phone screen";
         public override string Glyph => "Screen";
         public override bool Active => State == StreamState.On;
 
@@ -216,7 +216,7 @@ namespace Duet
         public override IEnumerable<FeatureAction> TrayItems()
         {
             if (!Link.IsConnected || (State == StreamState.Idle && Link.OverBluetooth)) yield break;
-            yield return State == StreamState.Idle ? new FeatureAction("Show screen", Start) : new FeatureAction(State == StreamState.On ? "Stop screen" : "Cancel screen", Stop);
+            yield return State == StreamState.Idle ? new FeatureAction("Show phone screen", Start) : new FeatureAction(State == StreamState.On ? "Stop phone screen" : "Cancel", Stop);
         }
 
         public override System.Windows.FrameworkElement CreateView() => new ScreenView(Link, this);
@@ -239,7 +239,7 @@ namespace Duet
             Notify();
         }
 
-        public override FeatureAction Quick => new FeatureAction("Show screen", Start);
+        public override FeatureAction Quick => new FeatureAction("Show phone screen", Start);
 
         public void Start()
         {

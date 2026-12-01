@@ -35,7 +35,7 @@ namespace Duet
             }
         }
 
-        public override string Title => "Now playing";
+        public override string Title => "Phone media";
 
         public override string Glyph => "Music";
 
@@ -45,7 +45,7 @@ namespace Duet
 
         public override string Status => Present ? Track : null;
 
-        public override FeatureAction Quick => Present ? new FeatureAction(Playing ? "Pause phone music" : "Play phone music", TogglePlay) : null;
+        public override FeatureAction Quick => Present ? new FeatureAction(Playing ? "Pause phone media" : "Play phone media", TogglePlay) : null;
 
         public override System.Windows.FrameworkElement CreateWidget() => new MediaWidget(Link, this);
 

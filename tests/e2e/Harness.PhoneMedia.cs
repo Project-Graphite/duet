@@ -193,7 +193,7 @@ namespace Duet.E2E
             var window = new MainWindow(link, features);
             try
             {
-                Navigate(window, "Hands-free extras");
+                Navigate(window, "Phone");
                 await Until("Duet's own adb to see the emulator as the phone on the cable", () => setup.Usb == UsbState.Ready || setup.Usb == UsbState.ToolMissing, 30);
                 Expect(setup.Usb == UsbState.Ready, "the emulator to be detected as ready, got " + setup.Usb);
                 Click(OnPage<Button>(window, "RunButton"));
@@ -432,7 +432,7 @@ namespace Duet.E2E
             var window = new MainWindow(link, features);
             try
             {
-                Navigate(window, "Hands-free extras");
+                Navigate(window, "Phone");
                 Func<string, string> badge = name => (string)OnPage<ContentControl>(window, name).Content;
                 await phone.ShellAsync("appops set " + Phone.Package + " PROJECT_MEDIA allow");
                 await Until("a live grants change after PROJECT_MEDIA", () => link.Grants.ProjectMedia && badge("ProjectMediaBadge") == "On", 10);

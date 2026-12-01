@@ -25,12 +25,6 @@ namespace Duet
             root = Design.Parse(content);
             Content = root;
             Focusable = false;
-            if (Find<ToggleButton>("SettingsButton") is ToggleButton settings) settings.Click += (s, e) => Show("SettingsPanel", settings.IsChecked == true);
-            if (Find<SectionFlow>("Body") is SectionFlow flow)
-            {
-                var column = Find<ColumnDefinition>("HeaderColumn");
-                flow.SizeChanged += (s, e) => column.MaxWidth = flow.ActualWidth > 0 ? flow.ActualWidth : 760;
-            }
         }
 
         public void Attach()
@@ -89,6 +83,10 @@ namespace Duet
         {
         }
 
+        public void Embed() => Find<UIElement>("TitleRow")?.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+
+        public virtual FrameworkElement Resolve(string name) => root.FindName(name) as FrameworkElement;
+
         protected T Find<T>(string name) where T : class => root.FindName(name) as T;
 
         protected Brush Token(string key) => (Brush)root.FindResource(key);
@@ -121,15 +119,6 @@ namespace Duet
         {
             if (Link.OverAway) ShowEmpty(LinkText.NeedsLocal, "Connect your phone and PC to the same network to use this.", "Info");
             else if (Equals(Find<ContentControl>("EmptyState").Content, LinkText.NeedsLocal)) ShowEmpty(null);
-            if (Find<ToggleButton>("SettingsButton") is ToggleButton settings)
-            {
-                settings.Visibility = Link.OverAway ? Visibility.Collapsed : Visibility.Visible;
-                if (Link.OverAway)
-                {
-                    settings.IsChecked = false;
-                    Show("SettingsPanel", false);
-                }
-            }
             return !Link.OverAway;
         }
 

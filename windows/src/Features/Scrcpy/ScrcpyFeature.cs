@@ -30,7 +30,7 @@ namespace Duet
         public bool Starting { get; private set; }
         public bool Running => engine.Running;
 
-        public override string Title => "USB mirroring";
+        public override string Title => "Phone screen over USB";
         public override string Glyph => "Monitor";
         public override bool Active => Running;
         public override string Status => Link.OverAway ? LinkText.NeedsLocal : Running ? "Mirroring" : Starting ? "Starting…" : null;
@@ -38,7 +38,7 @@ namespace Duet
         public override IEnumerable<FeatureAction> TrayItems()
         {
             if (Link.OverAway && !Running && !Starting) yield break;
-            yield return Running || Starting ? new FeatureAction("Stop USB mirroring", Stop) : new FeatureAction("Mirror over USB", Start);
+            yield return Running || Starting ? new FeatureAction("Stop phone screen over USB", Stop) : new FeatureAction("Show phone screen over USB", Start);
         }
 
         public override System.Windows.FrameworkElement CreateView() => new ScrcpyView(Link, this);

@@ -37,7 +37,13 @@ namespace Duet.E2E
 
         static Page CurrentPage(MainWindow window) => (Page)((ContentControl)Root(window).FindName("PageHost")).Content;
 
-        static T OnPage<T>(MainWindow window, string name) where T : class => ((FrameworkElement)CurrentPage(window).Content).FindName(name) as T;
+        static T OnPage<T>(MainWindow window, string name) where T : class => CurrentPage(window).Resolve(name) as T;
+
+        static void OpenAbout(MainWindow window)
+        {
+            Navigate(window, "Settings");
+            ((SettingsPage)CurrentPage(window)).ShowAbout();
+        }
 
         static RadioButton[] NavItems(MainWindow window) =>
             ((Panel)Root(window).FindName("Nav")).Children.OfType<RadioButton>().Concat(new[] { (RadioButton)Root(window).FindName("SettingsNav") }).ToArray();
@@ -116,7 +122,7 @@ namespace Duet.E2E
             try
             {
                 Expect(CurrentPage(window) is PairPage, "the pair page when no phone is paired");
-                Expect(NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).SequenceEqual(new[] { "Add a phone", "Settings" }), "only Add a phone and Settings without a phone");
+                Expect(NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).SequenceEqual(new[] { "Pair a phone", "Settings" }), "only Pair a phone and Settings without a phone");
                 Expect(((TextBlock)Root(window).FindName("PhoneName")).Text == "Duet", "the header to say Duet without a phone");
                 await Task.Delay(300);
                 Snapshot(window, "01-unpaired-pair");

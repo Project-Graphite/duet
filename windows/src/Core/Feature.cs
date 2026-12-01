@@ -16,6 +16,18 @@ namespace Duet
         }
     }
 
+    sealed class PageSection
+    {
+        public readonly string Title;
+        public readonly Page Body;
+
+        public PageSection(string title, Page body)
+        {
+            Title = title;
+            Body = body;
+        }
+    }
+
     abstract class Feature
     {
         protected readonly PhoneLink Link;
@@ -70,6 +82,18 @@ namespace Duet
         public virtual FeatureAction Quick => null;
 
         public virtual System.Windows.FrameworkElement CreateView() => null;
+
+        public virtual string SectionTitle => Title;
+
+        public virtual IEnumerable<PageSection> CreateSections()
+        {
+            if (CreateView() is Page view) yield return new PageSection(SectionTitle, view);
+        }
+
+        public virtual IEnumerable<FeatureAction> HeaderActions()
+        {
+            if (MainAction != null) yield return MainAction;
+        }
 
         public virtual System.Windows.FrameworkElement CreateExtension() => null;
 

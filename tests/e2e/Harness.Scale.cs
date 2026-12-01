@@ -142,13 +142,13 @@ namespace Duet.E2E
                 Snapshot(window, "scale-photos-fill", 2560, 1440);
                 Expect(fill.ActualHeight > 1000, "the Photos area to fill after a snapshot, got " + fill.ActualHeight);
 
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 Lay(window, 1024, 768);
                 var narrowDashboard = Columns(OnPage<DashboardPanel>(window, "Widgets"));
                 Lay(window, 2560, 1440);
                 Expect(Columns(OnPage<DashboardPanel>(window, "Widgets")) > narrowDashboard, "the dashboard to use more columns on a wide window");
 
-                foreach (var page in new[] { "Settings", "Screen" })
+                foreach (var page in new[] { "Settings", "Screens" })
                 {
                     Navigate(window, page);
                     Lay(window, 1024, 768);
@@ -165,7 +165,7 @@ namespace Duet.E2E
                 Design.UseInterfaceSize(100);
                 var root = Root(window);
                 Lay(window, 1024, 768);
-                Expect(((FrameworkElement)root.FindName("Rail")).MinWidth == 184 && window.MinWidth == 560, "the labelled rail at 100 percent");
+                Expect(((FrameworkElement)root.FindName("Rail")).MinWidth == 204 && window.MinWidth == 560, "the labelled rail at 100 percent");
                 Action<Key, ModifierKeys> step = (key, modifiers) => ((RoutedCommand)window.InputBindings.OfType<KeyBinding>().Single(binding => binding.Key == key && binding.Modifiers == modifiers).Command).Execute(null, window);
                 step(Key.OemPlus, ModifierKeys.Control);
                 Expect(Design.InterfaceSize == 110 && settings.InterfaceSize == 110 && Settings.Load().InterfaceSize == 110, "Ctrl+Plus to step to 110 and save it");
@@ -218,13 +218,16 @@ namespace Duet.E2E
                 foreach (var size in new[] { 90, 150 })
                 {
                     Design.UseInterfaceSize(size);
-                    foreach (var page in new[] { "Overview", "Settings", "Photos", "Messages", "Screen", "Files" })
+                    foreach (var page in new[] { "Home", "Settings", "Photos", "Messages", "Screens", "Files" })
                     {
                         Navigate(window, page);
                         await Task.Delay(400);
                         foreach (var width in new double[] { 1024, 2560 }) Snapshot(window, "scale" + size + "-" + page.ToLowerInvariant() + "-" + width, width, width >= 2560 ? 1440 : 768);
                         CheckLayout(window, page + " at " + size + "%", "dark");
                     }
+                    Navigate(window, "Phone");
+                    await Task.Delay(400);
+                    foreach (var width in new double[] { 1024, 2560 }) Snapshot(window, "scale" + size + "-phone-" + width, width, width >= 2560 ? 1440 : 768);
                 }
             }
             finally

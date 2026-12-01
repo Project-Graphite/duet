@@ -62,7 +62,7 @@ namespace Duet
 
         public bool OverBluetooth => Link.Settings.AudioOver == AudioOver.Bluetooth || Link.OverBluetooth;
 
-        public override string Title => "Audio";
+        public override string Title => "Phone audio";
         public override string Glyph => "Speaker";
         public override bool Active => State == StreamState.On;
 
@@ -74,7 +74,7 @@ namespace Duet
         public override IEnumerable<FeatureAction> TrayItems()
         {
             if (!Link.IsConnected) yield break;
-            yield return State == StreamState.Idle ? new FeatureAction("Play audio", Start) : new FeatureAction(State == StreamState.On ? "Stop audio" : "Cancel audio", Stop);
+            yield return State == StreamState.Idle ? new FeatureAction("Play phone audio", Start) : new FeatureAction(State == StreamState.On ? "Stop phone audio" : "Cancel", Stop);
         }
 
         public override System.Windows.FrameworkElement CreateView() => new AudioView(Link, this);
@@ -97,7 +97,7 @@ namespace Duet
             Notify();
         }
 
-        public override FeatureAction Quick => new FeatureAction("Play audio", Start);
+        public override FeatureAction Quick => new FeatureAction("Play phone audio", Start);
 
         public async void Start()
         {

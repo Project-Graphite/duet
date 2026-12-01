@@ -20,10 +20,10 @@ namespace Duet
     sealed class OverviewPage : Page
     {
         const string Layout = @"
-<StackPanel>
+<duet:PageColumn>
   <DockPanel Height='40' Margin='0,0,0,20'>
-    <ToggleButton x:Name='ArrangeButton' DockPanel.Dock='Right' Style='{DynamicResource IconTile}' duet:Design.Glyph='{DynamicResource Icon.Dashboard}' ToolTip='Arrange the dashboard' AutomationProperties.Name='Arrange'/>
-    <TextBlock Style='{DynamicResource Title}' Text='Overview' VerticalAlignment='Center'/>
+    <ToggleButton x:Name='ArrangeButton' DockPanel.Dock='Right' Style='{DynamicResource IconTile}' duet:Design.Glyph='{DynamicResource Icon.Edit}' ToolTip='Arrange Home' AutomationProperties.Name='Arrange'/>
+    <TextBlock Style='{DynamicResource Title}' Text='Home' VerticalAlignment='Center'/>
   </DockPanel>
   <Border x:Name='LinkCard' Style='{DynamicResource Panel}'>
     <DockPanel>
@@ -38,9 +38,9 @@ namespace Duet
     </DockPanel>
   </Border>
   <ContentControl x:Name='ActionBar' Margin='0,0,0,12' Focusable='False'/>
-  <TextBlock x:Name='ArrangeHint' Style='{DynamicResource Muted}' Margin='0,0,0,12' Visibility='Collapsed' Text='Drag widgets or use the arrows; the size button cycles small, wide, tall and large; the eye shows or hides one.'/>
+  <TextBlock x:Name='ArrangeHint' Style='{DynamicResource Muted}' Margin='0,0,0,12' Visibility='Collapsed' Text='Drag widgets or use the arrows. The resize button cycles small, wide, tall and large. The eye shows or hides one.'/>
   <duet:DashboardPanel x:Name='Widgets'/>
-</StackPanel>";
+</duet:PageColumn>";
 
         static readonly string[] Sizes = { "small", "wide", "tall", "large" };
 
@@ -108,7 +108,7 @@ namespace Duet
                 Refresh();
             };
             var resize = new Button { Style = Look("IconButton"), ToolTip = "Change the size" };
-            Design.SetGlyph(resize, (Geometry)Design.Shared["Icon.Dashboard"]);
+            Design.SetGlyph(resize, (Geometry)Design.Shared["Icon.Resize"]);
             AutomationProperties.SetName(resize, "Resize " + widget.Title);
             resize.Click += (s, e) =>
             {

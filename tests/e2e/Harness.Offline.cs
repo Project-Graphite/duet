@@ -100,29 +100,29 @@ namespace Duet.E2E
                 Expect(OnPage<ListBox>(window, "NotificationList").Items.Count == 1, "the notification on the Notifications page");
                 Snapshot(window, "06-notifications");
                 var tray = string.Join(" | ", features.Groups.Select(group => string.Join(", ", group.SelectMany(feature => feature.TrayItems()).Select(item => item.Label))).Where(labels => labels.Length > 0));
-                Expect(tray == "Show screen, Play audio | Send files, Send clipboard, Stop ringing | Mirror over USB", "the tray items, got " + tray);
+                Expect(tray == "Show phone screen, Play phone audio | Send files, Send clipboard, Stop ringing | Show phone screen over USB", "the tray items, got " + tray);
                 fakeSession.Write(Json.Message("notificationRemoved", "key", "e2e"));
                 fakeSession.Write(Json.Message("ringState", "ringing", false));
                 await Until("the notification to be removed", () => OnPage<ListBox>(window, "NotificationList").Items.Count == 0 && !Of<RingFeature>().Ringing, 5);
                 Snapshot(window, "07-notifications-empty");
                 var number = 8;
-                foreach (var page in new[] { "Screen", "Audio", "Camera", "USB mirroring", "Files", "Hands-free extras", "Settings" })
+                foreach (var page in new[] { "Screens", "Audio", "Camera", "Files", "Phone", "Settings" })
                 {
                     Navigate(window, page);
-                    if (page == "Hands-free extras") await Until("the USB check to report the missing setup tool", () => Of<SetupFeature>().Usb == UsbState.ToolMissing, 5);
+                    if (page == "Phone") await Until("the USB check to report the missing setup tool", () => Of<SetupFeature>().Usb == UsbState.ToolMissing, 5);
                     Snapshot(window, (number++).ToString("00") + "-" + page.ToLowerInvariant().Replace(' ', '-'));
                 }
-                Navigate(window, "Hands-free extras");
+                Navigate(window, "Phone");
                 Snapshot(window, (number++).ToString("00") + "-hands-free-extras-narrow", 680);
-                Navigate(window, "USB mirroring");
-                Descendants<Expander>(CurrentPage(window)).Single().IsExpanded = true;
+                Navigate(window, "Screens");
+                Descendants<Expander>(CurrentPage(window)).Single(expander => (string)expander.Header == "Quality").IsExpanded = true;
                 Snapshot(window, (number++).ToString("00") + "-usb-mirroring-quality");
                 Navigate(window, "Settings");
                 Click(OnPage<Button>(window, "PairOtherButton"));
                 Expect(CurrentPage(window) is PairPage && link.AddingPhone, "Pair a different phone to open the pair page and look for phones");
                 Snapshot(window, (number++).ToString("00") + "-pair-another");
-                Navigate(window, "Overview");
-                Expect(!link.AddingPhone && NavItems(window).All(nav => (string)nav.Content != "Add a phone" || nav.Visibility != Visibility.Visible), "leaving the pair page to stop looking for phones and hide it");
+                Navigate(window, "Home");
+                Expect(!link.AddingPhone && NavItems(window).All(nav => (string)nav.Content != "Pair a phone" || nav.Visibility != Visibility.Visible), "leaving the pair page to stop looking for phones and hide it");
                 link.Disconnect();
                 await Until("the PC to disconnect", () => link.State == LinkState.Disconnected, 5);
                 Expect(badge() == "Disconnected on this PC" && OnPage<Button>(window, "ConnectButton").Visibility == Visibility.Visible, "the disconnected state with a Connect button, got " + badge());

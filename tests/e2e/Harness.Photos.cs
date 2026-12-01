@@ -205,7 +205,7 @@ namespace Duet.E2E
                 Design.Use("dark");
                 photos.Select("p9");
                 Snapshot(window, "photos-view-dark");
-                Navigate(window, "Overview");
+                Navigate(window, "Home");
                 await Task.Delay(300);
                 Snapshot(window, "photos-dashboard-dark");
                 await Until("the dashboard strip thumbnails", () => TilesIn(Root(window)).Distinct().Count(tile => tile.Ready) == 4, 5);

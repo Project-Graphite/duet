@@ -117,8 +117,8 @@ namespace Duet.E2E
                 Popups.SetAll(settings, false);
                 fakeSession.Write(Json.Message("ringPc"));
                 await Until("the PC to ring", () => ring.PcRinging, 5);
-                Expect(!ring.WindowShown && ring.Unread == 1 && ring.WidgetShown && Badge(window, "Find my device") == "1" && ring.TrayItems().First().Label == "Stop ringing this PC", "the PC ringing without a window, counted on the rail, shown on the dashboard and stoppable from the tray");
-                Navigate(window, "Overview");
+                Expect(!ring.WindowShown && ring.Unread == 1 && ring.WidgetShown && Badge(window, "Phone") == "1" && ring.TrayItems().First().Label == "Stop ringing this PC", "the PC ringing without a window, counted on the rail, shown on the dashboard and stoppable from the tray");
+                Navigate(window, "Home");
                 await Task.Delay(300);
                 Snapshot(window, "popups-dashboard-ringing");
                 ring.TrayItems().First().Run();

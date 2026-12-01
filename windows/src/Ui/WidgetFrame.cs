@@ -16,6 +16,7 @@ namespace Duet
         readonly TextBlock emptyNote = new TextBlock { Visibility = Visibility.Collapsed, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         readonly UIElement body;
         readonly bool titled;
+        bool arranging;
 
         public WidgetFrame(string title, string glyph, Action open, UIElement body)
         {
@@ -62,6 +63,7 @@ namespace Duet
 
         public void Arranging(bool on)
         {
+            arranging = on;
             Tools.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             header.Visibility = on || titled ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -70,7 +72,7 @@ namespace Duet
         {
             var collapsed = empty != null;
             emptyNote.Text = empty ?? "";
-            emptyNote.Visibility = collapsed ? Visibility.Visible : Visibility.Collapsed;
+            emptyNote.Visibility = collapsed && !arranging ? Visibility.Visible : Visibility.Collapsed;
             header.Margin = new Thickness(0, 0, 0, collapsed ? 0 : 12);
             skeleton.Visibility = loading && !collapsed ? Visibility.Visible : Visibility.Collapsed;
             body.Visibility = loading || collapsed ? Visibility.Collapsed : Visibility.Visible;

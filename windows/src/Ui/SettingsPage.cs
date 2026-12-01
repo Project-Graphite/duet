@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -28,7 +30,9 @@ namespace Duet
   <TextBlock Style='{DynamicResource Section}' Text='This PC' Margin='20,0,0,8'/>"
             + ViewFrame.Sheet(ViewFrame.SettingRow("Appearance", ViewFrame.Segments("ThemeOptions"))
             + ViewFrame.SettingRow("Interface size", ViewFrame.Segments("InterfaceOptions"))
-            + ViewFrame.SwitchRow("StartupSwitch", "Start Duet when I sign in") + @"
+            + ViewFrame.SwitchRow("StartupSwitch", "Start Duet when I sign in")
+            + ViewFrame.SettingRow("Received files", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Margin='12,0,0,0' Content='Open folder'/>") + @"
+      <TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' Margin='0,0,0,12' TextWrapping='Wrap'/>
       <StackPanel x:Name='SectionsHost'/>") + @"
   <TextBlock Style='{DynamicResource Section}' Text='Paired phone'/>"
             + ViewFrame.Sheet(@"
@@ -76,36 +80,37 @@ namespace Duet
         </Expander>
       </Border>
       </StackPanel>") + @"
+  <TextBlock Style='{DynamicResource Section}' Text='Pop-ups'/>
   <Border Style='{DynamicResource SettingsSheet}'>
     <StackPanel>
-      <Border Style='{DynamicResource SettingRow}'>
-        <Expander x:Name='PopupsDisclosure' Style='{DynamicResource Disclosure}' Header='Pop-ups'>
-          <StackPanel>
-            <DockPanel>
-              <Button x:Name='PopupsOffButton' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='All off' Margin='12,0,0,0' VerticalAlignment='Top'/>
-              <TextBlock Style='{DynamicResource Muted}' Text='Duet shows no pop-ups unless you switch a kind on here. What stays off still arrives in the app, as counts on the menu and in the tray.'/>
-            </DockPanel>
-            <StackPanel x:Name='PopupSwitches' Margin='0,16,0,0'/>
-          </StackPanel>
-        </Expander>
-      </Border>
-      <Border Style='{DynamicResource SettingRow}' BorderThickness='0'>
-        <Expander x:Name='Extensions' Style='{DynamicResource Disclosure}' Header='Extensions'>
-          <StackPanel x:Name='ExtensionsHost'>
-            <TextBlock x:Name='NoExtensions' Style='{DynamicResource Muted}' Text='None yet.'/>
-          </StackPanel>
-        </Expander>
-      </Border>
+      <DockPanel Margin='0,0,0,12'>
+        <Button x:Name='PopupsOffButton' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='All off' Margin='12,0,0,0' VerticalAlignment='Top'/>
+        <StackPanel>
+          <TextBlock x:Name='PopupsCount' Style='{DynamicResource BodyStrong}'/>
+          <TextBlock Style='{DynamicResource Muted}' Text='Duet shows no pop-ups unless you switch a kind on here. What stays off still arrives in the app, as counts on the menu and in the tray.'/>
+        </StackPanel>
+      </DockPanel>
+      <StackPanel x:Name='PopupSwitches'/>
     </StackPanel>
-  </Border>");
+  </Border>
+  <TextBlock Style='{DynamicResource Section}' Text='Extensions'/>
+  <Border Style='{DynamicResource SettingsSheet}'>
+    <StackPanel x:Name='ExtensionsHost'>
+      <TextBlock x:Name='NoExtensions' Style='{DynamicResource Muted}' Text='None yet.'/>
+    </StackPanel>
+  </Border>
+  <TextBlock x:Name='AboutHeading' Style='{DynamicResource Section}' Text='About and updates'/>
+  <ContentControl x:Name='AboutHost' Focusable='False'/>");
         const string AwayDetail = "Stay connected when the phone and PC are on different networks. Opens one port on your router.";
         string shownAway;
         readonly Page[] hosted;
         readonly List<Tuple<PopupKind, ToggleButton>> popupSwitches = new List<Tuple<PopupKind, ToggleButton>>();
 
-        public SettingsPage(PhoneLink link, Action pairAnother, Page[] sections, Page[] extensions) : base(link, new Feature[0], Layout)
+        public SettingsPage(PhoneLink link, Action pairAnother, Page[] sections, Page[] extensions, Page[] updates) : base(link, new Feature[0], Layout)
         {
-            hosted = sections.Concat(extensions).ToArray();
+            var about = new AboutSection(link, updates);
+            Find<ContentControl>("AboutHost").Content = about;
+            hosted = sections.Concat(extensions).Concat(new Page[] { about }).ToArray();
             foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section);
             var settings = link.Settings;
             Options("ConnectOptions", "Connect over", new[] { Tuple.Create("Auto", (int)ConnectOver.Auto), Tuple.Create("Wi-Fi", (int)ConnectOver.WiFi), Tuple.Create("Bluetooth", (int)ConnectOver.Bluetooth) }, (int)settings.ConnectOver, value =>
@@ -156,6 +161,12 @@ namespace Duet
                 Refresh();
             });
             On("PairOtherButton", pairAnother);
+            On("FolderButton", () =>
+            {
+                Directory.CreateDirectory(FileTransfer.ReceiveFolder);
+                Process.Start("explorer.exe", "\"" + FileTransfer.ReceiveFolder + "\"");
+            });
+            Text("ReceiveText", "Files from your phone save to " + FileTransfer.ReceiveFolder + ".");
             On("ForgetButton", () => Confirming(true));
             On("ForgetNoButton", () => Confirming(false));
             On("ForgetYesButton", () =>
@@ -168,6 +179,8 @@ namespace Duet
             Show("NoExtensions", extensions.Length == 0);
         }
 
+        public void ShowAbout() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => Find<FrameworkElement>("AboutHeading").BringIntoView()));
+
         void Confirming(bool asking)
         {
             Text("ForgetQuestion", "Forget " + Link.Phone?.Name + "? You can pair it again later.");
@@ -175,6 +188,8 @@ namespace Duet
             Show("ForgetRow", !asking && Link.Phone != null);
             if (asking) Find<Button>("ForgetNoButton").Focus();
         }
+
+        public override FrameworkElement Resolve(string name) => base.Resolve(name) ?? hosted.Select(page => page.Resolve(name)).FirstOrDefault(found => found != null);
 
         protected override void Shown()
         {
@@ -198,7 +213,7 @@ namespace Duet
             for (var index = 0; index < interfaceOptions.Count; index++) ((RadioButton)interfaceOptions[index]).IsChecked = Design.InterfaceSizes[index] == settings.InterfaceSize;
             foreach (var item in popupSwitches) item.Item2.IsChecked = Popups.Allows(settings, item.Item1);
             Find<Button>("PopupsOffButton").IsEnabled = !Popups.AllOff(settings);
-            Find<Expander>("PopupsDisclosure").Tag = popupSwitches.Count(item => item.Item2.IsChecked == true) + " of " + popupSwitches.Count + " on";
+            Text("PopupsCount", popupSwitches.Count(item => item.Item2.IsChecked == true) + " of " + popupSwitches.Count + " on");
             Text("PairedText", phone == null ? "No phone paired" : phone.Name + (string.IsNullOrEmpty(phone.Model) || phone.Model == phone.Name ? "" : " · " + phone.Model));
             Show("ForgetRow", phone != null && Find<UIElement>("ForgetConfirm").Visibility != Visibility.Visible);
             Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";

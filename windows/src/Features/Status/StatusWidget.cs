@@ -30,7 +30,7 @@ namespace Duet
   </StackPanel>
   <DockPanel>
     <Border DockPanel.Dock='Right' Style='{DynamicResource SegmentGroup}' Margin='12,0,0,0' HorizontalAlignment='Right' VerticalAlignment='Center'><UniformGrid x:Name='DndOptions' Rows='1'/></Border>
-    <TextBlock Style='{DynamicResource SettingLabel}' Text='Do not disturb'/>
+    <TextBlock Style='{DynamicResource SettingLabel}' Text='Do Not Disturb'/>
   </DockPanel>
 </StackPanel>";
         readonly StatusFeature status;
@@ -38,7 +38,7 @@ namespace Duet
         public StatusWidget(PhoneLink link, StatusFeature status) : base(link, new Feature[] { status }, Layout)
         {
             this.status = status;
-            Options("DndOptions", "Do not disturb", new[] { Tuple.Create("Off", "off"), Tuple.Create("Priority", "priority"), Tuple.Create("Alarms", "alarms"), Tuple.Create("Silent", "silent") }, status.Dnd);
+            Options("DndOptions", "Do Not Disturb", new[] { Tuple.Create("Off", "off"), Tuple.Create("Priority", "priority"), Tuple.Create("Alarms", "alarms"), Tuple.Create("Silent", "silent") }, status.Dnd);
         }
 
         static string Bars(int level) => new[] { "None", "Weak", "Fair", "Good", "Strong" }[level];

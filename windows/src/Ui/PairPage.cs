@@ -8,7 +8,7 @@ namespace Duet
 {
     sealed class PairPage : Page
     {
-        static readonly string Layout = ViewFrame.Xaml("Add your phone", @"
+        static readonly string Layout = ViewFrame.Xaml("Pair a phone", @"
   <TextBlock x:Name='PairIntro' Style='{DynamicResource Lead}'/>
   <TextBlock x:Name='PairProblem' Style='{DynamicResource Body}' Foreground='{DynamicResource Warning}' TextWrapping='Wrap' Margin='0,0,0,12'/>
   <Border x:Name='FoundCard' Style='{DynamicResource Panel}'>
@@ -41,6 +41,7 @@ namespace Duet
         {
             On("CancelPairButton", link.CancelPairing);
             Find<Button>("GetAppButton").Content = "Get Duet for Android";
+            Find<Button>("GetAppButton").Style = Look("Button");
             On("GetAppButton", () => Process.Start(AppInfo.ReleasesUrl));
             On("BluetoothSettingsButton", () => Process.Start("ms-settings:bluetooth"));
         }
@@ -52,6 +53,7 @@ namespace Duet
         public override void Render()
         {
             var pairing = Link.State == LinkState.Pairing;
+            Text("TitleText", Link.Phone == null ? "Pair a phone" : "Pair a different phone");
             var over = Link.Settings.ConnectOver;
             Text("PairIntro", "Open Duet on your phone, " + (over == ConnectOver.WiFi ? "on the same Wi-Fi as this PC."
                 : over == ConnectOver.Bluetooth ? "paired with this PC in Windows Bluetooth settings."

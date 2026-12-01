@@ -184,12 +184,12 @@ namespace Duet.E2E
                 Expect(new[] { "Device", "Battery", "Storage and memory", "Display", "Network", "Fake 9", "81%", "31.5 °C", "64.0 GB free of 256.0 GB", "1080 × 2400", "120 Hz", "866 Mbps", "1 d 2 h", "Wi-Fi" }.All(shown.Contains) && !shown.Contains("Memory") && !shown.Contains("Address") && !shown.Contains("Health"),
                     "the Phone page grouped with unknown fields left out, got " + string.Join(" | ", shown));
                 Snapshot(window, "80-phone");
-                ((System.Windows.Controls.Primitives.ToggleButton)Root(window).FindName("AboutNav")).IsChecked = true;
-                Expect(CurrentPage(window) is AboutPage, "the About page from its navigation item");
+                OpenAbout(window);
+                Expect(CurrentPage(window) is SettingsPage && OnPage<TextBlock>(window, "VersionText").Text.StartsWith("Duet "), "the About section inside Settings");
                 Snapshot(window, "81-about");
-                foreach (var page in new[] { "Screen", "Camera", "Clipboard", "Find my device" })
+                foreach (var page in new[] { "Screens", "Camera", "Phone" })
                 {
-                    link.Settings.ClipboardMode = page == "Clipboard" ? "both" : "off";
+                    link.Settings.ClipboardMode = page == "Phone" ? "both" : "off";
                     Navigate(window, page);
                     Snapshot(window, "82-" + page.ToLowerInvariant().Replace(' ', '-'));
                     link.Settings.ClipboardMode = "off";
@@ -222,18 +222,18 @@ namespace Duet.E2E
             link.Settings.ClipboardMode = "both";
             try
             {
-                await RenderPages("banking", "Phone", "Clipboard", "Screen");
-                Navigate(window, "Clipboard");
+                await RenderPages("banking", "Phone", "Screens");
+                Navigate(window, "Phone");
                 Expect(OnPage<TextBlock>(window, "ModeNote").Text.Contains("Phone to PC is manual while Safe for banking apps is on: on the phone, select text and choose Copy to PC, or use Send clipboard."), "the Clipboard view explains manual phone-to-PC copying");
 
-                Navigate(window, "Screen");
+                Navigate(window, "Screens");
                 Expect(OnPage<TextBlock>(window, "ControlText").Visibility == Visibility.Visible &&
                     OnPage<TextBlock>(window, "ControlText").Text == "Needs Hands-free extras while Safe for banking apps is on.", "the Screen view explains why control needs Hands-free extras");
 
                 fakeSession.Write(Json.Message("settings", "values", new Dictionary<string, object> { ["phone.bankingSafe"] = false }));
                 await Until("Safe for banking apps off and the Screen note updated", () => link.BankingSafe.Value as bool? == false &&
                     OnPage<TextBlock>(window, "ControlText").Text.StartsWith("Turn on Duet control"), 5);
-                Navigate(window, "Clipboard");
+                Navigate(window, "Phone");
                 Expect(!OnPage<TextBlock>(window, "ModeNote").Text.Contains("Safe for banking apps"), "the Clipboard view restores its usual explanation");
                 Navigate(window, "Phone");
                 Expect(Descendants<DockPanel>(CurrentPage(window)).Any(row =>
@@ -337,7 +337,6 @@ namespace Duet.E2E
                 try
                 {
                     Navigate(window, "Settings");
-                    OnPage<Expander>(window, "Extensions").IsExpanded = true;
                     Expect(Descendants<TextBlock>(CurrentPage(window)).Any(text => text.Text == "Beacon is running · your phone is watching"), "the extension status");
                     Snapshot(window, "83-settings-extensions");
                 }
