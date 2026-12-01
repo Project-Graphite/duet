@@ -201,7 +201,7 @@ namespace Duet
             return null;
         }
 
-        static int Absolute(double fraction, int start, int length, int origin, int desktopLength) =>
+        internal static int Absolute(double fraction, int start, int length, int origin, int desktopLength) =>
             (int)Math.Min(65535, Math.Max(0, Math.Ceiling((start + Math.Round(fraction * (length - 1)) - origin) * 65536 / desktopLength)));
 
         public void Pointer(double x, double y, int button, bool? down, int dx, int dy)

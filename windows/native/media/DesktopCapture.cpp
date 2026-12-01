@@ -1,5 +1,6 @@
 #include "Support.h"
 #include "../shared/H264Encoder.h"
+#include "DesktopGeometry.h"
 
 #include <d3d11_4.h>
 #include <dxgi1_2.h>
@@ -67,9 +68,7 @@ int32_t MonitorStatus(const DuetDesktopMonitor* monitor, bool requireDefaultDesk
     DEVMODEW mode{};
     mode.dmSize = sizeof mode;
     if (!EnumDisplaySettingsW(monitor->device, ENUM_CURRENT_SETTINGS, &mode)) return 1;
-    if ((mode.dmFields & DM_DISPLAYORIENTATION) && monitor->rotation != DXGI_MODE_ROTATION_UNSPECIFIED &&
-        static_cast<int32_t>(mode.dmDisplayOrientation) + DXGI_MODE_ROTATION_IDENTITY != monitor->rotation) return 1;
-    return 0;
+    return OrientationMatches(mode.dmFields, mode.dmDisplayOrientation, static_cast<DXGI_MODE_ROTATION>(monitor->rotation)) ? 0 : 1;
 }
 
 HRESULT CurrentState(const DuetDesktopMonitor& monitor, bool secure)
@@ -409,22 +408,12 @@ public:
         if (desc.Rotation != static_cast<DXGI_MODE_ROTATION>(monitor.rotation)) return DXGI_ERROR_NOT_FOUND;
         desktopWidth_ = monitor.right - monitor.left;
         desktopHeight_ = monitor.bottom - monitor.top;
-        const UINT sourceWidth = desc.ModeDesc.Width;
-        const UINT sourceHeight = desc.ModeDesc.Height;
-        const bool quarter = desc.Rotation == DXGI_MODE_ROTATION_ROTATE90 || desc.Rotation == DXGI_MODE_ROTATION_ROTATE270;
-        const UINT uprightWidth = quarter ? sourceHeight : sourceWidth;
-        const UINT uprightHeight = quarter ? sourceWidth : sourceHeight;
-        if (uprightWidth != static_cast<UINT>(desktopWidth_) || uprightHeight != static_cast<UINT>(desktopHeight_)) return DXGI_ERROR_NOT_FOUND;
         width_ = width;
         height_ = height;
-        rotated_ = desc.Rotation >= DXGI_MODE_ROTATION_ROTATE90;
-        RETURN_IF_FAILED(Texture(device_.Get(), sourceWidth, sourceHeight, DXGI_FORMAT_B8G8R8A8_UNORM, 0, false, &raw_));
-        RETURN_IF_FAILED(Texture(device_.Get(), uprightWidth, uprightHeight, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_BIND_RENDER_TARGET, false, &working_));
-        if (rotated_) {
-            RETURN_IF_FAILED(rotate_.Initialize(device_.Get(), context_.Get(), sourceWidth, sourceHeight, uprightWidth, uprightHeight, fps,
-                static_cast<D3D11_VIDEO_PROCESSOR_ROTATION>(desc.Rotation - DXGI_MODE_ROTATION_IDENTITY), DXGI_FORMAT_B8G8R8A8_UNORM));
-        }
-        return convert_.Initialize(device_.Get(), context_.Get(), uprightWidth, uprightHeight, width, height, fps,
+        fps_ = fps;
+        rotation_ = desc.Rotation;
+        RETURN_IF_FAILED(Texture(device_.Get(), desktopWidth_, desktopHeight_, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_BIND_RENDER_TARGET, false, &working_));
+        return convert_.Initialize(device_.Get(), context_.Get(), desktopWidth_, desktopHeight_, width, height, fps,
             D3D11_VIDEO_PROCESSOR_ROTATION_IDENTITY, DXGI_FORMAT_NV12);
     }
 
@@ -445,6 +434,7 @@ public:
             if (frame.LastPresentTime.QuadPart != 0) {
                 ComPtr<ID3D11Texture2D> acquired;
                 copied = resource.As(&acquired);
+                if (SUCCEEDED(copied) && !raw_) copied = Adopt(acquired.Get());
                 if (SUCCEEDED(copied)) {
                     context_->CopyResource(raw_.Get(), acquired.Get());
                     imaged_ = true;
@@ -507,8 +497,24 @@ public:
     }
 
 private:
+    HRESULT Adopt(ID3D11Texture2D* acquired)
+    {
+        D3D11_TEXTURE2D_DESC image{};
+        acquired->GetDesc(&image);
+        const DesktopImageFit fit = FitDesktopImage(image.Width, image.Height, desktopWidth_, desktopHeight_, rotation_);
+        if (fit == DesktopImageFit::Mismatch) return DXGI_ERROR_NOT_FOUND;
+        if (fit == DesktopImageFit::Rotate) {
+            RETURN_IF_FAILED(rotate_.Initialize(device_.Get(), context_.Get(), image.Width, image.Height, desktopWidth_, desktopHeight_, fps_,
+                static_cast<D3D11_VIDEO_PROCESSOR_ROTATION>(rotation_ - DXGI_MODE_ROTATION_IDENTITY), DXGI_FORMAT_B8G8R8A8_UNORM));
+        }
+        RETURN_IF_FAILED(Texture(device_.Get(), image.Width, image.Height, DXGI_FORMAT_B8G8R8A8_UNORM, 0, false, &raw_));
+        rotated_ = fit == DesktopImageFit::Rotate;
+        return S_OK;
+    }
+
     LONG desktopWidth_ = 0, desktopHeight_ = 0;
-    UINT width_ = 0, height_ = 0;
+    UINT width_ = 0, height_ = 0, fps_ = 0;
+    DXGI_MODE_ROTATION rotation_ = DXGI_MODE_ROTATION_IDENTITY;
     bool rotated_ = false;
     bool imaged_ = false;
     ComPtr<IDXGIOutput> output_;

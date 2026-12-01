@@ -18,8 +18,8 @@ namespace Duet.E2E
         static readonly byte[] PcDelta = { 0, 0, 0, 1, 0x41, 0x40 };
         internal static readonly byte[] PcCursor = { 0, 1, 0, 1, 0, 0, 0, 0, 10, 20, 30, 255 };
 
-        static Dictionary<string, object> PcRequest(long request, bool on = true) => on
-            ? Json.Message("pcScreenRequest", "request", request, "on", true, "monitor", TestDisplay, "maxSize", 1280, "maxFps", 45)
+        static Dictionary<string, object> PcRequest(long request, bool on = true, string monitor = TestDisplay) => on
+            ? Json.Message("pcScreenRequest", "request", request, "on", true, "monitor", monitor, "maxSize", 1280, "maxFps", 45)
             : Json.Message("pcScreenRequest", "request", request, "on", false);
 
         async Task<Dictionary<string, object>> PcState(long? request = null, string state = "idle")
@@ -177,11 +177,73 @@ namespace Duet.E2E
                     !pcScreenHost.IndicatorVisible && pcScreenHost.Capture.Disposed, "unpair ends the session and clears the permission, got " + reason);
             }
             await FakePair();
+            await CheckPcDisplays();
         }
 
-        async Task<SslStream> OpenPcCapture(long request)
+        static readonly PcScreenMonitor[] ThreeDisplays =
         {
-            fakeSession.Write(PcRequest(request));
+            new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor { Device = TestDisplay, Right = 2560, Bottom = 1440, Refresh = 240, Primary = 1, Rotation = 1 } },
+            new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor { Device = @"\\.\DISPLAY2", Left = -1080, Right = 0, Bottom = 1920, Refresh = 180, Rotation = 2 } },
+            new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor { Device = @"\\.\DISPLAY9", Left = -3000, Right = -1080, Bottom = 464, Refresh = 60, Rotation = 1 } }
+        };
+
+        async Task CheckPcDisplays()
+        {
+            var screen = Of<PcScreenFeature>();
+            pcScreenHost.Layout = ThreeDisplays;
+            screen.SetEnabled(true);
+            Dictionary<string, object> listed;
+            do { listed = await PcState(); }
+            while (!listed.ContainsKey("monitors"));
+            Expect(listed.TryGetValue("monitors", out var advertised) && advertised is object[] items && items.Length == 3 &&
+                items.Cast<Dictionary<string, object>>().Select(item => item.Str("id")).SequenceEqual(ThreeDisplays.Select(monitor => monitor.Id)),
+                "all three displays, including a portrait one and a wide strip at negative coordinates, are advertised");
+
+            var request = 1L;
+            foreach (var (monitor, width, height) in new[] { (ThreeDisplays[1], 720, 1280), (ThreeDisplays[2], 1280, 308), (ThreeDisplays[0], 1280, 720), (ThreeDisplays[2], 1280, 308) })
+            {
+                using (var stream = await OpenPcCapture(request++, monitor.Id, width, height))
+                {
+                    var left = monitor.Native.Left;
+                    var top = monitor.Native.Top;
+                    var virtualWidth = 5560;
+                    var virtualHeight = 1920;
+                    foreach (var corner in new[] { (0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0), (0.5, 0.5) })
+                    {
+                        var absoluteX = WindowsPcScreenInput.Absolute(corner.Item1, left, monitor.Width, -3000, virtualWidth);
+                        var absoluteY = WindowsPcScreenInput.Absolute(corner.Item2, top, monitor.Height, 0, virtualHeight);
+                        var pixelX = absoluteX * (long)virtualWidth / 65536 - 3000;
+                        var pixelY = absoluteY * (long)virtualHeight / 65536;
+                        Expect(pixelX >= left && pixelX < monitor.Native.Right && pixelY >= top && pixelY < monitor.Native.Bottom,
+                            "pointer " + corner + " on " + monitor.Id + " lands at " + pixelX + "," + pixelY + " inside the display");
+                    }
+                    WritePcFrame(stream, Line(Json.Message("pointer", "action", "down", "button", "left", "x", 0.25, "y", 0.75)));
+                    await Until("a press on " + monitor.Id, () => pcScreenHost.Sink.Held, 5);
+                    Expect(pcScreenHost.Capture.Monitor == monitor.Id && pcScreenHost.Sink.LastX == 0.25 && pcScreenHost.Sink.LastY == 0.75,
+                        "the capture and the pointer follow the selected display " + monitor.Id);
+                    fakeSession.Write(PcRequest(request - 1, false));
+                    await PcState(request - 1);
+                    Expect(!pcScreenHost.Sink.Held && pcScreenHost.Capture.Disposed && !pcScreenHost.IndicatorVisible,
+                        "stopping the session on " + monitor.Id + " releases the pointer and closes the capture");
+                }
+            }
+
+            using (var stream = await OpenPcCapture(request++, ThreeDisplays[2].Id, 1280, 308))
+            {
+                pcScreenHost.Layout = ThreeDisplays.Take(2).ToArray();
+                pcScreenHost.Capture.LoseMonitor();
+                await ExpectPcEnd(stream, request - 1, "monitor-lost");
+            }
+            fakeSession.Write(PcRequest(request++, true, ThreeDisplays[2].Id));
+            Expect((await PcState(request - 1)).Str("error") == "monitor-lost", "a display that disappeared is refused as monitor-lost");
+            pcScreenHost.Layout = null;
+            screen.SetEnabled(false);
+            await PcState();
+        }
+
+        async Task<SslStream> OpenPcCapture(long request, string display = TestDisplay, int width = 1280, int height = 720)
+        {
+            fakeSession.Write(PcRequest(request, true, display));
             var (client, stream) = await fake.AcceptRawAsync(5);
             try
             {
@@ -189,8 +251,8 @@ namespace Duet.E2E
                 stream.WriteTimeout = 5000;
                 var opening = await ReadPcOpening(stream);
                 Expect(opening.Str("t") == "pcScreen" && opening.Str("pcId") == link.PcId && opening.Str("token") == fake.Token &&
-                    opening.Long("request") == request && opening.Str("monitor") == TestDisplay &&
-                    opening.Int("width") == 1280 && opening.Int("height") == 720 && opening.Int("fps") == 45,
+                    opening.Long("request") == request && opening.Str("monitor") == display &&
+                    opening.Int("width") == width && opening.Int("height") == height && opening.Int("fps") == 45,
                     "the opening line binds the selected display, request, pairing and decoder ceilings");
                 Expect(!pcScreenHost.IndicatorVisible, "no indicator before a viewer accepts the stream");
                 WritePcFrame(stream, Line(Json.Message("streamReady")));
@@ -409,7 +471,9 @@ namespace Duet.E2E
             public FakeCaptureSource Capture;
             public RecordingInputSink Sink;
 
-            public PcScreenMonitor[] Monitors() => new[] { new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor
+            public PcScreenMonitor[] Layout;
+
+            public PcScreenMonitor[] Monitors() => Layout ?? new[] { new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor
             {
                 Device = TestDisplay, Left = -1920, Right = 0, Bottom = 1080, Refresh = 60, Primary = 1
             } } };
@@ -431,7 +495,7 @@ namespace Duet.E2E
                 Expect(IndicatorVisible, "the indicator is visible before the first packet");
                 LastStart = new[] { width, height, fps, bitrate };
                 if (Synthetic) return Encoded = new EncodedCaptureSource(width, height, fps, bitrate, packet, ended);
-                var source = new FakeCaptureSource(packet, ended);
+                var source = new FakeCaptureSource(packet, ended) { Monitor = monitor.Id };
                 Capture = source;
                 packet(PacketFlags.Config, 0, PcConfig);
                 source.KeyFrame();
@@ -453,6 +517,7 @@ namespace Duet.E2E
             long time;
 
             public bool Disposed { get; private set; }
+            public string Monitor;
             public volatile bool DrawLocalCursor;
 
             public FakeCaptureSource(Func<PacketFlags, long, byte[], bool> send, Action<string> ended)
