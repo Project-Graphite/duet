@@ -15,6 +15,7 @@ namespace Duet
         public string ScreenFps = "auto";
         public string ScreenQuality = "balanced";
         public string ScreenSize = "1920";
+        public bool ScreenUsb;
     }
 
     sealed class ScreenFeature : Feature
@@ -155,7 +156,13 @@ namespace Duet
                 if (stream != null && link.Grants != null) stream.SetControl(link.Grants.Accessibility && !link.BankingControlBlocked);
                 Notify();
             };
-            Method = link.Share("screen.method", value => value is string method && (method == "duet" || (method == "scrcpy" && CanUseScrcpy)), () => link.Settings.ScreenMethod, value => Restart(() => link.Settings.ScreenMethod = (string)value, whileConnecting: true));
+            Method = link.Share("screen.method", value => value is string method && (method == "duet" || (method == "scrcpy" && CanUseScrcpy)), () => link.Settings.ScreenMethod, value => Restart(() =>
+            {
+                link.Settings.ScreenMethod = (string)value;
+                if (!link.Settings.ScreenUsb) return;
+                link.Settings.ScreenUsb = false;
+                Usb?.Stop();
+            }, whileConnecting: true));
             Fps = link.Share("screen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
             Quality = link.Share("screen.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality), () => link.Settings.ScreenQuality, value => Restart(() => link.Settings.ScreenQuality = (string)value));
             Size = link.Share("screen.size", StreamQuality.AcceptsSize, () => StreamQuality.Stored(link.Settings.ScreenSize), value => Restart(() => link.Settings.ScreenSize = value.ToString()));
@@ -171,7 +178,34 @@ namespace Duet
         public SharedSetting Size { get; }
         public int? DisplayRefresh { get; private set; }
         public int? ActualFps { get; private set; }
+        public ScrcpyFeature Usb { get; set; }
+        public bool UsingUsb => Link.Settings.ScreenUsb;
         public bool UsingScrcpy => Link.Settings.ScreenMethod == "scrcpy";
+        public bool CanUseUsb => Link.Phone != null && !Link.OverAway;
+        public string Choice => UsingUsb ? "usb" : Link.Settings.ScreenMethod;
+
+        public bool ChooseMethod(string choice)
+        {
+            if (choice == Choice) return false;
+            if (choice == "usb")
+            {
+                if (!CanUseUsb) return false;
+                Stop();
+                Link.Settings.ScreenUsb = true;
+                Link.Settings.Save();
+                Notify();
+                return true;
+            }
+            if (choice == "scrcpy" && !CanUseScrcpy) return false;
+            if (UsingUsb)
+            {
+                Usb.Stop();
+                Link.Settings.ScreenUsb = false;
+                Link.Settings.Save();
+                Notify();
+            }
+            return Method.Set(choice) || Choice == choice;
+        }
         public bool CanUseScrcpy => Link.IsConnected && Link.Route?.Kind == RouteKind.WiFi && Link.Grants?.SecureSettings == true;
 
         public string ScrcpyUnavailableReason
@@ -219,7 +253,11 @@ namespace Duet
             yield return State == StreamState.Idle ? new FeatureAction("Show phone screen", Start) : new FeatureAction(State == StreamState.On ? "Stop phone screen" : "Cancel", Stop);
         }
 
-        public override System.Windows.FrameworkElement CreateView() => new ScreenView(Link, this);
+        public override FeatureAction MainAction => UsingUsb ? Usb?.PageAction : base.MainAction;
+
+        public override string SectionTitle => "Phone on this PC";
+
+        public override System.Windows.FrameworkElement CreateView() => new ScreenView(Link, this, Usb);
 
         void SendState()
         {

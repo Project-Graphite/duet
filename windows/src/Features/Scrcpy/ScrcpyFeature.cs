@@ -41,7 +41,12 @@ namespace Duet
             yield return Running || Starting ? new FeatureAction("Stop phone screen over USB", Stop) : new FeatureAction("Show phone screen over USB", Start);
         }
 
-        public override System.Windows.FrameworkElement CreateView() => new ScrcpyView(Link, this);
+        public FeatureAction PageAction => Running ? new FeatureAction("Stop phone screen", Stop)
+            : Starting ? new FeatureAction("Cancel", Stop)
+            : Link.Phone == null || Link.OverAway ? null
+            : new FeatureAction("Show phone screen", Start);
+
+        public override IEnumerable<FeatureAction> HeaderActions() => Enumerable.Empty<FeatureAction>();
 
         public async void Start()
         {

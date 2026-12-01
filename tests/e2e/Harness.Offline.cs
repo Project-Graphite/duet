@@ -112,11 +112,19 @@ namespace Duet.E2E
                     if (page == "Phone") await Until("the USB check to report the missing setup tool", () => Of<SetupFeature>().Usb == UsbState.ToolMissing, 5);
                     Snapshot(window, (number++).ToString("00") + "-" + page.ToLowerInvariant().Replace(' ', '-'));
                 }
+                await RenderStates("camera-off", "Camera");
+                ForceCamera(CameraState.Idle);
+                await RenderStates("camera-ready", "Camera");
+                ForceCamera(CameraState.Streaming, "back");
+                await RenderStates("camera-streaming", "Camera");
+                ForceCamera(CameraState.Off);
                 Navigate(window, "Phone");
                 Snapshot(window, (number++).ToString("00") + "-hands-free-extras-narrow", 680);
                 Navigate(window, "Screens");
-                Descendants<Expander>(CurrentPage(window)).Single(expander => (string)expander.Header == "Quality").IsExpanded = true;
+                Expect(Of<ScreenFeature>().ChooseMethod("usb") && Of<ScreenFeature>().UsingUsb && Of<ScreenFeature>().Method.Value.Equals("duet"), "choosing scrcpy (USB) to keep the shared method a valid duet or scrcpy");
                 Snapshot(window, (number++).ToString("00") + "-usb-mirroring-quality");
+                await RenderStates("usb", "Screens");
+                Of<ScreenFeature>().ChooseMethod("duet");
                 Navigate(window, "Settings");
                 Click(OnPage<Button>(window, "PairOtherButton"));
                 Expect(CurrentPage(window) is PairPage && link.AddingPhone, "Pair a different phone to open the pair page and look for phones");

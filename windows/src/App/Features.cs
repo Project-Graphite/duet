@@ -82,6 +82,7 @@ namespace Duet
                 }
             };
             audio.Changed += pcScreen.OnPhoneAudioChanged;
+            screen.Usb = scrcpy;
             RailPage Alone(string title, Feature feature) => new RailPage(title, feature.Glyph, new[] { feature }, () => (Page)feature.CreateView());
             RailPage Merged(string title, string glyph, Feature primaryFeature, Func<FeatureAction> primary, params Feature[] parts) => new RailPage(title, glyph, parts, () => new ComposedPage(link, title, primary, primaryFeature, parts));
             Rail = new[]
@@ -89,8 +90,8 @@ namespace Duet
                 new[]
                 {
                     Merged("Screens", "Screen", screen, () => screen.MainAction, screen, scrcpy, pcScreen),
-                    Merged("Audio", "Speaker", audio, () => audio.MainAction, audio, media),
-                    Alone("Camera", camera)
+                    Merged("Audio", "Speaker", audio, () => audio.MainAction, media, audio),
+                    Merged("Camera", "Camera", camera, () => camera.PageAction, camera)
                 },
                 new[]
                 {

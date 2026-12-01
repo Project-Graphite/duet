@@ -115,12 +115,9 @@ namespace Duet
         public override string Status => error == null || !Enabled
             ? State == StreamState.On ? Link.Phone?.Name + " is viewing this PC" : State == StreamState.Connecting ? "Connecting…" : Enabled ? "Ready" : "Off"
             : ReasonText(error);
+        public override string SectionTitle => "This PC on phone";
         public override FrameworkElement CreateView() => new PcScreenView(Link, this);
         public override FeatureAction MainAction => null;
-        public override IEnumerable<FeatureAction> HeaderActions()
-        {
-            if (StopAction != null) yield return StopAction;
-        }
         public FeatureAction StopAction => current == null ? null : new FeatureAction("Stop sharing", () => Stop(current, null));
         public override IEnumerable<FeatureAction> TrayItems()
         {

@@ -9,25 +9,33 @@ namespace Duet
     sealed class PcScreenView : Page
     {
         const string Permission = "Allow this phone to view and control this PC";
-        static readonly string Layout = ViewFrame.Xaml("PC screen", ViewFrame.Sheet(
+        static readonly string Layout = ViewFrame.Xaml("This PC on phone", @"
+  <Border x:Name='SessionRow' Style='{DynamicResource Panel}' Visibility='Collapsed'>
+    <DockPanel>
+      <Button x:Name='StopSharing' DockPanel.Dock='Right' Style='{DynamicResource DangerOutline}' VerticalAlignment='Center' Margin='12,0,0,0' Content='Stop sharing'/>
+      <Ellipse DockPanel.Dock='Left' Width='6' Height='6' Margin='0,1,8,0' VerticalAlignment='Center' Fill='{DynamicResource Positive}'/>
+      <TextBlock x:Name='SessionText' Style='{DynamicResource BodyStrong}' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>
+    </DockPanel>
+  </Border>"
+            + ViewFrame.Sheet(
             ViewFrame.SwitchRow("Allow", Permission, "The phone asks for its screen lock before each session. A small window on this PC shows while it is viewing.", true)
             + "<StackPanel x:Name='ElevatedRows' Visibility='Collapsed'>"
             + ViewFrame.SwitchRow("Elevated", "Also at the lock screen and administrator prompts", null, true,
-                "<TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' Foreground='{DynamicResource Text}' TextWrapping='Wrap' Margin='0,2,56,0' Visibility='Collapsed' "
-                + "Text='While this is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC. Turn it on only on a PC you trust.'/>")
+                "<Border x:Name='ElevatedCallout' Style='{DynamicResource Callout}' CornerRadius='10' Padding='14,12' Margin='0,10,0,4' Visibility='Collapsed'><TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' Foreground='{DynamicResource Text}' TextWrapping='Wrap' Visibility='Collapsed' "
+                + "Text='While this is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC. Turn it on only on a PC you trust.'/></Border>")
             + "</StackPanel>"
             + "<Border x:Name='QualityRows' BorderThickness='0,1,0,0' BorderBrush='{DynamicResource Outline}'><StackPanel>"
             + ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
             + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true)
-            + "<TextBlock x:Name='AwayNote' Style='{DynamicResource Muted}' Margin='0,0,0,12' Visibility='Collapsed'/></StackPanel></Border>"), "Stop");
+            + "<TextBlock x:Name='AwayNote' Style='{DynamicResource Muted}' Margin='0,0,0,12' Visibility='Collapsed'/></StackPanel></Border>"));
 
         readonly PcScreenFeature screen;
 
         public PcScreenView(PhoneLink link, PcScreenFeature screen) : base(link, new Feature[] { screen }, Layout)
         {
             this.screen = screen;
-            WireAction("Stop");
+            On("StopSharing", () => screen.StopAction?.Run());
             Toggle("Allow", screen.Enabled, screen.SetEnabled);
             Toggle("Elevated", screen.Elevated, screen.SetElevated);
             Options("FpsOptions", "Smoothness", StreamQuality.FpsChoices, screen.Fps);
@@ -42,11 +50,14 @@ namespace Duet
             toggle.IsChecked = screen.Enabled;
             Show("ElevatedRows", (screen.Enabled || screen.Elevated) && screen.CanSetElevated);
             Show("ElevatedWarning", screen.Elevated);
+            Show("ElevatedCallout", screen.Elevated);
             var elevated = Find<ToggleButton>("Elevated");
             elevated.IsChecked = screen.Elevated;
             elevated.IsEnabled = screen.CanSetElevated && !screen.ChangingElevated;
-            Status(screen.Enabled ? screen.Status : null, screen.Active ? "Positive" : screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
-            ShowAction("Stop", screen.StopAction);
+            var viewed = screen.StopAction != null;
+            Show("SessionRow", viewed);
+            Text("SessionText", screen.Status);
+            Status(screen.Enabled && !viewed ? screen.Status : null, screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             Show("QualityRows", screen.Enabled);
             Text("AwayNote", PcScreenFeature.AwayNote);
             Show("AwayNote", Link.OverAway);

@@ -196,6 +196,7 @@ namespace Duet.E2E
             await Task.Delay(500);
             Expect(toasts.Skip(mark).Count(t => t.Item1.StartsWith("Tap Duet on")) == 1, "one tap toast for repeated pending lines");
             Snapshot(shell, "40-screen-waiting");
+            await RenderStates("screen-waiting", "Screens");
             var serving = ServeFile(phoneSide, landscape, ScreenReady(1280, 720, true));
             await PcState("screenState", "on");
             Expect(screen.State == StreamState.On && screen.Control, "the screen on with control");
@@ -204,6 +205,7 @@ namespace Duet.E2E
             Expect(!IsWindowVisible(window), "the mirror window to stay hidden under the harness");
             Expect(WindowTitle(window).Contains(ScreenFeature.Shortcuts), "the window title to list the shortcuts, got " + WindowTitle(window));
             Snapshot(shell, "41-screen-on");
+            await RenderStates("screen-on", "Screens");
             Navigate(shell, "Home");
             Snapshot(shell, "42-overview-screen-on");
             Navigate(shell, "Screens");
@@ -282,6 +284,7 @@ namespace Duet.E2E
             await Toasted("Showing the screen stopped", mark, 5);
             Expect(screen.ResultLine == "Showing the screen stopped. Sharing was declined on the phone." && screen.ResultFailed && screen.Attention == 1 && Badge(shell, "Screens") == "1", "the stop reason kept as a line in the view and counted on the rail item, got " + screen.ResultLine);
             Snapshot(shell, "44-screen-declined");
+            await RenderStates("screen-declined", "Screens");
             phoneSide.Dispose();
             await AcceptFakeReconnect();
             await PcState("screenState", "idle");
@@ -330,6 +333,7 @@ namespace Duet.E2E
             var audio = Of<AudioFeature>();
             var shell = new MainWindow(link, features);
             Navigate(shell, "Audio");
+            await RenderStates("audio-idle", "Audio");
             var mark = toasts.Count;
             audio.Start();
             var (phoneSide, _) = await AcceptFirstLine("audio");
@@ -345,9 +349,11 @@ namespace Duet.E2E
             await Task.Delay(500);
             Expect(toasts.Skip(mark).Count(t => t.Item1.StartsWith("Allow audio sharing on")) == 1, "one consent toast for repeated pending lines");
             Snapshot(shell, "45-audio-waiting");
+            await RenderStates("audio-waiting", "Audio");
             phoneSide.WriteBytes(AudioReady);
             Expect((await PcState("audioState", "on")).Str("via") == "wifi", "audio on via wifi");
             Snapshot(shell, "46-audio-on");
+            await RenderStates("audio-on", "Audio");
             await SendSilence(phoneSide, 100);
             await Until("100 packets to reach the muted audio player", () => audio.Latency?.Count >= 100, 5);
             Console.WriteLine("  audio player: " + audio.Latency.Value.Count + " packets, " + audio.Latency.Value.AverageMilliseconds.ToString("0.0") + " ms queued on average");
