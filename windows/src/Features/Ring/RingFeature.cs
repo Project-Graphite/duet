@@ -48,9 +48,10 @@ namespace Duet
         public override IEnumerable<FeatureAction> TrayItems()
         {
             if (PcRinging) yield return new FeatureAction("Stop ringing this PC", StopRingPc);
-            if (!Link.IsConnected) yield break;
-            yield return new FeatureAction(Ringing ? "Stop ringing" : "Ring phone", Ring);
+            if (PageAction != null) yield return PageAction;
         }
+
+        public FeatureAction PageAction => Link.IsConnected ? new FeatureAction(Ringing ? "Stop ringing" : "Ring phone", Ring) : null;
 
         public override IEnumerable<PageSection> CreateSections()
         {

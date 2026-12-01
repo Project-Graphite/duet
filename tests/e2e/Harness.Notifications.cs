@@ -172,6 +172,8 @@ namespace Duet.E2E
                         var banners = OnPage<ToggleButton>(themed, "BannersSwitch");
                         var bannersWere = Popups.Allows(link.Settings, PopupKind.Banners);
                         Popups.Set(link.Settings, PopupKind.Banners, false);
+                        foreach (var package in notifications.Apps.Keys.ToList()) notifications.SetMode(package, "feed");
+                        CurrentPage(themed).Refresh();
                         Expect(banners.IsChecked == false && OnPage<UIElement>(themed, "BannerOffer").Visibility == Visibility.Collapsed, "Windows banners off and no offer before an app is set to Banner");
                         notifications.SetMode("com.chat", "feed");
                         var bannerChoice = Descendants<RadioButton>(CurrentPage(themed)).Single(radio => Equals(radio.Content, "Banner") && AutomationProperties.GetName(radio) == "Chatty: Banner");

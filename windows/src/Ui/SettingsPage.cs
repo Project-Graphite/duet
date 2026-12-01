@@ -27,13 +27,13 @@ namespace Duet
         static readonly string[] Themes = { "system", "light", "dark" };
 
         static readonly string Layout = ViewFrame.Xaml("Settings", @"
-  <TextBlock Style='{DynamicResource Section}' Text='This PC' Margin='20,0,0,8'/>"
+  <TextBlock Style='{DynamicResource Section}' Text='This PC'/>"
             + ViewFrame.Sheet(ViewFrame.SettingRow("Appearance", ViewFrame.Segments("ThemeOptions"))
             + ViewFrame.SettingRow("Interface size", ViewFrame.Segments("InterfaceOptions"))
             + ViewFrame.SwitchRow("StartupSwitch", "Start Duet when I sign in")
+            + "<StackPanel x:Name='SectionsHost'/>"
             + ViewFrame.SettingRow("Received files", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Margin='12,0,0,0' Content='Open folder'/>") + @"
-      <TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' Margin='0,0,0,12' TextWrapping='Wrap'/>
-      <StackPanel x:Name='SectionsHost'/>") + @"
+      <TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' Margin='0,0,0,12' TextWrapping='Wrap'/>") + @"
   <TextBlock Style='{DynamicResource Section}' Text='Paired phone'/>"
             + ViewFrame.Sheet(@"
       <Border Style='{DynamicResource SettingRow}'>
@@ -63,7 +63,7 @@ namespace Duet
           <Button x:Name='ForgetNoButton' Style='{DynamicResource Button}' Content='Cancel'/>
         </WrapPanel>
       </StackPanel>") + @"
-  <TextBlock Style='{DynamicResource Section}' Text='Away'/>"
+  <TextBlock Style='{DynamicResource Section}' Text='Away mode'/>"
             + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail, true) + @"
       <StackPanel x:Name='AwayDetails'>
       <TextBlock x:Name='AwayReachability' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>

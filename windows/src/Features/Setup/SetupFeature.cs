@@ -123,7 +123,7 @@ namespace Duet
             else if (!grants.Complete && remembered.Remove(phone.Id))
             {
                 Link.Settings.Save();
-                ShowToast(PopupKind.Phone, "An update reset " + Missing(grants) + " on " + phone.Name, "Connect the phone with a USB cable and run Hands-free extras again in Duet's settings.");
+                ShowToast(PopupKind.Phone, "An update reset " + Missing(grants) + " on " + phone.Name, "Connect the phone with a USB cable and run Hands-free extras again on Duet's Phone page.");
             }
             if (grants.LegacyWireless && !(grants.ProjectMedia && grants.Overlay) && !migrationTried && Link.Route?.Kind == RouteKind.WiFi) Migrate();
             Notify();

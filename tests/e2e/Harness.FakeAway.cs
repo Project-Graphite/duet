@@ -334,8 +334,18 @@ namespace Duet.E2E
                     Navigate(screenWindow, "Screens");
                     await Task.Yield();
                     Expect(OnPage<UIElement>(screenWindow, "EmptyState").Visibility == Visibility.Collapsed && OnPage<UIElement>(screenWindow, "MainButton").Visibility == Visibility.Visible
-                        && OnPage<UIElement>(screenWindow, "MethodNote").Visibility == Visibility.Visible && OnPage<TextBlock>(screenWindow, "MethodNote").Text.EndsWith("Wi-Fi."),
-                        "the Screen page to stay usable on Away with only scrcpy unavailable, for the Wi-Fi reason");
+                        && OnPage<UIElement>(screenWindow, "MethodNote").Visibility == Visibility.Collapsed,
+                        "the Screen page to stay usable on Away with only scrcpy unavailable, and no reason line while the chosen method works");
+                    link.Settings.ScreenUsb = true;
+                    ((ComposedPage)CurrentPage(screenWindow)).Hosted<ScreenView>().Refresh();
+                    await Task.Yield();
+                    var awayMethods = OnPage<Panel>(screenWindow, "MethodOptions").Children.Cast<RadioButton>().ToList();
+                    Expect(!Of<ScreenFeature>().UsingUsb && Of<ScreenFeature>().Choice == "duet" && awayMethods[0].IsChecked == true && awayMethods[2].IsChecked != true && !awayMethods[2].IsEnabled
+                        && OnPage<TextBlock>(screenWindow, "MethodNote").Visibility == Visibility.Visible && OnPage<TextBlock>(screenWindow, "MethodNote").Text.StartsWith(LinkText.NeedsLocal)
+                        && OnPage<UIElement>(screenWindow, "MainButton").Visibility == Visibility.Visible && Of<ScreenFeature>().MainAction.Label == "Show phone screen"
+                        && Descendants<ScrcpyView>(CurrentPage(screenWindow)).Single().Visibility == Visibility.Collapsed,
+                        "USB chosen on Away to show the stored wireless method with USB disabled, its one-line reason and a working primary button, got choice " + Of<ScreenFeature>().Choice + ", checked " + string.Join("/", awayMethods.Select(method => method.IsChecked)) + ", usb enabled " + awayMethods[2].IsEnabled + ", note " + OnPage<TextBlock>(screenWindow, "MethodNote").Visibility + " '" + OnPage<TextBlock>(screenWindow, "MethodNote").Text + "', action " + Of<ScreenFeature>().MainAction?.Label + ", usb view " + Descendants<ScrcpyView>(CurrentPage(screenWindow)).Single().Visibility);
+                    link.Settings.ScreenUsb = false;
                 }
                 finally
                 {

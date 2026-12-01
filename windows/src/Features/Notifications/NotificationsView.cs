@@ -30,7 +30,7 @@ namespace Duet
 </ItemsControl>";
 
         static readonly string Layout = ViewFrame.Xaml("Notifications", @"
-<Grid x:Name='Split' MaxWidth='1240' Margin='0,0,0,16'>
+<Grid x:Name='Split' Margin='0,0,0,16'>
   <Grid.ColumnDefinitions><ColumnDefinition x:Name='FeedColumn' Width='*'/><ColumnDefinition x:Name='SettingsColumn' Width='380'/></Grid.ColumnDefinitions>
   <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
   <Grid x:Name='FeedBox' Height='520' Margin='0,0,24,0'>
@@ -39,7 +39,7 @@ namespace Duet
       <ListBox x:Name='NotificationList' Style='{DynamicResource List}' AutomationProperties.Name='Notifications'>
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <Grid>
+            <Grid MaxWidth='760'>
               <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>" + Tile + @"
               <StackPanel Grid.Column='1'>
                 <DockPanel>
@@ -90,13 +90,12 @@ namespace Duet
         readonly NotificationsFeature notifications;
         readonly Dictionary<string, Action> filterRows = new Dictionary<string, Action>();
         const double StackedWidth = 1040;
-        bool offering;
         bool syncing;
 
         public NotificationsView(PhoneLink link, NotificationsFeature notifications) : base(link, new Feature[] { notifications }, Layout)
         {
             this.notifications = notifications;
-            Fill(Find<FrameworkElement>("FeedBox"));
+            Fill(Find<FrameworkElement>("FeedBox"), () => ActualWidth == 0 || ActualWidth >= StackedWidth);
             SizeChanged += (s, e) => Refresh();
             Toggle("NotificationsSwitch", notifications.Mirror);
             Toggle("BannersSwitch", Popups.Allows(link.Settings, PopupKind.Banners), on => Popups.Set(link.Settings, PopupKind.Banners, on));
@@ -136,9 +135,10 @@ namespace Duet
             var feedBox = Find<FrameworkElement>("FeedBox");
             feedBox.Margin = new Thickness(0, 0, stacked ? 0 : 24, stacked ? 16 : 0);
             feedBox.MaxHeight = stacked ? 480 : double.PositiveInfinity;
-            settings.MaxHeight = stacked ? double.PositiveInfinity : Math.Max(360, feedBox.Height);
+            if (stacked) feedBox.Height = double.NaN;
+            settings.MaxHeight = stacked ? double.PositiveInfinity : Math.Max(360, double.IsNaN(feedBox.Height) ? feedBox.ActualHeight : feedBox.Height);
             Find<ToggleButton>("BannersSwitch").IsChecked = Popups.Allows(Link.Settings, PopupKind.Banners);
-            Show("BannerOffer", offering && !Popups.Allows(Link.Settings, PopupKind.Banners));
+            Show("BannerOffer", !Popups.Allows(Link.Settings, PopupKind.Banners) && notifications.Apps.Keys.Any(package => notifications.ModeOf(package) == "banner"));
             foreach (var app in notifications.Apps)
                 if (!filterRows.ContainsKey(app.Key)) filterRows[app.Key] = AddFilterRow(app.Key, app.Value);
             syncing = true;
@@ -174,9 +174,7 @@ namespace Duet
                 radio.Checked += (s, e) =>
                 {
                     notifications.SetMode(package, option.Item2);
-                    if (syncing) return;
-                    offering = option.Item2 == "banner" && !Popups.Allows(Link.Settings, PopupKind.Banners);
-                    Refresh();
+                    if (!syncing) Refresh();
                 };
                 segments.Children.Add(radio);
                 return Tuple.Create(radio, option.Item2);

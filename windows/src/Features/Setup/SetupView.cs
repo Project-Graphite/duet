@@ -83,7 +83,8 @@ namespace Duet
             var reported = new[] { grants?.ProjectMedia, grants?.Overlay, grants?.SecureSettings, grants?.InstallUpdates, grants?.DndAccess, grants?.AllFiles }.Where(on => on != null).ToList();
             Badge("SummaryBadge", grants == null ? "Not reported" : complete ? "All on" : reported.Count(on => on == true) + " of " + reported.Count + " on", complete ? "Positive" : "TextMuted");
             Text("GrantsNote", grants == null ? (Link.IsConnected ? "The phone hasn't reported these. Update Duet on it." : "Connect your phone to see these.") : "");
-            Show("GrantsNote", grants == null);
+            Show("GrantsNote", grants == null && !away);
+            Show("SummaryBadge", !away);
             Show("Details", grants != null);
             if (wasComplete != complete)
             {

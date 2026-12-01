@@ -14,9 +14,9 @@ namespace Duet
         public int AudioDelayMs = 100;
     }
 
-    sealed class ScrcpyFeature : Feature
+    sealed class ScrcpyFeature : Feature, IUsbMirror
     {
-        const string EngineMissing = "Duet's USB mirroring engine is missing. Reinstall Duet.";
+        const string EngineMissing = "Duet's scrcpy engine is missing. Reinstall Duet.";
 
         readonly ScrcpyProcess engine;
         int attempt;
@@ -30,27 +30,20 @@ namespace Duet
         public bool Starting { get; private set; }
         public bool Running => engine.Running;
 
-        public override string Title => "Phone screen over USB";
-        public override string Glyph => "Monitor";
+        public bool Available => Link.Phone != null && !Link.OverAway;
+        public bool Chosen => Link.Settings.ScreenUsb && Available;
+
         public override bool Active => Running;
-        public override string Status => Link.OverAway ? LinkText.NeedsLocal : Running ? "Mirroring" : Starting ? "Starting…" : null;
+        public override string Status => Link.OverAway ? LinkText.NeedsLocal : Running ? "Showing with scrcpy" : Starting ? "Starting…" : null;
 
-        public override IEnumerable<FeatureAction> TrayItems()
+        public override IEnumerable<PageSection> CreateSections()
         {
-            if (Link.OverAway && !Running && !Starting) yield break;
-            yield return Running || Starting ? new FeatureAction("Stop phone screen over USB", Stop) : new FeatureAction("Show phone screen over USB", Start);
+            yield return new PageSection(null, new ScrcpyView(Link, this), "Phone screen");
         }
-
-        public FeatureAction PageAction => Running ? new FeatureAction("Stop phone screen", Stop)
-            : Starting ? new FeatureAction("Cancel", Stop)
-            : Link.Phone == null || Link.OverAway ? null
-            : new FeatureAction("Show phone screen", Start);
-
-        public override IEnumerable<FeatureAction> HeaderActions() => Enumerable.Empty<FeatureAction>();
 
         public async void Start()
         {
-            if (Starting || Running || Link.Phone == null || Link.OverAway) return;
+            if (Starting || Running || !Available) return;
             var current = ++attempt;
             var phone = Link.Phone;
             Starting = true;
@@ -71,19 +64,19 @@ namespace Duet
                 else if (serials.Length > 1)
                 {
                     title = "More than one " + phone.Model + " is connected";
-                    problem = "Unplug the other phones so Duet mirrors " + phone.Name + ", then try again.";
+                    problem = "Unplug the other phones so Duet shows " + phone.Name + ", then try again.";
                 }
                 else engine.Launch(serials[0], Link.Settings, phone.Name, (failedEarly, reason) =>
                 {
                     Notify();
-                    if (failedEarly) ReportError("USB mirroring stopped", reason);
+                    if (failedEarly) ReportError("Showing the screen stopped", reason);
                 });
             }
             catch (Win32Exception error)
             {
-                Log.Write("usb mirroring: " + Log.Describe(error));
-                title = "Could not mirror over USB";
-                problem = new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? EngineMissing : "Windows couldn't start USB mirroring: " + error.Message;
+                Log.Write("scrcpy (USB): " + Log.Describe(error));
+                title = "Could not show your phone's screen";
+                problem = new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? EngineMissing : "Windows couldn't start scrcpy (USB): " + error.Message;
             }
             finally
             {

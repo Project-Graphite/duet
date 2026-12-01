@@ -127,15 +127,15 @@ namespace Duet.E2E
             foreach (var child in VisibleChildren(element)) Walk(child, root, page, theme, condition);
         }
 
-        void CheckLayout(MainWindow window, string page, string theme)
+        void CheckLayout(MainWindow window, string page, string theme, bool narrow = false)
         {
             var root = Root(window);
-            foreach (var scale in LayoutScales)
-                foreach (var pixels in LayoutWidths)
+            foreach (var scale in narrow ? new double[] { 1 } : LayoutScales)
+                foreach (var pixels in narrow ? new double[] { 760 } : LayoutWidths)
                 {
                     var width = Math.Round(pixels / scale, 1);
                     var condition = pixels + "@" + (scale * 100) + "%";
-                    if (width < window.MinWidth)
+                    if (!narrow && width < window.MinWidth)
                     {
                         layoutSkipped.Add(condition + " (" + width.ToString("0.#", CultureInfo.InvariantCulture) + " DIP)");
                         continue;

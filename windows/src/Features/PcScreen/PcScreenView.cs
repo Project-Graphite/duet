@@ -9,7 +9,7 @@ namespace Duet
     sealed class PcScreenView : Page
     {
         const string Permission = "Allow this phone to view and control this PC";
-        static readonly string Layout = ViewFrame.Xaml("This PC on phone", @"
+        static readonly string Layout = ViewFrame.Xaml("PC screen", @"
   <Border x:Name='SessionRow' Style='{DynamicResource Panel}' Visibility='Collapsed'>
     <DockPanel>
       <Button x:Name='StopSharing' DockPanel.Dock='Right' Style='{DynamicResource DangerOutline}' VerticalAlignment='Center' Margin='12,0,0,0' Content='Stop sharing'/>

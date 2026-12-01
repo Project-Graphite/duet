@@ -8,11 +8,13 @@ namespace Duet
     {
         public readonly string Label;
         public readonly Action Run;
+        public readonly bool Enabled;
 
-        public FeatureAction(string label, Action run)
+        public FeatureAction(string label, Action run, bool enabled = true)
         {
             Label = label;
             Run = run;
+            Enabled = enabled;
         }
     }
 
@@ -20,11 +22,13 @@ namespace Duet
     {
         public readonly string Title;
         public readonly Page Body;
+        public readonly string Within;
 
-        public PageSection(string title, Page body)
+        public PageSection(string title, Page body, string within = null)
         {
             Title = title;
             Body = body;
+            Within = within;
         }
     }
 

@@ -12,6 +12,7 @@ namespace Duet
         readonly Feature[] features;
         readonly Page[] hosted;
         readonly List<Tuple<Feature, Button>> actions = new List<Tuple<Feature, Button>>();
+        readonly Dictionary<string, Page> titled = new Dictionary<string, Page>();
 
         public ComposedPage(PhoneLink link, string title, Func<FeatureAction> primary, Feature primaryFeature, Feature[] features) : base(link, features, ViewFrame.Xaml(title, "", "MainButton"))
         {
@@ -29,15 +30,26 @@ namespace Duet
             row.Children.Add(more);
             var body = Find<SectionFlow>("Body");
             var pages = new List<Page>();
+            foreach (var section in features.SelectMany(feature => feature.CreateSections()).OrderBy(section => section.Title == null && section.Within == null ? 0 : 1))
+            {
+                section.Body.Embed();
+                if (section.Within != null)
+                {
+                    titled[section.Within].Host(section.Body);
+                    continue;
+                }
+                pages.Add(section.Body);
+                if (section.Title != null)
+                {
+                    titled[section.Title] = section.Body;
+                    var label = new TextBlock { Text = section.Title, Style = Look("Section") };
+                    label.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = section.Body });
+                    body.Children.Add(label);
+                }
+                body.Children.Add(section.Body);
+            }
             foreach (var feature in features)
             {
-                foreach (var section in feature.CreateSections())
-                {
-                    section.Body.Embed();
-                    pages.Add(section.Body);
-                    if (section.Title != null) body.Children.Add(new TextBlock { Text = section.Title, Style = Look("Section") });
-                    body.Children.Add(section.Body);
-                }
                 if (feature == primaryFeature) continue;
                 var button = new Button { Style = Look("Button"), Margin = new Thickness(0), Visibility = Visibility.Collapsed };
                 button.Click += (s, e) => ((FeatureAction)((Button)s).Tag)?.Run();
@@ -70,6 +82,7 @@ namespace Duet
             {
                 var action = entry.Item1.HeaderActions().FirstOrDefault();
                 entry.Item2.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
+                entry.Item2.IsEnabled = action?.Enabled ?? true;
                 entry.Item2.Content = action?.Label;
                 entry.Item2.Tag = action;
             }

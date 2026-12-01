@@ -100,7 +100,7 @@ namespace Duet.E2E
                 Expect(OnPage<ListBox>(window, "NotificationList").Items.Count == 1, "the notification on the Notifications page");
                 Snapshot(window, "06-notifications");
                 var tray = string.Join(" | ", features.Groups.Select(group => string.Join(", ", group.SelectMany(feature => feature.TrayItems()).Select(item => item.Label))).Where(labels => labels.Length > 0));
-                Expect(tray == "Show phone screen, Play phone audio | Send files, Send clipboard, Stop ringing | Show phone screen over USB", "the tray items, got " + tray);
+                Expect(tray == "Show phone screen, Play phone audio | Send files, Send clipboard, Stop ringing", "the tray items, got " + tray);
                 fakeSession.Write(Json.Message("notificationRemoved", "key", "e2e"));
                 fakeSession.Write(Json.Message("ringState", "ringing", false));
                 await Until("the notification to be removed", () => OnPage<ListBox>(window, "NotificationList").Items.Count == 0 && !Of<RingFeature>().Ringing, 5);
@@ -122,9 +122,11 @@ namespace Duet.E2E
                 Snapshot(window, (number++).ToString("00") + "-hands-free-extras-narrow", 680);
                 Navigate(window, "Screens");
                 Expect(Of<ScreenFeature>().ChooseMethod("usb") && Of<ScreenFeature>().UsingUsb && Of<ScreenFeature>().Method.Value.Equals("duet"), "choosing scrcpy (USB) to keep the shared method a valid duet or scrcpy");
+                Expect(Descendants<ScrcpyView>(CurrentPage(window)).Single().Visibility == Visibility.Visible && Of<ScreenFeature>().TrayItems().Single().Label == "Show phone screen" && !features.All.SelectMany(feature => feature.TrayItems()).Any(item => item.Label.Contains("over USB")), "the USB settings inside the Phone screen section and one Show phone screen action, with no separate USB action");
                 Snapshot(window, (number++).ToString("00") + "-usb-mirroring-quality");
                 await RenderStates("usb", "Screens");
                 Of<ScreenFeature>().ChooseMethod("duet");
+                Expect(Descendants<ScrcpyView>(CurrentPage(window)).Single().Visibility == Visibility.Collapsed, "the USB settings hidden once another method is chosen");
                 Navigate(window, "Settings");
                 Click(OnPage<Button>(window, "PairOtherButton"));
                 Expect(CurrentPage(window) is PairPage && link.AddingPhone, "Pair a different phone to open the pair page and look for phones");

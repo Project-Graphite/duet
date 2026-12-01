@@ -131,6 +131,7 @@ namespace Duet
                 if (!message.Bool("on")) Stop();
                 else if (State == StreamState.Idle)
                 {
+                    LeaveUsb();
                     phoneAsked = true;
                     Start();
                 }
@@ -159,9 +160,7 @@ namespace Duet
             Method = link.Share("screen.method", value => value is string method && (method == "duet" || (method == "scrcpy" && CanUseScrcpy)), () => link.Settings.ScreenMethod, value => Restart(() =>
             {
                 link.Settings.ScreenMethod = (string)value;
-                if (!link.Settings.ScreenUsb) return;
-                link.Settings.ScreenUsb = false;
-                Usb?.Stop();
+                LeaveUsb();
             }, whileConnecting: true));
             Fps = link.Share("screen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.ScreenFps), value => Restart(() => link.Settings.ScreenFps = value.ToString()));
             Quality = link.Share("screen.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality), () => link.Settings.ScreenQuality, value => Restart(() => link.Settings.ScreenQuality = (string)value));
@@ -178,18 +177,40 @@ namespace Duet
         public SharedSetting Size { get; }
         public int? DisplayRefresh { get; private set; }
         public int? ActualFps { get; private set; }
-        public ScrcpyFeature Usb { get; set; }
-        public bool UsingUsb => Link.Settings.ScreenUsb;
+        IUsbMirror usb;
+
+        public IUsbMirror Usb
+        {
+            get => usb;
+            set
+            {
+                usb = value;
+                usb.Changed += Notify;
+            }
+        }
+        public bool UsingUsb => Usb.Chosen;
         public bool UsingScrcpy => Link.Settings.ScreenMethod == "scrcpy";
-        public bool CanUseUsb => Link.Phone != null && !Link.OverAway;
+        public bool CanUseUsb => Usb.Available;
         public string Choice => UsingUsb ? "usb" : Link.Settings.ScreenMethod;
+
+        public string ChoiceProblem => Link.Settings.ScreenUsb && !Usb.Available ? LinkText.NeedsLocal + " for scrcpy (USB)."
+            : Choice == "scrcpy" ? ScrcpyUnavailableReason
+            : null;
+
+        void LeaveUsb()
+        {
+            if (!Link.Settings.ScreenUsb) return;
+            Usb.Stop();
+            Link.Settings.ScreenUsb = false;
+            Link.Settings.Save();
+            Notify();
+        }
 
         public bool ChooseMethod(string choice)
         {
-            if (choice == Choice) return false;
             if (choice == "usb")
             {
-                if (!CanUseUsb) return false;
+                if (!CanUseUsb || UsingUsb) return false;
                 Stop();
                 Link.Settings.ScreenUsb = true;
                 Link.Settings.Save();
@@ -197,13 +218,7 @@ namespace Duet
                 return true;
             }
             if (choice == "scrcpy" && !CanUseScrcpy) return false;
-            if (UsingUsb)
-            {
-                Usb.Stop();
-                Link.Settings.ScreenUsb = false;
-                Link.Settings.Save();
-                Notify();
-            }
+            LeaveUsb();
             return Method.Set(choice) || Choice == choice;
         }
         public bool CanUseScrcpy => Link.IsConnected && Link.Route?.Kind == RouteKind.WiFi && Link.Grants?.SecureSettings == true;
@@ -241,7 +256,8 @@ namespace Duet
         public override string Glyph => "Screen";
         public override bool Active => State == StreamState.On;
 
-        public override string Status => !Link.IsConnected ? null
+        public override string Status => UsingUsb ? Usb.Status
+            : !Link.IsConnected ? null
             : State == StreamState.On ? (Via == "scrcpy" ? "Showing with scrcpy" : Control ? "On" : "On · control off")
             : State == StreamState.Connecting ? StreamText.Waiting(Waiting)
             : Link.OverBluetooth ? "Needs Wi-Fi"
@@ -249,15 +265,12 @@ namespace Duet
 
         public override IEnumerable<FeatureAction> TrayItems()
         {
-            if (!Link.IsConnected || (State == StreamState.Idle && Link.OverBluetooth)) yield break;
-            yield return State == StreamState.Idle ? new FeatureAction("Show phone screen", Start) : new FeatureAction(State == StreamState.On ? "Stop phone screen" : "Cancel", Stop);
+            if (State != StreamState.Idle) yield return new FeatureAction(State == StreamState.On ? "Stop phone screen" : "Cancel", StopAll);
+            else if (Usb.Running || Usb.Starting) yield return new FeatureAction(Usb.Running ? "Stop phone screen" : "Cancel", StopAll);
+            else if (UsingUsb ? Usb.Available : Link.IsConnected && !Link.OverBluetooth) yield return new FeatureAction("Show phone screen", Start);
         }
 
-        public override FeatureAction MainAction => UsingUsb ? Usb?.PageAction : base.MainAction;
-
-        public override string SectionTitle => "Phone on this PC";
-
-        public override System.Windows.FrameworkElement CreateView() => new ScreenView(Link, this, Usb);
+        public override System.Windows.FrameworkElement CreateView() => new ScreenView(Link, this);
 
         void SendState()
         {
@@ -281,14 +294,21 @@ namespace Duet
 
         public void Start()
         {
-            if (!Link.IsConnected || State != StreamState.Idle) return;
+            if (State != StreamState.Idle || Usb.Running || Usb.Starting) return;
+            if (UsingUsb)
+            {
+                phoneAsked = false;
+                Usb.Start();
+                return;
+            }
+            if (!Link.IsConnected) return;
             toasted = null;
             ClearResult();
             if (Link.OverBluetooth)
             {
                 phoneAsked = false;
                 Set(StreamState.Idle, null, "needs-wifi");
-                ReportError("Showing the screen needs Wi-Fi", Link.Phone.Name + " is connected over Bluetooth. Connect both to the same Wi-Fi, or mirror over a USB cable.");
+                ReportError("Showing the screen needs Wi-Fi", Link.Phone.Name + " is connected over Bluetooth. Connect both to the same Wi-Fi, or choose scrcpy (USB).");
                 return;
             }
             if (UsingScrcpy)
@@ -323,7 +343,7 @@ namespace Duet
             if (host == null || host.AddressFamily != AddressFamily.InterNetwork)
             {
                 Set(StreamState.Idle, null, "needs-wifi");
-                ReportError("Showing the screen needs Wi-Fi", "Showing with scrcpy needs an IPv4 Wi-Fi connection.");
+                ReportError("Showing the screen needs Wi-Fi", "scrcpy (Wi-Fi) needs an IPv4 Wi-Fi connection.");
                 return;
             }
             Set(StreamState.Connecting, null, null);
@@ -359,11 +379,11 @@ namespace Duet
                 {
                     case "needs-extras":
                         Set(StreamState.Idle, null, "needs-extras");
-                        ReportError("Hands-free extras needed", "Set up Hands-free extras once with a USB cable to use scrcpy over Wi-Fi.");
+                        ReportError("Hands-free extras needed", "Set up Hands-free extras once with a USB cable to use scrcpy (Wi-Fi).");
                         break;
                     case "needs-wifi":
                         Set(StreamState.Idle, null, "needs-wifi");
-                        ReportError("Showing the screen needs Wi-Fi", phone.Name + " must be connected over Wi-Fi to use scrcpy over Wi-Fi.");
+                        ReportError("Showing the screen needs Wi-Fi", phone.Name + " must be connected over Wi-Fi to use scrcpy (Wi-Fi).");
                         break;
                     case "network-not-allowed":
                         Set(StreamState.Idle, null, "network-not-allowed");
@@ -403,7 +423,7 @@ namespace Duet
                 Log.Write("wireless scrcpy: " + Log.Describe(error));
                 StopWireless(sendOff: true);
                 Set(StreamState.Idle, null, "unavailable");
-                ReportError("Could not show your phone's screen", new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? "Duet's mirroring engine is missing. Reinstall Duet." : "Windows couldn't start adb: " + error.Message);
+                ReportError("Could not show your phone's screen", new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? "Duet's scrcpy engine is missing. Reinstall Duet." : "Windows couldn't start adb: " + error.Message);
                 return;
             }
             if (current != wirelessAttempt) return;
@@ -437,7 +457,7 @@ namespace Duet
                 Log.Write("wireless scrcpy: " + Log.Describe(error));
                 StopWireless(sendOff: true);
                 Set(StreamState.Idle, null, "unavailable");
-                ReportError("Could not show your phone's screen", new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? "Duet's mirroring engine is missing. Reinstall Duet." : "Windows couldn't start scrcpy: " + error.Message);
+                ReportError("Could not show your phone's screen", new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? "Duet's scrcpy engine is missing. Reinstall Duet." : "Windows couldn't start scrcpy: " + error.Message);
                 return;
             }
             Set(StreamState.On, "scrcpy", null);
@@ -485,6 +505,12 @@ namespace Duet
             };
             if (sync) disconnect();
             else wirelessDisconnect = Task.Run(disconnect);
+        }
+
+        public void StopAll()
+        {
+            Stop();
+            if (Usb.Running || Usb.Starting) Usb.Stop();
         }
 
         public void Stop()
@@ -614,7 +640,7 @@ namespace Duet
                 {
                     feature.DisplayRefresh = refresh;
                     feature.ActualFps = fps;
-                    feature.OnReady(this, result < 0 ? "Windows couldn't open the mirror window (0x" + result.ToString("X8") + ")." : null);
+                    feature.OnReady(this, result < 0 ? "Windows couldn't open the screen window (0x" + result.ToString("X8") + ")." : null);
                 });
             }
 
@@ -627,7 +653,7 @@ namespace Duet
                     result = NativeMedia.DuetVideoPush(video, (byte)(flags & (PacketFlags.Config | PacketFlags.KeyFrame)), pts, payload, (uint)payload.Length);
                 }
                 if (result >= 0 || Failure != null) return;
-                Log.Write("screen: the mirror window stopped taking the picture (0x" + result.ToString("X8") + ")");
+                Log.Write("screen: the screen window stopped taking the picture (0x" + result.ToString("X8") + ")");
                 Failure = "Windows stopped showing the picture (0x" + result.ToString("X8") + "). Try again; restarting the PC helps if it keeps happening.";
                 Channel.Close("window-failed");
             }

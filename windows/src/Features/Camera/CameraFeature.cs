@@ -147,7 +147,7 @@ namespace Duet
 
         public override FeatureAction MainAction => State == CameraState.Off ? new FeatureAction("Camera", () => Enabled.Set(true)) : null;
 
-        public FeatureAction PageAction => Link.Settings.CameraEnabled ? new FeatureAction("Turn off camera", () => Enabled.Set(false)) : new FeatureAction("Turn on camera", () => Enabled.Set(true));
+        public FeatureAction PageAction => Link.Settings.CameraEnabled ? new FeatureAction("Turn off camera", () => Enabled.Set(false), Enabled.Changeable) : new FeatureAction("Turn on camera", () => Enabled.Set(true), Enabled.Changeable);
 
         public string Output => State == CameraState.Streaming ? width + "×" + height + " · " + RequestedFps + " fps" : null;
 

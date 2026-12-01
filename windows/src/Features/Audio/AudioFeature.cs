@@ -63,7 +63,6 @@ namespace Duet
         public bool OverBluetooth => Link.Settings.AudioOver == AudioOver.Bluetooth || Link.OverBluetooth;
 
         public override string Title => "Phone audio";
-        public override string SectionTitle => "Phone audio on this PC";
         public override string Glyph => "Speaker";
         public override bool Active => State == StreamState.On;
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -15,7 +16,9 @@ namespace Duet
         readonly Feature[] watched;
         readonly FrameworkElement root;
         readonly List<Action> refreshers = new List<Action>();
+        readonly List<Page> inside = new List<Page>();
         FrameworkElement filled;
+        Func<bool> fills;
         ScrollViewer scroller;
 
         protected Page(PhoneLink link, Feature[] watched, string content)
@@ -33,6 +36,7 @@ namespace Duet
             Design.ThemeChanged += Refresh;
             foreach (var feature in watched) feature.Changed += Refresh;
             Shown();
+            foreach (var inner in inside) inner.Attach();
             Refresh();
         }
 
@@ -43,17 +47,24 @@ namespace Duet
             foreach (var feature in watched) feature.Changed -= Refresh;
             if (scroller != null) scroller.ScrollChanged -= ScrollerResized;
             scroller = null;
+            foreach (var inner in inside) inner.Detach();
             Hidden();
         }
 
-        protected void Fill(FrameworkElement target)
+        protected void Fill(FrameworkElement target, Func<bool> when = null)
         {
             filled = target;
+            fills = when;
             SizeChanged += (s, e) => Fit();
         }
 
         void Fit()
         {
+            if (fills != null && !fills())
+            {
+                filled.Height = double.NaN;
+                return;
+            }
             if (scroller == null)
             {
                 for (DependencyObject up = VisualTreeHelper.GetParent(this); up != null && scroller == null; up = VisualTreeHelper.GetParent(up)) scroller = up as ScrollViewer;
@@ -71,6 +82,7 @@ namespace Duet
         {
             Render();
             foreach (var refresh in refreshers) refresh();
+            foreach (var inner in inside) inner.Refresh();
         }
 
         public abstract void Render();
@@ -85,7 +97,13 @@ namespace Duet
 
         public void Embed() => Find<UIElement>("TitleRow")?.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
 
-        public virtual FrameworkElement Resolve(string name) => root.FindName(name) as FrameworkElement;
+        public void Host(Page inner)
+        {
+            Find<Panel>("Within").Children.Add(inner);
+            inside.Add(inner);
+        }
+
+        public virtual FrameworkElement Resolve(string name) => root.FindName(name) as FrameworkElement ?? inside.Select(inner => inner.Resolve(name)).FirstOrDefault(found => found != null);
 
         protected T Find<T>(string name) where T : class => root.FindName(name) as T;
 
@@ -115,13 +133,6 @@ namespace Duet
             Show("Body", title == null);
         }
 
-        protected bool RequireLocal()
-        {
-            if (Link.OverAway) ShowEmpty(LinkText.NeedsLocal, "Connect your phone and PC to the same network to use this.", "Info");
-            else if (Equals(Find<ContentControl>("EmptyState").Content, LinkText.NeedsLocal)) ShowEmpty(null);
-            return !Link.OverAway;
-        }
-
         protected void Badge(string name, string text, string tone)
         {
             var badge = Find<ContentControl>(name);
@@ -143,6 +154,7 @@ namespace Duet
         {
             var button = Find<Button>(name);
             button.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
+            button.IsEnabled = action?.Enabled ?? true;
             button.Content = action?.Label;
             button.Tag = action;
         }

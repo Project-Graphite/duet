@@ -52,11 +52,15 @@ namespace Duet
         public override void Render()
         {
             var phone = info.Phone;
-            Show("Loading", phone == null && Link.IsConnected);
-            Show("Waiting", phone == null && !Link.IsConnected);
+            Show("Loading", group == 0 && phone == null && Link.IsConnected);
+            Show("Waiting", group == 0 && phone == null && !Link.IsConnected);
             var rows = Find<Panel>("Rows");
             rows.Children.Clear();
-            if (phone == null) return;
+            if (phone == null)
+            {
+                Visibility = group == 0 ? Visibility.Visible : Visibility.Collapsed;
+                return;
+            }
             var battery = Part(phone, "battery");
             var display = Part(phone, "display");
             var network = Part(phone, "network");
@@ -69,6 +73,7 @@ namespace Duet
             else Add(rows, Tuple.Create("Size", Number(display, "width") == null || Number(display, "height") == null ? null : Number(display, "width") + " × " + Number(display, "height")),
                 Tuple.Create("Refresh rate", Number(display, "refresh") == null ? null : Number(display, "refresh") + " Hz"),
                 Tuple.Create("Network type", Network(network?.Str("type"))), Tuple.Create("Address", network?.Str("address")), Tuple.Create("Link speed", Number(network, "linkMbps") == null ? null : Number(network, "linkMbps") + " Mbps"));
+            Visibility = rows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void Add(Panel rows, params Tuple<string, string>[] all)

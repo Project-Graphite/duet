@@ -8,7 +8,7 @@ namespace Duet
   <Border Style='{DynamicResource SettingsSheet}'>
     <StackPanel Margin='0,12'>
       <TextBlock Style='{DynamicResource SettingLabel}' Text='Clipboard sync'/>
-      <Border Style='{DynamicResource SegmentGroup}' HorizontalAlignment='Stretch' Margin='0,10,0,0'><UniformGrid x:Name='ModeOptions' Rows='1'/></Border>
+      <Border Style='{DynamicResource SegmentGroup}' HorizontalAlignment='Stretch' Margin='0,10,0,0'><duet:SegmentGrid x:Name='ModeOptions'/></Border>
       <TextBlock x:Name='ModeNote' Style='{DynamicResource Muted}' Margin='0,10,0,0'/>
     </StackPanel>
   </Border>", "SendButton");

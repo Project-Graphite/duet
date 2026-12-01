@@ -139,7 +139,7 @@ namespace Duet.E2E
             try
             {
                 Navigate(window, "Files");
-                Expect(Descendants<Button>(OnPage<DockPanel>(window, "TitleRow")).Select(button => button.Content as string).SequenceEqual(new[] { "Send files", "Received folder" }) && OnPage<DockPanel>(window, "TitleRow").Visibility == System.Windows.Visibility.Visible, "the Files header to hold Send files and Received folder, with no settings button");
+                Expect(Descendants<Button>(OnPage<DockPanel>(window, "TitleRow")).Select(button => button.Content as string).SequenceEqual(new[] { "Send files", "Received files" }) && OnPage<DockPanel>(window, "TitleRow").Visibility == System.Windows.Visibility.Visible, "the Files header to hold Send files and Received files, with no settings button");
                 await Listing("/", StorageEntry("notes.txt", false, notes.Length), StorageEntry("photo.jpg", false, photo.Length), StorageEntry("Download", true, 0), StorageEntry("DCIM", true, 0));
                 await Until("the root listing", () => storage.Loaded && !storage.Busy && storage.Items.Count == 4, 5);
                 Expect(storage.Items.Select(item => item.Name).SequenceEqual(new[] { "DCIM", "Download", "notes.txt", "photo.jpg" }), "folders first, then files by name, got " + string.Join(", ", storage.Items.Select(item => item.Name)));

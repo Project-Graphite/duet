@@ -103,7 +103,7 @@ namespace Duet
                 {
                     Alone("Photos", photos),
                     Alone("Files", files),
-                    Merged("Phone", "Phone", ring, () => link.IsConnected ? ring.TrayItems().Last() : null, ring, clipboard, status, setup, info)
+                    Merged("Phone", "Phone", ring, () => ring.PageAction, clipboard, status, ring, setup, info)
                 }
             };
         }

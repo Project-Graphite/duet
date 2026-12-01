@@ -95,7 +95,7 @@ namespace Duet
             Find<Button>("RefreshButton").ToolTip = Design.Tip("Refresh", "F5");
             Find<Button>("UpButton").ToolTip = Design.Tip("Up one folder", "Alt+Up");
             On("ChooseButton", files.ChooseFiles);
-            var folder = new Button { Style = Look("Button"), Content = "Received folder", Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            var folder = new Button { Style = Look("Button"), Content = "Received files", Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             Design.SetGlyph(folder, (Geometry)Design.Shared["Icon.Folder"]);
             DockPanel.SetDock(folder, Dock.Right);
             var titleRow = Find<DockPanel>("TitleRow");

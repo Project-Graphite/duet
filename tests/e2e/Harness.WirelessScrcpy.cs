@@ -183,7 +183,7 @@ static class Program
                     await Until("grants without secureSettings", () => link.Grants != null && !link.Grants.SecureSettings, 5);
                     Expect(!screen.CanUseScrcpy && screen.ScrcpyUnavailableReason == "Needs Hands-free extras.", "scrcpy unavailable without Hands-free extras, got " + screen.ScrcpyUnavailableReason);
                     var methodPanel = OnPage<Panel>(window, "MethodOptions");
-                    Expect(!((UIElement)methodPanel.Children[1]).IsEnabled && OnPage<TextBlock>(window, "MethodNote").Visibility == Visibility.Visible && OnPage<TextBlock>(window, "MethodNote").Text == "Needs Hands-free extras.", "scrcpy option disabled with one-line reason");
+                    Expect(!((UIElement)methodPanel.Children[1]).IsEnabled && OnPage<TextBlock>(window, "MethodNote").Visibility == Visibility.Collapsed && Equals(((FrameworkElement)methodPanel.Children[1]).ToolTip, "Needs Hands-free extras."), "scrcpy option disabled with its reason on the option, and no reason line while Duet is chosen and usable");
                     Expect(!screen.Method.Set("scrcpy"), "Method.Set refuses scrcpy without Hands-free extras");
                     fakeSession.Write(Json.Message("setSetting", "id", "screen.method", "value", "scrcpy"));
                     await PcSettings("screen.method still duet after refused setSetting", values => values.Str("screen.method") == "duet");
@@ -324,6 +324,35 @@ static class Program
                     using (await fake.AcceptAsync(10)) { }
                     screen.Stop();
                     await PcState("screenState", "idle");
+                    screen.Method.Set("scrcpy");
+
+                    File.WriteAllText(Path.Combine(engine.Dir, "adb-connected.txt"), "USBFAKE01");
+                    var usb = Of<ScrcpyFeature>();
+                    Expect(screen.ChooseMethod("usb") && screen.UsingUsb && screen.Choice == "usb", "scrcpy (USB) chosen");
+                    Expect(screen.MainAction.Label == "Show phone screen" && screen.TrayItems().Single().Label == "Show phone screen" && screen.Quick.Label == "Show phone screen" && usb.MainAction == null && !usb.TrayItems().Any(), "one Show phone screen action while USB is chosen, and none of its own on the USB feature");
+                    var usbMark = engine.ScrcpyCalls().Length;
+                    screen.MainAction.Run();
+                    await Until("scrcpy to run over the USB serial", () => usb.Running && engine.ScrcpyCalls().Skip(usbMark).Any(line => line.Contains("-s USBFAKE01")), 5);
+                    Expect(screen.State == StreamState.Idle && screen.Status == "Showing with scrcpy" && screen.MainAction.Label == "Stop phone screen" && ((TextBlock)((ComposedPage)CurrentPage(window)).Hosted<ScreenView>().Resolve("StatusText")).Text == "Showing with scrcpy", "the page status and action to follow the USB mirror");
+                    screen.MainAction.Run();
+                    await Until("the USB mirror to stop with the page action", () => !usb.Running, 5);
+                    Expect(screen.MainAction.Label == "Show phone screen", "Show phone screen again after stopping");
+                    engine.ResetExitSignal();
+
+                    screen.MainAction.Run();
+                    await Until("the USB mirror to start again", () => usb.Running, 5);
+                    adbMark = engine.AdbCalls().Length;
+                    fakeSession.Write(Json.Message("screenRequest", "on", true));
+                    await PcState("screenState", "connecting");
+                    id = (await PcSent("wirelessDebugging on from the phone's request while USB was chosen", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    Expect(!screen.UsingUsb && screen.Choice == "scrcpy" && !link.Settings.ScreenUsb && !usb.Running, "a request from the phone to switch the PC off USB to the stored wireless method and stop the USB mirror");
+                    engine.ResetExitSignal();
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", true, "port", 37300));
+                    await PcState("screenState", "on");
+                    screen.MainAction.Run();
+                    await PcSent("wirelessDebugging off after the page action stops the wireless show", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on"));
+                    await PcState("screenState", "idle");
+                    engine.ResetExitSignal();
                 }
                 finally
                 {
