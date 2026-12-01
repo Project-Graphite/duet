@@ -7,15 +7,10 @@ namespace duet {
 
 enum class DesktopImageFit { Upright, Rotate, Mismatch };
 
-inline bool QuarterTurn(DXGI_MODE_ROTATION rotation)
-{
-    return rotation == DXGI_MODE_ROTATION_ROTATE90 || rotation == DXGI_MODE_ROTATION_ROTATE270;
-}
-
 inline DesktopImageFit FitDesktopImage(unsigned imageWidth, unsigned imageHeight, long desktopWidth, long desktopHeight, DXGI_MODE_ROTATION rotation)
 {
     const bool upright = imageWidth == static_cast<unsigned>(desktopWidth) && imageHeight == static_cast<unsigned>(desktopHeight);
-    if (QuarterTurn(rotation)) {
+    if (rotation == DXGI_MODE_ROTATION_ROTATE90 || rotation == DXGI_MODE_ROTATION_ROTATE270) {
         if (imageWidth == static_cast<unsigned>(desktopHeight) && imageHeight == static_cast<unsigned>(desktopWidth)) return DesktopImageFit::Rotate;
         return upright ? DesktopImageFit::Upright : DesktopImageFit::Mismatch;
     }
