@@ -207,7 +207,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
                     if (link.state == LinkState.Connected) mode.label else "Not connected",
                     if (mode != ClipboardMode.Off && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
                     listOfNotNull(
-                        HomeAction("Send clipboard now", link.unavailable, run = ::sendNow),
+                        HomeAction("Send clipboard", link.unavailable, run = ::sendNow),
                         if (needsControl) HomeAction("Accessibility settings") { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else null,
                     ),
                     "Automatic phone to PC needs Duet control turned on in Accessibility settings.".takeIf { needsControl },

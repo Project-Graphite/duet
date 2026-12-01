@@ -139,6 +139,7 @@ namespace Duet.E2E
                 if (recorder.PendingReasons.Contains("permission"))
                 {
                     await phone.LaunchAsync();
+                    await phone.TapAsync("Home");
                     await phone.TapAsync("Read and agree");
                     await phone.TapAsync("I agree");
                 }
@@ -463,6 +464,7 @@ namespace Duet.E2E
         async Task PhoneRequests()
         {
             await PhoneGrantsDefault();
+            await AgreeToDisclosure();
             var screen = Of<ScreenFeature>();
             var audio = Of<AudioFeature>();
             await phone.ShellAsync("pm grant " + Phone.Package + " android.permission.RECORD_AUDIO");
@@ -480,24 +482,25 @@ namespace Duet.E2E
         async Task PhoneButtons(ScreenFeature screen, AudioFeature audio)
         {
             await phone.LaunchAsync();
-            await phone.TapScrolledAsync("Show screen on PC");
+            await phone.TapAsync("Home");
+            await phone.TapScrolledAsync("Show phone screen");
             await Until("the PC to start the screen for the phone's request", () => screen.State != StreamState.Idle, 10);
             await AllowCaptureUnless(() => screen.State == StreamState.On);
             await Until("the screen on", () => screen.State == StreamState.On, 15);
             await phone.LaunchAsync();
-            await phone.WaitForAsync("the screen card to say it shows on the PC", n => n.Text == "Showing on your PC.", 10);
-            Expect((await phone.ShellAsync("dumpsys notification --noredact")).Contains("Showing screen on"), "the connection notification to say the screen shows on the PC");
+            await phone.WaitForAsync("the running row to say the phone screen shows on the PC", n => n.Text.StartsWith("Showing phone screen on "), 10);
+            Expect((await phone.ShellAsync("dumpsys notification --noredact")).Contains("Showing phone screen on"), "the connection notification to say the screen shows on the PC");
             await phone.TapAsync("Stop");
             await Until("the PC to stop the screen", () => screen.State == StreamState.Idle, 10);
-            await phone.WaitForAsync("the screen card back to idle", n => n.Text.StartsWith("See and use this phone"), 10);
+            await phone.WaitUntilGoneAsync("the running row for the phone screen", n => n.Text.StartsWith("Showing phone screen on "), 10);
 
-            await phone.TapScrolledAsync("Play audio on PC");
+            await phone.TapScrolledAsync("Play phone audio");
             await Until("the PC to start audio for the phone's request", () => audio.State != StreamState.Idle, 10);
             await AllowCaptureUnless(() => audio.State == StreamState.On);
             await Until("the audio on", () => audio.State == StreamState.On, 15);
             await phone.LaunchAsync();
-            await phone.WaitForAsync("the audio card to say it plays on the PC", n => n.Text == "Playing on your PC.", 10);
-            await phone.TapAsync("Stop audio");
+            await phone.WaitForAsync("the running row to say the phone audio plays on the PC", n => n.Text.StartsWith("Playing phone audio on "), 10);
+            await phone.TapAsync("Stop");
             await Until("the PC to stop the audio", () => audio.State == StreamState.Idle, 10);
         }
     }

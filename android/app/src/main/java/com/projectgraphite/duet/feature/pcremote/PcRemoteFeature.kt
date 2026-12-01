@@ -4,16 +4,11 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
-import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.core.Feature
-import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.LinkService
-import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.JsonObject
 
 class LinkToOpen(val url: String, val pcName: String)
@@ -61,10 +56,6 @@ class PcRemoteFeature(private val host: FeatureHost) : Feature {
 
     private fun say(message: String) {
         main.post { Toast.makeText(host.context, message, Toast.LENGTH_LONG).show() }
-    }
-
-    override val home: Flow<FeatureHome> = combine(host.status, host.connectedPcApp) { link, pcApp ->
-        FeatureHome(widgets = if (link.state == LinkState.Connected && pcUnderstandsRemote(pcApp)) listOf(DashWidget("pcMedia", "PC media") { PcMediaWidget(this) }) else emptyList())
     }
 
     private companion object {

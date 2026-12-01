@@ -17,7 +17,6 @@ import android.os.SystemClock
 import android.view.Display
 import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.core.Feature
-import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -83,11 +82,9 @@ class InfoFeature(private val host: FeatureHost) : Feature {
 
     override val home: Flow<FeatureHome> = combine(host.status, host.connectedPc, pc, status) { link, paired, rows, status ->
         val details = if (status == null) rows else rows.filterNot { it.first == "Battery" } + status.rows()
-        val summary = status?.homeLines() ?: if (rows.isEmpty()) emptyList() else listOf("Status unavailable")
         FeatureHome(
-            widgets = if (link.state == LinkState.Connected && paired != null) listOf(DashWidget("pc", "PC") { PcWidget(summary, it) }) else emptyList(),
             pages = if (link.state != LinkState.NotPaired) {
-                listOf(Page("pc", "PC", paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label, value) }))
+                listOf(Page(PC_PAGE, "PC", paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label, value) }))
             } else {
                 emptyList()
             },
@@ -98,6 +95,8 @@ class InfoFeature(private val host: FeatureHost) : Feature {
         const val REPORT_MILLIS = 60_000L
     }
 }
+
+const val PC_PAGE = "pc"
 
 fun pcRows(body: JsonObject): List<Pair<String, String>> = listOfNotNull(
     body.text("name")?.let { "Name" to it },

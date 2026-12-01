@@ -13,7 +13,7 @@ import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
-import com.projectgraphite.duet.core.Module
+import com.projectgraphite.duet.core.AWAY_CAPPED_NOTE
 import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.core.QuickState
 import com.projectgraphite.duet.core.RouteKind
@@ -47,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -102,11 +103,17 @@ internal class PcScreenFeature(
 
     override val messageTypes = setOf("pcScreenState", "pcAudioState")
     override val streamTypes = setOf("pcScreen", "pcAudio")
-    override val module = Module("pcScreen", "PC screen", DuetIcons.monitor)
     override val settings = screenQualitySettings("pcScreen")
 
-    override val home = state.map { view ->
-        val pc = view.advertisement ?: return@map FeatureHome()
+    override val home = combine(state, host.status) { view, link ->
+        val quick = { unavailable: String? ->
+            Quick("PC screen", DuetIcons.monitor, when {
+                view.showing -> QuickState.On
+                view.requested -> QuickState.Busy
+                else -> QuickState.Off
+            }, unavailable, ::open)
+        }
+        val pc = view.advertisement ?: return@combine FeatureHome(quick = listOf(quick(link.unavailable ?: pcScreenReason("unavailable"))))
         val unavailable = when {
             !pc.enabled -> pcScreenReason("disabled")
             pc.monitors.isEmpty() -> pcScreenReason("unavailable")
@@ -125,13 +132,9 @@ internal class PcScreenFeature(
                 },
                 if (view.showing) Tone.Live else if (view.requested) Tone.Waiting else Tone.Calm,
                 listOf(HomeAction("Open PC screen", unavailable, run = ::open)),
-                detail = PC_SCREEN_AWAY_NOTE.takeIf { view.away },
+                detail = AWAY_CAPPED_NOTE.takeIf { view.away },
             ),
-            quick = listOf(Quick("PC screen", DuetIcons.monitor, when {
-                view.showing -> QuickState.On
-                view.requested -> QuickState.Busy
-                else -> QuickState.Off
-            }, unavailable, ::open)),
+            quick = listOf(quick(unavailable)),
         )
     }
 

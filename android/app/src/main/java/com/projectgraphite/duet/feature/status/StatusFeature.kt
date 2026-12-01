@@ -25,8 +25,8 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Owner
-import com.projectgraphite.duet.core.Quick
-import com.projectgraphite.duet.core.QuickState
+import com.projectgraphite.duet.core.FeatureCard
+import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.post
@@ -53,7 +53,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
     override val module = Module("dnd", "Do Not Disturb", DuetIcons.moon)
 
     override val settings = listOf(
-        pick(DND, "Do Not Disturb", choice(OFF, "Off"), choice(OFF, "Off"), choice("priority", "Priority only"), choice("alarms", "Alarms only"), choice("silent", "Total silence"), owner = Owner.Phone),
+        pick(DND, "Do Not Disturb", choice(OFF, "Off"), choice(OFF, "Off"), choice("priority", "Priority"), choice("alarms", "Alarms"), choice("silent", "Silent"), owner = Owner.Phone),
     )
 
     private val receiver = object : BroadcastReceiver() {
@@ -125,11 +125,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
 
     override val home: Flow<FeatureHome> = combine(host.settings.values.map { it[DND]?.contentOrNull ?: OFF }.distinctUntilChanged(), policyAccess) { dnd, allowed ->
         FeatureHome(
-            quick = listOf(
-                Quick("Do not disturb", DuetIcons.moon, if (dnd == OFF) QuickState.Off else QuickState.On) {
-                    host.settings.change(DND, JsonPrimitive(if (dnd == OFF) "priority" else OFF))
-                },
-            ),
+            card = FeatureCard("Do Not Disturb", dndLabel(dnd), if (dnd == OFF) Tone.Calm else Tone.Live),
             needs = listOf(
                 Need(
                     "Do Not Disturb access",
@@ -141,6 +137,8 @@ class StatusFeature(private val host: FeatureHost) : Feature {
             ),
         )
     }
+
+    private fun dndLabel(dnd: String) = settings.first().choices.firstOrNull { it.value.contentOrNull == dnd }?.label ?: "Off"
 
     private fun currentDnd() = FILTERS.entries.firstOrNull { it.value == notifications.currentInterruptionFilter }?.key ?: OFF
 

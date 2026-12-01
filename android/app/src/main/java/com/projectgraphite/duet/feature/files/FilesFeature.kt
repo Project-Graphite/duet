@@ -25,17 +25,13 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.ui.design.DuetIcons
-import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
-import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LinkService
-import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.link.copyExactly
 import com.projectgraphite.duet.core.link.writeMessage
@@ -66,8 +62,6 @@ class FilesFeature(private val host: FeatureHost) : Feature {
 
     override val connectionTypes = setOf("fileGet", "filePut")
     override val actions = setOf(ACTION_OFFER_FILES)
-    override val module = Module("files", "Files", DuetIcons.folder)
-
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
@@ -118,22 +112,9 @@ class FilesFeature(private val host: FeatureHost) : Feature {
 
     override val home: Flow<FeatureHome> = host.status.map { link ->
         FeatureHome(
-            card = FeatureCard(
-                "Files",
-                when {
-                    link.state == LinkState.Connected -> "Ready"
-                    else -> "Not connected"
-                },
-                actions = listOf(
-                    HomeAction("Send files", link.unavailable) {
-                        sendFiles(context)
-                    },
-                ),
-                detail = "Saved to Downloads/Duet",
-            ),
             quick = listOf(Quick("Send files", DuetIcons.upload, unavailable = link.unavailable) { sendFiles(context) }),
             widgets = listOf(DashWidget("files", "Recent files") { RecentFilesWidget(this, it) }),
-            pages = listOf(Page("files", "Files", "", DuetIcons.folder, screen = { FilesScreen(this, it) })),
+            pages = listOf(Page(FILES, "Files", "", DuetIcons.folder)),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 listOf(Need("Storage", "Saves files from your PC to Downloads/Duet.", listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))
             } else {
@@ -261,6 +242,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     }
 
     companion object {
+        const val FILES = "files"
         private const val ACTION_OFFER_FILES = "com.projectgraphite.duet.OFFER_FILES"
         private const val TRANSFER_TIMEOUT_MILLIS = 30_000
         private const val FILE_ID = 4

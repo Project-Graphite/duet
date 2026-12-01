@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 
 const val NEEDS_LOCAL = "Needs the same network"
+const val AWAY_CAPPED_NOTE = "Away mode · Capped at 1280p, 30 fps · May use mobile data."
 
 private const val AWAY_DETAIL = "Directly over the internet. May use mobile data."
 

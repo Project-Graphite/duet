@@ -36,7 +36,7 @@ fun AboutScreen(open: (String) -> Unit, back: () -> Unit) {
 }
 
 @Composable
-fun TextScreen(file: String, back: () -> Unit) {
+fun TextScreen(file: String, open: (String) -> Unit, back: () -> Unit) {
     val context = LocalContext.current
     val text = remember(file) {
         val raw = context.assets.open("$LEGAL/$file").bufferedReader().use { it.readText() }.replace("\r\n", "\n")
@@ -45,8 +45,9 @@ fun TextScreen(file: String, back: () -> Unit) {
                 .fold("") { text, line -> if (text.isEmpty()) line else if (line.startsWith("- ") || line.startsWith("* ")) "$text\n$line" else "$text $line" }
         }
     }
-    PageScaffold(LEGAL_TEXTS.toMap()[file] ?: file, back) {
+    PageScaffold(LEGAL_TEXTS.toMap()[file] ?: if (file == APACHE) "Apache License 2.0" else file, back) {
         SelectionContainer { Text(text, style = TypeScale.small) }
+        if (file == "NOTICE") CardRows(listOf { NavRow("Apache License 2.0", null) { open(TEXT + APACHE) } })
     }
 }
 
@@ -91,5 +92,6 @@ private val LEGAL_TEXTS = listOf(
     "PRIVACY.md" to "Privacy",
     "TERMS.md" to "Terms",
     "NOTICE" to "Open-source licenses",
-    "Apache-2.0.txt" to "Apache License 2.0",
 )
+
+private const val APACHE = "Apache-2.0.txt"
