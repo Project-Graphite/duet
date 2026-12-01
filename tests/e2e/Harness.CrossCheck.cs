@@ -80,7 +80,7 @@ namespace Duet.E2E
                 {
                     window.Close();
                 }
-                var missing = new[] { "Device", "Battery", "Storage and memory", "Display", "Network" }.Where(group => !shown.Contains(group)).ToList();
+                var missing = new[] { "Device", "Battery and storage", "Display and network" }.Where(group => !shown.Contains(group)).ToList();
                 await PhoneHome();
                 await phone.TapScrolledAsync("PC");
                 await phone.WaitForAsync("the PC page's Name", node => node.Text == "Name", 15);

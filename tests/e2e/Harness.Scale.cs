@@ -218,16 +218,13 @@ namespace Duet.E2E
                 foreach (var size in new[] { 90, 150 })
                 {
                     Design.UseInterfaceSize(size);
-                    foreach (var page in new[] { "Home", "Settings", "Photos", "Messages", "Screens", "Files" })
+                    foreach (var page in new[] { "Home", "Settings", "Photos", "Messages", "Screens", "Files", "Phone", "Notifications" })
                     {
                         Navigate(window, page);
                         await Task.Delay(400);
                         foreach (var width in new double[] { 1024, 2560 }) Snapshot(window, "scale" + size + "-" + page.ToLowerInvariant() + "-" + width, width, width >= 2560 ? 1440 : 768);
                         CheckLayout(window, page + " at " + size + "%", "dark");
                     }
-                    Navigate(window, "Phone");
-                    await Task.Delay(400);
-                    foreach (var width in new double[] { 1024, 2560 }) Snapshot(window, "scale" + size + "-phone-" + width, width, width >= 2560 ? 1440 : 768);
                 }
             }
             finally

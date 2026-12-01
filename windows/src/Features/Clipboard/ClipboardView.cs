@@ -4,9 +4,14 @@ namespace Duet
 {
     sealed class ClipboardView : Page
     {
-        static readonly string Layout = ViewFrame.Xaml("Clipboard", ViewFrame.Sheet(
-            ViewFrame.SettingRow("Keep clipboards in sync", ViewFrame.Segments("ModeOptions"), true)
-            + "<TextBlock x:Name='ModeNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"), "SendButton");
+        static readonly string Layout = ViewFrame.Xaml("Clipboard", @"
+  <Border Style='{DynamicResource SettingsSheet}'>
+    <StackPanel Margin='0,12'>
+      <TextBlock Style='{DynamicResource SettingLabel}' Text='Clipboard sync'/>
+      <Border Style='{DynamicResource SegmentGroup}' HorizontalAlignment='Stretch' Margin='0,10,0,0'><UniformGrid x:Name='ModeOptions' Rows='1'/></Border>
+      <TextBlock x:Name='ModeNote' Style='{DynamicResource Muted}' Margin='0,10,0,0'/>
+    </StackPanel>
+  </Border>", "SendButton");
 
         const string FromPhone = "The phone sends its copies by itself when Duet control is on in Accessibility or Hands-free extras are set up; otherwise when you open Duet or tap Send clipboard.";
 

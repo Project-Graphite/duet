@@ -52,7 +52,11 @@ namespace Duet
             yield return new FeatureAction(Ringing ? "Stop ringing" : "Ring phone", Ring);
         }
 
-        public override FrameworkElement CreateView() => new RingView(Link, this);
+        public override IEnumerable<PageSection> CreateSections()
+        {
+            yield return new PageSection(null, new RingBanner(Link, this));
+            yield return new PageSection(SectionTitle, new RingView(Link, this));
+        }
 
         public override FrameworkElement CreateWidget() => new RingWidget(Link, this);
 

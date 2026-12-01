@@ -181,7 +181,7 @@ namespace Duet.E2E
             {
                 Navigate(window, "Phone");
                 var shown = Descendants<TextBlock>(CurrentPage(window)).Select(text => text.Text).ToList();
-                Expect(new[] { "Device", "Battery", "Storage and memory", "Display", "Network", "Fake 9", "81%", "31.5 °C", "64.0 GB free of 256.0 GB", "1080 × 2400", "120 Hz", "866 Mbps", "1 d 2 h", "Wi-Fi" }.All(shown.Contains) && !shown.Contains("Memory") && !shown.Contains("Address") && !shown.Contains("Health"),
+                Expect(new[] { "Device", "Battery and storage", "Display and network", "Fake 9", "81%", "31.5 °C", "64.0 GB free of 256.0 GB", "1080 × 2400", "120 Hz", "866 Mbps", "1 d 2 h", "Wi-Fi" }.All(shown.Contains) && !shown.Contains("Memory") && !shown.Contains("Address") && !shown.Contains("Health"),
                     "the Phone page grouped with unknown fields left out, got " + string.Join(" | ", shown));
                 Snapshot(window, "80-phone");
                 OpenAbout(window);

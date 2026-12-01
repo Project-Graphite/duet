@@ -53,7 +53,12 @@ namespace Duet
         public override string Title => "Phone";
         public override string Glyph => "Phone";
 
-        public override System.Windows.FrameworkElement CreateView() => new InfoView(Link, this);
+        public override IEnumerable<PageSection> CreateSections()
+        {
+            yield return new PageSection("Device", new InfoView(Link, this, 0));
+            yield return new PageSection("Battery and storage", new InfoView(Link, this, 1));
+            yield return new PageSection("Display and network", new InfoView(Link, this, 2));
+        }
 
         static string WindowsVersion()
         {
