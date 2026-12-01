@@ -9,6 +9,7 @@ import android.os.CancellationSignal
 import android.provider.Settings
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -16,43 +17,23 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Surface as Panel
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -62,21 +43,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.projectgraphite.duet.core.LinkService
 import com.projectgraphite.duet.feature
-import com.projectgraphite.duet.ui.design.ButtonStyle
-import com.projectgraphite.duet.ui.design.Duet
-import com.projectgraphite.duet.ui.design.DuetButton
-import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.ui.design.DuetTheme
-import com.projectgraphite.duet.ui.design.ActionRow
-import com.projectgraphite.duet.ui.design.Appear
-import com.projectgraphite.duet.ui.design.IconAction
-import com.projectgraphite.duet.ui.design.Reveal
-import com.projectgraphite.duet.ui.design.SlideFromStart
-import com.projectgraphite.duet.ui.design.Space
-import com.projectgraphite.duet.ui.design.Shapes
-import com.projectgraphite.duet.ui.design.StatusText
-import com.projectgraphite.duet.ui.design.ToggleRow
-import com.projectgraphite.duet.ui.design.TypeScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -92,6 +59,8 @@ class PcScreenActivity : ComponentActivity() {
     private val modifiers = PcModifiers()
     private var modifierStates by mutableStateOf(modifiers.states)
     private var menu by mutableStateOf(false)
+    private var framing by mutableStateOf(PcFramingInfo())
+    private var touches by mutableIntStateOf(0)
     private var reducedMotion by mutableStateOf(false)
     private var imeVisible = false
     private var pending: PcScreenAuthorization? = null
@@ -240,7 +209,7 @@ class PcScreenActivity : ComponentActivity() {
         selected = authorization.monitor.id
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isDeviceSecure) {
-            localStatus = "Set a screen lock on your phone to use PC screen."
+            localStatus = PC_SCREEN_NO_LOCK
             return
         }
         localStatus = null
@@ -293,9 +262,19 @@ class PcScreenActivity : ComponentActivity() {
     }
 
     private fun stripKey(name: String) {
-        if (name !in MODIFIERS || name == "win" && modifierStates[name] == PcModifierState.Armed) return key(name)
+        if (modifiers.sendsKey(name)) return key(name)
         modifiers.tap(name)
         modifierStates = modifiers.states
+    }
+
+    private fun cancelStart() {
+        val signal = biometric
+        if (signal == null) finish() else signal.cancel()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) touches++
+        return super.dispatchTouchEvent(event)
     }
 
     private fun keyboard(up: Boolean) {
@@ -358,10 +337,23 @@ class PcScreenActivity : ComponentActivity() {
     private fun Viewer() {
         val state by screen.state.collectAsState()
         val trackpad by screen.trackpad.state.collectAsState()
+        val settings by screen.settingValues.collectAsState()
+        val soundOn by screen.sound.state.collectAsState()
         val selectedMode = if (trackpad) PcInputMode.Trackpad else PcInputMode.Touch
-        val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val density = LocalDensity.current
+        val imeBottom = WindowInsets.ime.getBottom(density)
+        val keyboardVisible = imeBottom > 0
+        val stripHeight = with(density) { 44.dp.roundToPx() }
+        var hint by remember { mutableStateOf<PcInputMode?>(null) }
         SideEffect { imeVisible = keyboardVisible }
-        BackHandler(enabled = menu) { menu = false }
+        BackHandler {
+            when (pcBackAction(keyboardVisible, menu, state.requested)) {
+                PcBackAction.HideKeyboard -> viewer?.hideKeyboard()
+                PcBackAction.CloseDrawer -> menu = false
+                PcBackAction.OpenDrawer -> menu = true
+                PcBackAction.Finish -> finish()
+            }
+        }
         LaunchedEffect(state.requested, state.showing) {
             if (!state.showing) clearKeyboard()
             if (!state.requested) menu = false
@@ -371,143 +363,66 @@ class PcScreenActivity : ComponentActivity() {
         LaunchedEffect(keyboardVisible) {
             if (!keyboardVisible) releaseModifiers()
         }
-        Column(Modifier.fillMaxSize().imePadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AndroidView(
-                    factory = { context ->
-                        PcScreenSurface(context, ::surfaceChanged,
-                            PcGestureSink { action, button, x, y, dx, dy -> screen.gesture(this@PcScreenActivity, action, button, x, y, dx, dy) },
-                            ::keyboard, ::text, { key(it) }, ::physical).also { viewer = it }
+        LaunchedEffect(state.showing, selectedMode) {
+            val seen = if (selectedMode == PcInputMode.Trackpad) screen.trackpadHint else screen.touchHint
+            if (state.showing && !seen.state.value) {
+                seen.set(true)
+                hint = selectedMode
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
+            AndroidView(
+                factory = { context ->
+                    PcScreenSurface(context, ::surfaceChanged,
+                        PcGestureSink { action, button, x, y, dx, dy -> screen.gesture(this@PcScreenActivity, action, button, x, y, dx, dy) },
+                        ::keyboard, ::text, { key(it) }, ::physical, { framing = it }).also { viewer = it }
+                },
+                modifier = Modifier.fillMaxSize(),
+                update = {
+                    it.display(state.video, state.showing, state.reconnecting, selectedMode, state.cursor)
+                    it.keyboardInset(if (state.showing && keyboardVisible) imeBottom + stripHeight else 0)
+                },
+            )
+            if (!state.showing) {
+                pcPreSessionCard(
+                    screen.pcName ?: "your PC", authorizing, state.requested, state.reconnecting,
+                    state.advertisement?.enabled, state.monitors.isNotEmpty(), localStatus ?: state.line,
+                )?.let { card ->
+                    PcPreSessionPanel(card, onCancel = ::cancelStart, onClose = { finish() }) {
+                        authenticate(selected?.takeIf { id -> state.monitors.any { it.id == id } })
+                    }
+                }
+            }
+            PcReconnecting(state.reconnecting && !state.showing) { finish() }
+            PcGestureHint(hint?.takeIf { state.showing && !menu && !keyboardVisible }?.let(::pcHintText)) { hint = null }
+            if (state.showing && keyboardVisible) {
+                PcKeyStrip(modifierStates, state.elevated, ::stripKey, { screen.sas(this@PcScreenActivity) }, { viewer?.hideKeyboard() }, Modifier.align(Alignment.BottomCenter).imePadding())
+            }
+            PcDrawerHandle(state.showing && !menu && !keyboardVisible, touches) { menu = true }
+            PcSessionDrawer(
+                state.requested && menu,
+                PcDrawerData(state, screen.pcName, state.away, selectedMode, selected, framing, screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null),
+                PcDrawerActions(
+                    close = { menu = false },
+                    setMode = { option ->
+                        screen.trackpad.set(option == PcInputMode.Trackpad)
+                        screen.mode(this@PcScreenActivity, option)
                     },
-                    modifier = Modifier.fillMaxSize(),
-                    update = { it.display(state.video, state.showing, state.reconnecting, selectedMode, state.cursor) },
-                )
-                if (!state.showing) {
-                    val line = when {
-                        state.reconnecting -> "Reconnecting…"
-                        state.advertisement?.enabled == false -> state.line
-                        localStatus != null -> localStatus
-                        authorizing -> "Confirm your identity."
-                        state.line != null -> state.line
-                        state.monitors.isEmpty() -> pcScreenReason("unavailable")
-                        else -> null
-                    }
-                    Column(Modifier.safeDrawingPadding(), Arrangement.spacedBy(Space.s), Alignment.CenterHorizontally) {
-                        line?.let {
-                            Panel(color = Duet.colors.surface, shape = Shapes.medium) {
-                                StatusText(it, TypeScale.body, Duet.colors.text, Modifier.padding(Space.m))
-                            }
-                        }
-                        if (!state.requested) Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            DuetButton("Close", ButtonStyle.Quiet, true, compact = true) { finish() }
-                            DuetButton("Start", ButtonStyle.Primary, surface != null && !authorizing && state.monitors.isNotEmpty(), compact = true) {
-                                authenticate(selected?.takeIf { id -> state.monitors.any { it.id == id } })
-                            }
-                        }
-                    }
-                }
-                if (state.requested) {
-                    Appear(!menu, Modifier.align(Alignment.CenterStart)) {
-                        IconAction(DuetIcons.chevron, "Open session menu", Modifier.graphicsLayer { rotationZ = -90f }, filled = true) { menu = true }
-                    }
-                }
-                SlideFromStart(state.requested && menu, Modifier.align(Alignment.CenterStart).safeDrawingPadding()) { SessionMenu(state, selectedMode, Modifier) }
-            }
-            Reveal(state.showing && keyboardVisible) {
-                Panel(color = Duet.colors.surface) {
-                    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        for ((label, name) in STRIP) {
-                            val latch = modifierStates[name]
-                            val style = when (latch) {
-                                PcModifierState.Armed -> ButtonStyle.Secondary
-                                PcModifierState.Locked -> ButtonStyle.Primary
-                                null -> ButtonStyle.Quiet
-                            }
-                            DuetButton(label, style, true, Modifier.semantics {
-                                if (name in MODIFIERS) stateDescription = when (latch) {
-                                    PcModifierState.Armed -> "Armed"
-                                    PcModifierState.Locked -> "Locked"
-                                    null -> "Off"
-                                }
-                            }, compact = true) { stripKey(name) }
-                        }
-                        if (state.elevated) DuetButton("Ctrl+Alt+Del", ButtonStyle.Quiet, true, compact = true) {
-                            screen.sas(this@PcScreenActivity)
-                        }
-                    }
-                }
-            }
+                    keyboard = { keyboard(true) },
+                    frame = { zoom ->
+                        viewer?.frame(zoom)
+                        menu = false
+                    },
+                    display = { id -> if (id != selected) switchDisplay(id) else menu = false },
+                    sound = { screen.setSound(this@PcScreenActivity, it) },
+                    quality = { if (screen.changeQuality(this@PcScreenActivity, it)) switchDisplay(selected) },
+                    sas = {
+                        screen.sas(this@PcScreenActivity)
+                        menu = false
+                    },
+                    disconnect = { finish() },
+                ),
+            )
         }
-    }
-
-    @Composable
-    private fun SessionMenu(state: PcScreenStatus, mode: PcInputMode, modifier: Modifier) {
-        var display by remember { mutableStateOf(false) }
-        var quality by remember { mutableStateOf(false) }
-        val settings by screen.settingValues.collectAsState()
-        val qualityChoices = screen.qualityChoices
-        Panel(modifier.widthIn(max = 300.dp), color = Duet.colors.surface, shape = Shapes.large) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(Space.m)) {
-                Text("Input mode", style = TypeScale.label, color = Duet.colors.textMuted)
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    for (option in PcInputMode.entries) {
-                        DuetButton(option.label, if (mode == option) ButtonStyle.Primary else ButtonStyle.Secondary, true, compact = true) {
-                            screen.trackpad.set(option == PcInputMode.Trackpad)
-                            screen.mode(this@PcScreenActivity, option)
-                        }
-                    }
-                }
-                ActionRow("Keyboard", enabled = state.showing) { keyboard(true) }
-                if (state.monitors.size > 1) {
-                    Box {
-                        ActionRow("Display", enabled = probe == null) { display = true }
-                        DropdownMenu(display, { display = false }) {
-                            for (item in state.monitors) {
-                                DropdownMenuItem(text = { Text(item.name) }, onClick = {
-                                    display = false
-                                    if (item.id != selected) switchDisplay(item.id)
-                                })
-                            }
-                        }
-                    }
-                }
-                ActionRow("Zoom to fit", enabled = state.video != null) { viewer?.zoomToFit(); menu = false }
-                Box {
-                    ActionRow("Quality", enabled = state.showing && probe == null) { quality = true }
-                    DropdownMenu(quality, { quality = false }) {
-                        for (choice in qualityChoices) {
-                            val active = choice.value == settings["pcScreen.quality"]
-                            DropdownMenuItem(text = { Text(choice.label) }, enabled = !active, onClick = {
-                                quality = false
-                                if (screen.changeQuality(this@PcScreenActivity, choice.value)) switchDisplay(selected)
-                            })
-                        }
-                    }
-                }
-                val soundOn by screen.sound.state.collectAsState()
-                ToggleRow(
-                    title = "Sound",
-                    detail = if (state.audioBlocked) PC_AUDIO_ECHO_NOTE else state.audioLine,
-                    checked = pcSoundSwitchOn(soundOn, state.audioBlocked, state.audioActive, state.showing),
-                    enabled = !state.audioBlocked,
-                ) { screen.setSound(this@PcScreenActivity, it) }
-                if (state.elevated) ActionRow("Ctrl+Alt+Del", enabled = state.showing) {
-                    screen.sas(this@PcScreenActivity)
-                    menu = false
-                }
-                ActionRow("Disconnect", danger = true) { finish() }
-                if (state.away) Text(PC_SCREEN_AWAY_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
-            }
-        }
-    }
-
-    private companion object {
-        val MODIFIERS = setOf("ctrl", "alt", "shift", "win")
-        val STRIP = listOf(
-            "Esc" to "escape", "Tab" to "tab", "Ctrl" to "ctrl", "Alt" to "alt", "Shift" to "shift", "Win" to "win",
-            "←" to "left", "↑" to "up", "↓" to "down", "→" to "right", "Home" to "home", "End" to "end",
-            "PgUp" to "pageup", "PgDn" to "pagedown", "Del" to "delete", "Ins" to "insert",
-        ) + (1..12).map { "F$it" to "f$it" } + ("Print Screen" to "printscreen")
     }
 }

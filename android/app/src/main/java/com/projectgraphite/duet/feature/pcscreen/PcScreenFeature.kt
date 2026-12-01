@@ -85,6 +85,9 @@ internal class PcScreenFeature(
     private val decoders by lazy { AvcDecoders() }
     val trackpad = host.preferences.flag("pcScreen.trackpad", true)
     val sound = host.preferences.flag("pcScreen.sound", true)
+    val trackpadHint = host.preferences.flag("pcScreen.hint.trackpad", false)
+    val touchHint = host.preferences.flag("pcScreen.hint.touch", false)
+    val pcName get() = host.connectedPc.value?.name
     private val audioClock = AudioClock()
     private var scope: CoroutineScope? = null
     private var peer: Session? = null

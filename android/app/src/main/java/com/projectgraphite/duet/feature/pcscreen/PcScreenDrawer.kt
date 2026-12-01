@@ -1,0 +1,337 @@
+package com.projectgraphite.duet.feature.pcscreen
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import com.projectgraphite.duet.core.Choice
+import com.projectgraphite.duet.ui.design.Chevron
+import com.projectgraphite.duet.ui.design.Duet
+import com.projectgraphite.duet.ui.design.DuetIcon
+import com.projectgraphite.duet.ui.design.DuetIcons
+import com.projectgraphite.duet.ui.design.IconAction
+import com.projectgraphite.duet.ui.design.Motion
+import com.projectgraphite.duet.ui.design.Reveal
+import com.projectgraphite.duet.ui.design.Shapes
+import com.projectgraphite.duet.ui.design.Size
+import com.projectgraphite.duet.ui.design.SlideFromStart
+import com.projectgraphite.duet.ui.design.Space
+import com.projectgraphite.duet.ui.design.StatusLine
+import com.projectgraphite.duet.ui.design.ToggleRow
+import com.projectgraphite.duet.ui.design.TypeScale
+import com.projectgraphite.duet.ui.design.motion
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.math.roundToInt
+
+internal class PcDrawerActions(
+    val close: () -> Unit,
+    val setMode: (PcInputMode) -> Unit,
+    val keyboard: () -> Unit,
+    val frame: (Float) -> Unit,
+    val display: (String) -> Unit,
+    val sound: (Boolean) -> Unit,
+    val quality: (JsonPrimitive) -> Unit,
+    val sas: () -> Unit,
+    val disconnect: () -> Unit,
+)
+
+internal class PcDrawerData(
+    val state: PcScreenStatus,
+    val pcName: String?,
+    val away: Boolean,
+    val mode: PcInputMode,
+    val selectedMonitor: String?,
+    val framing: PcFramingInfo,
+    val qualityChoices: List<Choice>,
+    val quality: JsonPrimitive?,
+    val soundOn: Boolean,
+    val busy: Boolean,
+)
+
+@Composable
+internal fun PcSessionDrawer(visible: Boolean, data: PcDrawerData, actions: PcDrawerActions, modifier: Modifier = Modifier) {
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    Box(modifier.fillMaxSize()) {
+        AnimatedVisibility(visible, enter = fadeIn(motion(Motion.normal)), exit = fadeOut(motion(Motion.fast))) {
+            Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable(remember { MutableInteractionSource() }, null, onClick = actions.close))
+        }
+        SlideFromStart(visible, Modifier.align(Alignment.CenterStart).safeDrawingPadding().padding(Space.s)) {
+            Surface(
+                Modifier.width(if (landscape) 280.dp else 264.dp),
+                color = Duet.colors.surface.copy(alpha = 0.96f),
+                shape = Shapes.large,
+                border = BorderStroke(1.dp, Duet.colors.outlineStrong),
+            ) { DrawerContent(data, actions) }
+        }
+    }
+}
+
+@Composable
+private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
+    val colors = Duet.colors
+    val rows = pcDrawerRows(data.state.monitors.size, data.state.elevated, data.state.away, data.mode)
+    var displayOpen by remember { mutableStateOf(false) }
+    var qualityOpen by remember { mutableStateOf(false) }
+    var gesturesOpen by remember { mutableStateOf(false) }
+    val monitor = data.state.monitors.firstOrNull { it.id == data.selectedMonitor }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.s, vertical = Space.xs)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(data.pcName ?: "PC", style = TypeScale.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                StatusLine(pcRouteLabel(data.away), if (data.away) colors.warning else colors.positive)
+            }
+            IconAction(DuetIcons.close, "Close session menu", Modifier.size(36.dp), tint = colors.textMuted, onClick = actions.close)
+        }
+        Divider()
+        Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Text("Input mode", style = TypeScale.label, color = colors.textMuted)
+            Segments(listOf(DuetIcons.cursor to "Trackpad", DuetIcons.touch to "Touch"), PcInputMode.entries.indexOf(data.mode)) { actions.setMode(PcInputMode.entries[it]) }
+            Text(pcModeHint(data.mode), style = TypeScale.caption, color = colors.textMuted)
+        }
+        DrawerRow(DuetIcons.keyboard, "Keyboard", if (rows.keyboardShortcut) "3-finger ↑" else null, enabled = data.state.showing, onClick = actions.keyboard)
+        pcFitRow(data.framing)?.let { row ->
+            DrawerRow(DuetIcons.fit, row.title, row.value, enabled = data.state.video != null) { actions.frame(row.target) }
+        }
+        Divider()
+        if (rows.display) {
+            DrawerRow(DuetIcons.monitor, "Display", monitor?.let(::pcMonitorValue), enabled = !data.busy, chevron = if (displayOpen) 180f else 0f) { displayOpen = !displayOpen }
+            Reveal(displayOpen) {
+                Column(Modifier.padding(start = Space.xxl)) {
+                    for (item in data.state.monitors) {
+                        MonitorRow(item, item.id == data.selectedMonitor, !data.busy) { actions.display(item.id) }
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DuetIcon(DuetIcons.speaker, Modifier.padding(start = Space.s), colors.textMuted, Size.iconSmall)
+            Box(Modifier.weight(1f).padding(start = Space.m, end = Space.s)) {
+                ToggleRow(
+                    title = "PC sound",
+                    detail = if (data.state.audioBlocked) PC_AUDIO_ECHO_NOTE else data.state.audioLine,
+                    checked = pcSoundSwitchOn(data.soundOn, data.state.audioBlocked, data.state.audioActive, data.state.showing),
+                    enabled = !data.state.audioBlocked,
+                    onChange = actions.sound,
+                )
+            }
+        }
+        DrawerRow(DuetIcons.settings, "Quality", data.qualityChoices.firstOrNull { it.value == data.quality }?.label, enabled = data.state.showing && !data.busy, chevron = if (qualityOpen) 180f else 0f) { qualityOpen = !qualityOpen }
+        Reveal(qualityOpen) {
+            Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Segments(data.qualityChoices.map { null to it.label }, data.qualityChoices.indexOfFirst { it.value == data.quality }, enabled = data.state.showing && !data.busy) {
+                    actions.quality(data.qualityChoices[it].value)
+                }
+                if (rows.awayLine) Text(PC_SCREEN_AWAY_NOTE, style = TypeScale.caption, color = colors.textMuted)
+            }
+        }
+        Divider()
+        if (rows.ctrlAltDel) DrawerRow(DuetIcons.shield, "Send Ctrl+Alt+Del", null, enabled = data.state.showing, onClick = actions.sas)
+        DrawerRow(DuetIcons.info, "Gestures", null, chevron = if (gesturesOpen) 180f else 0f) { gesturesOpen = !gesturesOpen }
+        Reveal(gesturesOpen) {
+            Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                GestureList("Trackpad", PC_GESTURES_TRACKPAD)
+                GestureList("Touch", PC_GESTURES_TOUCH)
+            }
+        }
+        DrawerRow(DuetIcons.power, "Disconnect", null, danger = true, onClick = actions.disconnect)
+    }
+}
+
+@Composable
+private fun GestureList(title: String, gestures: List<Pair<String, String>>) {
+    Text(title, style = TypeScale.label, color = Duet.colors.text)
+    for ((gesture, result) in gestures) {
+        Text("$gesture · $result", style = TypeScale.caption, color = Duet.colors.textMuted)
+    }
+}
+
+@Composable
+private fun Divider() {
+    Box(Modifier.padding(vertical = Space.xs).fillMaxWidth().height(1.dp).background(Duet.colors.outline))
+}
+
+@Composable
+private fun DrawerRow(icon: ImageVector, title: String, value: String?, enabled: Boolean = true, danger: Boolean = false, chevron: Float? = null, onClick: () -> Unit) {
+    val colors = Duet.colors
+    val ink = if (!enabled) colors.textFaint else if (danger) colors.danger else colors.text
+    val stacked = LocalDensity.current.fontScale > 1.3f
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Shapes.small).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DuetIcon(icon, tint = if (danger || !enabled) ink else colors.textMuted, size = Size.iconSmall)
+        Spacer(Modifier.width(Space.m))
+        if (stacked) {
+            Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
+                Text(title, style = TypeScale.bodyStrong, color = ink)
+                value?.let { Text(it, style = TypeScale.caption, color = colors.textMuted) }
+            }
+        } else {
+            Text(title, Modifier.weight(1f), style = TypeScale.bodyStrong, color = ink)
+            value?.let {
+                Spacer(Modifier.width(Space.s))
+                Text(it, style = TypeScale.caption, color = colors.textMuted, maxLines = 2)
+            }
+        }
+        chevron?.let { Chevron(it, Modifier.padding(start = Space.xs)) }
+    }
+}
+
+@Composable
+private fun MonitorRow(monitor: PcMonitor, current: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = Duet.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Shapes.small).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(monitor.name, style = TypeScale.body, color = if (enabled) colors.text else colors.textFaint)
+            Text(pcMonitorResolution(monitor) + if (pcMonitorPortrait(monitor)) " · Portrait" else "", style = TypeScale.caption, color = colors.textMuted)
+        }
+        if (current) DuetIcon(DuetIcons.check, tint = colors.text, size = Size.iconSmall)
+    }
+}
+
+@Composable
+private fun Segments(options: List<Pair<ImageVector?, String>>, selected: Int, enabled: Boolean = true, onPick: (Int) -> Unit) {
+    val colors = Duet.colors
+    val thumb = RoundedCornerShape(6.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(Shapes.small).background(colors.surfaceRaised).padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEachIndexed { index, (icon, label) ->
+            val chosen = index == selected
+            val ink by animateColorAsState(if (chosen) colors.text else colors.textMuted, motion(Motion.fast), label = "ink")
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 36.dp)
+                    .clip(thumb)
+                    .then(if (chosen) Modifier.background(colors.background, thumb).border(1.dp, colors.outlineStrong, thumb) else Modifier)
+                    .clickable(enabled = enabled && !chosen, role = Role.RadioButton) { onPick(index) }
+                    .padding(horizontal = Space.xs),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                icon?.takeIf { LocalDensity.current.fontScale <= 1.3f }?.let {
+                    DuetIcon(it, tint = ink, size = 16.dp)
+                    Spacer(Modifier.width(Space.xs))
+                }
+                Text(label, style = TypeScale.label, color = if (enabled) ink else colors.textFaint, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PcDrawerHandle(visible: Boolean, activity: Int, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    var tick by remember { mutableFloatStateOf(0f) }
+    var dimmed by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, activity, tick) {
+        dimmed = false
+        if (visible) {
+            delay(3000)
+            dimmed = true
+        }
+    }
+    val alpha by animateFloatAsState(if (dimmed) 0.35f else 1f, motion(Motion.slow), label = "handle")
+    val colors = Duet.colors
+    val view = LocalView.current
+    DisposableEffect(view) { onDispose { ViewCompat.setSystemGestureExclusionRects(view, emptyList()) } }
+    if (!visible) {
+        LaunchedEffect(Unit) { ViewCompat.setSystemGestureExclusionRects(view, emptyList()) }
+        return
+    }
+    val shape = RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)
+    BoxWithConstraints(modifier.fillMaxSize().safeDrawingPadding()) {
+        val limit = with(LocalDensity.current) { ((maxHeight - 48.dp) / 2).toPx().coerceAtLeast(0f) }
+        var offset by remember { mutableFloatStateOf(0f) }
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .offset { IntOffset(0, offset.roundToInt()) }
+                .size(48.dp)
+                .onGloballyPositioned {
+                    val bounds = it.boundsInWindow()
+                    ViewCompat.setSystemGestureExclusionRects(view, listOf(android.graphics.Rect(bounds.left.roundToInt(), bounds.top.roundToInt(), bounds.right.roundToInt(), bounds.bottom.roundToInt())))
+                }
+                .pointerInput(Unit) { detectTapGestures { tick++; onOpen() } }
+                .pointerInput(limit) {
+                    detectVerticalDragGestures(onDragStart = { tick++ }) { change, drag ->
+                        change.consume()
+                        offset = (offset + drag).coerceIn(-limit, limit)
+                    }
+                }
+                .graphicsLayer { this.alpha = alpha }
+                .semantics { contentDescription = "Open session menu" },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                Modifier
+                    .offset(x = (-1).dp)
+                    .size(width = 25.dp, height = 48.dp)
+                    .background(colors.surfaceOverlay.copy(alpha = 0.78f), shape)
+                    .border(1.dp, colors.outlineStrong, shape),
+                contentAlignment = Alignment.Center,
+            ) { Chevron(-90f, Modifier.padding(start = Space.xs), size = 18.dp) }
+        }
+    }
+}
