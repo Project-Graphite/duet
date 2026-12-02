@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.pcremote
 
+import com.projectgraphite.duet.core.pcAppAtLeast
 import kotlinx.serialization.Serializable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -50,7 +51,4 @@ fun OpenUrlResult.message(pcName: String): String = when {
     else -> "That link cannot be opened."
 }
 
-fun pcUnderstandsRemote(pcApp: String?): Boolean {
-    val parts = pcApp?.split('.')?.takeIf { it.size == 3 }?.map { it.toIntOrNull() ?: return true } ?: return true
-    return parts.all { it == 0 } || parts[0] > 2 || parts[0] == 2 && parts[1] >= 7
-}
+fun pcUnderstandsRemote(pcApp: String?) = pcAppAtLeast(pcApp, 2, 7)

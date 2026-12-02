@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -224,8 +225,13 @@ private fun Keycap(label: String, state: PcModifierState?, modifierKey: Boolean,
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = TypeScale.label, color = if (locked) colors.onAccent else colors.text, maxLines = 1)
+        val arrow = ARROW_KEYS[label]
+        val ink = if (locked) colors.onAccent else colors.text
+        if (arrow != null) DuetIcon(DuetIcons.arrowUp, Modifier.rotate(arrow.first).semantics { contentDescription = arrow.second }, ink)
+        else Text(label, style = TypeScale.label, color = ink, maxLines = 1)
         if (armed) Box(Modifier.align(Alignment.TopEnd).padding(top = 0.dp).size(4.dp).background(colors.accent, CircleShape))
         if (locked) Box(Modifier.align(Alignment.BottomCenter).size(width = 12.dp, height = 2.dp).background(colors.onAccent))
     }
 }
+
+private val ARROW_KEYS = mapOf("←" to (-90f to "Left arrow"), "↑" to (0f to "Up arrow"), "↓" to (180f to "Down arrow"), "→" to (90f to "Right arrow"))

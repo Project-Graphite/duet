@@ -132,7 +132,7 @@ fun FeatureScreen(link: Link, resumeCount: Int, id: String, back: () -> Unit) {
 }
 
 @Composable
-fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, entry: FeatureEntry) {
+fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, entry: FeatureEntry, plain: Boolean = false) {
     val status by link.status.collectAsState()
     val values by link.settings.values.collectAsState()
     val route by link.connectedRoute.collectAsState()
@@ -149,7 +149,7 @@ fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, 
     }
     val module = modules.firstOrNull() ?: return
     val card = module.card
-    card?.let { StatusCard(it, entry.icon) }
+    card?.let { StatusCard(it, entry.icon, plain) }
     if (status.away && (entry.id == "screen" || entry.id == "camera")) Text(AWAY_CAPPED_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
     val settings = link.settingsOf(module.id)
     val rows = buildList<@Composable () -> Unit> {
@@ -185,16 +185,16 @@ fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, 
     }
     if (rows.isNotEmpty()) {
         if (!connected && settings.any { it.owner == Owner.Pc }) Text("Connect to your PC to change these.", style = TypeScale.small, color = Duet.colors.textMuted)
-        CardRows(rows)
+        CardRows(rows, plain)
     }
     val missing = module.home.needs.filter { it in needs.missing }
-    if (missing.isNotEmpty()) Section("Before you start", needs.hint(missing), missing.map { need -> { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } })
+    if (missing.isNotEmpty()) Section("Before you start", needs.hint(missing), missing.map { need -> { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } }, plain)
 }
 
 @Composable
-private fun StatusCard(card: FeatureCard, icon: ImageVector) {
+private fun StatusCard(card: FeatureCard, icon: ImageVector, plain: Boolean) {
     val tone = toneColor(card.tone)
-    Card {
+    val content: @Composable ColumnScope.() -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             DuetIcon(icon, tint = tone)
             StatusText(card.actions.firstOrNull()?.unavailable ?: card.state, TypeScale.bodyStrong, tone, Modifier.weight(1f))
@@ -204,6 +204,7 @@ private fun StatusCard(card: FeatureCard, icon: ImageVector) {
             ActionButton(action, if (position == 0) ButtonStyle.Primary else ButtonStyle.Secondary)
         }
     }
+    if (plain) Column(verticalArrangement = Arrangement.spacedBy(Space.m), content = content) else Card(content = content)
 }
 
 @Composable

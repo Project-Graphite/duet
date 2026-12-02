@@ -38,7 +38,7 @@ fun NowPlayingWidget(feature: MediaFeature) {
     val cover = remember(playing.art) {
         playing.art?.let { Base64.decode(it, Base64.NO_WRAP) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
     }
-    WidgetFrame("Now playing on this phone", DuetIcons.music, onOpen = null) {
+    WidgetFrame("Phone media", DuetIcons.music, onOpen = null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(Shapes.medium).background(Duet.colors.surfaceRaised), contentAlignment = Alignment.Center) {
                 if (cover != null) Image(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp)) else DuetIcon(DuetIcons.music, tint = Duet.colors.textMuted)

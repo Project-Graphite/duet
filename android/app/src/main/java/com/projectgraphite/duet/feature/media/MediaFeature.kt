@@ -74,7 +74,7 @@ class MediaFeature(private val host: FeatureHost) : Feature {
     }
 
     override val home: Flow<FeatureHome> = playing.map { now ->
-        FeatureHome(widgets = if (now == null) emptyList() else listOf(DashWidget("media", "Now playing") { NowPlayingWidget(this) }))
+        FeatureHome(widgets = if (now == null) emptyList() else listOf(DashWidget("media", "Phone media") { NowPlayingWidget(this) }))
     }
 
     private fun choose(controllers: List<MediaController>) {

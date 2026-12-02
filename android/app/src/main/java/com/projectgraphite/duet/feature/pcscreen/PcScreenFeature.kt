@@ -108,7 +108,7 @@ internal class PcScreenFeature(
     override val streamTypes = setOf("pcScreen", "pcAudio")
     override val settings = screenQualitySettings("pcScreen")
 
-    override val home = combine(state, host.status) { view, link ->
+    override val home = combine(state, host.status, host.connectedPcApp) { view, link, pcApp ->
         val quick = { unavailable: String? ->
             Quick("PC screen", DuetIcons.monitor, when {
                 view.showing -> QuickState.On
@@ -116,7 +116,12 @@ internal class PcScreenFeature(
                 else -> QuickState.Off
             }, unavailable, ::open)
         }
-        val pc = view.advertisement ?: return@combine FeatureHome(quick = listOf(quick(link.unavailable ?: pcScreenReason("unavailable"))))
+        val pc = view.advertisement ?: return@combine if (pcOffersScreen(pcApp)) {
+            FeatureHome(quick = listOf(quick(link.unavailable ?: pcScreenReason("unavailable"))))
+        } else {
+            val reason = pcScreenReason("too-old")
+            FeatureHome(card = FeatureCard("PC screen", reason, Tone.Calm, listOf(HomeAction("Open PC screen", reason, run = ::open))), quick = listOf(quick(reason)))
+        }
         val unavailable = when {
             !pc.enabled -> pcScreenReason("disabled")
             pc.monitors.isEmpty() -> pcScreenReason("unavailable")

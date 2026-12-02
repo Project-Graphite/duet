@@ -49,6 +49,7 @@ internal class PcScreenViewport {
     }
 
     fun frame(zoom: Float, x: Float, y: Float) {
+        keyboardRestore = null
         this.zoom = zoom.coerceIn(1f, 5f)
         position(width / 2f - x * pictureWidth, visibleHeight / 2f - y * pictureHeight)
     }

@@ -212,7 +212,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
         }
     }
     FEATURES.firstOrNull { it.id == feature }?.let { entry ->
-        Sheet(entry.title, { feature = null }) { FeatureBody(link, homes, needs, entry) }
+        Sheet(entry.title, { feature = null }) { FeatureBody(link, homes, needs, entry, plain = true) }
     }
     if (finishing && setup.isNotEmpty()) {
         Sheet("Finish setting up", { finishing = false }) {
@@ -260,7 +260,7 @@ private fun LazyGridScope.arrangeRows(all: List<String>, hidden: Set<String>, ti
 private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, needs: Needs, editing: Boolean, setEditing: (Boolean) -> Unit) {
     var more by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().animatedSize(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = Space.s).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             BrandMark()
             Spacer(Modifier.width(Space.m))
             when {
@@ -309,7 +309,7 @@ private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, 
 private fun PairPrompt(needs: Needs) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-        Text("Pair with your PC", style = TypeScale.display, modifier = Modifier.semantics { heading() })
+        Text("Pair with a PC", style = TypeScale.display, modifier = Modifier.semantics { heading() })
         if (needs.nearbyMissing) {
             Card(accent = Duet.colors.warning) {
                 Text("Allow nearby devices first", style = TypeScale.headline)

@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import com.projectgraphite.duet.core.pcAppAtLeast
 import com.projectgraphite.duet.core.protocol.VIDEO_BITRATES
 import com.projectgraphite.duet.core.protocol.VIDEO_FPS
 import kotlinx.serialization.Serializable
@@ -94,9 +95,10 @@ internal class PcCursorShape(val width: Int, val height: Int, val hotX: Int, val
     }
 }
 
-const val PC_SCREEN_AWAY_NOTE = "Away: lower quality, may use mobile data."
+internal fun pcOffersScreen(pcApp: String?) = pcAppAtLeast(pcApp, 2, 6)
 
 internal fun pcScreenReason(reason: String) = when (reason) {
+    "too-old" -> "Update Duet on your PC to use this."
     "disabled" -> "Allow PC screen on your PC."
     "needs-stream-route" -> "PC screen needs a connection that supports streaming."
     "no-session" -> "Your phone is not connected to this PC."

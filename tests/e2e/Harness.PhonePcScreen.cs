@@ -177,6 +177,8 @@ namespace Duet.E2E
                     Expect(decoded.Success && Math.Max(int.Parse(decoded.Groups[1].Value), int.Parse(decoded.Groups[2].Value)) <= 1280, "the phone's decoder to be configured for at most 1280 over Away, got " + decoded.Value);
                     await RecoverPcScreen(screen);
                     await DisconnectFromSessionMenu(screen);
+                    await ViewPcScreen(screen, false);
+                    await StopPcScreenOnPc(screen);
                     await LeaveAway();
                 }
                 finally

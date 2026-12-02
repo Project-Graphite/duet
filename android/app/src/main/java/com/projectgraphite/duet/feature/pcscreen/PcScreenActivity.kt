@@ -343,7 +343,7 @@ class PcScreenActivity : ComponentActivity() {
         val density = LocalDensity.current
         val imeBottom = WindowInsets.ime.getBottom(density)
         val keyboardVisible = imeBottom > 0
-        val stripHeight = with(density) { 44.dp.roundToPx() }
+        val stripHeight = with(density) { 45.dp.roundToPx() }
         var hint by remember { mutableStateOf<PcInputMode?>(null) }
         SideEffect { imeVisible = keyboardVisible }
         BackHandler {

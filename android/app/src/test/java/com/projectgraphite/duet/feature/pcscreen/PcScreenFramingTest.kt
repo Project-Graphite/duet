@@ -135,4 +135,19 @@ class PcScreenFramingTest {
         view.openKeyboard(500, 0.5f, 0.5f, 24f)
         assertEquals(2f, view.zoom, 0f)
     }
+
+    @Test
+    fun reframingWhileTheKeyboardIsOpenDropsTheSavedViewOfTheOtherOrientation() {
+        val view = viewport(1080, 2400, 1080, 1920)
+        view.openKeyboard(1200, 0.5f, 0.5f, 24f)
+        view.resize(2400, 1080, 1080, 1920)
+        val framed = pcDefaultZoom(2400f, 1080f, view.fitPictureWidth, view.fitPictureHeight)
+        view.frame(framed, 0.5f, 0.5f)
+        val left = view.left
+        val top = view.top
+        view.closeKeyboard()
+        assertEquals(framed, view.zoom, 0f)
+        assertEquals(left, view.left, 0.01f)
+        assertEquals(top, view.top, 0.01f)
+    }
 }

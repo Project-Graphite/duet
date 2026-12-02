@@ -53,7 +53,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
     override val module = Module("dnd", "Do Not Disturb", DuetIcons.moon)
 
     override val settings = listOf(
-        pick(DND, "Do Not Disturb", choice(OFF, "Off"), choice(OFF, "Off"), choice("priority", "Priority"), choice("alarms", "Alarms"), choice("silent", "Silent"), owner = Owner.Phone),
+        pick(DND, "Mode", choice(OFF, "Off"), choice(OFF, "Off"), choice("priority", "Priority"), choice("alarms", "Alarms"), choice("silent", "Silent"), owner = Owner.Phone),
     )
 
     private val receiver = object : BroadcastReceiver() {

@@ -5,6 +5,7 @@ import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,5 +82,17 @@ class PcScreenMessagesTest {
         assertEquals(128 * 128, requireNotNull(PcCursorShape.parse(maximum)).argb.size)
         assertNull(PcCursorShape.parse(maximum.clone().apply { this[1] = -127 }))
         assertNull(PcCursorShape.parse(maximum.clone().apply { this[3] = -127 }))
+    }
+
+    @Test
+    fun onlyAPcOlderThanTwoPointSixNeverOffersPcScreen() {
+        assertFalse(pcOffersScreen("2.5.9"))
+        assertFalse(pcOffersScreen("1.9.0"))
+        assertTrue(pcOffersScreen("2.6.0"))
+        assertTrue(pcOffersScreen("2.7.1"))
+        assertTrue(pcOffersScreen("3.0.0"))
+        assertTrue(pcOffersScreen("0.0.0"))
+        assertTrue(pcOffersScreen(null))
+        assertTrue(pcOffersScreen("dev"))
     }
 }

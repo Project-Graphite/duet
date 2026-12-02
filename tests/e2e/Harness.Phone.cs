@@ -79,6 +79,16 @@ namespace Duet.E2E
                 await Until("the phone to report ringing", () => changes >= 2 && Of<RingFeature>().Ringing, 10);
                 await Task.Delay(2000);
                 Expect(Of<RingFeature>().Ringing, "the phone to keep ringing");
+                await phone.LaunchAsync();
+                await phone.TapAsync("PC");
+                await phone.WaitForAsync("the banner saying the PC is ringing this phone", n => n.Text == "Your PC is ringing this phone", 15);
+                await phone.TapAsync("Stop ringing");
+                await Until("the PC to see the phone stop ringing from the banner", () => !Of<RingFeature>().Ringing, 10);
+                await phone.WaitUntilGoneAsync("the ringing banner", n => n.Text == "Your PC is ringing this phone", 10);
+                await phone.TapAsync("Home");
+                changes = 0;
+                Of<RingFeature>().Ring();
+                await Until("the phone to ring again", () => changes >= 2 && Of<RingFeature>().Ringing, 10);
                 changes = 0;
                 Of<RingFeature>().Ring();
                 await Until("the phone to report it stopped ringing", () => changes >= 2 && !Of<RingFeature>().Ringing, 10);
@@ -97,7 +107,7 @@ namespace Duet.E2E
                 PopupsOn(PopupKind.Errors);
                 var mark = toasts.Count;
                 var fromPhone = "duet-e2e-from-phone-" + Guid.NewGuid().ToString("N");
-                await phone.ShellAsync("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT " + fromPhone + " " + Phone.Package);
+                await phone.ShellAsync("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT " + fromPhone + " -n " + Phone.Package + "/.ui.ShareActivity");
                 await Toasted("Copied from", mark, 15);
                 Expect(ClipboardText.TryGet() == fromPhone, "the PC clipboard to hold the phone's text");
                 var fromPc = "duet-e2e-from-pc-" + Guid.NewGuid().ToString("N");

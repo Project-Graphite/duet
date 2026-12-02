@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.ui
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +43,10 @@ fun FilesScreen(link: Link, resumeCount: Int) {
             }
         }
         item("note") {
-            Text(status.unavailable ?: "Received files save to Downloads/Duet", style = TypeScale.small, color = Duet.colors.textMuted)
+            Column {
+                status.unavailable?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted) }
+                Text("Received files save to Downloads/Duet", style = TypeScale.small, color = Duet.colors.textMuted)
+            }
         }
         if (missing.isNotEmpty()) {
             item("storage") {

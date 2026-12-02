@@ -38,7 +38,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 class InfoFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
@@ -106,21 +105,6 @@ fun pcRows(body: JsonObject): List<Pair<String, String>> = listOfNotNull(
     },
     body.text("uptimeSeconds")?.toLongOrNull()?.let { "Up for" to uptime(it) },
     body.text("app")?.let { "Duet" to it },
-)
-
-internal fun PcStatus.homeLines() = listOf(
-    "${desktopState()} · " + when {
-        idleSeconds < 60 -> "active now"
-        idleSeconds < 3600 -> "idle ${idleSeconds / 60} min"
-        idleSeconds < 86400 -> "idle ${idleSeconds / 3600} h"
-        else -> "idle ${idleSeconds / 86400} d"
-    },
-    listOfNotNull(
-        battery?.let { "Battery ${it.level}%" },
-        "CPU $cpu%",
-        memoryPercent()?.let { "Memory $it%" },
-        "${(diskFree / BYTES_PER_GB).roundToLong()} GB free".takeIf { diskTotal > 0 },
-    ).joinToString(" · "),
 )
 
 private fun PcStatus.rows() = listOfNotNull(
