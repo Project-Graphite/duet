@@ -54,6 +54,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import java.io.IOException
 
 internal data class PcScreenStatus(
@@ -220,7 +221,14 @@ internal class PcScreenFeature(
         return selected?.let { PcScreenAuthorization(active, it, paired.tokenHash) }
     }
 
-    fun limits(monitor: PcMonitor) = decoders.limits(monitor.width, monitor.height)
+    fun limits(authorization: PcScreenAuthorization): AvcLimits? {
+        val away = authorization.peer.route == RouteKind.Away
+        val monitor = authorization.monitor
+        val values = host.settings.values.value
+        val size = minOf(values["pcScreen.size"]?.intOrNull ?: 3840, if (away) AWAY_MAX_VIDEO_SIDE else 3840)
+        val fps = minOf(values["pcScreen.fps"]?.intOrNull ?: 120, if (away) AWAY_MAX_VIDEO_FPS else 120)
+        return decoders.limits(monitor.width, monitor.height, size, fps)
+    }
 
     @Synchronized
     fun begin(owner: Any, authorization: PcScreenAuthorization, surface: Surface, limits: AvcLimits, mode: PcInputMode): String? {
@@ -230,13 +238,10 @@ internal class PcScreenFeature(
         if (status.value.monitors.none { it.id == authorization.monitor.id }) return "monitor-lost"
         if (!surface.isValid || current != null) return "unavailable"
         val id = ++lastRequest
-        val permitted = if (authorization.peer.route == RouteKind.Away) {
-            AvcLimits(limits.size.coerceAtMost(AWAY_MAX_VIDEO_SIDE), limits.fps.coerceAtMost(AWAY_MAX_VIDEO_FPS))
-        } else limits
-        if (!authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStart(id, authorization.monitor.id, permitted.size, permitted.fps)))) {
+        if (!authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStart(id, authorization.monitor.id, limits.size, limits.fps)))) {
             return "connection-lost"
         }
-        current = Viewing(id, owner, authorization, surface, permitted, mode, active.launch {
+        current = Viewing(id, owner, authorization, surface, limits, mode, active.launch {
             delay(START_TIMEOUT_MILLIS)
             synchronized(this@PcScreenFeature) {
                 if (current?.id == id && !status.value.showing) finish("timeout", notifyPc = true)
@@ -260,7 +265,7 @@ internal class PcScreenFeature(
 
     @Synchronized
     fun restart(owner: Any, authorization: PcScreenAuthorization, surface: Surface, limits: AvcLimits, mode: PcInputMode): String? {
-        val previous = current ?: recovery?.viewing ?: return null
+        val previous = current ?: recovery?.viewing ?: return "connection-lost"
         if (previous.owner !== owner || !previous.authorization.samePc(authorization) ||
             peer !== authorization.peer || !surface.isValid) return "connection-lost"
         finish(null, notifyPc = true)
@@ -466,7 +471,12 @@ internal class PcScreenFeature(
                             finish("connection-lost", notifyPc = false)
                             return@launch
                         }
-                        begin(viewing.owner, authorization, viewing.surface, viewing.limits, viewing.mode)
+                        val limits = limits(authorization)
+                        if (limits == null) {
+                            finish("unavailable", notifyPc = false)
+                            return@launch
+                        }
+                        begin(viewing.owner, authorization, viewing.surface, limits, viewing.mode)
                     }
                     retry.attempted()
                 }

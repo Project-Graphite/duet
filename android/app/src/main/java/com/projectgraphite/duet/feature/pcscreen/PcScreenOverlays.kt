@@ -29,7 +29,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +46,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -57,11 +62,12 @@ import com.projectgraphite.duet.ui.design.Appear
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Size
 import com.projectgraphite.duet.ui.design.Space
+import com.projectgraphite.duet.ui.design.StatusText
 import com.projectgraphite.duet.ui.design.TypeScale
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun PcPreSessionPanel(card: PcPreSessionCard, onCancel: () -> Unit, onClose: () -> Unit, onRetry: () -> Unit) {
+internal fun PcPreSessionPanel(card: PcPreSessionCard, monitors: List<PcMonitor>, selected: String?, onCancel: () -> Unit, onClose: () -> Unit, onRetry: (String?) -> Unit) {
     val colors = Duet.colors
     Box(Modifier.fillMaxSize().background(colors.background).safeDrawingPadding(), contentAlignment = Alignment.Center) {
         Column(
@@ -87,15 +93,42 @@ internal fun PcPreSessionPanel(card: PcPreSessionCard, onCancel: () -> Unit, onC
                     tint = if (card.warning) colors.warning else colors.textMuted,
                 )
             }
-            Text(card.title, style = TypeScale.headline, color = colors.text, textAlign = TextAlign.Center)
+            StatusText(card.title, TypeScale.headline.copy(textAlign = TextAlign.Center), colors.text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             card.detail?.let { Text(it, style = TypeScale.small, color = colors.textMuted, textAlign = TextAlign.Center) }
             if (card.busy) LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = colors.accent, trackColor = colors.surfaceOverlay)
+            val display = monitors.firstOrNull { it.id == selected } ?: monitors.firstOrNull { it.primary } ?: monitors.firstOrNull()
+            if (card.canRetry && monitors.size > 1) {
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { expanded = true }) {
+                        Text(display?.name.orEmpty())
+                        DuetIcon(DuetIcons.chevron, Modifier.padding(start = Space.xs), size = Size.iconSmall)
+                    }
+                    DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                        monitors.forEach { monitor ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(monitor.name)
+                                        Text(pcMonitorResolution(monitor), style = TypeScale.caption, color = colors.textMuted)
+                                    }
+                                },
+                                trailingIcon = if (monitor == display) ({ DuetIcon(DuetIcons.check, size = Size.iconSmall) }) else null,
+                                onClick = {
+                                    expanded = false
+                                    onRetry(monitor.id)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             when {
                 card.busy -> DuetButton("Cancel", ButtonStyle.Secondary, true, onClick = onCancel)
                 card.icon == PcCardIcon.Shield -> DuetButton("Cancel", ButtonStyle.Quiet, true, onClick = onCancel)
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     DuetButton("Close", ButtonStyle.Secondary, true, onClick = onClose)
-                    if (card.canRetry) DuetButton(card.retryLabel, ButtonStyle.Primary, true, onClick = onRetry)
+                    if (card.canRetry) DuetButton(card.retryLabel, ButtonStyle.Primary, true) { onRetry(display?.id) }
                 }
             }
         }

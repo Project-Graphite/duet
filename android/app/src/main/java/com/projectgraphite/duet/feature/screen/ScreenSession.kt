@@ -5,8 +5,11 @@ import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Display
+import android.view.Surface
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.capture.ScreenCapture
 import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_FPS
@@ -18,10 +21,10 @@ import com.projectgraphite.duet.core.media.fitVideo
 import com.projectgraphite.duet.core.protocol.BitrateControl
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 class ScreenSession(
@@ -33,9 +36,13 @@ class ScreenSession(
     private val control: ScreenControl,
 ) {
     private val displays = context.getSystemService(DisplayManager::class.java)
+    @Suppress("DEPRECATION")
+    private val keepScreenOn = context.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "duet:screen-mirror").apply { setReferenceCounted(false) }
     private val thread = HandlerThread("duet-screen").apply { start() }
     private val handler = Handler(thread.looper)
     @Volatile private var encoder: VideoEncoder? = null
+    private var inputSurface: Surface? = null
     private var size: VideoSize? = null
     private var fps = request.fps
     @Volatile private var bitrate = request.bitrate
@@ -60,15 +67,27 @@ class ScreenSession(
         val fitted = fit(display, next)
         val refresh = display.supportedModes.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
             .maxOf { it.refreshRate }.roundToInt()
-        fps = min(request.fps, refresh)
-        if (stream.route == RouteKind.Away) fps = fps.coerceAtMost(AWAY_MAX_VIDEO_FPS)
+        fps = minOf(request.fps, refresh, if (stream.route == RouteKind.Away) AWAY_MAX_VIDEO_FPS else request.fps)
         val surface = next.configure(fitted, fps, bitrate, REPEAT_MICROS) ?: return false
+        inputSurface = surface
+        if (!capture.show(fitted, density(display), surface)) return false
+        keepScreenOn.acquire()
         stream.ready(ScreenReady("h264", fitted.width, fitted.height, fps, controlActive, refresh))
         next.start()
-        capture.show(fitted, density(display), surface)
         size = fitted
         displays.registerDisplayListener(listener, handler)
         return true
+    }
+
+    suspend fun keepAlive() {
+        if (!request.keepAlive) return
+        while (true) {
+            delay(KEEP_ALIVE_MILLIS)
+            val active = encoder ?: return
+            if (SystemClock.elapsedRealtime() - active.lastOutput >= KEEP_ALIVE_MILLIS) {
+                stream.packet(Stream.KEEP_ALIVE, 0, byteArrayOf())
+            }
+        }
     }
 
     fun control(type: String, body: JsonObject) {
@@ -90,13 +109,15 @@ class ScreenSession(
     fun close() {
         closed = true
         displays.unregisterDisplayListener(listener)
-        handler.post {
-            capture.hide()
-            encoder?.release()
-            thread.quitSafely()
-        }
+        if (inputSurface != null) capture.hide()
+        inputSurface?.release()
+        encoder?.release()
+        encoder = null
+        if (keepScreenOn.isHeld) keepScreenOn.release()
+        thread.quitSafely()
     }
 
+    @Synchronized
     private fun follow() {
         if (closed) return
         val current = encoder ?: return
@@ -109,11 +130,17 @@ class ScreenSession(
             next.release()
             return lost("the encoder rejected ${fitted.width}x${fitted.height} after the screen turned")
         }
+        if (!capture.show(fitted, density(display), surface)) {
+            surface.release()
+            next.release()
+            return lost("Android stopped the screen capture")
+        }
         current.release()
+        inputSurface?.release()
+        inputSurface = surface
         encoder = next
         size = fitted
         next.start()
-        capture.show(fitted, density(display), surface)
     }
 
     @Suppress("DEPRECATION")
@@ -132,5 +159,6 @@ class ScreenSession(
 
     private companion object {
         const val REPEAT_MICROS = 100_000L
+        const val KEEP_ALIVE_MILLIS = 5_000L
     }
 }

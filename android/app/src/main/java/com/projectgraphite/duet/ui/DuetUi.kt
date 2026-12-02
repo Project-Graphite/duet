@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
@@ -92,6 +93,7 @@ class Tab(val route: String, val title: String, val icon: ImageVector, val badge
 @Composable
 fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit) {
     val routes = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf(HOME) }
+    val tabState = rememberSaveableStateHolder()
     var message by remember { mutableStateOf<String?>(null) }
     val pairing by link.pairing.pendingPairing.collectAsState()
     val homes by link.homes.collectAsState(emptyList())
@@ -153,10 +155,10 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                         },
                     ) { shown ->
                         when {
-                            shown == HOME -> HomeScreen(link, resumeCount, open)
-                            shown == SETTINGS -> SettingsScreen(link, resumeCount, open)
-                            shown == PC_PAGE -> PcTab(link)
-                            shown == FilesFeature.FILES -> FilesScreen(link, resumeCount)
+                            shown == HOME -> tabState.SaveableStateProvider(shown) { HomeScreen(link, resumeCount, open) }
+                            shown == SETTINGS -> tabState.SaveableStateProvider(shown) { SettingsScreen(link, resumeCount, open) }
+                            shown == PC_PAGE -> tabState.SaveableStateProvider(shown) { PcTab(link) }
+                            shown == FilesFeature.FILES -> tabState.SaveableStateProvider(shown) { FilesScreen(link, resumeCount) }
                             shown == ABOUT -> AboutScreen(open, back)
                             shown == PERMISSIONS -> PermissionsScreen(link, resumeCount, back)
                             shown == HANDS_FREE -> HandsFreeScreen(link, back)

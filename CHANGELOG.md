@@ -3,6 +3,25 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.8.1 - 2026-12-02
+
+### Changed
+
+- Automatic phone audio prefers paired Bluetooth and uses Wi-Fi when Bluetooth is unavailable.
+  Existing audio preferences are preserved.
+- Both scrcpy modes expose **Keep the phone display dark** on the Windows Screens page.
+- Windows groups advanced stream controls under **Stream settings** and puts playback controls
+  first on Audio. Android retains tab scroll positions and gives remote-session controls larger
+  touch targets.
+
+### Fixed
+
+- Built-in phone mirroring keeps the phone awake during the session, stays connected through
+  idle video gaps, and recovers cleanly through rotation and rapid restarts. Cancelling a drag
+  releases the pointer, and a stale Android approval prompt cannot approve a newer request.
+- PC screen can fall back to Windows Graphics Capture. Android checks the stream size after
+  applying quality and Away limits and offers a display picker after a failed attempt.
+
 ## 2.8.0 - 2026-12-02
 
 ### Changed

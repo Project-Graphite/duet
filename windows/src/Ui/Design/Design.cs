@@ -138,13 +138,10 @@ namespace Duet
             host.SizeChanged += (s, a) => place(false);
         }
 
-        public static void Enter(UIElement element, double rise = 0)
+        public static void Enter(UIElement element)
         {
             if (!Animates) return;
-            var shift = new TranslateTransform();
-            element.RenderTransform = shift;
             element.BeginAnimation(UIElement.OpacityProperty, Tween(0, 1, DesignTokens.Motion.Normal));
-            shift.BeginAnimation(TranslateTransform.YProperty, Tween(rise, 0, DesignTokens.Motion.Normal));
         }
 
         public static void Pop(UIElement element)

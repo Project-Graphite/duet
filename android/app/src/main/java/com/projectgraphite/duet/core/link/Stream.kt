@@ -119,6 +119,7 @@ class Stream(
         const val KEY_FRAME = 2
         const val END_OF_STREAM = 4
         const val CURSOR_SHAPE = 8
+        const val KEEP_ALIVE = 16
         internal const val MAX_PACKET_BYTES = 4 * 1024 * 1024
     }
 }

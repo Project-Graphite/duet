@@ -5,11 +5,11 @@ using System.Threading.Tasks;
 
 namespace Duet
 {
-    enum AudioOver { WiFi, Bluetooth }
+    enum AudioOver { WiFi, Bluetooth, Auto }
 
     partial class Settings
     {
-        public AudioOver AudioOver;
+        public AudioOver AudioOver = AudioOver.Auto;
     }
 
     sealed class AudioFeature : Feature
@@ -38,9 +38,10 @@ namespace Duet
                 if (link.Route == null && State != StreamState.Idle) Stop("Your phone is out of reach, so Duet stopped its audio.");
             };
             link.PcAway += Stop;
-            Over = link.Share("audio.over", value => value is string over && (over == "wifi" || over == "bluetooth"), () => link.Settings.AudioOver == AudioOver.Bluetooth ? "bluetooth" : "wifi", value =>
+            Over = link.Share("audio.over", value => value is string over && (over == "auto" || over == "wifi" || over == "bluetooth"),
+                () => link.Settings.AudioOver == AudioOver.Auto ? "auto" : link.Settings.AudioOver == AudioOver.Bluetooth ? "bluetooth" : "wifi", value =>
             {
-                link.Settings.AudioOver = (string)value == "bluetooth" ? AudioOver.Bluetooth : AudioOver.WiFi;
+                link.Settings.AudioOver = (string)value == "auto" ? AudioOver.Auto : (string)value == "bluetooth" ? AudioOver.Bluetooth : AudioOver.WiFi;
                 link.Settings.Save();
                 if (State == StreamState.Idle) return;
                 Stop();
@@ -60,15 +61,13 @@ namespace Duet
 
         public NativeMedia.Latency? Latency => stream?.Latency;
 
-        public bool OverBluetooth => Link.Settings.AudioOver == AudioOver.Bluetooth || Link.OverBluetooth;
-
         public override string Title => "Phone audio";
         public override string Glyph => "Speaker";
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
             : State == StreamState.On ? (Via == "bluetooth" ? "Playing over Bluetooth" : SilencePhone.Value as bool? == false ? "Playing · the phone plays too" : "Playing")
-            : State == StreamState.Connecting ? (OverBluetooth ? "Connecting…" : StreamText.Waiting(Waiting))
+            : State == StreamState.Connecting ? StreamText.Waiting(Waiting)
             : StreamText.Problem(Error) ?? "Ready";
 
         public override IEnumerable<FeatureAction> TrayItems()
@@ -106,19 +105,27 @@ namespace Duet
             toasted = null;
             ClearResult();
             Set(StreamState.Connecting, null, null);
-            if (OverBluetooth)
+            var mode = Link.Settings.AudioOver;
+            var preferBluetooth = mode == AudioOver.Auto && !Link.OverAway && BluetoothAudio.Supported &&
+                Link.BluetoothRadio == BluetoothRadio.On && Link.PhoneBluetooth != "denied" && Link.PhoneBluetooth != "off";
+            if (Link.OverBluetooth || mode == AudioOver.Bluetooth || preferBluetooth)
             {
                 try
                 {
                     await StartBluetoothAsync(current);
+                    return;
                 }
                 catch (StreamFailure failure)
                 {
                     if (current != attempt) return;
-                    Set(StreamState.Idle, null, failure.Code);
-                    ReportError("Could not play your phone's audio", failure.Message);
+                    if (!preferBluetooth || !Link.HasStreamRoute)
+                    {
+                        Set(StreamState.Idle, null, failure.Code);
+                        ReportError("Could not play your phone's audio", failure.Message);
+                        return;
+                    }
+                    Log.Write("Bluetooth audio unavailable, trying Wi-Fi: " + failure.Message);
                 }
-                return;
             }
             if (!NativeMedia.Usable)
             {
@@ -153,7 +160,7 @@ namespace Duet
             if (reason == toasted) return;
             toasted = reason;
             if (reason == "tap") ShowToast(PopupKind.Errors, "Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to share its audio with this PC.");
-            else if (reason == "consent") ShowToast(PopupKind.Errors, "Allow audio sharing on " + Link.Phone.Name, "Start sharing in the dialog on the phone.");
+            else if (reason == "consent") ShowToast(PopupKind.Errors, "Allow audio sharing on " + Link.Phone.Name, "Approve the Android dialog to share phone audio.");
             else if (reason == "permission") ShowToast(PopupKind.Errors, "Allow audio recording on " + Link.Phone.Name, "Open Duet on the phone and allow it to record audio, so it can share what plays.");
         }
 

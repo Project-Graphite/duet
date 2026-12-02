@@ -15,23 +15,31 @@ import java.nio.ByteBuffer
 
 internal data class AvcLimits(val size: Int, val fps: Int)
 
+internal fun avcLimits(width: Int, height: Int, maxSize: Int, maxFps: Int, bestRate: (Int, Int, Int) -> Int?): AvcLimits? {
+    if (minOf(width, height) < 2) return null
+    val edge = maxOf(width, height)
+    for (size in minOf(edge, maxSize) downTo minOf(edge, 144)) {
+        val scale = size.toDouble() / edge
+        val w = ((width * scale).toInt() and -2).coerceAtLeast(2)
+        val h = ((height * scale).toInt() and -2).coerceAtLeast(2)
+        val fps = bestRate(w, h, maxFps)
+        if (fps != null) return AvcLimits(size, fps)
+    }
+    return null
+}
+
 internal class AvcDecoders {
     private val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
         .filter { !it.isEncoder && MediaFormat.MIMETYPE_VIDEO_AVC in it.supportedTypes }
         .mapNotNull { info -> info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities?.let { info.name to it } }
         .toMap()
 
-    fun limits(width: Int, height: Int): AvcLimits? {
-        val edge = maxOf(width, height)
-        if (minOf(width, height) < 2) return null
-        for (size in listOf(edge.coerceIn(144, 8192), 3840, 2560, 1920, 1280, 960, 640, 480, 320, 144).distinct().sortedDescending()) {
-            val scale = (size.toDouble() / edge).coerceAtMost(1.0)
-            val w = ((width * scale).toInt() and -2).coerceAtLeast(2)
-            val h = ((height * scale).toInt() and -2).coerceAtLeast(2)
-            val fps = listOf(120, 90, 60, 30, 24, 15, 1).firstOrNull { nameFor(w, h, it) != null }
-            if (fps != null) return AvcLimits(size, fps)
-        }
-        return null
+    fun limits(width: Int, height: Int, maxSize: Int, maxFps: Int): AvcLimits? = avcLimits(width, height, maxSize, maxFps) { w, h, rate ->
+        codecs.values.mapNotNull { video ->
+            if (!video.isSizeSupported(w, h)) return@mapNotNull null
+            val range = video.getSupportedFrameRatesFor(w, h)
+            minOf(rate, range.upper.toInt()).takeIf { it >= 1 && it >= range.lower }
+        }.maxOrNull()
     }
 
     fun nameFor(width: Int, height: Int, fps: Int): String? = codecs.entries

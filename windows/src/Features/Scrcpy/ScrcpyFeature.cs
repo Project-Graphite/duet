@@ -66,10 +66,10 @@ namespace Duet
                     title = "More than one " + phone.Model + " is connected";
                     problem = "Unplug the other phones so Duet shows " + phone.Name + ", then try again.";
                 }
-                else engine.Launch(serials[0], Link.Settings, phone.Name, (failedEarly, reason) =>
+                else engine.Launch(serials[0], Link.Settings, phone.Name, (failed, reason) =>
                 {
                     Notify();
-                    if (failedEarly) ReportError("Showing the screen stopped", reason);
+                    if (failed) ReportError("Showing the screen stopped", reason);
                 });
             }
             catch (Win32Exception error)

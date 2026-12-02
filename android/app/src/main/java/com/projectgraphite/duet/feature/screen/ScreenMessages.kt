@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
 @Serializable
-data class ScreenStreamRequest(val maxSize: Int, val fps: Int, val bitrate: Int, val control: Boolean = false) {
+data class ScreenStreamRequest(val maxSize: Int, val fps: Int, val bitrate: Int, val control: Boolean = false, val keepAlive: Boolean = false) {
     init {
         if (maxSize !in SCREEN_SIZES || fps !in VIDEO_FPS || bitrate !in VIDEO_BITRATES) throw SerializationException("screen request out of range")
     }

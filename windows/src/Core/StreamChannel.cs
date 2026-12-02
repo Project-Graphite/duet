@@ -10,7 +10,7 @@ using System.Threading;
 namespace Duet
 {
     [Flags]
-    enum PacketFlags : byte { None = 0, Config = 1, KeyFrame = 2, End = 4, CursorShape = 8 }
+    enum PacketFlags : byte { None = 0, Config = 1, KeyFrame = 2, End = 4, CursorShape = 8, KeepAlive = 16 }
 
     enum StreamState { Idle, Connecting, On }
 
@@ -152,6 +152,7 @@ namespace Duet
                 var flags = (PacketFlags)header[0];
                 var pts = ((long)ReadUInt32(header, 1) << 32) | ReadUInt32(header, 5);
                 var length = ReadUInt32(header, 9);
+                if (kind == "screen" && flags == PacketFlags.KeepAlive && length == 0) continue;
                 if (length > MaxPacket) throw new InvalidDataException("packet of " + length + " bytes is larger than 4 MiB");
                 var payload = new byte[length];
                 if (ReadFully(payload) < length) throw new IOException("the phone closed the stream in the middle of a packet");

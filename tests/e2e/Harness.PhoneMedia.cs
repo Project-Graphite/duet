@@ -147,6 +147,9 @@ namespace Duet.E2E
             disclosureAgreed = true;
         }
 
+        async Task<bool> PhoneDisplayWakeLock() => (await phone.ShellAsync("dumpsys power")).Split('\n')
+            .Any(line => line.TrimStart().StartsWith("SCREEN_DIM_WAKE_LOCK") && line.Contains("duet:screen-mirror"));
+
         async Task PhoneScreenTier0()
         {
             await PhoneGrantsDefault();
@@ -171,6 +174,24 @@ namespace Duet.E2E
                 var size = SpsSize(first[0].Payload);
                 Console.WriteLine("  tier 0 screen: " + Json.Write(ready) + ", SPS " + size);
                 Expect(size.StartsWith(ready.Int("width") + "x" + ready.Int("height") + " "), "the SPS to encode the ready size");
+                var rotation = (await phone.ShellAsync("wm user-rotation")).Trim();
+                Expect(Regex.IsMatch(rotation, @"^(free|lock [0-3])$"), "the emulator's rotation mode, got " + rotation);
+                try
+                {
+                    await phone.ShellAsync("am start -W -a android.settings.SETTINGS");
+                    await phone.ShellAsync("wm user-rotation lock 1");
+                    var rotated = ready.Int("height") + "x" + ready.Int("width") + " ";
+                    await Until("a new H.264 configuration and key frame after rotation", () =>
+                    {
+                        var packets = recorder.Packets;
+                        var config = Array.FindIndex(packets, packet => packet.Flags.HasFlag(PacketFlags.Config) && SpsSize(packet.Payload).StartsWith(rotated));
+                        return config >= 0 && packets.Skip(config + 1).Any(IsIdr);
+                    }, 15);
+                }
+                finally
+                {
+                    await phone.ShellAsync("wm user-rotation " + rotation);
+                }
             });
 
             var screen = Of<ScreenFeature>();
@@ -184,7 +205,10 @@ namespace Duet.E2E
                 await Until("the screen feature to show the screen", () => screen.State == StreamState.On, 20);
                 await Until("frames in the native decoder", () => screen.Latency?.Count >= 10, 10);
                 Expect(!screen.Control && MirrorWindows().Length == 1 && !IsWindowVisible(MirrorWindows()[0]), "a hidden mirror window without control");
+                Expect(await PhoneDisplayWakeLock(), "the phone to hold a display wake lock while mirroring");
             });
+            await WaitForPhoneLog("the phone to release its capture", log => log.Split('\n').Count(line => line.Contains("Screen stream torn down")) >= 2, 10);
+            Expect(!await PhoneDisplayWakeLock(), "the phone to release its display wake lock after mirroring");
         }
 
         async Task PhoneSetup()
@@ -384,7 +408,7 @@ namespace Duet.E2E
             const string TornDown = "Screen stream torn down";
             var tornDown = Regex.Matches(await PhoneLog(), TornDown).Count;
             await phone.TapAsync("Home");
-            await phone.TapScrolledAsync("Stop");
+            await phone.TapScrolledAsync("Stop phone screen");
             await Until("the phone's stop to end the stream", () => screen.State == StreamState.Idle && MirrorWindows().Length == 0, 10);
             await WaitForPhoneLog("the phone to finish tearing the screen stream down", log => Regex.Matches(log, TornDown).Count > tornDown, 10);
             var ended = System.IO.File.ReadAllLines(System.IO.Path.Combine(Log.LogsDir, "duet.log")).Last(line => line.Contains("stream screen ended"));

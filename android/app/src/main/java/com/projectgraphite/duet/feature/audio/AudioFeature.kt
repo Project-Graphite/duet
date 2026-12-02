@@ -119,8 +119,8 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override fun stream(type: String, body: JsonObject): suspend (Stream) -> Unit = { serve(it) }
 
     override val settings = listOf(
-        pick("audio.over", "Play audio over", choice("wifi", "Wi-Fi"), choice("wifi", "Wi-Fi"), choice("bluetooth", "Bluetooth")),
-        toggle(SILENCE, "Silence the phone while the PC plays", Owner.Phone, true),
+        pick("audio.over", "Play audio over", choice("auto", "Automatic"), choice("auto", "Automatic"), choice("bluetooth", "Bluetooth"), choice("wifi", "Wi-Fi")),
+        toggle(SILENCE, "Silence the phone during Wi-Fi playback", Owner.Phone, true),
     )
 
     override val home: Flow<FeatureHome> = combine(state, waitingForPermission, host.status) { audio, waiting, link ->
@@ -206,7 +206,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                     val granted = withTimeoutOrNull(START_TIMEOUT_MILLIS) {
                         host.disclosure.await(stream)
                         awaitPermission(stream)
-                        projection = host.capture.acquire(this@AudioFeature, "Your PC wants to play your audio", stream::pending) {
+                        projection = host.capture.acquire(this@AudioFeature, "Allow phone audio playback", stream::pending) {
                             scope?.launch { stream.end("capture-lost", "Android stopped the audio capture") }
                         }
                         projection != null

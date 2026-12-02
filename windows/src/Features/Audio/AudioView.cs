@@ -7,8 +7,8 @@ namespace Duet
         static readonly string Layout = ViewFrame.Xaml("Phone audio on this PC", ViewFrame.Sheet(
             ViewFrame.SettingRow("Play audio over", ViewFrame.Segments("AudioOverOptions"), true)
             + "<TextBlock x:Name='AudioNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
-            + "<Border BorderThickness='0,1,0,0' BorderBrush='{DynamicResource Outline}'>"
-            + ViewFrame.SwitchRow("SilenceSwitch", "Silence the phone while the PC plays", "The phone&apos;s media volume goes to zero while audio plays here, and comes back when it stops.", true)
+            + "<Border x:Name='WifiAudioSettings' BorderThickness='0,1,0,0' BorderBrush='{DynamicResource Outline}'>"
+            + ViewFrame.SwitchRow("SilenceSwitch", "Silence the phone during Wi-Fi playback", "Duet restores the phone&apos;s media volume when playback stops.", true)
             + "</Border>"));
 
         readonly AudioFeature audio;
@@ -16,7 +16,7 @@ namespace Duet
         public AudioView(PhoneLink link, AudioFeature audio) : base(link, new Feature[] { audio }, Layout)
         {
             this.audio = audio;
-            Options("AudioOverOptions", "Play audio over", new[] { Tuple.Create("Wi-Fi", "wifi"), Tuple.Create("Bluetooth", "bluetooth") }, audio.Over);
+            Options("AudioOverOptions", "Play audio over", new[] { Tuple.Create("Automatic", "auto"), Tuple.Create("Bluetooth", "bluetooth"), Tuple.Create("Wi-Fi", "wifi") }, audio.Over);
             Toggle("SilenceSwitch", audio.SilencePhone);
         }
 
@@ -24,11 +24,14 @@ namespace Duet
         {
             var on = audio.State == StreamState.On;
             Status(audio.Status, on ? "Positive" : audio.State == StreamState.Connecting ? "Warning" : "TextMuted");
-            Allow("AudioOverOptions", 1, BluetoothAudio.Supported && Link.BluetoothRadio != BluetoothRadio.Missing);
-            Text("AudioNote", !BluetoothAudio.Supported ? "Wi-Fi gives uncompressed sound with the lowest delay. Bluetooth audio needs Windows 10 version 2004 or later."
-                : Link.BluetoothRadio == BluetoothRadio.Missing ? "Wi-Fi gives uncompressed sound with the lowest delay. Bluetooth isn't available because this PC has no Bluetooth."
-                : Link.Settings.AudioOver == AudioOver.Bluetooth ? "Works without Wi-Fi, but the sound is compressed and your earbuds lose the phone's audio while it plays here."
-                : "Uncompressed sound with the lowest delay. While your phone is connected over Bluetooth, audio plays over Bluetooth anyway.");
+            var bluetoothAvailable = BluetoothAudio.Supported && Link.BluetoothRadio != BluetoothRadio.Missing;
+            Allow("AudioOverOptions", 1, bluetoothAvailable);
+            Show("WifiAudioSettings", audio.Via != "bluetooth" && !Link.OverBluetooth && Link.Settings.AudioOver != AudioOver.Bluetooth);
+            Text("AudioNote", Link.OverBluetooth || Link.Settings.AudioOver == AudioOver.Bluetooth
+                ? "Routes media audio to this PC through your Bluetooth pairing."
+                : Link.Settings.AudioOver == AudioOver.Auto && bluetoothAvailable
+                    ? "Uses paired Bluetooth when available. Wi-Fi playback needs Android approval."
+                    : "Plays uncompressed audio and needs Android approval.");
         }
     }
 }

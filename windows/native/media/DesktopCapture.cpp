@@ -4,6 +4,12 @@
 
 #include <d3d11_4.h>
 #include <dxgi1_2.h>
+#include <windows.foundation.h>
+#include <windows.graphics.capture.interop.h>
+#include <windows.graphics.directx.direct3d11.interop.h>
+#include <winrt/Windows.Foundation.Metadata.h>
+#include <winrt/Windows.Graphics.Capture.h>
+#include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 
 #include <atomic>
 #include <chrono>
@@ -19,6 +25,8 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
+using namespace winrt::Windows::Graphics::Capture;
+namespace CaptureDirectX = winrt::Windows::Graphics::DirectX;
 
 template<typename Visit>
 HRESULT Outputs(Visit visit)
@@ -67,7 +75,7 @@ int32_t MonitorStatus(const DuetDesktopMonitor* monitor, bool requireDefaultDesk
     if (bounds.left != monitor->left || bounds.top != monitor->top || bounds.right != monitor->right || bounds.bottom != monitor->bottom) return 1;
     DEVMODEW mode{};
     mode.dmSize = sizeof mode;
-    if (!EnumDisplaySettingsW(monitor->device, ENUM_CURRENT_SETTINGS, &mode)) return 1;
+    if (!EnumDisplaySettingsW(monitor->device, ENUM_CURRENT_SETTINGS, &mode)) return 0;
     return OrientationMatches(mode.dmFields, mode.dmDisplayOrientation, static_cast<DXGI_MODE_ROTATION>(monitor->rotation)) ? 0 : 1;
 }
 
@@ -115,7 +123,8 @@ bool Matches(const DXGI_OUTPUT_DESC& desc, const DuetDesktopMonitor& wanted)
     const auto& bounds = desc.DesktopCoordinates;
     return desc.AttachedToDesktop && desc.Monitor == wanted.handle && wcscmp(desc.DeviceName, wanted.device) == 0 &&
         bounds.left == wanted.left && bounds.top == wanted.top && bounds.right == wanted.right && bounds.bottom == wanted.bottom &&
-        desc.Rotation == static_cast<DXGI_MODE_ROTATION>(wanted.rotation);
+        (desc.Rotation == DXGI_MODE_ROTATION_UNSPECIFIED || wanted.rotation == DXGI_MODE_ROTATION_UNSPECIFIED ||
+            desc.Rotation == static_cast<DXGI_MODE_ROTATION>(wanted.rotation));
 }
 
 HRESULT Texture(ID3D11Device* device, UINT width, UINT height, DXGI_FORMAT format, UINT bind, bool staging, ID3D11Texture2D** texture)
@@ -384,46 +393,122 @@ private:
 
 class DesktopSource {
 public:
-    HRESULT Initialize(const DuetDesktopMonitor& monitor, UINT width, UINT height, UINT fps, bool secure)
+    HRESULT Initialize(const DuetDesktopMonitor& monitor, UINT width, UINT height, UINT fps, bool secure, bool graphicsOnly)
     {
-        if (!secure && !Interactive()) return E_ACCESSDENIED;
-        ComPtr<IDXGIAdapter1> adapter;
-        RETURN_IF_FAILED(Outputs([&](IDXGIAdapter1* candidate, IDXGIOutput* output, const DXGI_OUTPUT_DESC& desc) {
-            if (!Matches(desc, monitor)) return true;
-            adapter = candidate;
-            output_ = output;
-            return false;
-        }));
-        if (!adapter) return DXGI_ERROR_NOT_FOUND;
-        RETURN_IF_FAILED(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT |
-            D3D11_CREATE_DEVICE_VIDEO_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &device_, nullptr, &context_));
-        ComPtr<ID3D11Multithread> multithread;
-        RETURN_IF_FAILED(context_.As(&multithread));
-        multithread->SetMultithreadProtected(TRUE);
-        ComPtr<IDXGIOutput1> output;
-        RETURN_IF_FAILED(output_.As(&output));
-        RETURN_IF_FAILED(output->DuplicateOutput(device_.Get(), &duplication_));
-        DXGI_OUTDUPL_DESC desc{};
-        duplication_->GetDesc(&desc);
-        if (desc.Rotation != static_cast<DXGI_MODE_ROTATION>(monitor.rotation)) return DXGI_ERROR_NOT_FOUND;
+        RETURN_IF_FAILED(CurrentState(monitor, secure));
         desktopWidth_ = monitor.right - monitor.left;
         desktopHeight_ = monitor.bottom - monitor.top;
         width_ = width;
         height_ = height;
         fps_ = fps;
-        rotation_ = desc.Rotation;
+        const HRESULT duplicated = graphicsOnly ? DXGI_ERROR_UNSUPPORTED : OpenDuplication(monitor);
+        if (FAILED(duplicated)) {
+            if (!Interactive()) return duplicated;
+            RETURN_IF_FAILED(OpenGraphics(monitor));
+        }
         RETURN_IF_FAILED(Texture(device_.Get(), desktopWidth_, desktopHeight_, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_BIND_RENDER_TARGET, false, &working_));
         return convert_.Initialize(device_.Get(), context_.Get(), desktopWidth_, desktopHeight_, width, height, fps,
             D3D11_VIDEO_PROCESSOR_ROTATION_IDENTITY, DXGI_FORMAT_NV12);
     }
 
-    ID3D11Device* Device() const { return device_.Get(); }
+    ~DesktopSource()
+    {
+        if (auto session = captureSession_.try_as<ABI::Windows::Foundation::IClosable>()) session->Close();
+        if (auto pool = framePool_.try_as<ABI::Windows::Foundation::IClosable>()) pool->Close();
+    }
 
+    ID3D11Device* Device() const { return device_.Get(); }
     const Cursor& Pointer() const { return cursor_; }
     bool HasImage() const { return imaged_; }
+    bool UsesGraphicsCapture() const { return framePool_ != nullptr; }
 
+private:
+    HRESULT OpenDevice(IDXGIAdapter1* adapter)
+    {
+        RETURN_IF_FAILED(D3D11CreateDevice(adapter, adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
+            device_.ReleaseAndGetAddressOf(), nullptr, context_.ReleaseAndGetAddressOf()));
+        ComPtr<ID3D11Multithread> multithread;
+        RETURN_IF_FAILED(context_.As(&multithread));
+        multithread->SetMultithreadProtected(TRUE);
+        return S_OK;
+    }
+
+    HRESULT OpenDuplication(const DuetDesktopMonitor& monitor)
+    {
+        ComPtr<IDXGIAdapter1> adapter;
+        ComPtr<IDXGIOutput> selected;
+        RETURN_IF_FAILED(Outputs([&](IDXGIAdapter1* candidate, IDXGIOutput* output, const DXGI_OUTPUT_DESC& desc) {
+            if (!Matches(desc, monitor)) return true;
+            adapter = candidate;
+            selected = output;
+            return false;
+        }));
+        if (!adapter) return DXGI_ERROR_NOT_FOUND;
+        RETURN_IF_FAILED(OpenDevice(adapter.Get()));
+        ComPtr<IDXGIOutput1> output;
+        RETURN_IF_FAILED(selected.As(&output));
+        RETURN_IF_FAILED(output->DuplicateOutput(device_.Get(), &duplication_));
+        DXGI_OUTDUPL_DESC desc{};
+        duplication_->GetDesc(&desc);
+        rotation_ = desc.Rotation;
+        return S_OK;
+    }
+
+    HRESULT OpenGraphics(const DuetDesktopMonitor& monitor) try
+    {
+        if (!GraphicsCaptureSession::IsSupported() ||
+            !winrt::Windows::Foundation::Metadata::ApiInformation::IsPropertyPresent(
+                L"Windows.Graphics.Capture.GraphicsCaptureSession", L"IsCursorCaptureEnabled")) return DXGI_ERROR_UNSUPPORTED;
+        RETURN_IF_FAILED(OpenDevice(nullptr));
+        ComPtr<IDXGIDevice> dxgi;
+        RETURN_IF_FAILED(device_.As(&dxgi));
+        winrt::com_ptr<::IInspectable> device;
+        RETURN_IF_FAILED(CreateDirect3D11DeviceFromDXGIDevice(dxgi.Get(), device.put()));
+        GraphicsCaptureItem item{nullptr};
+        const auto factory = winrt::get_activation_factory<GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
+        RETURN_IF_FAILED(factory->CreateForMonitor(static_cast<HMONITOR>(monitor.handle), winrt::guid_of<GraphicsCaptureItem>(), winrt::put_abi(item)));
+        framePool_ = Direct3D11CaptureFramePool::CreateFreeThreaded(device.as<CaptureDirectX::Direct3D11::IDirect3DDevice>(),
+            CaptureDirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized, 2, {desktopWidth_, desktopHeight_});
+        captureSession_ = framePool_.CreateCaptureSession(item);
+        captureSession_.StartCapture();
+        return S_OK;
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return error.code();
+    }
+
+    HRESULT AcquireGraphics(bool localCursor, bool& changed) try
+    {
+        if (graphicsLocalCursor_ != localCursor) {
+            captureSession_.IsCursorCaptureEnabled(!localCursor);
+            graphicsLocalCursor_ = localCursor;
+        }
+        auto frame = framePool_.TryGetNextFrame();
+        if (!frame) {
+            std::this_thread::sleep_for(4ms);
+            return S_OK;
+        }
+        const auto size = frame.ContentSize();
+        if (size.Width != desktopWidth_ || size.Height != desktopHeight_) return DXGI_ERROR_NOT_FOUND;
+        ComPtr<ID3D11Texture2D> image;
+        RETURN_IF_FAILED(frame.Surface().as<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess>()->GetInterface(IID_PPV_ARGS(&image)));
+        if (!raw_) RETURN_IF_FAILED(Texture(device_.Get(), desktopWidth_, desktopHeight_, DXGI_FORMAT_B8G8R8A8_UNORM, 0, false, &raw_));
+        context_->CopyResource(raw_.Get(), image.Get());
+        imaged_ = true;
+        changed = true;
+        return S_OK;
+    }
+    catch (const winrt::hresult_error& error)
+    {
+        return error.code();
+    }
+
+public:
     HRESULT Acquire(bool localCursor, bool& changed)
     {
+        if (framePool_) return AcquireGraphics(localCursor, changed);
         DXGI_OUTDUPL_FRAME_INFO frame{};
         ComPtr<IDXGIResource> resource;
         const HRESULT result = duplication_->AcquireNextFrame(8, &frame, &resource);
@@ -517,8 +602,10 @@ private:
     DXGI_MODE_ROTATION rotation_ = DXGI_MODE_ROTATION_IDENTITY;
     bool rotated_ = false;
     bool imaged_ = false;
-    ComPtr<IDXGIOutput> output_;
     ComPtr<IDXGIOutputDuplication> duplication_;
+    Direct3D11CaptureFramePool framePool_{nullptr};
+    GraphicsCaptureSession captureSession_{nullptr};
+    bool graphicsLocalCursor_ = false;
     ComPtr<ID3D11Device> device_;
     ComPtr<ID3D11DeviceContext> context_;
     ComPtr<ID3D11Texture2D> raw_, working_, converted_, staging_;
@@ -555,11 +642,11 @@ struct DuetDesktopCapture {
         bool local = false;
         const auto origin = Clock::now();
         auto lastOpened = origin;
-        const auto open = [&]() -> HRESULT {
+        const auto open = [&](bool graphicsOnly) -> HRESULT {
             encoder.reset();
             source = std::make_unique<DesktopSource>();
             if (secure) RETURN_IF_FAILED(desktop.Follow());
-            RETURN_IF_FAILED(source->Initialize(monitor, width, height, fps, secure));
+            RETURN_IF_FAILED(source->Initialize(monitor, width, height, fps, secure, graphicsOnly));
             encoder = std::make_unique<H264Encoder>();
             RETURN_IF_FAILED(encoder->Initialize(width, height, fps, bitrate, source->Device()));
             keyFrame = true;
@@ -570,10 +657,10 @@ struct DuetDesktopCapture {
             return S_OK;
         };
         const auto reopen = [&]() -> HRESULT {
-            HRESULT result = open();
+            HRESULT result = open(false);
             for (const auto begin = Clock::now(); secure && FAILED(result) && !stopping && Clock::now() - begin < 5s;) {
                 std::this_thread::sleep_for(100ms);
-                result = open();
+                result = open(false);
             }
             return result;
         };
@@ -596,6 +683,11 @@ struct DuetDesktopCapture {
             const HRESULT captured = source->Acquire(local, changed);
             if (FAILED(captured)) {
                 RETURN_IF_FAILED(CurrentState(monitor, secure));
+                if (!source->UsesGraphicsCapture() && !source->HasImage() &&
+                    (captured == DXGI_ERROR_NOT_FOUND || captured == DXGI_ERROR_ACCESS_LOST) && Interactive()) {
+                    RETURN_IF_FAILED(open(true));
+                    continue;
+                }
                 if (captured != DXGI_ERROR_ACCESS_LOST || (!secure && now - lastOpened < 500ms)) return captured;
                 if (secure && now - lastOpened < 500ms) std::this_thread::sleep_for(100ms);
                 RETURN_IF_FAILED(reopen());
@@ -636,7 +728,13 @@ struct DuetDesktopCapture {
                 lastOutput = now;
             }
             packets.clear();
-            if (now - (std::max)(lastOutput, lastOpened) > 5s) return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+            if (now - (std::max)(lastOutput, lastOpened) > 5s) {
+                if (!source->UsesGraphicsCapture() && !source->HasImage() && Interactive()) {
+                    RETURN_IF_FAILED(open(true));
+                    continue;
+                }
+                return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+            }
         }
         return S_OK;
     }
@@ -646,26 +744,31 @@ int32_t DuetDesktopMonitors(DuetDesktopMonitorCallback callback)
 {
     if (callback == nullptr) return E_INVALIDARG;
     return Guard([&]() {
-        return Outputs([&](IDXGIAdapter1*, IDXGIOutput*, const DXGI_OUTPUT_DESC& desc) {
-            const auto& bounds = desc.DesktopCoordinates;
+        const auto visit = [](HMONITOR handle, HDC, LPRECT, LPARAM data) -> BOOL {
+            MONITORINFOEXW info{};
+            info.cbSize = sizeof info;
+            if (!GetMonitorInfoW(handle, &info)) return TRUE;
+            const auto& bounds = info.rcMonitor;
             DuetDesktopMonitor monitor{};
-            monitor.handle = desc.Monitor;
+            monitor.handle = handle;
             monitor.left = bounds.left;
             monitor.top = bounds.top;
             monitor.right = bounds.right;
             monitor.bottom = bounds.bottom;
-            MONITORINFO info{};
-            info.cbSize = sizeof info;
-            monitor.primary = GetMonitorInfoW(desc.Monitor, &info) && (info.dwFlags & MONITORINFOF_PRIMARY);
+            monitor.primary = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
             DEVMODEW mode{};
             mode.dmSize = sizeof mode;
-            monitor.refresh = EnumDisplaySettingsW(desc.DeviceName, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1 ?
-                static_cast<int32_t>(mode.dmDisplayFrequency) : 60;
-            monitor.rotation = desc.Rotation;
-            wcscpy_s(monitor.device, desc.DeviceName);
-            callback(&monitor);
-            return true;
-        });
+            monitor.refresh = 60;
+            if (EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode)) {
+                if ((mode.dmFields & DM_DISPLAYFREQUENCY) && mode.dmDisplayFrequency > 1)
+                    monitor.refresh = static_cast<int32_t>(mode.dmDisplayFrequency);
+                if (mode.dmFields & DM_DISPLAYORIENTATION) monitor.rotation = mode.dmDisplayOrientation + DXGI_MODE_ROTATION_IDENTITY;
+            }
+            wcscpy_s(monitor.device, info.szDevice);
+            reinterpret_cast<DuetDesktopMonitorCallback>(data)(&monitor);
+            return TRUE;
+        };
+        return EnumDisplayMonitors(nullptr, nullptr, visit, reinterpret_cast<LPARAM>(callback)) ? S_OK : HRESULT_FROM_WIN32(GetLastError());
     });
 }
 

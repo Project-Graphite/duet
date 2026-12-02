@@ -172,16 +172,20 @@ class PcScreenActivity : ComponentActivity() {
 
     private fun connect(authorization: PcScreenAuthorization, target: Surface, restart: Boolean) {
         if (probe != null) return
+        localStatus = null
         probe = lifecycleScope.launch {
             try {
-                val limits = withContext(Dispatchers.IO) { screen.limits(authorization.monitor) }
+                val limits = withContext(Dispatchers.IO) { screen.limits(authorization) }
                 localStatus = when {
                     target !== surface || !target.isValid -> pcScreenReason("unavailable")
-                    limits == null -> pcScreenReason("unavailable")
+                    limits == null -> "This phone can’t decode ${authorization.monitor.name}."
                     restart -> screen.restart(this@PcScreenActivity, authorization, target, limits, mode)?.let(::pcScreenReason)
                     else -> screen.begin(this@PcScreenActivity, authorization, target, limits, mode)?.let(::pcScreenReason)
                 }
-                if (localStatus == null) selected = authorization.monitor.id
+                if (localStatus == null) {
+                    selected = authorization.monitor.id
+                    menu = false
+                }
             } finally {
                 probe = null
                 authorizing = false
@@ -192,9 +196,11 @@ class PcScreenActivity : ComponentActivity() {
     private val mode get() = if (screen.trackpad.state.value) PcInputMode.Trackpad else PcInputMode.Touch
 
     private fun switchDisplay(monitor: String?) {
-        val authorization = screen.authorize(monitor) ?: return
+        val authorization = screen.authorize(monitor) ?: run {
+            localStatus = pcScreenReason("monitor-lost")
+            return
+        }
         val target = surface?.takeIf { resumed && it.isValid } ?: return
-        menu = false
         connect(authorization, target, restart = true)
     }
 
@@ -388,9 +394,7 @@ class PcScreenActivity : ComponentActivity() {
                     screen.pcName ?: "your PC", authorizing, state.requested, state.reconnecting,
                     state.advertisement?.enabled, state.monitors.isNotEmpty(), localStatus ?: state.line,
                 )?.let { card ->
-                    PcPreSessionPanel(card, onCancel = ::cancelStart, onClose = { finish() }) {
-                        authenticate(selected?.takeIf { id -> state.monitors.any { it.id == id } })
-                    }
+                    PcPreSessionPanel(card, state.monitors, selected, ::cancelStart, { finish() }, ::authenticate)
                 }
             }
             PcReconnecting(state.reconnecting && !state.showing) { finish() }
@@ -401,7 +405,7 @@ class PcScreenActivity : ComponentActivity() {
             PcDrawerHandle(state.showing && !menu && !keyboardVisible, touches) { menu = true }
             PcSessionDrawer(
                 state.requested && menu,
-                PcDrawerData(state, screen.pcName, state.away, selectedMode, selected, framing, screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null),
+                PcDrawerData(state, screen.pcName, state.away, selectedMode, selected, framing, screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
                 PcDrawerActions(
                     close = { menu = false },
                     setMode = { option ->

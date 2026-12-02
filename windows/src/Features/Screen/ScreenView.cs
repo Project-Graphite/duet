@@ -12,12 +12,17 @@ namespace Duet
     <StackPanel Grid.IsSharedSizeScope='True'>
       <Border Style='{DynamicResource SegmentGroup}' HorizontalAlignment='Stretch'><UniformGrid x:Name='MethodOptions' Rows='1'/></Border>
       <TextBlock x:Name='MethodNote' Style='{DynamicResource Muted}' Margin='0,10,0,0'/>
-      <StackPanel x:Name='WifiSettings' Margin='0,8,0,0'>"
+      <TextBlock x:Name='RateText' Style='{DynamicResource Muted}' Margin='0,10,0,0'/>
+      <StackPanel x:Name='DisplayPowerSettings' Margin='0,8,0,0'>"
+            + ViewFrame.SwitchRow("ScreenOffSwitch", "Keep the phone display dark", "The phone stays awake while you use it from this PC.", true)
+            + @"</StackPanel>
+      <Expander x:Name='WifiSettings' Style='{DynamicResource Disclosure}' Header='Stream settings' Margin='0,14,0,0'>
+        <StackPanel>"
             + ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
             + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true)
-            + @"<TextBlock x:Name='RateText' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
-      </StackPanel>
+            + @"</StackPanel>
+      </Expander>
       <StackPanel x:Name='Within'/>
     </StackPanel>
   </Border>
@@ -54,6 +59,7 @@ namespace Duet
             Options("FpsOptions", "Smoothness", StreamQuality.FpsChoices, screen.Fps);
             Options("SizeOptions", "Sharpness", StreamQuality.SizeChoices, screen.Size);
             Options("QualityOptions", "Quality", StreamQuality.Choices, screen.Quality);
+            Toggle("ScreenOffSwitch", link.Settings.TurnScreenOff, screen.SetPhoneDisplayOff);
             var grid = Find<Grid>("ShortcutGrid");
             foreach (var shortcut in ScreenFeature.ShortcutList)
             {
@@ -84,6 +90,7 @@ namespace Duet
             Text("MethodNote", screen.ChoiceProblem ?? "");
             Show("MethodNote", screen.ChoiceProblem != null);
             Show("WifiSettings", !viaUsb);
+            Show("DisplayPowerSettings", viaScrcpy);
             var blocked = !viaScrcpy && Link.BankingControlBlocked;
             var controllable = viaScrcpy || (!blocked && (Link.Grants?.Accessibility == true || Link.Grants?.SecureSettings == true));
             var controlling = mirroring || (on && (screen.Via == "scrcpy" || (!viaScrcpy && screen.Control && !blocked)));

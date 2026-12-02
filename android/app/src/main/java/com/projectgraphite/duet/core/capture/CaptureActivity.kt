@@ -6,13 +6,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.projectgraphite.duet.link
 
 class CaptureActivity : ComponentActivity() {
+    private val requestId get() = intent.getStringExtra(ScreenCapture.CONSENT_ID)
     private val consent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        link.capture.answer(result.resultCode, result.data)
+        link.capture.answer(requestId, result.resultCode, result.data)
         finish()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) consent.launch(link.capture.consentIntent())
+        if (savedInstanceState == null) {
+            val prompt = link.capture.consentIntent(requestId)
+            if (prompt == null) finish() else consent.launch(prompt)
+        }
     }
 }

@@ -339,7 +339,7 @@ namespace Duet
             current?.Detach();
             current = page;
             Find<ContentControl>("PageHost").Content = page;
-            Design.Enter(Find<ContentControl>("PageHost"), 8);
+            Design.Settle(Find<ContentControl>("PageHost"));
             Find<ScrollViewer>("Scroller").ScrollToTop();
             page.Attach();
             Render();

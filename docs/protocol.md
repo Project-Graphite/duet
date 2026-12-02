@@ -283,7 +283,7 @@ ignored.
 
 | Id | Owner | Values | Default |
 | :--- | :--- | :--- | :--- |
-| `audio.over` | PC | `"wifi"`, `"bluetooth"` | `"wifi"` |
+| `audio.over` | PC | `"auto"`, `"wifi"`, `"bluetooth"` | `"auto"` |
 | `audio.silencePhone` | phone | `true`, `false` | `true` |
 | `camera.enabled` | PC | `true`, `false` | `true` |
 | `camera.facing` | PC | `"back"`, `"front"` | `"back"` |
@@ -535,7 +535,7 @@ a reader must not take bytes past that newline into its line buffer. Each packet
 
 | Field | Bytes | Contents |
 | :--- | :--- | :--- |
-| `flags` | 1 | Bit 0: codec configuration. Bit 1: key frame. Bit 2: end of stream. The phone sets no other bits |
+| `flags` | 1 | Bit 0: codec configuration. Bit 1: key frame. Bit 2: end of stream. Bit 4: screen keepalive, when requested by the PC |
 | `pts` | 8 | Signed, big-endian: presentation time in microseconds |
 | `length` | 4 | Unsigned, big-endian: the length of the payload in bytes |
 | payload | `length` | The data |
@@ -720,7 +720,7 @@ When Android stops the projection, every stream that uses it ends with an end pa
 The first line asks for the phone's screen:
 
 ```json
-{"t":"screen","pcId":"7f3c…","token":"<base64>","maxSize":1920,"fps":60,"bitrate":8000000,"control":true}
+{"t":"screen","pcId":"7f3c…","token":"<base64>","maxSize":1920,"fps":60,"bitrate":8000000,"control":true,"keepAlive":true}
 ```
 
 | Field | Meaning |
@@ -729,6 +729,10 @@ The first line asks for the phone's screen:
 | `fps` | Required. The highest frame rate wanted |
 | `bitrate` | Required. The encoder's bitrate in bits per second |
 | `control` | Optional, `false` when left out. Ask the phone to act on control lines |
+| `keepAlive` | Optional, `false` when left out. Allow the phone to send keepalive packets during idle periods |
+
+With `keepAlive: true`, the phone checks for idle video output every five seconds and may send
+a packet with `flags` 16, `pts` 0 and `length` 0. The PC reads it without passing it to the decoder.
 
 Duet for Windows always asks for control, and takes the rest from the shared settings: `maxSize`
 is `screen.size` (8192 for `native`); `fps` is `screen.fps`, or for `auto` the refresh rate of the
@@ -997,15 +1001,16 @@ old volume back if the volume is still 0. Nothing about it travels over the prot
 
 ## Audio over Bluetooth
 
-When audio is set to Bluetooth, or the session is a Bluetooth session, the PC uses no stream. It
-opens a Bluetooth audio connection to the phone as an A2DP sink (Windows
+When audio is set to Bluetooth, the session uses Bluetooth, or Automatic can use a paired device,
+the PC opens a Bluetooth audio connection to the phone as an A2DP sink (Windows
 `AudioPlaybackConnection`), and the phone routes its media sound to the PC the way it would to a
 speaker. Nothing in the Duet protocol carries the audio.
 
 1. The PC sends `audioState` `connecting`.
 2. The PC opens the audio connection to the phone Windows has paired. If that fails (no radio,
    Bluetooth off, the phone not paired with this PC, or the phone refusing media audio) it sends
-   `idle` with `error` `bluetooth-unavailable`.
+   `idle` with `error` `bluetooth-unavailable`, or opens a Wi-Fi audio stream in Automatic mode
+   when the current route supports streaming.
 3. The PC sends `{"t":"audioState","state":"on","via":"bluetooth"}`, and `idle` when it closes the
    connection or the phone drops it.
 

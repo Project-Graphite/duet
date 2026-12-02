@@ -181,6 +181,7 @@ namespace Duet.E2E
             screen.Start();
             var (phoneSide, first) = await AcceptFirstLine("screen");
             Expect(first.Int("maxSize") == 1920 && first.Int("fps") == 60 && first.Int("bitrate") == 8000000 && first.Bool("control"), "the screen parameters, got " + Json.Write(first));
+            Expect(first.Bool("keepAlive"), "the viewer to opt into idle screen packets");
             await PcState("screenState", "connecting");
             phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
             phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
@@ -241,6 +242,14 @@ namespace Duet.E2E
             await ExpectControl(phoneSide, "the typed é, with the control character dropped", m => m.Str("t") == "text" && m.Str("value") == "é");
             await ExpectControl(phoneSide, "the emoji joined from its surrogate pair", m => m.Str("t") == "text" && m.Str("value") == "\U0001F600");
 
+            Post(window, WindowMessage.LeftDown, 1, centre);
+            Expect(PostMessage(window, 0x001F, IntPtr.Zero, IntPtr.Zero), "to post WM_CANCELMODE while dragging");
+            Post(window, WindowMessage.LeftUp, 0, centre);
+            Post(window, WindowMessage.Char, 'z', (IntPtr)1);
+            await ExpectControl(phoneSide, "the drag to start", m => m.Str("t") == "pointer" && m.Str("action") == "down");
+            await ExpectControl(phoneSide, "Windows cancellation to cancel the drag", m => m.Str("t") == "pointer" && m.Str("action") == "cancel");
+            await ExpectControl(phoneSide, "text after cancellation with no pointer up", m => m.Str("t") == "text" && m.Str("value") == "z");
+
             fakeSession.Write(Grants(false, false, false, false, false));
             await Until("the window title to say control is off", () => WindowTitle(window).Contains("Control is off"), 5);
             Expect(!screen.Control, "control off after the phone lost its accessibility grant");
@@ -255,6 +264,12 @@ namespace Duet.E2E
             await ExpectControl(phoneSide, "no input while control was off, then the text typed after it came back", m => m.Str("t") == "text" && m.Str("value") == "y");
 
             await serving;
+            for (var i = 0; i < 4; i++)
+            {
+                phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.KeepAlive, 0, Array.Empty<byte>()));
+                await Task.Delay(4000);
+            }
+            Expect(screen.State == StreamState.On && MirrorWindows().Contains(window), "an idle stream to survive a pause longer than the packet timeout");
             var decoded = screen.Latency.Value.Count;
             await ServeFile(phoneSide, portrait, null);
             await Until("the window to follow the rotation to portrait", () => Client(window).Bottom > Client(window).Right, 5);

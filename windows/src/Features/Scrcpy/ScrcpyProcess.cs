@@ -61,7 +61,6 @@ namespace Duet
             var done = new TaskCompletionSource<bool>();
             process.OutputDataReceived += (s, e) => { if (e.Data != null) Log.Write("scrcpy: " + e.Data.Replace(serial, Log.Masked(serial))); };
             process.ErrorDataReceived += (s, e) => { if (e.Data == null) return; Log.Write("scrcpy: " + e.Data.Replace(serial, Log.Masked(serial))); if (e.Data.StartsWith("ERROR")) lastError = e.Data; };
-            var started = DateTime.UtcNow;
             process.Exited += (s, e) =>
             {
                 process.WaitForExit();
@@ -72,7 +71,7 @@ namespace Duet
                     process.Dispose();
                     if (engine != process) return;
                     engine = null;
-                    exited(exitCode != 0 && DateTime.UtcNow - started < TimeSpan.FromSeconds(5), lastError.Length > 0 ? lastError : "scrcpy exited with code " + exitCode + ".");
+                    exited(exitCode != 0, lastError.Length > 0 ? lastError : "scrcpy exited with code " + exitCode + ".");
                 });
             };
             process.Start();
@@ -87,6 +86,7 @@ namespace Duet
                 + (options.MaxFps > 0 ? " --max-fps=" + options.MaxFps : "")
                 + (options.MaxSize > 0 ? " --max-size=" + options.MaxSize : "")
                 + " --audio-codec=raw --audio-buffer=" + options.AudioDelayMs + " --audio-output-buffer=20"
+                + " --screen-off-timeout=86400"
                 + (options.TurnScreenOff ? " --turn-screen-off" : "")
                 + " --window-title=\"" + Regex.Replace(phoneName.Replace("\"", "'"), @"(\\+)$", "$1$1") + "\"";
 

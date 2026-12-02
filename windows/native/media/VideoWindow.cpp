@@ -600,21 +600,20 @@ private:
         case WM_RBUTTONDBLCLK:
         case WM_MBUTTONDBLCLK:
             if (Locate(lParam, x, y)) {
-                SetCapture(window_);
-                pressed_ = true;
-                Raise(DUET_VIDEO_POINTER_DOWN, Button(message), x, y);
+                const auto button = Button(message);
+                if (button == DUET_POINTER_LEFT) {
+                    SetCapture(window_);
+                    pressed_ = true;
+                }
+                Raise(DUET_VIDEO_POINTER_DOWN, button, x, y);
             }
             return 0;
         case WM_LBUTTONUP:
-        case WM_RBUTTONUP:
-        case WM_MBUTTONUP:
             if (pressed_) {
                 Locate(lParam, x, y);
                 Raise(DUET_VIDEO_POINTER_UP, Button(message), x, y);
-                if ((wParam & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)) == 0) {
-                    pressed_ = false;
-                    ReleaseCapture();
-                }
+                pressed_ = false;
+                ReleaseCapture();
             }
             return 0;
         case WM_MOUSEMOVE:
@@ -623,10 +622,12 @@ private:
                 Raise(DUET_VIDEO_POINTER_MOVE, 0, x, y);
             }
             return 0;
+        case WM_CANCELMODE:
         case WM_CAPTURECHANGED:
             if (pressed_) {
                 pressed_ = false;
                 Raise(DUET_VIDEO_POINTER_CANCEL, 0, 0, 0);
+                if (message == WM_CANCELMODE) ReleaseCapture();
             }
             return 0;
         case WM_MOUSEWHEEL:

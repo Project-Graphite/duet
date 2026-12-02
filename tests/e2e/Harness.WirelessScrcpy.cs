@@ -193,6 +193,7 @@ static class Program
                     await Until("grants with secureSettings", () => screen.CanUseScrcpy, 5);
                     Expect(((UIElement)methodPanel.Children[1]).IsEnabled && OnPage<TextBlock>(window, "MethodNote").Visibility == Visibility.Collapsed, "scrcpy option enabled on Wi-Fi with Hands-free extras");
                     Expect(screen.Method.Set("scrcpy"), "Method.Set accepts scrcpy");
+                    Expect(OnPage<UIElement>(window, "DisplayPowerSettings").Visibility == Visibility.Visible, "wireless scrcpy to expose the display toggle");
                     await PcSettings("screen.method scrcpy", values => values.Str("screen.method") == "scrcpy");
                     Expect(Settings.Load().ScreenMethod == "scrcpy", "screen.method persisted to settings.json");
                     Expect(OnPage<TextBlock>(window, "ControlText").Visibility == Visibility.Visible && OnPage<TextBlock>(window, "ControlText").Text == "scrcpy controls the phone without Duet control.", "Control section explains scrcpy without Duet control even when Safe for banking apps is on");
@@ -216,6 +217,7 @@ static class Program
                     var scrcpyCall = engine.ScrcpyCalls().Skip(scrcpyMark).Single();
                     Expect(scrcpyCall.StartsWith(Adb.ServerPort + "|") && scrcpyCall.Contains("-s 127.0.0.1:37123") && scrcpyCall.Contains("--video-bit-rate=8000000") && scrcpyCall.Contains("--max-fps=60") && scrcpyCall.Contains("--max-size=1280") && scrcpyCall.Contains("--audio-codec=raw"),
                         "scrcpy launched with serial, mapped screen settings and USB options, got " + scrcpyCall);
+                    Expect(scrcpyCall.Contains("--turn-screen-off") && scrcpyCall.Contains("--screen-off-timeout=86400"), "wireless scrcpy to keep the display dark and extend its idle timeout");
 
                     engine.RequestScrcpyExit(0);
                     await PcSent("wirelessDebugging off after scrcpy window closes", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on"));

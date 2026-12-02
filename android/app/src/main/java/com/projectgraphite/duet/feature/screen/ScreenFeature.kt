@@ -313,7 +313,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                     when (granted) {
                         null -> stream.reject("timeout")
                         false -> stream.reject("declined")
-                        true -> if (!session.start(control.begin())) stream.reject("unavailable")
+                        true -> if (session.start(control.begin())) session.keepAlive() else stream.reject("unavailable")
                     }
                 }
                 try {

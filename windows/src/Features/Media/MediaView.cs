@@ -6,7 +6,7 @@ namespace Duet
     {
         static readonly string Layout = ViewFrame.Xaml("Phone media", @"
   <Border x:Name='NothingCard' Style='{DynamicResource Panel}'>
-    <ContentControl x:Name='NothingPlaying' Style='{DynamicResource Empty}' duet:Design.Glyph='{DynamicResource Icon.Music}' Content='Nothing is playing' Tag='Play something on your phone and it shows up here.'/>
+    <TextBlock x:Name='NothingPlaying' Style='{DynamicResource Muted}' Text='Nothing is playing on your phone.'/>
   </Border>
   <Border x:Name='Player' Style='{DynamicResource Panel}'>
     <StackPanel>
@@ -43,7 +43,6 @@ namespace Duet
         {
             base.Render();
             Show("Player", Media.Present);
-            Show("NothingPlaying", !Media.Present);
             Show("NothingCard", !Media.Present);
             Text("AppName", Media.App);
         }

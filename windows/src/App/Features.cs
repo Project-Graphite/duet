@@ -90,7 +90,7 @@ namespace Duet
                 new[]
                 {
                     Merged("Screens", "Screen", screen, () => screen.MainAction, screen, scrcpy, pcScreen),
-                    Merged("Audio", "Speaker", audio, () => audio.MainAction, media, audio),
+                    Merged("Audio", "Speaker", audio, () => audio.MainAction, audio, media),
                     Merged("Camera", "Camera", camera, () => camera.PageAction, camera)
                 },
                 new[]

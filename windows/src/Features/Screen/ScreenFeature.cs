@@ -244,6 +244,16 @@ namespace Duet
             Start();
         }
 
+        public void SetPhoneDisplayOff(bool off)
+        {
+            Restart(() => Link.Settings.TurnScreenOff = off, whileConnecting: true);
+            if (UsingUsb && (Usb.Running || Usb.Starting))
+            {
+                Usb.Stop();
+                Usb.Start();
+            }
+        }
+
         public StreamState State { get; private set; }
         public string Via { get; private set; }
         public string Error { get; private set; }
@@ -328,7 +338,7 @@ namespace Duet
             phoneAsked = false;
             stream = opening;
             Set(StreamState.Connecting, null, null);
-            opening.Channel = Link.OpenStream("screen", new Dictionary<string, object> { ["maxSize"] = Link.Settings.ScreenSize == "native" ? 8192 : int.Parse(Link.Settings.ScreenSize), ["fps"] = RequestedFps, ["bitrate"] = RequestedBitrate, ["control"] = true }, opening);
+            opening.Channel = Link.OpenStream("screen", new Dictionary<string, object> { ["maxSize"] = Link.Settings.ScreenSize == "native" ? 8192 : int.Parse(Link.Settings.ScreenSize), ["fps"] = RequestedFps, ["bitrate"] = RequestedBitrate, ["control"] = true, ["keepAlive"] = true }, opening);
         }
 
         static bool IsAdbUnauthorized(string text) => text != null
@@ -450,7 +460,7 @@ namespace Duet
                     MaxSize = Link.Settings.ScreenSize == "native" ? 0 : int.Parse(Link.Settings.ScreenSize),
                     AudioDelayMs = Link.Settings.AudioDelayMs,
                     TurnScreenOff = Link.Settings.TurnScreenOff
-                }, phone.Name, (failedEarly, reason) => OnWirelessScrcpyExited(current, failedEarly, reason));
+                }, phone.Name, (failed, reason) => OnWirelessScrcpyExited(current, failed, reason));
             }
             catch (Win32Exception error)
             {
@@ -463,18 +473,18 @@ namespace Duet
             Set(StreamState.On, "scrcpy", null);
         }
 
-        void OnWirelessScrcpyExited(int current, bool failedEarly, string reason)
+        void OnWirelessScrcpyExited(int current, bool failed, string reason)
         {
             if (current != wirelessAttempt) return;
             StopWireless(sendOff: true);
-            if (failedEarly && IsAdbUnauthorized(reason))
+            if (failed && IsAdbUnauthorized(reason))
             {
                 Set(StreamState.Idle, null, "not-authorised");
                 ReportError("Connect the USB cable once to allow this PC", "Turn on USB debugging on " + (Link.Phone?.Name ?? "your phone") + ", connect the USB cable once and allow this PC, then try again.");
                 return;
             }
-            Set(StreamState.Idle, null, failedEarly ? "unavailable" : null);
-            if (failedEarly) ReportError("Showing the screen stopped", reason);
+            Set(StreamState.Idle, null, failed ? "unavailable" : null);
+            if (failed) ReportError("Showing the screen stopped", reason);
         }
 
         void StopWireless(bool sendOff, bool sync = false)
@@ -684,8 +694,15 @@ namespace Duet
                     Channel?.Send(Json.Message("keyframe"));
                     return;
                 }
+                if (videoEvent.Kind == NativeMedia.VideoPointerCancel)
+                {
+                    if (pointerDown) Channel?.Send(Json.Message("pointer", "action", "cancel", "x", 0, "y", 0));
+                    pointerDown = false;
+                    return;
+                }
                 if (!control)
                 {
+                    pointerDown = false;
                     if (videoEvent.Kind == NativeMedia.VideoPointerDown && !controlExplained)
                     {
                         controlExplained = true;
@@ -716,14 +733,10 @@ namespace Duet
                         pointerDown = false;
                         Channel?.Send(Json.Message("pointer", "action", "up", "x", x, "y", y));
                         break;
-                    case NativeMedia.VideoPointerCancel when pointerDown:
-                        pointerDown = false;
-                        Channel?.Send(Json.Message("pointer", "action", "cancel", "x", x, "y", y));
-                        break;
-                    case NativeMedia.VideoWheel:
+                    case NativeMedia.VideoWheel when !pointerDown:
                         Channel?.Send(Json.Message("scroll", "x", x, "y", y, "dx", 0, "dy", Math.Round(videoEvent.Code / 120.0, 2)));
                         break;
-                    case NativeMedia.VideoHorizontalWheel:
+                    case NativeMedia.VideoHorizontalWheel when !pointerDown:
                         Channel?.Send(Json.Message("scroll", "x", x, "y", y, "dx", Math.Round(videoEvent.Code / 120.0, 2), "dy", 0));
                         break;
                     case NativeMedia.VideoKeyDown when Chord(videoEvent.Modifiers) == NativeMedia.ModifierControl && videoEvent.Code == 'V':
@@ -743,7 +756,12 @@ namespace Duet
                         highSurrogate = (char)videoEvent.Code;
                         break;
                     case NativeMedia.VideoCharacter:
-                        Channel?.Send(Json.Message("text", "value", char.IsLowSurrogate((char)videoEvent.Code) ? new string(new[] { highSurrogate, (char)videoEvent.Code }) : ((char)videoEvent.Code).ToString()));
+                        if (char.IsLowSurrogate((char)videoEvent.Code))
+                        {
+                            if (highSurrogate != 0) Channel?.Send(Json.Message("text", "value", new string(new[] { highSurrogate, (char)videoEvent.Code })));
+                        }
+                        else Channel?.Send(Json.Message("text", "value", ((char)videoEvent.Code).ToString()));
+                        highSurrogate = '\0';
                         break;
                 }
             }

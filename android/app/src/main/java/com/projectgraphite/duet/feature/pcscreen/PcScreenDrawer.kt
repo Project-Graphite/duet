@@ -9,7 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +27,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
@@ -53,7 +54,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -103,6 +106,7 @@ internal class PcDrawerData(
     val quality: JsonPrimitive?,
     val soundOn: Boolean,
     val busy: Boolean,
+    val problem: String?,
 )
 
 @Composable
@@ -139,7 +143,7 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
                     Text(data.pcName ?: "PC", style = TypeScale.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     StatusLine(pcRouteLabel(data.away), if (data.away) colors.warning else colors.positive)
                 }
-                IconAction(DuetIcons.close, "Close session menu", Modifier.size(36.dp), tint = colors.textMuted, onClick = actions.close)
+                IconAction(DuetIcons.close, "Close session menu", tint = colors.textMuted, onClick = actions.close)
             }
             Divider()
             Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -155,12 +159,16 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
             if (rows.display) {
                 DrawerRow(DuetIcons.monitor, "Display", monitor?.let(::pcMonitorValue), enabled = !data.busy, chevron = if (displayOpen) 180f else 0f) { displayOpen = !displayOpen }
                 Reveal(displayOpen) {
-                    Column(Modifier.padding(start = Space.xxl)) {
+                    Column(Modifier.padding(start = Space.xxl).selectableGroup()) {
                         for (item in data.state.monitors) {
                             MonitorRow(item, item.id == data.selectedMonitor, !data.busy) { actions.display(item.id) }
                         }
                     }
                 }
+            }
+            Reveal(data.problem != null) {
+                Text(data.problem.orEmpty(), Modifier.padding(horizontal = Space.s, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = TypeScale.small, color = colors.warning)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DuetIcon(DuetIcons.speaker, Modifier.padding(start = Space.s), colors.textMuted, Size.iconSmall)
@@ -217,7 +225,7 @@ private fun DrawerRow(icon: ImageVector, title: String, value: String?, enabled:
     val ink = if (!enabled) colors.textFaint else if (danger) colors.danger else colors.text
     val stacked = LocalDensity.current.fontScale > 1.3f
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Shapes.small).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.s),
+        Modifier.fillMaxWidth().heightIn(min = Size.touch).clip(Shapes.small).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DuetIcon(icon, tint = if (danger || !enabled) ink else colors.textMuted, size = Size.iconSmall)
@@ -242,7 +250,8 @@ private fun DrawerRow(icon: ImageVector, title: String, value: String?, enabled:
 private fun MonitorRow(monitor: PcMonitor, current: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val colors = Duet.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Shapes.small).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.s),
+        Modifier.fillMaxWidth().heightIn(min = Size.touch).clip(Shapes.small)
+            .selectable(current, enabled = enabled, role = Role.RadioButton, onClick = onClick).padding(horizontal = Space.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -258,7 +267,7 @@ private fun Segments(options: List<Pair<ImageVector?, String>>, selected: Int, e
     val colors = Duet.colors
     val thumb = RoundedCornerShape(6.dp)
     Row(
-        Modifier.fillMaxWidth().clip(Shapes.small).background(colors.surfaceRaised).padding(2.dp),
+        Modifier.fillMaxWidth().clip(Shapes.small).background(colors.surfaceRaised).padding(2.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEachIndexed { index, (icon, label) ->
@@ -267,10 +276,10 @@ private fun Segments(options: List<Pair<ImageVector?, String>>, selected: Int, e
             Row(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = Size.touch)
                     .clip(thumb)
                     .then(if (chosen) Modifier.background(colors.background, thumb).border(1.dp, colors.outlineStrong, thumb) else Modifier)
-                    .clickable(enabled = enabled && !chosen, role = Role.RadioButton) { onPick(index) }
+                    .selectable(chosen, enabled = enabled, role = Role.RadioButton) { if (!chosen) onPick(index) }
                     .padding(horizontal = Space.xs),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -317,7 +326,7 @@ internal fun PcDrawerHandle(visible: Boolean, activity: Int, modifier: Modifier 
                     val bounds = it.boundsInWindow()
                     ViewCompat.setSystemGestureExclusionRects(view, listOf(android.graphics.Rect(bounds.left.roundToInt(), bounds.top.roundToInt(), bounds.right.roundToInt(), bounds.bottom.roundToInt())))
                 }
-                .pointerInput(Unit) { detectTapGestures { tick++; onOpen() } }
+                .clickable(interactionSource = null, indication = null, role = Role.Button) { tick++; onOpen() }
                 .pointerInput(limit) {
                     detectVerticalDragGestures(onDragStart = { tick++ }) { change, drag ->
                         change.consume()
