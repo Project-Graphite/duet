@@ -42,7 +42,7 @@ namespace Duet
 
     sealed class PcScreenFeature : Feature
     {
-        public const string AwayNote = "Away: lower quality, may use mobile data.";
+        public const string AwayNote = "Away mode · Capped at 1280p, 30 fps · May use mobile data.";
         readonly IPcScreenHost host;
         readonly PcAudioController audio;
         readonly IPcScreenService service;
