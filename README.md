@@ -5,7 +5,7 @@ and clipboard. Two small apps, **Duet for Windows** and **Duet for Android**, fi
 your Wi-Fi or over Bluetooth and talk directly. No account, no cable and no server: with Away mode
 on, the phone connects straight to your PC over the internet.
 
-![Duet for Windows: the dashboard with the phone, quick actions, messages, calls and photos](.images/windows-overview.png)
+![Duet for Windows: Home with the quick actions, status, messages, calls, photos and notifications](.images/windows-home.png)
 
 ## Get it
 
@@ -25,9 +25,9 @@ Download both from the [latest release](https://github.com/Project-Graphite/duet
 Then open Duet on both, choose your phone on the PC, check that both show the same code, and tap
 **Pair**.
 
-After this, Duet updates itself, and the phone app updates from the PC. **Check now** on the About
-page shows the new version and what changed before anything is downloaded; **Download and install**
-then shows its progress.
+After this, Duet updates itself, and the phone app updates from the PC. **Check now** under
+Settings, About and updates, shows the new version and what changed before anything is downloaded;
+**Download and install** then shows its progress.
 
 ## Is it safe to install?
 
@@ -49,8 +49,8 @@ then shows its progress.
 
 | Feature | |
 | :--- | :--- |
-| Screen | The phone's screen in a window on the PC, up to 120 frames per second where the phone allows. Use it with mouse and keyboard once control is on. "Show screen with" chooses Duet's own stream or scrcpy over Wi-Fi |
-| PC screen | View and control the PC's screen from the phone, with the PC's sound: Trackpad or Touch mode, a key strip, pinch to zoom and a monitor chooser. Off by default, switched on only at the PC, and asks for your phone's screen lock or fingerprint before every session. An extra PC-only switch adds the lock screen, administrator prompts and Ctrl+Alt+Del |
+| Phone screen | The phone's screen in a window on the PC, up to 120 frames per second where the phone allows. Use it with mouse and keyboard once control is on. One choice on the Screens page picks how: Duet's own stream, scrcpy over Wi-Fi or scrcpy over a USB cable |
+| PC screen | View and control the PC's screen from the phone, with the PC's sound: Trackpad or Touch mode, a key strip, pinch to zoom, and a session drawer for the display, quality, sound and Disconnect. Off by default, switched on only at the PC, and asks for your phone's screen lock or fingerprint before every session. An extra PC-only switch adds the lock screen, administrator prompts and Ctrl+Alt+Del |
 | Audio | The phone's sound through the PC, uncompressed over Wi-Fi or as Bluetooth audio. The phone goes silent by default |
 | Camera | The phone as a webcam for any app on Windows 11: back or front, 30 or 60 fps where the phone offers it |
 | Files | Send files either way, into `Downloads\Duet` on the PC and `Downloads/Duet` on the phone, or drop them on the phone's screen window. Browse the phone's storage from the PC: preview, open, copy, upload, rename, delete |
@@ -58,13 +58,13 @@ then shows its progress.
 | Calls | Dial, search contacts, call history, and answer or decline incoming calls from the PC. The call's sound stays on the phone |
 | Photos | The phone's recent photos, screenshots and videos: preview, open, save, copy, drag out, delete, edit a screenshot in Snipping Tool |
 | Previews | Pictures, video, audio, text and PDF from the phone open in a pane inside Files and Photos on the PC, without saving a copy first |
-| Now playing | What plays on the phone, with cover art, play, pause, skip and seek |
-| PC media | The other way round: a row on the phone's Home with previous, play or pause, next, volume down, mute and volume up for the PC |
+| Phone media | What plays on the phone, with cover art, play, pause, skip and seek, on the Audio page |
+| PC media | The other way round: on the phone's PC tab, previous, play or pause, next, volume down, mute and volume up for the PC |
 | Open on PC | Share a link from any app on the phone to **Open on PC**, tap Open in Duet's confirmation, and it opens in the PC's browser. A locked PC never opens it |
 | Clipboard | Sync Off, PC to phone, Phone to PC or Both ways, plus **Copy to PC** in the text selection menu of other apps on the phone. Phone to PC: see the limit below |
 | Notifications | Phone notifications on the PC with their actions, replies and dismiss both ways, per app: off, feed or banner. Do Not Disturb from either side |
-| Find my device | Ring the phone from the PC, or ring and lock the PC from the phone |
-| Device information | Each app shows the other device's details: battery, storage, display, network, versions. The phone's Home also shows whether the PC is locked or in use, how long it has been idle, and its processor, memory and disk |
+| Ring and lock | Ring the phone from the PC, or ring and lock the PC from the phone |
+| Device information | Each app shows the other device's details: battery, storage, display, network, versions. The phone's PC tab also shows whether the PC is locked or in use, how long it has been idle, and its processor, memory and disk |
 | Away mode | Stay connected when the phone and PC are on different networks. The phone connects straight to your PC over the internet, with no relay or other service in between. Off by default and switched on only at the PC. See below |
 | Safe for banking apps | On by default on the phone. Keeps Duet's accessibility service off unless the PC is controlling the phone at that moment, and offers to turn off USB debugging, for banking apps such as InstaPay |
 
@@ -77,19 +77,28 @@ a large display, and **Interface size** under Settings (90% to 150%, or Ctrl+Plu
 Ctrl+0) makes everything larger or smaller; it reopens where you left it. Duet for Android follows
 the phone's font and display size and uses two columns in landscape and on wide screens.
 
+**Where things are.** Duet for Windows has eleven pages: Home, Screens (the phone's screen and PC
+screen), Audio (with the phone's media), Camera, Messages, Calls, Notifications, Photos, Files,
+Phone (clipboard, Do Not Disturb, ring and lock, Hands-free extras and the phone's details) and
+Settings (with About and updates). Every setting sits on its page. Duet for Android has four tabs:
+Home (six quick actions and a Features list where each feature shows its state and opens its
+settings), PC (PC screen, Ring PC, Lock PC, PC media and the PC's details), Files and Settings.
+
 | | |
 | :---: | :---: |
-| ![The Screen page with the choice between Duet and scrcpy over Wi-Fi](.images/windows-screen.png) | ![The Camera page with which camera, orientation, quality and frame rate](.images/windows-camera.png) |
-| ![The Phone page with model, battery, storage, display and network](.images/windows-phone.png) | ![Duet for Android: the paired PC, quick actions, the PC's status and what is left to set up](.images/android-home.png) |
-| ![The PC screen page with the switches that allow the phone to view and control the PC, also at the lock screen](.images/windows-pc-screen.png) | ![The Overview while connected in Away mode, directly over the internet](.images/windows-away.png) |
+| ![The Screens page: how to show the phone's screen, and the switches that let the phone view and control the PC](.images/windows-screens.png) | ![The Phone page with clipboard sync, Do Not Disturb, Hands-free extras and the phone's details](.images/windows-phone.png) |
+| ![The Notifications page with the feed and its settings](.images/windows-notifications.png) | ![The Camera page with its state and settings](.images/windows-camera.png) |
+| ![The Files page with a picture from the phone open in the preview pane](.images/windows-preview.png) | ![Home while connected in Away mode, directly over the internet](.images/windows-away.png) |
 
-![The Files page with a picture from the phone open in the preview pane](.images/windows-preview.png)
+| | | |
+| :---: | :---: | :---: |
+| ![Duet for Android: Home with the quick actions and the Features list](.images/android-home.png) | ![The PC tab with PC screen, Ring PC, Lock PC, PC media and the PC's details](.images/android-pc.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
 
 **Wi-Fi or Bluetooth:** Duet uses Wi-Fi when both are on the same network and Bluetooth otherwise.
 Notifications, files, clipboard, ringing and Bluetooth audio work over both; the screen, the camera
 and Wi-Fi audio need Wi-Fi.
 
-**Away mode:** Off by default. Switch it on in Duet for Windows under Settings, Away, with "Connect
+**Away mode:** Off by default. Switch it on in Duet for Windows under Settings, Away mode, with "Connect
 over" set to Auto; the phone cannot switch it on. Duet then listens on TCP port 47824 and asks your
 router, through UPnP, to forward one port to it. If the router does not do that, forward TCP 47824
 to the PC yourself. When the phone and PC cannot reach each other on Wi-Fi or Bluetooth, the phone
@@ -97,7 +106,7 @@ connects to your home address directly: it has to prove it holds the pairing sec
 answers at all, and then the same end-to-end encrypted, pinned connection runs as at home. No relay
 and no outside service is involved.
 
-- Everything works away except pairing, Hands-free setup, USB mirroring, scrcpy over Wi-Fi and
+- Everything works away except pairing, Hands-free setup, scrcpy over USB, scrcpy over Wi-Fi and
   handing the phone its update, which need the same network. Video is capped at 1280 pixels, 30
   frames per second and 3 Mbit/s, and may use mobile data.
 - It needs an internet connection with a public address (not one shared by your provider), and a
@@ -121,8 +130,8 @@ USB debugging and wireless debugging on, and puts all three back as they were wh
 
 ## Hands-free extras
 
-Optional. A one-time step with a USB cable (and USB debugging on the phone) from the **Hands-free
-extras** page on the PC removes the prompts on the phone:
+Optional. A one-time step with a USB cable (and USB debugging on the phone) from **Hands-free
+extras** on the PC's Phone page removes the prompts on the phone:
 
 - the screen and audio start without Android's sharing dialog;
 - the PC can start the screen, audio and camera while the phone is in your pocket;
@@ -144,7 +153,7 @@ as powerful as sitting at the PC.
 
 | | |
 | :---: | :---: |
-| ![The Extensions section in the PC's settings, with Beacon on](.images/windows-extensions.png) | ![The Claude agents page on the phone, with a request to allow or deny](.images/android-agents.png) |
+| ![Settings on the PC, with the Beacon extension on](.images/windows-settings.png) | ![The Claude agents page on the phone, with a request to allow or deny](.images/android-agents.png) |
 
 ## Known limits
 
@@ -168,7 +177,7 @@ as powerful as sitting at the PC.
 - Previews show pictures, video, audio, text and PDF. Video and audio play in the formats Windows
   can play. Duet asks before previewing anything over 300 MB.
 - The camera needs Windows 11.
-- USB mirroring needs USB debugging and a cable.
+- Showing the phone's screen over USB needs USB debugging and a cable.
 
 ## Code signing policy
 

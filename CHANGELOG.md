@@ -3,6 +3,71 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.8.0 - 2026-12-02
+
+### Changed
+
+- **Duet for Windows has eleven pages instead of eighteen.** Home (was Overview), Screens, Audio,
+  Camera, Messages, Calls, Notifications, Photos, Files, Phone and Settings.
+  - **Screens** holds the phone's screen and PC screen. One control chooses how the phone's screen
+    is shown: Duet, scrcpy (Wi-Fi) or scrcpy (USB), with that method's settings under it. "Show
+    phone screen" starts the chosen method from the page, Home, the tray and the search box; USB
+    mirroring no longer has its own page or action.
+  - **Audio** also holds the phone's media player (was Now playing).
+  - **Phone** holds clipboard sync, Do Not Disturb, ring and lock (was Find my device), Hands-free
+    extras and the phone's details.
+  - **Settings** holds About and updates.
+- **Every setting sits on its page.** The gear buttons and settings sheets are gone, and nothing is
+  hidden in a folded section except the custom Away address and the legal documents.
+- **Notifications** shows its settings beside the feed. "Windows banners" there is the same switch
+  as the one under Settings › Pop-ups, and choosing Banner for an app while banners are off offers
+  to turn them on.
+- **Duet for Android has four tabs: Home, PC, Files, Settings.** Home has six quick actions and a
+  Features list (Phone screen, Phone audio, Camera, Clipboard, Notifications, Do Not Disturb, Phone
+  data); each row shows its state and opens its action and all its settings. Nothing opens on a
+  long press any more. The PC tab holds PC screen, Ring PC, Lock PC, PC media and the PC's
+  details. Permissions and Hands-free extras have their own screens under Settings.
+- **The PC screen viewer on the phone is rebuilt.** A handle on the left edge opens a drawer with
+  the input mode, keyboard, fit, display list (portrait monitors are marked), PC sound, quality,
+  gestures and Disconnect. A landscape PC on a portrait phone opens zoomed to a readable size and
+  the view follows the pointer; "Fit to screen" shows the whole desktop. Opening the keyboard no
+  longer shrinks the picture. The key strip has keycaps that show an armed and a locked modifier.
+  Back closes the keyboard, then the drawer, and otherwise opens the drawer; only Disconnect ends
+  a session.
+- **One word for each thing on both apps:** Show phone screen, Play phone audio, Phone media, PC
+  sound, Do Not Disturb (Off, Priority, Alarms, Silent), Pair a phone, Appearance.
+- **Calmer controls on both apps:** outlined main buttons on the phone as on Windows, the same
+  segmented control, red-tinted Delete and Forget confirmations, one look for empty pages and
+  status lines.
+- Away no longer blanks a page: only what needs the same network is disabled, with the reason
+  beside it.
+- Do Not Disturb has a place on Windows (the Phone page, as well as Home) and works on the phone
+  whether or not it is connected.
+
+### Added
+
+- The phone can switch "Show phone notifications on PC" itself, and shows whether Photos,
+  Messages, Calls and Phone storage are shared (Features › Phone data).
+- A PC that is too old for a feature now says "Update Duet on your PC to use this." on the phone.
+
+### Fixed
+
+- **PC screen could not start on a rotated (portrait) monitor.** It ended at once with "The PC
+  display is no longer available". Windows reports such a monitor's size already rotated and Duet
+  rotated it a second time, so its own check failed.
+- Quality choices with the same name in two places on one page could cancel each other.
+- Stop ringing disappeared from the phone when the connection dropped while it rang.
+- A label could break in the middle of a word in a narrow window at a large Interface size.
+- A closed Duet window on the PC kept reacting to events in the background.
+- The phone's Home title was cut by the status bar when scrolled.
+
+### Security and privacy
+
+- Nothing a paired phone or PC can do has changed, and no message between the apps has changed.
+- The two PC-only switches for PC screen keep their text, their administrator approval and their
+  warning, and now sit on the Screens page. Open on PC still asks first, and the viewer still
+  needs the phone's screen lock and stays out of screenshots.
+
 ## 2.7.0 - 2026-11-30
 
 ### Added

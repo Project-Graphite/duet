@@ -1,6 +1,6 @@
 # Duet privacy policy
 
-Last updated: 30 November 2026
+Last updated: 2 December 2026
 
 This policy covers Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>.
@@ -64,7 +64,7 @@ internet connection. Anyone on the internet who scans your home address can see 
 open, but gets no answer from Duet. The PC writes one log line a minute at most about connections
 whose proof was right but whose clock was wrong; other refused connections are not logged.
 
-Everything works over Away mode except pairing, discovery, Hands-free setup, USB mirroring, scrcpy
+Everything works over Away mode except pairing, discovery, Hands-free setup, scrcpy over USB, scrcpy
 over Wi-Fi and handing the phone its update, which need the same local network. Video is limited to
 1280 pixels, 30 frames a second and 3 Mbit/s, and PC sound is compressed. To stop, turn Away mode
 off in Duet for Windows or on the phone.
@@ -163,7 +163,7 @@ Only what a feature needs, and only while you use it:
   clipboard, or marks it sensitive on Android, and Duet leaves its content out of its own messages
   and its log. If you do not want that, set Clipboard sync to a mode without that direction.
 - Files: the files you choose to send, with their names, sizes and types.
-- Find my device: requests to ring the phone or the PC and to lock the PC, and whether each is
+- Ring and lock: requests to ring the phone or the PC and to lock the PC, and whether each is
   ringing.
 - PC media: which media or volume key you tap in the phone's "PC media" row. The PC presses that
   key and keeps no record of it.
@@ -206,7 +206,7 @@ On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
   operations and their outcome: when connections, streams and transfers start and end and why, the
   network address and port used, error types and codes, the phone's name, and the adb commands
   Duet runs with their output, with device serial numbers masked to their last four characters.
-  USB mirroring output can include the phone's model. The log does not contain notification text,
+  Output from showing the screen over USB can include the phone's model. The log does not contain notification text,
   clipboard text, file names, message text, phone numbers, contacts, photos, Beacon content or
   tokens, or the screen, audio or camera content.
 - updates: the latest downloaded update, deleted once it is no longer newer.
@@ -335,7 +335,7 @@ since the last input), watches whether the PC locks or sleeps, and can add a sho
 Startup folder. While "Allow this phone to view and control this PC" is on and the phone starts a
 PC screen session, it captures the chosen monitor, captures the sound the PC is playing while Sound
 is on, and sends the phone's mouse, scroll and keyboard input to your Windows session. With the
-Beacon extension on, it connects to Beacon's local control pipe on this PC. For USB mirroring,
+Beacon extension on, it connects to Beacon's local control pipe on this PC. For showing the screen over USB,
 scrcpy over Wi-Fi and the hands-free extras it runs its own copy of adb, which lists the Android
 devices connected by USB.
 
