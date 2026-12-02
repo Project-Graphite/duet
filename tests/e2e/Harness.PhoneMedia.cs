@@ -383,7 +383,8 @@ namespace Duet.E2E
             await phone.LaunchAsync();
             const string TornDown = "Screen stream torn down";
             var tornDown = Regex.Matches(await PhoneLog(), TornDown).Count;
-            await phone.TapAsync("Stop");
+            await phone.TapAsync("Home");
+            await phone.TapScrolledAsync("Stop");
             await Until("the phone's stop to end the stream", () => screen.State == StreamState.Idle && MirrorWindows().Length == 0, 10);
             await WaitForPhoneLog("the phone to finish tearing the screen stream down", log => Regex.Matches(log, TornDown).Count > tornDown, 10);
             var ended = System.IO.File.ReadAllLines(System.IO.Path.Combine(Log.LogsDir, "duet.log")).Last(line => line.Contains("stream screen ended"));

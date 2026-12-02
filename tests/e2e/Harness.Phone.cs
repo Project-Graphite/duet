@@ -180,6 +180,7 @@ namespace Duet.E2E
         async Task PhoneDisconnectFromPc()
         {
             await phone.LaunchAsync();
+            await phone.TapAsync("Home");
             link.Disconnect();
             Expect(link.State == LinkState.Disconnected, "state Disconnected, not " + link.State);
             await phone.WaitForAsync("its Connect button", n => n.Text == "Connect", 15);
@@ -195,6 +196,7 @@ namespace Duet.E2E
             PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
             await phone.LaunchAsync();
+            await phone.TapAsync("Home");
             await phone.TapAsync("More");
             await phone.TapAsync("Disconnect");
             await Until("the PC to see the phone disconnect", () => link.State == LinkState.Disconnected, 15);

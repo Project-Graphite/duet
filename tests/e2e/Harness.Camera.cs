@@ -271,6 +271,7 @@ namespace Duet.E2E
         async Task CameraWithStayAvailableOff()
         {
             await phone.LaunchAsync();
+            await phone.TapAsync("Settings");
             await phone.SetToggleAsync("Stay available", false);
             try
             {
@@ -289,6 +290,7 @@ namespace Duet.E2E
             finally
             {
                 await phone.LaunchAsync();
+                await phone.TapAsync("Settings");
                 await phone.SetToggleAsync("Stay available", true);
                 await Until("the PC to reconnect after the app reopened", () => link.State == LinkState.Connected, 40);
             }
@@ -332,7 +334,8 @@ namespace Duet.E2E
             var recorder = new StreamRecorder(dispatcher);
             await StartCamera(recorder, 20, null);
             await phone.LaunchAsync();
-            await phone.TapAsync("Stop camera");
+            await phone.TapAsync("Home");
+            await phone.TapScrolledAsync("Stop");
             await Until("the phone's stop to end the stream", () => recorder.EndReason != null, 10);
             Expect(recorder.EndReason == "stopped-on-phone", "the end packet reason stopped-on-phone, got " + recorder.EndReason);
         }
