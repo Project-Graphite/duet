@@ -23,7 +23,6 @@ import com.projectgraphite.duet.core.protocol.Rejected
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.refuse
 import com.projectgraphite.duet.core.sendBytes
-import com.projectgraphite.duet.ui.design.DuetIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +40,7 @@ class StorageFeature(private val host: FeatureHost) : Feature {
     private val asked = MutableStateFlow(false)
     @Volatile private var scope: CoroutineScope? = null
 
-    override val module = Module("storage", "Phone storage", DuetIcons.folder)
+    override val module = Module("storage", "Phone storage")
     override val messageTypes = setOf("fsList", "fsRename", "fsDelete", "fsMkdir")
     override val connectionTypes = setOf("fsGet", "fsPut")
 

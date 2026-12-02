@@ -63,6 +63,7 @@ fun PcTab(link: Link) {
     val connected = status.state == LinkState.Connected
     PageScaffold("PC", null, wide = true) {
         if (!connected) {
+            if (phoneRinging) RingingBanner(ring)
             Card {
                 Text(status.label, style = TypeScale.headline)
                 Text("This page fills in once your PC is connected.", style = TypeScale.small, color = Duet.colors.textMuted)
@@ -93,12 +94,7 @@ fun PcTab(link: Link) {
                             }
                         }
                     }
-                    if (phoneRinging) {
-                        WarningCallout {
-                            Text("Your PC is ringing this phone", style = TypeScale.bodyStrong)
-                            DuetButton("Stop ringing", ButtonStyle.Secondary, true) { ring.stopRinging() }
-                        }
-                    }
+                    if (phoneRinging) RingingBanner(ring)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                         ActionButton(HomeAction(if (pcRinging) "Stop ringing PC" else "Ring PC", status.unavailable, if (pcRinging) null else "Ringing your PC") { ring.ringPc() }, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
                         ActionButton(HomeAction("Lock PC", status.unavailable, "PC locked") { ring.lockPc() }, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
@@ -117,6 +113,14 @@ fun PcTab(link: Link) {
                 }
             },
         ))
+    }
+}
+
+@Composable
+private fun RingingBanner(ring: RingFeature) {
+    WarningCallout {
+        Text("Your PC is ringing this phone", style = TypeScale.bodyStrong)
+        DuetButton("Stop ringing", ButtonStyle.Secondary, true) { ring.stopRinging() }
     }
 }
 

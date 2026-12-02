@@ -125,11 +125,12 @@ namespace Duet.E2E
         async Task RecoverPcScreen(PcScreenFeature screen)
         {
             var interrupted = pcScreenHost.Encoded;
+            var framesBefore = Regex.Matches(await PhoneLog(), "PC screen: first frame decoded").Count;
             interrupted.DropConnection();
             await Until("a fresh synthetic capture without another unlock", () =>
                 pcScreenHost.Encoded != interrupted && screen.State == StreamState.On, 20);
             await WaitForPhoneLog("a decoded frame after reconnecting",
-                log => Regex.Matches(log, "PC screen: first frame decoded").Count >= 2, 15);
+                log => Regex.Matches(log, "PC screen: first frame decoded").Count > framesBefore, 15);
         }
 
         static readonly PcScreenMonitor[] TwoDisplays =

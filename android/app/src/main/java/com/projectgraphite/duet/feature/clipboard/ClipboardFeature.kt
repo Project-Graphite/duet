@@ -68,7 +68,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
 
     override val messageTypes = setOf("clipboard", "clipboardImage")
     override val actions = setOf(SEND_CLIPBOARD)
-    override val module = Module("clipboard", "Clipboard", DuetIcons.clipboard)
+    override val module = Module("clipboard", "Clipboard")
 
     override val settings = ClipboardMode.entries.map { choice(it.value, it.label) }.let { choices ->
         listOf(pick(CLIPBOARD_MODE, "Clipboard sync", choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing(SYNC, ClipboardMode::fromSync))

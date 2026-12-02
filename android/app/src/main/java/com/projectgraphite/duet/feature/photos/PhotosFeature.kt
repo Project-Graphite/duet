@@ -31,7 +31,6 @@ import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.refuse
 import com.projectgraphite.duet.core.sendBytes
-import com.projectgraphite.duet.ui.design.DuetIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,7 +53,7 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var newest = 0L
 
-    override val module = Module("photos", "Photos", DuetIcons.image)
+    override val module = Module("photos", "Photos")
     override val messageTypes = setOf("photos", "photoDelete")
     override val connectionTypes = setOf("mediaGet")
 

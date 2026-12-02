@@ -187,7 +187,7 @@ namespace Duet
             AutomationProperties.SetName(panel, label);
             foreach (var option in options)
             {
-                var radio = new RadioButton { Content = option.Item1, GroupName = panelName, Style = Look("SegmentItem") };
+                var radio = new RadioButton { Content = option.Item1, Style = Look("SegmentItem") };
                 AutomationProperties.SetName(radio, label + ": " + option.Item1);
                 object value = option.Item2;
                 radio.Checked += (s, e) => setting.Set(value);
@@ -202,7 +202,7 @@ namespace Duet
             AutomationProperties.SetName(panel, label);
             foreach (var option in options)
             {
-                var radio = new RadioButton { Content = option.Item1, GroupName = panelName, IsChecked = option.Item2 == current, Style = Look("SegmentItem") };
+                var radio = new RadioButton { Content = option.Item1, IsChecked = option.Item2 == current, Style = Look("SegmentItem") };
                 AutomationProperties.SetName(radio, label + ": " + option.Item1);
                 var value = option.Item2;
                 radio.Checked += (s, e) => picked(value);

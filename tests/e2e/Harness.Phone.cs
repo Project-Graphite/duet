@@ -92,6 +92,19 @@ namespace Duet.E2E
                 changes = 0;
                 Of<RingFeature>().Ring();
                 await Until("the phone to report it stopped ringing", () => changes >= 2 && !Of<RingFeature>().Ringing, 10);
+                changes = 0;
+                Of<RingFeature>().Ring();
+                await Until("the phone to ring before the link drops", () => changes >= 2 && Of<RingFeature>().Ringing, 10);
+                await phone.TapAsync("PC");
+                await phone.WaitForAsync("the ringing banner before the link drops", n => n.Text == "Your PC is ringing this phone", 15);
+                link.Disconnect();
+                await Until("the PC to disconnect while the phone rings", () => link.State == LinkState.Disconnected, 10);
+                await phone.WaitForAsync("the ringing banner after the link drops", n => n.Text == "Your PC is ringing this phone", 15);
+                await phone.TapAsync("Stop ringing");
+                await phone.WaitUntilGoneAsync("the ringing banner after stopping with no link", n => n.Text == "Your PC is ringing this phone", 10);
+                await phone.TapAsync("Connect");
+                await Until("the phone to resume the session", () => link.State == LinkState.Connected && !Of<RingFeature>().Ringing, 30);
+                await phone.TapAsync("Home");
             }
             finally
             {

@@ -30,7 +30,6 @@ import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.post
-import com.projectgraphite.duet.ui.design.DuetIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +49,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
     private val policyAccess = MutableStateFlow(notifications.isNotificationPolicyAccessGranted)
     @Volatile private var signalListener: Any? = null
 
-    override val module = Module("dnd", "Do Not Disturb", DuetIcons.moon)
+    override val module = Module("dnd", "Do Not Disturb")
 
     override val settings = listOf(
         pick(DND, "Mode", choice(OFF, "Off"), choice(OFF, "Off"), choice("priority", "Priority"), choice("alarms", "Alarms"), choice("silent", "Silent"), owner = Owner.Phone),

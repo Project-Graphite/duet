@@ -29,7 +29,6 @@ import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
-import com.projectgraphite.duet.ui.design.DuetIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +48,7 @@ class MessagesFeature(private val host: FeatureHost) : Feature {
     @Volatile private var scope: CoroutineScope? = null
     private val limit = RateLimit(MESSAGES_PER_MINUTE, 60_000)
 
-    override val module = Module("messages", "Messages", DuetIcons.message)
+    override val module = Module("messages", "Messages")
     override val messageTypes = setOf("smsThreads", "smsThread", "smsSend")
 
     private val sent = object : BroadcastReceiver() {

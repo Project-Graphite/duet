@@ -195,7 +195,8 @@ namespace Duet
             };
             link.Changed += Render;
             foreach (var feature in features.All) feature.Changed += Render;
-            foreach (var feature in featurePages.Keys) feature.OpenRequested += () => Open(featurePages[feature]);
+            var openRequests = featurePages.Keys.ToDictionary(feature => feature, feature => (Action)(() => Open(featurePages[feature])));
+            foreach (var request in openRequests) request.Key.OpenRequested += request.Value;
             link.Paired += ShowHome;
             Closing += (s, e) =>
             {
@@ -206,6 +207,7 @@ namespace Duet
                 Design.InterfaceSizeChanged -= LimitSize;
                 link.Changed -= Render;
                 foreach (var feature in features.All) feature.Changed -= Render;
+                foreach (var request in openRequests) request.Key.OpenRequested -= request.Value;
                 link.Paired -= ShowHome;
                 current?.Detach();
             };

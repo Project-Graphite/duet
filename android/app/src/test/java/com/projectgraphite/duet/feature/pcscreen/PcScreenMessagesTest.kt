@@ -85,14 +85,18 @@ class PcScreenMessagesTest {
     }
 
     @Test
-    fun onlyAPcOlderThanTwoPointSixNeverOffersPcScreen() {
-        assertFalse(pcOffersScreen("2.5.9"))
-        assertFalse(pcOffersScreen("1.9.0"))
-        assertTrue(pcOffersScreen("2.6.0"))
-        assertTrue(pcOffersScreen("2.7.1"))
-        assertTrue(pcOffersScreen("3.0.0"))
-        assertTrue(pcOffersScreen("0.0.0"))
-        assertTrue(pcOffersScreen(null))
-        assertTrue(pcOffersScreen("dev"))
+    fun aPcKnownToBeOlderThanTwoPointFiveIsTooOldForPcScreen() {
+        assertTrue(pcTooOldForScreen("2.4.9"))
+        assertTrue(pcTooOldForScreen("1.9.0"))
+    }
+
+    @Test
+    fun aPcOfTwoPointFiveOrNewerOrOfUnknownVersionIsNotTooOldForPcScreen() {
+        assertFalse(pcTooOldForScreen("2.5.0"))
+        assertFalse(pcTooOldForScreen("2.7.1"))
+        assertFalse(pcTooOldForScreen("3.0.0"))
+        assertFalse(pcTooOldForScreen("0.0.0"))
+        assertFalse(pcTooOldForScreen(null))
+        assertFalse(pcTooOldForScreen("dev"))
     }
 }

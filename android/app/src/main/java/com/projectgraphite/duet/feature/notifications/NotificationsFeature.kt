@@ -22,7 +22,6 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.Module
-import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -48,7 +47,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
 
     override val messageTypes = setOf("notificationAction", "notificationDismiss", "notificationApps")
 
-    override val module = Module("notifications", "Notifications", DuetIcons.bell)
+    override val module = Module("notifications", "Notifications")
 
     override val settings = listOf(toggle(MIRROR, "Show phone notifications on PC", Owner.Pc, true))
 

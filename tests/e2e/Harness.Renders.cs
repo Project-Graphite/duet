@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -49,11 +50,11 @@ namespace Duet.E2E
         {
             var root = Root(window);
             var scroller = (ScrollViewer)root.FindName("Scroller");
-            foreach (var page in new[] { "Messages", "Files", "Photos" })
+            foreach (var page in new[] { "Messages", "Files", "Photos", "Calls", "Notifications" })
             {
                 Navigate(window, page);
                 await Task.Yield();
-                foreach (var size in new[] { new Size(1024, 480), new Size(1024, 768), new Size(1024, 1200), new Size(2560, 1440) })
+                foreach (var size in new[] { new Size(1024, 480), new Size(1024, 768), new Size(1024, 1200), new Size(2560, 1440) }.Where(size => page != "Notifications" || size.Width >= 1040))
                 {
                     var height = size.Height;
                     ShowRail(window, size.Width);

@@ -30,7 +30,7 @@ namespace Duet
 </ItemsControl>";
 
         static readonly string Layout = ViewFrame.Xaml("Notifications", @"
-<Grid x:Name='Split' Margin='0,0,0,16'>
+<Grid x:Name='Split'>
   <Grid.ColumnDefinitions><ColumnDefinition x:Name='FeedColumn' Width='*'/><ColumnDefinition x:Name='SettingsColumn' Width='380'/></Grid.ColumnDefinitions>
   <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
   <Grid x:Name='FeedBox' Height='520' Margin='0,0,24,0'>
@@ -63,9 +63,9 @@ namespace Duet
         </ListBox.ItemTemplate>
       </ListBox>
     </DockPanel>
-    <ContentControl x:Name='FeedEmpty' Style='{DynamicResource Empty}' VerticalAlignment='Top' Padding='0,64' Visibility='Collapsed'/>
+    <ContentControl x:Name='FeedEmpty' Style='{DynamicResource Empty}' VerticalAlignment='Center' Padding='0,64' Visibility='Collapsed'/>
   </Grid>
-  <ScrollViewer x:Name='SettingsScroll' Grid.Column='1' Style='{DynamicResource Scroller}' VerticalScrollBarVisibility='Auto' Focusable='False'>
+  <ScrollViewer x:Name='SettingsScroll' Grid.Column='1' VerticalAlignment='Top' Style='{DynamicResource Scroller}' VerticalScrollBarVisibility='Auto' Focusable='False'>
     <StackPanel>
       <TextBlock Style='{DynamicResource Section}' Text='Settings' Margin='20,0,0,8'/>"
             + ViewFrame.Sheet(ViewFrame.SwitchRow("NotificationsSwitch", "Show phone notifications on PC")

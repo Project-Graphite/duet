@@ -53,9 +53,7 @@ namespace Duet
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <WrapPanel x:Name='GridSkeleton' Grid.Row='1' Visibility='Collapsed' VerticalAlignment='Top'>"
-            + string.Concat(Enumerable.Repeat("<Border Style='{DynamicResource Skeleton}' Width='140' Height='140' CornerRadius='9' Margin='0,0,6,6'/>", 12)) + @"
-    </WrapPanel>
+    <WrapPanel x:Name='GridSkeleton' Grid.Row='1' Visibility='Collapsed' VerticalAlignment='Top'/>
   </Grid>
   </Grid>
 </DockPanel>", wide: true);
@@ -115,12 +113,14 @@ namespace Duet
 
         protected override void Shown()
         {
+            preview.Watch();
             reveal = photos.Selected != null;
             photos.Viewing(true);
         }
 
         protected override void Hidden()
         {
+            preview.Unwatch();
             preview.Select(null);
             photos.Viewing(false);
         }
@@ -164,6 +164,12 @@ namespace Duet
             var width = Find<ListBox>("Grid").ActualWidth - 10;
             var columns = width < MinimumTile ? 3 : Math.Max(2, (int)((width + Gap) / (MinimumTile + Gap)));
             var size = width < MinimumTile ? MinimumTile : Math.Floor((width - Gap * (columns - 1)) / columns - Gap / columns);
+            var skeleton = Find<WrapPanel>("GridSkeleton");
+            if (skeleton.Children.Count != columns * 2 || ((Border)skeleton.Children[0]).Width != size)
+            {
+                skeleton.Children.Clear();
+                for (var index = 0; index < columns * 2; index++) skeleton.Children.Add(new Border { Style = Look("Skeleton"), Width = size, Height = size, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, Gap, Gap) });
+            }
             if (Find<ListBox>("Grid").ActualWidth > 0 && (built != photos.Revision || builtColumns != columns || builtSize != size)) Rebuild(columns, size);
             foreach (var tile in tiles.Values) tile.Selected = tile.Photo.Id == photos.Selected;
             var at = photos.Items.FindIndex(photo => photo.Id == photos.Selected);

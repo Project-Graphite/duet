@@ -45,10 +45,10 @@ namespace Duet
             AutomationProperties.SetName(methods, "Method");
             foreach (var method in new[] { Tuple.Create("Duet", "duet"), Tuple.Create("scrcpy (Wi-Fi)", "scrcpy"), Tuple.Create("scrcpy (USB)", "usb") })
             {
-                var radio = new RadioButton { Content = method.Item1, GroupName = "MethodOptions", Style = Look("SegmentItem"), Tag = method.Item2 };
+                var radio = new RadioButton { Content = method.Item1, Style = Look("SegmentItem"), Tag = method.Item2 };
                 AutomationProperties.SetName(radio, "Method: " + method.Item1);
                 ToolTipService.SetShowOnDisabled(radio, true);
-                radio.Checked += (s, e) => screen.ChooseMethod((string)((RadioButton)s).Tag);
+                radio.Click += (s, e) => screen.ChooseMethod((string)((RadioButton)s).Tag);
                 methods.Children.Add(radio);
             }
             Options("FpsOptions", "Smoothness", StreamQuality.FpsChoices, screen.Fps);

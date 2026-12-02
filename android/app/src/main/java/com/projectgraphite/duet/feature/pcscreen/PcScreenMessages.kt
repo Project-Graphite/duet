@@ -95,7 +95,7 @@ internal class PcCursorShape(val width: Int, val height: Int, val hotX: Int, val
     }
 }
 
-internal fun pcOffersScreen(pcApp: String?) = pcAppAtLeast(pcApp, 2, 6)
+internal fun pcTooOldForScreen(pcApp: String?) = !pcAppAtLeast(pcApp, 2, 5)
 
 internal fun pcScreenReason(reason: String) = when (reason) {
     "too-old" -> "Update Duet on your PC to use this."

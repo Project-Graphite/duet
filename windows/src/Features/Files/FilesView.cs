@@ -153,9 +153,17 @@ namespace Duet
             };
         }
 
-        protected override void Shown() => storage.Stale();
+        protected override void Shown()
+        {
+            preview.Watch();
+            storage.Stale();
+        }
 
-        protected override void Hidden() => preview.Select(null);
+        protected override void Hidden()
+        {
+            preview.Unwatch();
+            preview.Select(null);
+        }
 
         void Up() => _ = storage.Navigate(storage.Folder.Substring(0, Math.Max(1, storage.Folder.LastIndexOf('/'))));
 

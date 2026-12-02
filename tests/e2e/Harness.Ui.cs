@@ -82,7 +82,7 @@ namespace Duet.E2E
             var host = (FrameworkElement)root.FindName("PageHost");
             var page = CurrentPage(window);
             page.Measure(new Size(host.ActualWidth, double.PositiveInfinity));
-            var height = Math.Max(minHeight, Math.Ceiling(host.TranslatePoint(new Point(0, 0), root).Y + (page.DesiredSize.Height + 32) * Design.Zoom.ScaleY));
+            var height = Math.Max(minHeight, Math.Ceiling(host.TranslatePoint(new Point(0, 0), root).Y + (page.DesiredSize.Height + 28) * Design.Zoom.ScaleY));
             root.Measure(new Size(width, height));
             root.Arrange(new Rect(0, 0, width, height));
             var settled = 0.0;

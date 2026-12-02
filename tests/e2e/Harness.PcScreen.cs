@@ -6,6 +6,7 @@ using System.Net.Security;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Controls;
 
 namespace Duet.E2E
 {
@@ -32,6 +33,37 @@ namespace Duet.E2E
             }
         }
 
+        async Task CheckScreensSectionsIndependent(PcScreenFeature screen)
+        {
+            var window = new MainWindow(link, features);
+            var previous = screen.Fps.Value;
+            try
+            {
+                Navigate(window, "Screens");
+                await Task.Yield();
+                var composed = (ComposedPage)CurrentPage(window);
+                var groups = new[] { "FpsOptions", "SizeOptions", "QualityOptions" };
+                List<RadioButton> Radios(Page section, string name) => ((Panel)section.Resolve(name)).Children.OfType<RadioButton>().ToList();
+                int Selected(Page section, string name) => Radios(section, name).FindIndex(radio => radio.IsChecked == true);
+                var phoneSection = composed.Hosted<ScreenView>();
+                var pcSection = composed.Hosted<PcScreenView>();
+                Expect(groups.All(name => Radios(phoneSection, name).Count(radio => radio.IsChecked == true) == 1 && Radios(pcSection, name).Count(radio => radio.IsChecked == true) == 1),
+                    "the Phone screen and PC screen sections to each show one selected value for Smoothness, Sharpness and Quality");
+                var phoneBefore = groups.Select(name => Selected(phoneSection, name)).ToArray();
+                var pcBefore = Selected(pcSection, "FpsOptions");
+                var other = Radios(pcSection, "FpsOptions").First(radio => radio.IsChecked != true && radio.IsEnabled);
+                other.IsChecked = true;
+                await Task.Yield();
+                Expect(Selected(pcSection, "FpsOptions") != pcBefore && Radios(pcSection, "FpsOptions").Count(radio => radio.IsChecked == true) == 1 && groups.Select(name => Selected(phoneSection, name)).SequenceEqual(phoneBefore),
+                    "changing the PC screen Smoothness to leave the Phone screen choices unchanged");
+            }
+            finally
+            {
+                screen.Fps.Set(previous);
+                window.Close();
+            }
+        }
+
         async Task FakePcScreen()
         {
             var screen = Of<PcScreenFeature>();
@@ -49,6 +81,7 @@ namespace Duet.E2E
             Expect(enabled.Bool("enabled") && enabled.TryGetValue("monitors", out var reported) && reported is object[] monitors && monitors.Length == 1,
                 "local permission advertises the fake display");
             await RenderPages("pcscreen-idle", "Screens");
+            await CheckScreensSectionsIndependent(screen);
             fakeSession.Write(PcRequest(1));
             await CheckPcBackpressure();
             await CheckPcTeardown();

@@ -78,7 +78,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val streamTypes = setOf("audio")
     override val messageTypes = setOf("audioState")
     override val actions = setOf(STOP_AUDIO, START_AUDIO)
-    override val module = Module("audio", "Phone audio", DuetIcons.speaker)
+    override val module = Module("audio", "Phone audio")
     override val quickActions = listOf(QuickAction("audio", "Play phone audio", STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
 
     override val ongoing: Flow<Ongoing?> = state.map {

@@ -116,12 +116,11 @@ internal class PcScreenFeature(
                 else -> QuickState.Off
             }, unavailable, ::open)
         }
-        val pc = view.advertisement ?: return@combine if (pcOffersScreen(pcApp)) {
-            FeatureHome(quick = listOf(quick(link.unavailable ?: pcScreenReason("unavailable"))))
-        } else {
+        if (pcTooOldForScreen(pcApp)) {
             val reason = pcScreenReason("too-old")
-            FeatureHome(card = FeatureCard("PC screen", reason, Tone.Calm, listOf(HomeAction("Open PC screen", reason, run = ::open))), quick = listOf(quick(reason)))
+            return@combine FeatureHome(card = FeatureCard("PC screen", reason, Tone.Calm, listOf(HomeAction("Open PC screen", reason, run = ::open))), quick = listOf(quick(reason)))
         }
+        val pc = view.advertisement ?: return@combine FeatureHome(quick = listOf(quick(link.unavailable ?: pcScreenReason("unavailable"))))
         val unavailable = when {
             !pc.enabled -> pcScreenReason("disabled")
             pc.monitors.isEmpty() -> pcScreenReason("unavailable")

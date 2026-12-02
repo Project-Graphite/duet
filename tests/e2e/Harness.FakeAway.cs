@@ -294,6 +294,7 @@ namespace Duet.E2E
 
                 var early = Guid.NewGuid().ToByteArray();
                 Expect(await PrefaceReply(endpoint, fake.AwayOpening(nonce: early)) == -1, "an Away control preface to be refused while Wi-Fi is connected");
+                Expect(Of<ScreenFeature>().ChooseMethod("usb") && Of<ScreenFeature>().UsingUsb && link.Settings.ScreenUsb, "scrcpy (USB) to be chosen on the local route before going Away");
                 fake.PauseWiFi();
                 paused = true;
                 fakeSession.Dispose();
@@ -333,19 +334,15 @@ namespace Duet.E2E
                 {
                     Navigate(screenWindow, "Screens");
                     await Task.Yield();
-                    Expect(OnPage<UIElement>(screenWindow, "EmptyState").Visibility == Visibility.Collapsed && OnPage<UIElement>(screenWindow, "MainButton").Visibility == Visibility.Visible
-                        && OnPage<UIElement>(screenWindow, "MethodNote").Visibility == Visibility.Collapsed,
-                        "the Screen page to stay usable on Away with only scrcpy unavailable, and no reason line while the chosen method works");
-                    link.Settings.ScreenUsb = true;
-                    ((ComposedPage)CurrentPage(screenWindow)).Hosted<ScreenView>().Refresh();
-                    await Task.Yield();
+                    Expect(OnPage<UIElement>(screenWindow, "EmptyState").Visibility == Visibility.Collapsed && OnPage<UIElement>(screenWindow, "MainButton").Visibility == Visibility.Visible,
+                        "the Screen page to stay usable on Away with only scrcpy unavailable");
                     var awayMethods = OnPage<Panel>(screenWindow, "MethodOptions").Children.Cast<RadioButton>().ToList();
                     Expect(!Of<ScreenFeature>().UsingUsb && Of<ScreenFeature>().Choice == "duet" && awayMethods[0].IsChecked == true && awayMethods[2].IsChecked != true && !awayMethods[2].IsEnabled
                         && OnPage<TextBlock>(screenWindow, "MethodNote").Visibility == Visibility.Visible && OnPage<TextBlock>(screenWindow, "MethodNote").Text.StartsWith(LinkText.NeedsLocal)
                         && OnPage<UIElement>(screenWindow, "MainButton").Visibility == Visibility.Visible && Of<ScreenFeature>().MainAction.Label == "Show phone screen"
                         && Descendants<ScrcpyView>(CurrentPage(screenWindow)).Single().Visibility == Visibility.Collapsed,
                         "USB chosen on Away to show the stored wireless method with USB disabled, its one-line reason and a working primary button, got choice " + Of<ScreenFeature>().Choice + ", checked " + string.Join("/", awayMethods.Select(method => method.IsChecked)) + ", usb enabled " + awayMethods[2].IsEnabled + ", note " + OnPage<TextBlock>(screenWindow, "MethodNote").Visibility + " '" + OnPage<TextBlock>(screenWindow, "MethodNote").Text + "', action " + Of<ScreenFeature>().MainAction?.Label + ", usb view " + Descendants<ScrcpyView>(CurrentPage(screenWindow)).Single().Visibility);
-                    link.Settings.ScreenUsb = false;
+                    Expect(link.Settings.ScreenUsb && Settings.Load().ScreenUsb, "opening Screens on Away to keep the saved USB choice");
                 }
                 finally
                 {
@@ -375,6 +372,8 @@ namespace Duet.E2E
                 local.Write(FakePhone.Welcome);
                 await Until("Connected · Wi-Fi and the Away session closed", () => LinkText.State(link) == "Connected · Wi-Fi" && away.EndReason != null, 8);
 
+                Expect(Of<ScreenFeature>().UsingUsb && Of<ScreenFeature>().Choice == "usb" && Of<ScreenFeature>().MainAction.Label == "Show phone screen", "the saved USB choice to apply again back on the local network");
+                Of<ScreenFeature>().ChooseMethod("duet");
                 var removals = Volatile.Read(ref awayMapper.Removals);
                 Expect(link.Away.Set(false) && link.AwayListenEndpoint == null && await PrefaceReply(endpoint, fake.AwayOpening()) == -1, "Away off to close the listener");
                 await PcSent("the endpoints to be cleared with Away off", message => message.Str("t") == "awayEndpoints"

@@ -18,7 +18,6 @@ import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.Module
-import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -69,7 +68,7 @@ class CameraFeature(private val host: FeatureHost) : Feature {
 
     override val streamTypes = setOf("camera")
     override val actions = setOf(STOP_CAMERA)
-    override val module = Module("camera", "Camera", DuetIcons.camera)
+    override val module = Module("camera", "Camera")
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it == CameraState.Streaming) Ongoing({ pcName -> "Camera on $pcName" }, "Stop camera", STOP_CAMERA) else null

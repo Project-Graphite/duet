@@ -28,7 +28,6 @@ import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
-import com.projectgraphite.duet.ui.design.DuetIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +44,7 @@ class CallsFeature(private val host: FeatureHost) : Feature {
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var lastState = "idle"
 
-    override val module = Module("calls", "Calls", DuetIcons.call)
+    override val module = Module("calls", "Calls")
     override val messageTypes = setOf("contacts", "callLog", "call", "callAnswer", "callEnd")
 
     private val phoneState = object : BroadcastReceiver() {

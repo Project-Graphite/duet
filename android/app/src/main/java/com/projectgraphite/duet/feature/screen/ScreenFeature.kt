@@ -77,7 +77,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     override val streamTypes = setOf("screen")
     override val messageTypes = setOf("screenState", "wirelessDebugging")
     override val actions = setOf(STOP_SCREEN, START_SCREEN)
-    override val module = Module("screen", "Phone screen", DuetIcons.screen)
+    override val module = Module("screen", "Phone screen")
     override val quickActions = listOf(QuickAction("screen", "Show phone screen", STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
 
     override val ongoing: Flow<Ongoing?> = state.map {
