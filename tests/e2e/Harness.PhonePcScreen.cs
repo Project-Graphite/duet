@@ -46,8 +46,20 @@ namespace Duet.E2E
             await phone.WaitForAsync("the portrait display in the list", n => n.Text == "1080 × 1920 · Portrait", 10);
             await phone.WaitForAsync("the landscape display in the list", n => n.Text == "2560 × 1440", 10);
             var before = pcScreenHost.Encoded;
-            await phone.TapAsync("1080 × 1920 · Portrait");
-            await Until("the PC to stream the portrait display", () => pcScreenHost.Encoded != before && pcScreenHost.LastStart[1] > pcScreenHost.LastStart[0] && screen.State == StreamState.On, 30);
+            var firstFrame = new TaskCompletionSource<bool>();
+            pcScreenHost.FirstFrame = firstFrame.Task;
+            try
+            {
+                await phone.TapAsync("1080 × 1920 · Portrait");
+                await Until("the PC to stream the portrait display", () => pcScreenHost.Encoded != before && pcScreenHost.LastStart[1] > pcScreenHost.LastStart[0] && screen.State == StreamState.On, 30);
+                await phone.WaitForAsync("the display switch status", n => n.Text == "Switching display…", 10);
+                Expect(!(await phone.ScreenAsync()).Any(n => n.Text.StartsWith("Connecting to ")), "the switch keeps the viewer instead of showing the initial connection card");
+            }
+            finally
+            {
+                pcScreenHost.FirstFrame = null;
+                firstFrame.SetResult(true);
+            }
             await WaitForPhoneLog("a decoded frame of the portrait display", l => System.Text.RegularExpressions.Regex.Matches(l, "PC screen: first frame decoded").Count >= 2, 20);
 
             await phone.WaitForAsync("the viewer to show the picture with its handle", n => n.Text == "Open session menu", 10);
@@ -56,6 +68,11 @@ namespace Duet.E2E
             await Until("a tap on the portrait display to reach the PC", () => pcScreenHost.Sink.Presses > presses, 10);
             Expect(pcScreenHost.Sink.LastX >= 0.3 && pcScreenHost.Sink.LastX <= 0.7 && pcScreenHost.Sink.LastY >= 0.3 && pcScreenHost.Sink.LastY <= 0.7, "the tap on the portrait display to land near its middle");
 
+            var desktop = await phone.WaitForAsync("the desktop viewport", n => n.Text == "Remote desktop", 10);
+            await OpenSessionMenu();
+            await phone.TapAsync("Fill view");
+            await OpenSessionMenu();
+            await phone.TapAsync("Fit to screen");
             var bitrate = pcScreenHost.LastStart[3];
             before = pcScreenHost.Encoded;
             await OpenSessionMenu();
@@ -70,6 +87,8 @@ namespace Duet.E2E
             await Until("PC sound to start again", () => screen.AudioState == StreamState.On, 15);
             await phone.TapAsync("Keyboard");
             await phone.WaitForAsync("the key strip", n => n.Text == "Esc", 10);
+            var withKeyboard = await phone.WaitForAsync("the desktop viewport with the keyboard open", n => n.Text == "Remote desktop", 10);
+            Expect(withKeyboard.X == desktop.X && withKeyboard.Y == desktop.Y, "the keyboard leaves the desktop viewport in place");
             var events = pcScreenHost.Sink.Events;
             await phone.TapAsync("Esc");
             await Until("Esc to reach the PC", () => pcScreenHost.Sink.Events > events && pcScreenHost.Sink.LastKey == 0x1B, 10);

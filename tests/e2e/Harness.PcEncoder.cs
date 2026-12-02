@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Duet.E2E
 {
@@ -27,7 +28,8 @@ namespace Duet.E2E
         public long Frames;
         public int Result;
 
-        public EncodedCaptureSource(int width, int height, int fps, int bitrate, Func<PacketFlags, long, byte[], bool> send, Action<string> ended)
+        public EncodedCaptureSource(int width, int height, int fps, int bitrate, Func<PacketFlags, long, byte[], bool> send, Action<string> ended,
+            Task firstFrame = null)
         {
             this.send = send;
             this.ended = ended;
@@ -47,6 +49,8 @@ namespace Duet.E2E
                 }
                 try
                 {
+                    while (firstFrame != null && !firstFrame.Wait(20))
+                        if (stopping) return;
                     var frame = new byte[width * height * 3 / 2];
                     for (long index = 0; !stopping; index++)
                     {

@@ -117,9 +117,9 @@ namespace Duet.E2E
                         await PhoneHome();
                         await phone.TapAsync("Settings");
                         await phone.TapScrolledAsync("Extensions");
-                        await phone.SetToggleAsync("Show the Claude agents page", true);
+                        await phone.SetToggleAsync("Show the Agents page", true);
                         await PhoneHome();
-                        await phone.TapScrolledAsync("Claude agents");
+                        await phone.TapAsync("Agents");
                         await Until("the phone to watch", () => beacon.Watching, 10);
                         await phone.WaitForAsync("the pending tool request", node => node.Text == "echo ***", 15);
                         var page = string.Join(" | ", (await phone.ScreenAsync()).Select(node => node.Text));

@@ -247,7 +247,13 @@ internal class PcScreenFeature(
                 if (current?.id == id && !status.value.showing) finish("timeout", notifyPc = true)
             }
         })
-        status.value = status.value.copy(requested = true, line = if (recovery != null) "Reconnecting…" else "Connecting…")
+        val previous = status.value
+        status.value = previous.copy(requested = true, showing = false, cursor = null, line = when {
+            recovery != null -> "Reconnecting…"
+            previous.video == null -> "Connecting…"
+            previous.video.monitor != authorization.monitor.id -> "Switching display…"
+            else -> "Updating stream…"
+        })
         return null
     }
 
@@ -268,8 +274,10 @@ internal class PcScreenFeature(
         val previous = current ?: recovery?.viewing ?: return "connection-lost"
         if (previous.owner !== owner || !previous.authorization.samePc(authorization) ||
             peer !== authorization.peer || !surface.isValid) return "connection-lost"
-        finish(null, notifyPc = true)
-        return begin(owner, authorization, surface, limits, mode)
+        recovery?.job?.cancel()
+        recovery = null
+        detach(notifyPc = true)
+        return begin(owner, authorization, surface, limits, mode)?.also { finish(it, notifyPc = false) }
     }
 
     @Synchronized
@@ -437,7 +445,7 @@ internal class PcScreenFeature(
     }
 
     private fun finish(reason: String?, notifyPc: Boolean) {
-        if (current == null && recovery == null) return
+        if (current == null && recovery == null && !status.value.requested) return
         recovery?.job?.cancel()
         recovery = null
         detach(notifyPc)

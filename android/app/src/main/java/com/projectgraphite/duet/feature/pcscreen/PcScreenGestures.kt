@@ -14,7 +14,6 @@ internal class PcScreenViewport {
         private set
     private var fitWidth = 0f
     private var fitHeight = 0f
-    private var keyboardRestore: Triple<Float, Float, Float>? = null
     var zoom = 1f
         private set
     var left = 0f
@@ -29,14 +28,14 @@ internal class PcScreenViewport {
 
     fun resize(width: Int, height: Int, videoWidth: Int, videoHeight: Int) {
         val x = if (pictureWidth == 0f) 0.5f else (this.width / 2f - left) / pictureWidth
-        val y = if (pictureHeight == 0f) 0.5f else (visibleHeight / 2f - top) / pictureHeight
+        val y = if (pictureHeight == 0f) 0.5f else (this.height / 2f - top) / pictureHeight
         this.width = width
         this.height = height
         bottomInset = bottomInset.coerceAtMost(height)
         val fit = minOf(width.toFloat() / videoWidth, height.toFloat() / videoHeight)
         fitWidth = videoWidth * fit
         fitHeight = videoHeight * fit
-        position(width / 2f - x * pictureWidth, visibleHeight / 2f - y * pictureHeight)
+        position(width / 2f - x * pictureWidth, height / 2f - y * pictureHeight)
     }
 
     fun x(local: Float) = ((local - left) / pictureWidth).coerceIn(0f, 1f)
@@ -49,9 +48,8 @@ internal class PcScreenViewport {
     }
 
     fun frame(zoom: Float, x: Float, y: Float) {
-        keyboardRestore = null
         this.zoom = zoom.coerceIn(1f, 5f)
-        position(width / 2f - x * pictureWidth, visibleHeight / 2f - y * pictureHeight)
+        position(width / 2f - x * pictureWidth, height / 2f - y * pictureHeight)
     }
 
     fun set(zoom: Float, left: Float, top: Float) {
@@ -73,33 +71,13 @@ internal class PcScreenViewport {
             top + screenY.coerceIn(inset, visibleHeight - inset) - screenY)
     }
 
-    fun openKeyboard(inset: Int, x: Float, y: Float, margin: Float) {
-        if (keyboardRestore == null) {
-            keyboardRestore = Triple(zoom, left, top)
-            if (width > height && zoom < KEYBOARD_MIN_ZOOM) {
-                val screenX = left + x * pictureWidth
-                val screenY = top + y * pictureHeight
-                transform(screenX, screenY, screenX, screenY, KEYBOARD_MIN_ZOOM / zoom)
-            }
-        }
+    fun keyboardInset(inset: Int) {
         bottomInset = inset.coerceIn(0, height)
-        follow(x, y, margin)
-    }
-
-    fun closeKeyboard() {
-        bottomInset = 0
-        val (previousZoom, previousLeft, previousTop) = keyboardRestore ?: return
-        keyboardRestore = null
-        set(previousZoom, previousLeft, previousTop)
     }
 
     private fun position(x: Float, y: Float) {
         left = if (pictureWidth <= width) (width - pictureWidth) / 2 else x.coerceIn(width - pictureWidth, 0f)
-        top = if (pictureHeight <= visibleHeight) (visibleHeight - pictureHeight) / 2 else y.coerceIn(visibleHeight - pictureHeight, 0f)
-    }
-
-    companion object {
-        const val KEYBOARD_MIN_ZOOM = 1.25f
+        top = if (pictureHeight <= height) (height - pictureHeight) / 2 else y.coerceIn(height - pictureHeight, 0f)
     }
 }
 
@@ -260,7 +238,6 @@ internal class PcScreenGestures(
         }
         if (pair == PairGesture.Scroll && abs(span - spanStart) > slop * 2) {
             pair = PairGesture.Zoom
-            spanLast = spanStart
         }
         if (pair == PairGesture.Zoom) {
             view.transform(lastX, lastY, x, y, if (spanLast > 0f && span > 0f) span / spanLast else 1f)

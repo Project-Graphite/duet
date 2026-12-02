@@ -14,6 +14,7 @@ namespace Duet
         public const uint VideoHidden = 2;
         public const uint AudioMuted = 1;
         public const uint AudioCaptureAac = 1;
+        public const uint AudioCaptureMuteLocal = 4;
         public const uint AudioCaptureSynthetic = 2;
 
         public const int VideoPointerDown = 1;

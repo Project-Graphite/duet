@@ -69,6 +69,8 @@ import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.files.FilesFeature
 import com.projectgraphite.duet.feature.info.PC_PAGE
+import com.projectgraphite.duet.feature.updates.CHANGELOG
+import com.projectgraphite.duet.feature.updates.ChangelogScreen
 import com.projectgraphite.duet.ui.design.Appear
 import com.projectgraphite.duet.ui.design.AxisTransition
 import com.projectgraphite.duet.ui.design.ButtonStyle
@@ -150,7 +152,7 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                                 fromTab >= 0 && toTab >= 0 -> toTab > fromTab
                                 toTab >= 0 -> false
                                 fromTab >= 0 -> true
-                                else -> to.startsWith(TEXT)
+                                else -> to.startsWith(TEXT) || to == CHANGELOG || to.startsWith("$CHANGELOG/")
                             }
                         },
                     ) { shown ->
@@ -160,6 +162,8 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                             shown == PC_PAGE -> tabState.SaveableStateProvider(shown) { PcTab(link) }
                             shown == FilesFeature.FILES -> tabState.SaveableStateProvider(shown) { FilesScreen(link, resumeCount) }
                             shown == ABOUT -> AboutScreen(open, back)
+                            shown == CHANGELOG -> tabState.SaveableStateProvider(shown) { ChangelogScreen(null, open, back) }
+                            shown.startsWith("$CHANGELOG/") -> ChangelogScreen(shown.removePrefix("$CHANGELOG/"), open, back)
                             shown == PERMISSIONS -> PermissionsScreen(link, resumeCount, back)
                             shown == HANDS_FREE -> HandsFreeScreen(link, back)
                             shown == DISCLOSURE -> DisclosureScreen(link, back)

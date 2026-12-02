@@ -273,6 +273,94 @@ namespace Duet.E2E
 
         Task<Dictionary<string, object>> BeaconResult(int request) => PcSent("beaconResult " + request, message => message.Str("t") == "beaconResult" && message.Int("request") == request);
 
+        static Dictionary<string, object> MixedBeaconState()
+        {
+            var state = BeaconState(true);
+            state["sessions"] = ((object[])state["sessions"]).Concat(new object[]
+            {
+                new Dictionary<string, object> { ["session_id"] = "codex:current", ["provider"] = "codex", ["state"] = "working", ["display_title"] = "Review queue", ["model"] = "GPT-5", ["tasks_created"] = 3, ["tasks_completed"] = 1 },
+                new Dictionary<string, object> { ["session_id"] = "agent:cursor:past", ["provider"] = "external", ["state"] = "ended", ["display_title"] = "Draft update" },
+                new Dictionary<string, object> { ["session_id"] = "copilot:hidden", ["provider"] = "copilot", ["state"] = "done", ["display_title"] = "Hidden job", ["dismissed"] = true }
+            }).ToArray();
+            return state;
+        }
+
+        static Dictionary<string, object> PhoneBeaconState()
+        {
+            var state = MixedBeaconState();
+            var pending = (object[])state["pending"];
+            var question = List((Dictionary<string, object>)((Dictionary<string, object>)pending[1])["tool_input"], "questions").Single();
+            question["question"] = "Proceed with `build`?";
+            List(question, "options")[0]["label"] = "**Yes**";
+            state["pending"] = pending.Concat(new object[]
+            {
+                new Dictionary<string, object> { ["id"] = 5, ["session_id"] = "s1", ["kind"] = "plan", ["plan"] = "# Deployment plan\n\n- **Build** the app\n- Review `output.log`" }
+            }).ToArray();
+            return state;
+        }
+
+        async Task SnapshotAgents(string name)
+        {
+            if (renders == null) return;
+            const string devicePath = "/data/local/tmp/duet-agents.png";
+            Directory.CreateDirectory(renders);
+            var path = Path.Combine(renders, name + ".png");
+            try
+            {
+                await phone.ShellAsync("screencap -p " + devicePath);
+                await phone.RunAsync("pull " + devicePath + " \"" + path + "\"");
+                Expect(File.Exists(path), "the Android Agents render to be saved");
+            }
+            finally
+            {
+                await phone.ShellAsync("rm " + devicePath);
+            }
+        }
+
+        async Task PhoneBeacon()
+        {
+            var beacon = Of<BeaconFeature>();
+            using (var server = new BeaconServer(Environment.GetEnvironmentVariable("BEACON_HOME")))
+            {
+                server.Publish(PhoneBeaconState());
+                beacon.SetEnabled(true);
+                try
+                {
+                    await PhoneHome();
+                    await phone.TapAsync("Settings");
+                    await phone.TapScrolledAsync("Extensions");
+                    await phone.SetToggleAsync("Show the Agents page", true);
+                    await PhoneHome();
+                    await phone.TapAsync("Agents");
+                    await phone.WaitForAsync("the request group", node => node.Text == "Needs you", 15);
+                    await phone.WaitForAsync("the formatted question", node => node.Text == "Proceed with build?", 10);
+                    await phone.TapScrolledAsync("Yes");
+                    await phone.TapScrolledAsync("Send answer");
+                    await Until("the original formatted answer reaching Beacon", () => server.Requests.Any(request =>
+                        request.Str("op") == "decide" && Json.Write(request).Contains("\"Proceed with `build`?\":\"**Yes**\"")), 10);
+                    await SnapshotAgents("agents-list");
+                    await phone.TapScrolledAsync("Read the whole plan");
+                    await phone.WaitForAsync("the rendered plan heading and list", node => node.Text.Contains("Deployment plan") &&
+                        node.Text.Contains("• Build the app") && node.Text.Contains("• Review output.log") && !node.Text.Contains("`"), 10);
+                    await SnapshotAgents("agents-plan");
+                    await phone.ShellAsync("input keyevent KEYCODE_BACK");
+                    await phone.TapScrolledAsync("Review queue");
+                    await phone.WaitForAsync("Codex session metadata", node => node.Text.Contains("Codex") && node.Text.Contains("GPT-5"), 15);
+                    await phone.WaitForAsync("the detail from the Windows bridge", node => node.Text == "Run tests", 15);
+                    var tasks = await phone.WaitForAsync("the task section", node => node.Text == "Tasks" || node.Text.StartsWith("Tasks "), 10);
+                    await phone.ShellAsync("input tap " + tasks.X + " " + tasks.Y);
+                    await phone.WaitForAsync("an open task", node => node.Text.Contains("Check the build"), 10);
+                    await SnapshotAgents("agents-detail");
+                    Expect(!(await phone.ScreenAsync()).Any(node => node.Text == "Send" || node.Text.StartsWith("Reply to ")), "an observer-only session has no composer");
+                    Expect(server.Requests.Any(request => request.Str("op") == "detail" && request.Str("session_id") == "codex:current"), "the provider-prefixed ID to reach Beacon intact");
+                }
+                finally
+                {
+                    beacon.SetEnabled(false);
+                }
+            }
+        }
+
         async Task FakeBeacon()
         {
             var beacon = Of<BeaconFeature>();
@@ -306,6 +394,7 @@ namespace Duet.E2E
                 var detail = await BeaconResult(10);
                 var step = List(detail, "steps").Single();
                 Expect(detail.Bool("ok") && detail.Str("lastMessage") == "Done" && step.Str("label") == "Run tests" && step.Long("durationMs") == 1200, "the detail reduced to last message and steps, got " + Json.Write(detail));
+                Expect(List(detail, "tasks").Count == 3 && List(detail, "tasks")[0].Bool("done"), "Beacon's task list and completion state to reach the phone");
                 fakeSession.Write(Json.Message("beaconAck", "sessionId", "s1"));
                 await Until("five requests at the pipe", () => server.Requests.Count == 5, 5);
                 var requests = server.Requests.ToList();
@@ -333,6 +422,13 @@ namespace Duet.E2E
 
                 server.Publish(BeaconState(false));
                 await PcSent("beacon with nothing pending", message => message.Str("t") == "beacon" && message.Bool("available") && List(message, "pending").Count == 0);
+
+                server.Publish(MixedBeaconState());
+                var mixed = await PcSent("multi-provider Beacon snapshot", message => message.Str("t") == "beacon" && List(message, "sessions").Count == 3);
+                var codex = List(mixed, "sessions").Single(item => item.Str("id") == "codex:current");
+                Expect(codex.Str("provider") == "codex" && codex.Str("model") == "GPT-5" && codex.Int("tasksCreated") == 3 && !codex.Bool("canPrompt"), "Codex activity and task counts without remote prompting");
+                fakeSession.Write(Json.Message("beaconPrompt", "request", 18, "sessionId", "codex:current", "text", "e2e prompt words"));
+                Expect((await BeaconResult(18)).Str("error") == "prompt-unavailable" && server.Requests.Count == 5, "an unsupported provider prompt to be refused by Duet");
 
                 var window = new MainWindow(link, features);
                 try

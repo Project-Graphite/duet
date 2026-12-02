@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class Outcome(val busy: Boolean, val done: String? = null, val error: String? = null)
 
-class SessionDetail(val lastMessage: String, val steps: List<AgentStep>)
+class SessionDetail(val lastMessage: String, val steps: List<AgentStep>, val tasks: List<AgentTask>)
 
 class BeaconFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
@@ -57,7 +57,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     @Volatile private var watching = false
     @Volatile private var notified = emptySet<String>()
     @Volatile private var openSession: String? = null
-    @Volatile private var detailAsked = false
+    private val detailRequests = ConcurrentHashMap.newKeySet<String>()
 
     private val _view = MutableStateFlow(NO_BEACON)
     val view: StateFlow<BeaconView> = _view.asStateFlow()
@@ -90,6 +90,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
 
     override fun disconnected() {
         _view.value = NO_BEACON
+        _details.value = emptyMap()
         waiting.keys.toList().forEach { number -> waiting.remove(number)?.invoke(BeaconResult(number, false, "offline", null, null)) }
         clearNotifications()
     }
@@ -98,10 +99,12 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         when (type) {
             "beacon" -> parseBeacon(body).let { beacon ->
                 _view.value = beacon
+                val sessions = beacon.sessions.map { it.id }.toSet()
+                _details.update { details -> details.filterKeys { it in sessions } }
                 val pending = beacon.pending.map { it.id }.toSet()
                 _outcomes.update { outcomes -> outcomes.filterKeys { it.startsWith(PROMPT) || it in pending } }
                 if (notify.state.value) notifyPending(beacon) else clearNotifications()
-                openSession?.let(::askDetail)
+                openSession?.takeIf { it in sessions }?.let(::askDetail)
             }
             "beaconResult" -> parseResult(body).let { result -> result.request?.let(waiting::remove)?.invoke(result) }
         }
@@ -118,14 +121,14 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         FeatureHome(
             extension = if (beacon.offered) {
                 Extension(
-                    "Claude agents (Beacon)",
-                    "This phone can read what the agents on your PC are doing, approve their requests and send them prompts. That is as powerful as sitting at your PC.",
-                    listOf(LocalToggle("Show the Claude agents page", showPage), LocalToggle("Notify me when an agent needs me", notify)),
+                    "Agents (Beacon)",
+                    "See agent activity and respond to requests or send prompts where Beacon supports it.",
+                    listOf(LocalToggle("Show the Agents page", showPage), LocalToggle("Notify me when an agent needs me", notify)),
                 )
             } else {
                 null
             },
-            widgets = if (beacon.offered && page) listOf(DashWidget("agents", "Claude agents") { AgentsWidget(this, it) }) else emptyList(),
+            widgets = if (beacon.offered && page) listOf(DashWidget("agents", "Agents") { AgentsWidget(this, it) }) else emptyList(),
             pages = if (beacon.offered && page) {
                 listOf(Page(PAGE, "Agents", entry(beacon), DuetIcons.sparkle, badge = beacon.pending.size, screen = { AgentsScreen(this, it) }) { pageOpen.value = it })
             } else {
@@ -178,8 +181,9 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     private fun entry(beacon: BeaconView) = when {
         !beacon.available -> "Not running"
         beacon.pending.isNotEmpty() -> "${beacon.pending.size} need you"
-        beacon.sessions.isEmpty() -> "No agents"
-        else -> "${beacon.sessions.size} sessions"
+        beacon.visibleSessions.isEmpty() -> "No agents"
+        beacon.visibleSessions.size == 1 -> "1 session"
+        else -> "${beacon.visibleSessions.size} sessions"
     }
 
     private fun act(id: String, done: String, fields: JsonObjectBuilder.() -> Unit) {
@@ -193,11 +197,12 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun askDetail(sessionId: String) {
-        if (detailAsked) return
-        detailAsked = true
+        if (!detailRequests.add(sessionId)) return
         call("beaconDetail", { result ->
-            detailAsked = false
-            if (result.ok) _details.update { it + (sessionId to SessionDetail(result.lastMessage.orEmpty(), result.steps.orEmpty())) }
+            detailRequests.remove(sessionId)
+            if (result.ok && view.value.sessions.any { it.id == sessionId }) {
+                _details.update { it + (sessionId to SessionDetail(result.lastMessage.orEmpty(), result.steps.orEmpty(), result.tasks)) }
+            }
         }) { put("sessionId", DuetJson.parseToJsonElement(sessionId)) }
     }
 

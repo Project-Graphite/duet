@@ -669,6 +669,7 @@ struct DuetDesktopCapture {
         auto checkedAt = origin;
         auto lastFrame = origin - 1s;
         auto lastOutput = origin;
+        bool triedEarlyGraphics = false;
         std::vector<EncodedPacket> packets;
         while (!stopping) {
             const auto now = Clock::now();
@@ -728,6 +729,14 @@ struct DuetDesktopCapture {
                 lastOutput = now;
             }
             packets.clear();
+            if (!triedEarlyGraphics && !source->UsesGraphicsCapture() && !source->HasImage() && now - lastOpened >= 650ms && Interactive()) {
+                triedEarlyGraphics = true;
+                auto previousSource = std::move(source);
+                auto previousEncoder = std::move(encoder);
+                if (SUCCEEDED(open(true))) continue;
+                source = std::move(previousSource);
+                encoder = std::move(previousEncoder);
+            }
             if (now - (std::max)(lastOutput, lastOpened) > 5s) {
                 if (!source->UsesGraphicsCapture() && !source->HasImage() && Interactive()) {
                     RETURN_IF_FAILED(open(true));

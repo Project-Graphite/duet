@@ -77,7 +77,7 @@ namespace Duet.E2E
                     }
                     Requests.Enqueue(request);
                     await writer.WriteLineAsync(request.Str("op") == "queue_prompt" ? "{\"ok\":true,\"prompt_path\":\"at_turn_end\"}"
-                        : request.Str("op") == "detail" ? "{\"ok\":true,\"detail\":{\"session_id\":\"s1\",\"timeline\":[],\"last_message\":\"Done\",\"steps\":[{\"id\":\"1\",\"t_ms\":1,\"kind\":\"tool\",\"label\":\"Run tests\",\"status\":\"ok\",\"duration_ms\":1200}],\"tasks\":[]}}"
+                        : request.Str("op") == "detail" ? "{\"ok\":true,\"detail\":{\"session_id\":\"s1\",\"timeline\":[],\"last_message\":\"Done\",\"steps\":[{\"id\":\"1\",\"t_ms\":1,\"kind\":\"tool\",\"label\":\"Run tests\",\"status\":\"ok\",\"duration_ms\":1200}],\"tasks\":[{\"id\":\"1\",\"subject\":\"Review the queue\",\"done\":true},{\"id\":\"2\",\"subject\":\"Check the build\",\"done\":false},{\"id\":\"3\",\"subject\":\"Write the summary\",\"done\":false}]}}"
                         : "{\"ok\":true}");
                 }
                 catch (Exception error) when (error is IOException || error is ObjectDisposedException)

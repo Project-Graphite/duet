@@ -59,7 +59,6 @@ class PcScreenActivity : ComponentActivity() {
     private val modifiers = PcModifiers()
     private var modifierStates by mutableStateOf(modifiers.states)
     private var menu by mutableStateOf(false)
-    private var framing by mutableStateOf(PcFramingInfo())
     private var touches by mutableIntStateOf(0)
     private var reducedMotion by mutableStateOf(false)
     private var imeVisible = false
@@ -381,15 +380,15 @@ class PcScreenActivity : ComponentActivity() {
                 factory = { context ->
                     PcScreenSurface(context, ::surfaceChanged,
                         PcGestureSink { action, button, x, y, dx, dy -> screen.gesture(this@PcScreenActivity, action, button, x, y, dx, dy) },
-                        ::keyboard, ::text, { key(it) }, ::physical, { framing = it }).also { viewer = it }
+                        ::keyboard, ::text, { key(it) }, ::physical).also { viewer = it }
                 },
                 modifier = Modifier.fillMaxSize(),
                 update = {
-                    it.display(state.video, state.showing, state.reconnecting, selectedMode, state.cursor)
+                    it.display(state.video, state.showing, selectedMode, state.cursor)
                     it.keyboardInset(if (state.showing && keyboardVisible) imeBottom + stripHeight else 0)
                 },
             )
-            if (!state.showing) {
+            if (!state.showing && state.video == null) {
                 pcPreSessionCard(
                     screen.pcName ?: "your PC", authorizing, state.requested, state.reconnecting,
                     state.advertisement?.enabled, state.monitors.isNotEmpty(), localStatus ?: state.line,
@@ -397,7 +396,7 @@ class PcScreenActivity : ComponentActivity() {
                     PcPreSessionPanel(card, state.monitors, selected, ::cancelStart, { finish() }, ::authenticate)
                 }
             }
-            PcReconnecting(state.reconnecting && !state.showing) { finish() }
+            PcStreamTransition(!state.showing && (state.reconnecting || state.video != null), state.line, state.reconnecting) { finish() }
             PcGestureHint(hint?.takeIf { state.showing && !menu && !keyboardVisible }?.let(::pcHintText)) { hint = null }
             if (state.showing && keyboardVisible) {
                 PcKeyStrip(modifierStates, state.elevated, ::stripKey, { screen.sas(this@PcScreenActivity) }, { viewer?.hideKeyboard() }, Modifier.align(Alignment.BottomCenter).imePadding())
@@ -405,7 +404,7 @@ class PcScreenActivity : ComponentActivity() {
             PcDrawerHandle(state.showing && !menu && !keyboardVisible, touches) { menu = true }
             PcSessionDrawer(
                 state.requested && menu,
-                PcDrawerData(state, screen.pcName, state.away, selectedMode, selected, framing, screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
+                PcDrawerData(state, screen.pcName, state.away, selectedMode, selected, viewer?.framing ?: PcFramingInfo(), screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
                 PcDrawerActions(
                     close = { menu = false },
                     setMode = { option ->

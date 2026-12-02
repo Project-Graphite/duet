@@ -31,12 +31,14 @@ if (-not (Test-Path $scrcpyZip) -or (Get-FileHash $scrcpyZip -Algorithm SHA256).
 . (Join-Path $PSScriptRoot "compiler.ps1")
 
 $icon = Join-Path $PSScriptRoot "assets\app.ico"
+$repository = Split-Path $PSScriptRoot
 $out = Join-Path $PSScriptRoot "bin"
 Get-Process adb -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $out "engine\adb.exe") } | ForEach-Object { $_.Kill(); $_.WaitForExit(5000) | Out-Null }
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out | Out-Null
 & $csc -nologo -noconfig -nostdlib -langversion:latest -optimize+ -platform:x64 -target:winexe -warnaserror `
     "-win32icon:$icon" "-win32manifest:$(Join-Path $PSScriptRoot 'assets\app.manifest')" "-resource:$icon,app.ico" "-out:$(Join-Path $out 'Duet.exe')" `
+    "-resource:$(Join-Path $repository 'CHANGELOG.md'),CHANGELOG.md" `
     @references (Get-ChildItem (Join-Path $PSScriptRoot "src") -Filter *.cs -Recurse | ForEach-Object FullName) $stamp
 if ($LASTEXITCODE) { throw "Build failed." }
 
@@ -54,7 +56,6 @@ New-Item -ItemType Directory -Force (Join-Path $out "camera") | Out-Null
 Copy-Item (Join-Path $native "DuetCamera.dll") (Join-Path $out "camera")
 $legal = Join-Path $out "legal"
 New-Item -ItemType Directory -Force $legal | Out-Null
-$repository = Split-Path $PSScriptRoot
 "LICENSE", "NOTICE", "PRIVACY.md", "TERMS.md" | ForEach-Object { Copy-Item (Join-Path $repository $_) $legal }
 Copy-Item (Join-Path $repository "legal\*") $legal
 Write-Output "Built $out (Duet.exe $Version, DuetMedia.dll, DuetService.exe, DuetDesktopHost.exe, camera\DuetCamera.dll and scrcpy $scrcpyVersion in engine)"

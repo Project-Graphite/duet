@@ -217,6 +217,17 @@ class PcScreenGesturesTest {
     }
 
     @Test
+    fun changingFromScrollToPinchUsesTheLatestFingerSpacing() {
+        gesture.down(40f, 50f)
+        gesture.addFinger(2, 40f, 50f, 20f, 10)
+        gesture.move(46f, 50f, 24f, 26)
+        assertEquals(1f, viewport.zoom, 0f)
+        gesture.move(46f, 50f, 29f, 42)
+        gesture.move(46f, 50f, 31f, 58)
+        assertEquals(31f / 29f, viewport.zoom, 0.0001f)
+    }
+
+    @Test
     fun fingersLandingWithDriftStillTap() {
         gesture.down(50f, 50f)
         gesture.move(60f, 50f, 0f, 16)

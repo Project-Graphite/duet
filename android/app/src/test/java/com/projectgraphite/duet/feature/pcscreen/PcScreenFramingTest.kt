@@ -2,7 +2,6 @@ package com.projectgraphite.duet.feature.pcscreen
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PcScreenFramingTest {
@@ -91,28 +90,30 @@ class PcScreenFramingTest {
     }
 
     @Test
-    fun openKeyboardNeverResizesThePictureAndKeepsTheCursorAboveTheStrip() {
+    fun openingTheKeyboardKeepsLandscapeGeometryInPlace() {
         val view = viewport(2400, 1080, 2560, 1440)
         val fitWidth = view.fitPictureWidth
-        view.openKeyboard(500, 0.5f, 0.95f, 24f)
+        val position = view.left to view.top
+        view.keyboardInset(500)
         assertEquals(fitWidth, view.fitPictureWidth, 0f)
         assertEquals(2400, view.width)
         assertEquals(1080, view.height)
         assertEquals(580, view.visibleHeight)
-        assertEquals(PcScreenViewport.KEYBOARD_MIN_ZOOM, view.zoom, 0.0001f)
-        assertEquals(580f - 24f, view.top + 0.95f * view.pictureHeight, 0.5f)
-        assertTrue(view.pictureWidth >= view.width)
+        assertEquals(1f, view.zoom, 0f)
+        assertEquals(position, view.left to view.top)
     }
 
     @Test
-    fun portraitPhoneKeepsItsZoomWhenTheKeyboardOpensAndRestoresTheViewWhenItCloses() {
+    fun portraitPhoneKeepsItsFramingWhileTheKeyboardAnimates() {
         val view = viewport(1080, 2400, 1920, 1080)
         view.frame(2.2f, 0.7f, 0.5f)
         val (zoom, left, top) = Triple(view.zoom, view.left, view.top)
-        view.openKeyboard(1200, 0.7f, 0.9f, 24f)
+        view.keyboardInset(1200)
         assertEquals(zoom, view.zoom, 0f)
         assertEquals(1200, view.bottomInset)
-        view.closeKeyboard()
+        assertEquals(left, view.left, 0.01f)
+        assertEquals(top, view.top, 0.01f)
+        view.keyboardInset(0)
         assertEquals(0, view.bottomInset)
         assertEquals(zoom, view.zoom, 0f)
         assertEquals(left, view.left, 0.01f)
@@ -120,32 +121,33 @@ class PcScreenFramingTest {
     }
 
     @Test
-    fun landscapeZoomIsRestoredAfterTheKeyboardBump() {
+    fun keyboardInsetDoesNotChangeTheFitCenter() {
         val view = viewport(2400, 1080, 2560, 1440)
-        view.openKeyboard(500, 0.5f, 0.5f, 24f)
-        view.closeKeyboard()
+        view.keyboardInset(500)
+        view.frame(1f, 0.5f, 0.5f)
         assertEquals(1f, view.zoom, 0f)
         assertEquals(0f, view.top, 0.01f)
     }
 
     @Test
-    fun aLandscapeSessionAlreadyZoomedPastTheMinimumIsNotBumped() {
+    fun closingTheKeyboardPreservesAUserZoom() {
         val view = viewport(2400, 1080, 2560, 1440)
+        view.keyboardInset(500)
         view.frame(2f, 0.5f, 0.5f)
-        view.openKeyboard(500, 0.5f, 0.5f, 24f)
+        view.keyboardInset(0)
         assertEquals(2f, view.zoom, 0f)
     }
 
     @Test
-    fun reframingWhileTheKeyboardIsOpenDropsTheSavedViewOfTheOtherOrientation() {
+    fun closingTheKeyboardKeepsFramingAfterRotation() {
         val view = viewport(1080, 2400, 1080, 1920)
-        view.openKeyboard(1200, 0.5f, 0.5f, 24f)
+        view.keyboardInset(1200)
         view.resize(2400, 1080, 1080, 1920)
         val framed = pcDefaultZoom(2400f, 1080f, view.fitPictureWidth, view.fitPictureHeight)
         view.frame(framed, 0.5f, 0.5f)
         val left = view.left
         val top = view.top
-        view.closeKeyboard()
+        view.keyboardInset(0)
         assertEquals(framed, view.zoom, 0f)
         assertEquals(left, view.left, 0.01f)
         assertEquals(top, view.top, 0.01f)

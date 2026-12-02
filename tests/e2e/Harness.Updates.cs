@@ -4,11 +4,48 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using System.Windows.Controls;
+using System.Windows.Documents;
 
 namespace Duet.E2E
 {
     sealed partial class Harness
     {
+        Task UiChangelog()
+        {
+            var window = new MainWindow(link, features);
+            try
+            {
+                OpenAbout(window);
+                var changelog = OnPage<Expander>(window, "ChangelogDisclosure");
+                Expect(changelog != null, "Changelog under About and updates");
+                changelog.IsExpanded = true;
+                var releases = ((StackPanel)changelog.Content).Children.OfType<Expander>().ToList();
+                Expect(releases.Count >= 20 && releases.Last().Header.Equals("Duet 1.0.0"), "the complete release history");
+                var release = releases.Single(entry => entry.Header.Equals("Duet 2.8.1"));
+                release.IsExpanded = true;
+                var notes = string.Concat(((TextBlock)release.Content).Inlines.OfType<Run>().Select(run => run.Text));
+                Expect(notes.Contains("• Automatic phone audio") && notes.Contains("Keep the phone display dark") && !notes.Contains("**"), "readable release notes, got " + notes);
+                return Task.CompletedTask;
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        async Task PhoneChangelog()
+        {
+            await PhoneHome();
+            await phone.TapAsync("Settings");
+            await phone.TapScrolledAsync("About Duet", restore: false, maxY: 2200);
+            await phone.TapScrolledAsync("Changelog");
+            await phone.TapScrolledAsync("Duet 1.0.0", restore: false, maxY: 2200);
+            await phone.WaitForAsync("the first release notes", node => node.Text.StartsWith("• First release:"), 10);
+            await phone.ShellAsync("input keyevent KEYCODE_BACK");
+            await phone.WaitForAsync("the changelog at the previous scroll position", node => node.Text == "Duet 1.0.0", 10);
+        }
+
         static Dictionary<string, object> Asset(string name, string url, byte[] bytes, string digest = null, long? size = null) => new Dictionary<string, object>
         {
             ["name"] = name,

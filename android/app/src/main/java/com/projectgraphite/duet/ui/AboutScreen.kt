@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.updates.CHANGELOG
 import com.projectgraphite.duet.feature.updates.UpdateCard
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 
@@ -31,6 +32,7 @@ fun AboutScreen(open: (String) -> Unit, back: () -> Unit) {
             Text("Project Graphite", style = TypeScale.small, color = Duet.colors.textMuted)
         }
         UpdateCard(remember { context.feature<UpdatesFeature>() })
+        CardRows(listOf { NavRow("Changelog", null) { open(CHANGELOG) } })
         CardRows(LEGAL_TEXTS.filter { (file, _) -> file in bundled }.map { (file, title) -> { NavRow(title, null) { open(TEXT + file) } } })
     }
 }

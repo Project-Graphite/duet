@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.os.Build
 import android.util.Log
 import android.view.Surface
 import com.projectgraphite.duet.core.LOG_TAG
@@ -63,6 +64,7 @@ internal class VideoDecoder(
     private val rendered: () -> Unit,
 ) : AvcSink, Closeable {
     private var codec: MediaCodec? = null
+    private var hasOutput = false
     private val info = MediaCodec.BufferInfo()
 
     override fun configure(sps: ByteArray, pps: ByteArray) {
@@ -74,9 +76,14 @@ internal class VideoDecoder(
         }
         val decoder = MediaCodec.createByCodecName(name)
         try {
+            if (Build.VERSION.SDK_INT >= 30 && decoder.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                    .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
+                format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+            }
             decoder.configure(format, surface, null, 0)
             decoder.start()
             codec = decoder
+            hasOutput = false
             Log.i(LOG_TAG, "Video decoder configured: $name ${width}x$height")
         } catch (failed: RuntimeException) {
             decoder.release()
@@ -93,7 +100,7 @@ internal class VideoDecoder(
         if (payload.size > buffer.remaining()) throw IOException("AVC packet will not fit into the decoder")
         buffer.put(payload)
         decoder.queueInputBuffer(index, 0, payload.size, pts, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-        drain(decoder, 5_000)
+        drain(decoder, if (key && !hasOutput) 40_000 else 5_000)
         return true
     }
 
@@ -101,6 +108,7 @@ internal class VideoDecoder(
         var index = decoder.dequeueOutputBuffer(info, timeout)
         while (index >= 0 || index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || index == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
             if (index >= 0) {
+                hasOutput = true
                 val renderNs = syncPacer?.renderTimeNs(info.presentationTimeUs)
                 if (renderNs == null) decoder.releaseOutputBuffer(index, true) else decoder.releaseOutputBuffer(index, renderNs)
                 rendered()

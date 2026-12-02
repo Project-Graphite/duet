@@ -9,9 +9,12 @@ val appVersionCode = appVersionName.split(".").map { it.toInt() }.let { (major, 
 val keystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 val repository: File = rootDir.parentFile
 
-abstract class CopyLegal : DefaultTask() {
+abstract class CopyBundledText : DefaultTask() {
     @get:InputFiles
-    abstract val texts: ConfigurableFileCollection
+    abstract val legal: ConfigurableFileCollection
+
+    @get:InputFile
+    abstract val changelog: RegularFileProperty
 
     @get:OutputDirectory
     abstract val output: DirectoryProperty
@@ -21,12 +24,14 @@ abstract class CopyLegal : DefaultTask() {
         val folder = output.get().asFile.resolve("legal")
         folder.deleteRecursively()
         folder.mkdirs()
-        texts.files.forEach { it.copyTo(folder.resolve(it.name)) }
+        legal.files.forEach { it.copyTo(folder.resolve(it.name)) }
+        changelog.get().asFile.copyTo(output.get().asFile.resolve(changelog.get().asFile.name), overwrite = true)
     }
 }
 
-val copyLegal = tasks.register<CopyLegal>("copyLegal") {
-    texts.from(listOf("LICENSE", "NOTICE", "PRIVACY.md", "TERMS.md", "legal/Apache-2.0.txt").map(repository::resolve))
+val copyBundledText = tasks.register<CopyBundledText>("copyBundledText") {
+    legal.from(listOf("LICENSE", "NOTICE", "PRIVACY.md", "TERMS.md", "legal/Apache-2.0.txt").map(repository::resolve))
+    changelog.set(repository.resolve("CHANGELOG.md"))
 }
 
 android {
@@ -75,7 +80,7 @@ android {
 }
 
 androidComponents {
-    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyLegal, CopyLegal::output) }
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyBundledText, CopyBundledText::output) }
 }
 
 dependencies {

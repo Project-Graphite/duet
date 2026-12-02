@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.animation.ValueAnimator
 import android.graphics.SurfaceTexture
 import android.os.SystemClock
@@ -16,6 +17,7 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
@@ -32,11 +34,11 @@ internal class PcScreenSurface(
     private val text: (String) -> Unit,
     private val key: (String) -> Unit,
     private val physical: (KeyEvent) -> Boolean,
-    private val framing: (PcFramingInfo) -> Unit,
 ) : FrameLayout(context), PcGestureOutput {
     private val video = TextureView(context)
     private val cover = View(context)
     private val transform = Matrix()
+    private val drawn = RectF()
     private val density = resources.displayMetrics.density
     private val configuration = ViewConfiguration.get(context)
     private val viewport = PcScreenViewport()
@@ -51,10 +53,9 @@ internal class PcScreenSurface(
     private var flingAt = 0L
     private var flingX = 0
     private var flingY = 0
-    private var framePending = false
-    private var keyboardInset = 0
-    private var info = PcFramingInfo()
+    private var automaticFraming = true
     private var animator: ValueAnimator? = null
+    val framing get() = PcFramingInfo(viewport.zoom, pcFillZoom(width.toFloat(), height.toFloat(), viewport.fitPictureWidth, viewport.fitPictureHeight))
     private val overlay = object : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val arrow = Path().apply {
@@ -98,6 +99,7 @@ internal class PcScreenSurface(
 
     init {
         isFocusableInTouchMode = true
+        contentDescription = "Remote desktop"
         setBackgroundColor(Color.BLACK)
         video.setOpaque(false)
         addView(video, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -119,35 +121,32 @@ internal class PcScreenSurface(
         }
     }
 
-    fun display(format: PcScreenOpen?, showing: Boolean, reconnecting: Boolean, mode: PcInputMode, shape: PcCursorShape?) {
+    fun display(format: PcScreenOpen?, showing: Boolean, mode: PcInputMode, shape: PcCursorShape?) {
         if (this.showing && !showing) stopGesture()
         if (touch.mode != mode) stopGesture()
         this.showing = showing
         if (this.format != format) {
-            if (this.format?.monitor != format?.monitor) framePending = true
+            val previous = this.format
             this.format = format
-            resizeViewport()
+            if (previous?.monitor != format?.monitor) automaticFraming = true
+            if (previous?.monitor != format?.monitor || previous?.width != format?.width || previous?.height != format?.height) resizeViewport()
         }
         if (this.shape !== shape) {
             this.shape = shape
             cursor = shape?.let { Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888) }
         }
         touch.mode(mode)
-        cover.visibility = if (showing || reconnecting) GONE else VISIBLE
+        cover.visibility = if (format != null) GONE else VISIBLE
         overlay.invalidate()
     }
 
-    fun frame(zoom: Float) = animate { viewport.frame(zoom, touch.cursorX, touch.cursorY) }
+    fun frame(zoom: Float) {
+        automaticFraming = false
+        animate { viewport.frame(zoom, viewport.x(width / 2f), viewport.y(height / 2f)) }
+    }
 
     fun keyboardInset(inset: Int) {
-        if (inset == keyboardInset) return
-        val previous = keyboardInset
-        keyboardInset = inset
-        if (inset > 0) {
-            stopGesture()
-            viewport.openKeyboard(inset, touch.cursorX, touch.cursorY, 24 * density)
-            redraw()
-        } else if (previous > 0) animate { viewport.closeKeyboard() }
+        viewport.keyboardInset(inset)
     }
 
     private fun animate(change: () -> Unit) {
@@ -156,9 +155,14 @@ internal class PcScreenSurface(
         val (fromZoom, fromLeft, fromTop) = Triple(viewport.zoom, viewport.left, viewport.top)
         change()
         val (toZoom, toLeft, toTop) = Triple(viewport.zoom, viewport.left, viewport.top)
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            redraw()
+            return
+        }
         viewport.set(fromZoom, fromLeft, fromTop)
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 200
+            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
             addUpdateListener {
                 val t = it.animatedFraction
                 viewport.set(fromZoom + (toZoom - fromZoom) * t, fromLeft + (toLeft - fromLeft) * t, fromTop + (toTop - fromTop) * t)
@@ -170,7 +174,6 @@ internal class PcScreenSurface(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if ((w > h) != (oldw > oldh)) framePending = true
         resizeViewport()
     }
 
@@ -180,22 +183,21 @@ internal class PcScreenSurface(
         if (width <= 0 || height <= 0) return
         animator?.cancel()
         viewport.resize(width, height, picture.width, picture.height)
-        if (framePending) {
-            framePending = false
-            viewport.frame(pcDefaultZoom(width.toFloat(), height.toFloat(), viewport.fitPictureWidth, viewport.fitPictureHeight), touch.cursorX, touch.cursorY)
+        if (automaticFraming) {
+            viewport.frame(pcDefaultZoom(width.toFloat(), height.toFloat(), viewport.fitPictureWidth, viewport.fitPictureHeight), 0.5f, 0.5f)
         }
-        touch.follow()
+        redraw()
     }
 
     override fun redraw() {
         if (viewport.width > 0 && viewport.height > 0) {
-            transform.setScale(viewport.pictureWidth / viewport.width, viewport.pictureHeight / viewport.height)
-            transform.postTranslate(viewport.left, viewport.top)
-            video.setTransform(transform)
-            val next = PcFramingInfo(viewport.zoom, pcFillZoom(width.toFloat(), height.toFloat(), viewport.fitPictureWidth, viewport.fitPictureHeight))
-            if (next != info) {
-                info = next
-                framing(next)
+            val x = viewport.pictureWidth / viewport.width
+            val y = viewport.pictureHeight / viewport.height
+            if (drawn.left != viewport.left || drawn.top != viewport.top || drawn.right != x || drawn.bottom != y) {
+                drawn.set(viewport.left, viewport.top, x, y)
+                transform.setScale(x, y)
+                transform.postTranslate(viewport.left, viewport.top)
+                video.setTransform(transform)
             }
         }
         overlay.invalidate()
@@ -224,6 +226,7 @@ internal class PcScreenSurface(
         }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                animator?.cancel()
                 scroller.forceFinished(true)
                 touch.down(x, y)
                 postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
@@ -232,7 +235,13 @@ internal class PcScreenSurface(
                 removeCallbacks(longPress)
                 touch.addFinger(count, x, y, span, event.eventTime)
             }
-            MotionEvent.ACTION_MOVE -> touch.move(x, y, span, event.eventTime)
+            MotionEvent.ACTION_MOVE -> {
+                val zoom = viewport.zoom
+                val left = viewport.left
+                val top = viewport.top
+                touch.move(x, y, span, event.eventTime)
+                if (count == 2 && (zoom != viewport.zoom || left != viewport.left || top != viewport.top)) automaticFraming = false
+            }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
                 touch.lift(x, y, event.eventTime)

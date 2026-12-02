@@ -95,15 +95,15 @@ namespace Duet.E2E
             }
         }
 
-        public async Task TapScrolledAsync(string text)
+        public async Task TapScrolledAsync(string text, bool restore = true, int maxY = 2000)
         {
             for (var swipes = 0; ; swipes++)
             {
                 var node = (await ScreenAsync()).FirstOrDefault(n => n.Text == text);
-                if (node != null && node.Y < 2000)
+                if (node != null && node.Y < maxY)
                 {
                     await ShellAsync("input tap " + node.X + " " + node.Y);
-                    for (; swipes > 0; swipes--) await ShellAsync("input swipe 540 700 540 1800 300");
+                    for (; restore && swipes > 0; swipes--) await ShellAsync("input swipe 540 700 540 1800 300");
                     return;
                 }
                 if (swipes == 6) throw new TimeoutException("the phone never brought \"" + text + "\" on screen");

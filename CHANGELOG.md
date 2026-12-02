@@ -3,6 +3,25 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.9.0 - 2026-12-03
+
+### Added
+
+- About on both apps includes the complete release history, available offline. Open a version to
+  read its changes.
+- The Android **Agents** page supports Beacon sessions from Claude Code, Codex, Antigravity,
+  GitHub Copilot and external agents. It puts pending requests first, groups sessions by status,
+  and shows task progress and formatted plans and messages.
+
+### Changed
+
+- **PC sound** silences the captured Windows output while it plays on the phone. Duet restores
+  the previous mute state when sharing ends and respects manual changes during playback.
+- The remote desktop keeps the previous picture on screen while switching displays. When Desktop
+  Duplication stalls without a first frame, Windows tries Graphics Capture sooner.
+- Android uses low-latency decoding where supported. Pinch zoom and Fit and Fill preserve the
+  view's focus, and opening the phone keyboard leaves the desktop in place.
+
 ## 2.8.1 - 2026-12-02
 
 ### Changed

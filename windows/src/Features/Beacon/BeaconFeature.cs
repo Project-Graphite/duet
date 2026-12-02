@@ -207,20 +207,34 @@ namespace Duet
             Link.Send(message);
         }
 
-        static Dictionary<string, object> Reduce(Dictionary<string, object> state) => Json.Message("beacon", "available", true,
-            "sessions", Items(state, "sessions").Take(50).Select(session => Compact(new Dictionary<string, object>
+        static Dictionary<string, object> Reduce(Dictionary<string, object> state)
+        {
+            var pending = Items(state, "pending").Take(50).ToArray();
+            var requested = new HashSet<string>(pending.Select(item => item.Str("session_id")));
+            var sessions = Items(state, "sessions").Where(session => !session.Bool("dismissed") || requested.Contains(session.Str("session_id")))
+                .OrderByDescending(session => requested.Contains(session.Str("session_id")))
+                .ThenBy(session => session.Str("state") == "ended")
+                .ThenByDescending(session => session.Long("last_event_ms"));
+            return Json.Message("beacon", "available", true, "sessions", sessions.Take(50).Select(session => Compact(new Dictionary<string, object>
             {
                 ["id"] = session.Str("session_id"),
                 ["title"] = Fit(session.Str("display_title"), TextBytes),
+                ["provider"] = Fit(session.Str("provider"), 64),
+                ["model"] = Fit(session.Str("model"), 256),
                 ["project"] = Fit(session.Str("project"), TextBytes),
                 ["branch"] = Fit(session.Str("branch"), 256),
                 ["lastEventMs"] = session.Long("last_event_ms"),
                 ["state"] = session.Str("state"),
                 ["activity"] = Fit(session.Str("activity"), TextBytes),
                 ["lastMessage"] = Fit(session.Str("last_message_preview"), MessageBytes),
-                ["canWake"] = session.Bool("can_wake")
+                ["canWake"] = session.Bool("can_wake"),
+                ["canPrompt"] = CanPrompt(session),
+                ["dismissed"] = session.Bool("dismissed"),
+                ["tasksCreated"] = session.Int("tasks_created", 1, int.MaxValue),
+                ["tasksCompleted"] = session.Int("tasks_completed", 0, int.MaxValue)
             })).ToArray(),
-            "pending", Items(state, "pending").Take(50).Select(Pending).ToArray());
+            "pending", pending.Select(Pending).ToArray());
+        }
 
         static Dictionary<string, object> Pending(Dictionary<string, object> pending)
         {
@@ -271,10 +285,21 @@ namespace Duet
 
         static int? RequestOf(Dictionary<string, object> message) => message.TryGetValue("request", out var request) && request is int number ? number : (int?)null;
 
-        string Session(Dictionary<string, object> message)
+        Dictionary<string, object> FindSession(Dictionary<string, object> message)
         {
             var id = message.TryGetValue("sessionId", out var given) ? given as string : null;
-            return id != null && Items(snapshot, "sessions").Any(session => session.Str("session_id") == id) ? id : null;
+            return id == null ? null : Items(snapshot, "sessions").FirstOrDefault(session => session.Str("session_id") == id);
+        }
+
+        string Session(Dictionary<string, object> message) => FindSession(message)?.Str("session_id");
+
+        static bool CanPrompt(Dictionary<string, object> session)
+        {
+            var provider = session.Str("provider");
+            if (provider != null && provider != "claude") return false;
+            var state = session.Str("state");
+            return state == "working" || state == "starting" || state == "stalled" || state?.StartsWith("needs_", StringComparison.Ordinal) == true
+                || (session.Bool("can_wake") && (state == "idle" || state == "done" || state == "error"));
         }
 
         bool Blocked(int? request)
@@ -358,11 +383,12 @@ namespace Duet
         {
             var request = RequestOf(message);
             if (Blocked(request)) return;
-            var session = Session(message);
+            var session = FindSession(message);
             var text = message.TryGetValue("text", out var given) ? given as string : null;
             if (session == null) Refuse(request, "unknown");
             else if (string.IsNullOrWhiteSpace(text) || text.Length > 8000) Refuse(request, "invalid");
-            else Relay(request, pipe => pipe.QueuePrompt(session, text));
+            else if (!CanPrompt(session)) Refuse(request, "prompt-unavailable");
+            else Relay(request, pipe => pipe.QueuePrompt(session.Str("session_id"), text));
         }
 
         void Detail(Dictionary<string, object> message)
@@ -379,6 +405,11 @@ namespace Duet
             {
                 var detail = reply.TryGetValue("detail", out var given) ? given as Dictionary<string, object> : null;
                 result["lastMessage"] = Fit(detail?.Str("last_message"), MessageBytes);
+                result["tasks"] = Items(detail, "tasks").Take(100).Select(task => Compact(new Dictionary<string, object>
+                {
+                    ["subject"] = Fit(task.Str("subject"), 512),
+                    ["done"] = task.Bool("done")
+                })).ToArray();
                 result["steps"] = Items(detail, "steps").Reverse().Take(100).Reverse().Select(step => Compact(new Dictionary<string, object>
                 {
                     ["kind"] = step.Str("kind"),

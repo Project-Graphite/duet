@@ -27,6 +27,7 @@ namespace Duet
     <Expander x:Name='NotesDisclosure' Style='{DynamicResource Disclosure}' Header='What&apos;s new' IsExpanded='True' Margin='0,12,0,0'>
       <TextBlock x:Name='UpdateNotes' Style='{DynamicResource Muted}'/>
     </Expander>
+    <Expander x:Name='ChangelogDisclosure' Style='{DynamicResource Disclosure}' Header='Changelog' Margin='0,12,0,0'/>
   </StackPanel>
 </Border>";
 
@@ -40,6 +41,11 @@ namespace Duet
             On("RetryButton", updates.TryAgain);
             On("CancelButton", updates.Cancel);
             On("CheckButton", updates.CheckNow);
+            var changelog = Find<Expander>("ChangelogDisclosure");
+            changelog.Expanded += (sender, args) =>
+            {
+                if (changelog.Content == null) changelog.Content = Changelog.History();
+            };
         }
 
         public override void Render()

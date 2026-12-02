@@ -136,10 +136,17 @@ internal fun PcPreSessionPanel(card: PcPreSessionCard, monitors: List<PcMonitor>
 }
 
 @Composable
-internal fun PcReconnecting(visible: Boolean, onDisconnect: () -> Unit) {
+internal fun PcStreamTransition(active: Boolean, line: String?, reconnecting: Boolean, onDisconnect: () -> Unit) {
     val colors = Duet.colors
-    Appear(visible) {
-        Box(Modifier.fillMaxSize().background(Color(0xB3000000)).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(active, reconnecting) {
+        if (active && !reconnecting) delay(200)
+        visible = active
+    }
+    var label by remember { mutableStateOf(line) }
+    if (active && line != null) label = line
+    Appear(active && (visible || reconnecting)) {
+        Box(Modifier.fillMaxSize().background(if (reconnecting) Color(0xB3000000) else Color.Transparent).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Row(
                 Modifier
                     .padding(top = Space.m)
@@ -150,7 +157,7 @@ internal fun PcReconnecting(visible: Boolean, onDisconnect: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
                 Box(Modifier.size(6.dp).background(colors.warning, CircleShape))
-                Text("Reconnecting…", style = TypeScale.label, color = colors.text)
+                Text(label.orEmpty(), style = TypeScale.label, color = colors.text)
                 Box(
                     Modifier.heightIn(min = 40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onDisconnect).padding(horizontal = Space.m),
                     contentAlignment = Alignment.Center,

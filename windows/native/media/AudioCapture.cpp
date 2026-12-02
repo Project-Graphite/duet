@@ -3,6 +3,7 @@
 
 #include <audioclient.h>
 #include <avrt.h>
+#include <endpointvolume.h>
 #include <ks.h>
 #include <ksmedia.h>
 #include <mmdeviceapi.h>
@@ -56,6 +57,45 @@ public:
 
 private:
     UniqueHandle changed_;
+};
+
+class PlaybackMute : public Microsoft::WRL::RuntimeClass<Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IAudioEndpointVolumeCallback> {
+public:
+    HRESULT RuntimeClassInitialize(IMMDevice* device)
+    {
+        ComPtr<IAudioEndpointVolume> volume;
+        RETURN_IF_FAILED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, &volume));
+        BOOL muted = FALSE;
+        RETURN_IF_FAILED(volume->GetMute(&muted));
+        if (muted) return S_OK;
+        RETURN_IF_FAILED(volume->RegisterControlChangeNotify(this));
+        volume_ = std::move(volume);
+        owned_ = true;
+        const HRESULT result = volume_->SetMute(TRUE, nullptr);
+        if (FAILED(result)) {
+            owned_ = false;
+            Restore();
+        }
+        return result;
+    }
+
+    STDMETHODIMP OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA change) override
+    {
+        if (change != nullptr && !change->bMuted) owned_ = false;
+        return S_OK;
+    }
+
+    void Restore() noexcept
+    {
+        if (!volume_) return;
+        volume_->UnregisterControlChangeNotify(this);
+        if (owned_.exchange(false)) volume_->SetMute(FALSE, nullptr);
+        volume_.Reset();
+    }
+
+private:
+    ComPtr<IAudioEndpointVolume> volume_;
+    std::atomic<bool> owned_{false};
 };
 
 int16_t FloatToInt16(float value) noexcept
@@ -112,6 +152,7 @@ bool IsDeviceLost(HRESULT hr) noexcept
 struct DuetAudioCapture {
     bool aac = false;
     bool synthetic = false;
+    bool muteLocal = false;
     UINT32 bitrate = 0;
     DuetAudioPacketCallback send = nullptr;
     DuetAudioEndedCallback ended = nullptr;
@@ -228,6 +269,13 @@ private:
         ComPtr<IAudioCaptureClient> capture;
         RETURN_IF_FAILED(client->GetService(IID_PPV_ARGS(&capture)));
         RETURN_IF_FAILED(client->Start());
+        if (muteLocal && !stopping) {
+            const HRESULT result = Microsoft::WRL::MakeAndInitialize<PlaybackMute>(&mute_, device.Get());
+            if (FAILED(result)) {
+                client->Stop();
+                return result;
+            }
+        }
 
         client_ = client;
         capture_ = capture;
@@ -244,6 +292,8 @@ private:
     void Disconnect()
     {
         if (client_) client_->Stop();
+        if (mute_) mute_->Restore();
+        mute_.Reset();
         capture_.Reset();
         client_.Reset();
         resampleBuffer_.clear();
@@ -421,6 +471,7 @@ private:
     UniqueHandle bufferEvent_;
     ComPtr<IAudioClient> client_;
     ComPtr<IAudioCaptureClient> capture_;
+    ComPtr<PlaybackMute> mute_;
     UINT32 inputRate_ = OutputRate;
     UINT32 inputChannels_ = OutputChannels;
     UINT32 inputFrameBytes_ = OutputChannels * sizeof(float);
@@ -449,7 +500,7 @@ extern "C" DUET_MEDIA_API int32_t DuetAudioCaptureStart(uint32_t flags, int32_t 
 {
     if (capture == nullptr) return E_INVALIDARG;
     *capture = nullptr;
-    if (packet == nullptr || ended == nullptr || (flags & ~uint32_t{DUET_AUDIO_CAPTURE_AAC | DUET_AUDIO_CAPTURE_SYNTHETIC}) != 0) {
+    if (packet == nullptr || ended == nullptr || (flags & ~uint32_t{DUET_AUDIO_CAPTURE_AAC | DUET_AUDIO_CAPTURE_SYNTHETIC | DUET_AUDIO_CAPTURE_MUTE_LOCAL}) != 0) {
         return E_INVALIDARG;
     }
     const bool aac = (flags & DUET_AUDIO_CAPTURE_AAC) != 0;
@@ -459,6 +510,7 @@ extern "C" DUET_MEDIA_API int32_t DuetAudioCaptureStart(uint32_t flags, int32_t 
         auto started = std::make_unique<DuetAudioCapture>();
         started->aac = aac;
         started->synthetic = (flags & DUET_AUDIO_CAPTURE_SYNTHETIC) != 0;
+        started->muteLocal = (flags & DUET_AUDIO_CAPTURE_MUTE_LOCAL) != 0;
         started->bitrate = aac ? static_cast<UINT32>(bitrate) : 0;
         started->send = packet;
         started->ended = ended;

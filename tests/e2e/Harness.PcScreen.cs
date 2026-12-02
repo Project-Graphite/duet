@@ -502,6 +502,7 @@ namespace Duet.E2E
             public bool Synthetic;
             public string PhoneName = "Fake phone";
             public EncodedCaptureSource Encoded;
+            public Task FirstFrame;
             public int[] LastStart;
             public FakeCaptureSource Capture;
             public RecordingInputSink Sink;
@@ -529,7 +530,7 @@ namespace Duet.E2E
             {
                 Expect(IndicatorVisible, "the indicator is visible before the first packet");
                 LastStart = new[] { width, height, fps, bitrate };
-                if (Synthetic) return Encoded = new EncodedCaptureSource(width, height, fps, bitrate, packet, ended);
+                if (Synthetic) return Encoded = new EncodedCaptureSource(width, height, fps, bitrate, packet, ended, FirstFrame);
                 var source = new FakeCaptureSource(packet, ended) { Monitor = monitor.Id };
                 Capture = source;
                 packet(PacketFlags.Config, 0, PcConfig);

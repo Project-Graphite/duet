@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.beacon
 
+import com.projectgraphite.duet.ui.design.markdown
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -16,8 +17,23 @@ class AgentSession(
     val activity: String,
     val lastMessage: String,
     val lastEventMs: Long?,
+    val provider: String,
+    val model: String,
+    val canPrompt: Boolean,
+    val dismissed: Boolean,
+    val tasksCreated: Long?,
+    val tasksCompleted: Long?,
 ) {
     val name: String get() = title.ifEmpty { project.ifEmpty { "Session" } }
+    val taskProgress: String? get() = tasksCreated?.let { total -> tasksCompleted?.let { "${it.coerceAtMost(total)} of $total tasks" } }
+    val providerName: String get() = when (provider) {
+        "claude" -> "Claude Code"
+        "codex" -> "Codex"
+        "antigravity" -> "Antigravity"
+        "copilot" -> "GitHub Copilot"
+        "external" -> id.takeIf { it.startsWith("\"agent:") }?.removePrefix("\"agent:")?.substringBefore(':')?.ifEmpty { null } ?: "External agent"
+        else -> provider
+    }
 }
 
 class AgentQuestion(val question: String, val options: List<String>, val multi: Boolean)
@@ -34,14 +50,31 @@ class AgentRequest(
 )
 
 class AgentStep(val kind: String, val label: String, val status: String, val durationMs: Long?)
+class AgentTask(val subject: String, val done: Boolean)
 
 class BeaconView(val available: Boolean, val reason: String?, val sessions: List<AgentSession>, val pending: List<AgentRequest>) {
     val offered: Boolean get() = available || (reason != null && reason != "off")
+    val visibleSessions = sessions.filterNot { it.dismissed }
 }
 
-class BeaconResult(val request: Int?, val ok: Boolean, val error: String?, val lastMessage: String?, val steps: List<AgentStep>?)
+class BeaconResult(val request: Int?, val ok: Boolean, val error: String?, val lastMessage: String?, val steps: List<AgentStep>?, val tasks: List<AgentTask> = emptyList())
 
 enum class AgentTone { Attention, Working, Calm, Done, Error }
+
+internal enum class SessionSection(val title: String) {
+    Attention("Needs attention"), Working("Working"), Idle("Idle"), Finished("Finished")
+}
+
+internal fun BeaconView.sessionSections(): Map<SessionSection, List<AgentSession>> {
+    val requestSessions = pending.mapNotNull { it.sessionId }.toSet()
+    return visibleSessions.filterNot { it.id in requestSessions }.sortedByDescending { it.lastEventMs }.groupBy { session ->
+        when (session.state) {
+            "working", "starting" -> SessionSection.Working
+            "done", "ended" -> SessionSection.Finished
+            else -> if (session.state.startsWith("needs_") || session.state == "error" || session.state == "stalled") SessionSection.Attention else SessionSection.Idle
+        }
+    }
+}
 
 val NO_BEACON = BeaconView(false, "off", emptyList(), emptyList())
 
@@ -49,15 +82,23 @@ fun parseBeacon(body: JsonObject): BeaconView = BeaconView(
     available = (body["available"] as? JsonPrimitive)?.booleanOrNull == true,
     reason = body.text("reason", 40).ifEmpty { null },
     sessions = body.objects("sessions", MAX_SESSIONS).mapNotNull { session ->
+        val provider = session.text("provider", 32).ifEmpty { "claude" }
+        val state = session.text("state", 40)
         AgentSession(
             id = session.id("id") ?: return@mapNotNull null,
             title = session.text("title", 120),
             project = session.text("project", 120),
             branch = session.text("branch", 120),
-            state = session.text("state", 40),
+            state = state,
             activity = session.text("activity", 300),
-            lastMessage = session.text("lastMessage", MAX_MESSAGE),
-            lastEventMs = session.number("lastEventMs"),
+            lastMessage = session.text("lastMessage", MAX_MESSAGE, keepTabs = true),
+            lastEventMs = session.number("lastEventMs")?.takeIf { it > 0 },
+            provider = provider,
+            model = session.text("model", 120),
+            canPrompt = provider == "claude" && ((session["canPrompt"] as? JsonPrimitive)?.booleanOrNull ?: (state != "ended")),
+            dismissed = (session["dismissed"] as? JsonPrimitive)?.booleanOrNull == true,
+            tasksCreated = session.number("tasksCreated")?.takeIf { it > 0 },
+            tasksCompleted = session.number("tasksCompleted")?.takeIf { it >= 0 },
         )
     },
     pending = body.objects("pending", MAX_REQUESTS).mapNotNull { request ->
@@ -74,8 +115,8 @@ fun parseBeacon(body: JsonObject): BeaconView = BeaconView(
                     (question["multi"] as? JsonPrimitive)?.booleanOrNull == true,
                 )
             },
-            plan = request.text("plan", 16_000),
-            createdMs = request.number("createdMs"),
+            plan = request.text("plan", 16_000, keepTabs = true),
+            createdMs = request.number("createdMs")?.takeIf { it > 0 },
         )
     },
 )
@@ -84,9 +125,12 @@ fun parseResult(body: JsonObject): BeaconResult = BeaconResult(
     request = body.number("request")?.toInt(),
     ok = (body["ok"] as? JsonPrimitive)?.booleanOrNull == true,
     error = body.text("error", 120).ifEmpty { null },
-    lastMessage = body["lastMessage"]?.let { clean(it, MAX_MESSAGE) },
+    lastMessage = body["lastMessage"]?.let { clean(it, MAX_MESSAGE, keepTabs = true) },
     steps = (body["steps"] as? JsonArray)?.takeLast(MAX_STEPS)?.filterIsInstance<JsonObject>()?.map { step ->
         AgentStep(step.text("kind", 20), step.text("label", 300), step.text("status", 20), step.number("durationMs"))
+    },
+    tasks = body.objects("tasks", MAX_STEPS).mapNotNull { task ->
+        task.text("subject", 240).takeIf { it.isNotBlank() }?.let { AgentTask(it, (task["done"] as? JsonPrimitive)?.booleanOrNull == true) }
     },
 )
 
@@ -122,8 +166,8 @@ fun ask(request: AgentRequest): String = when (request.kind) {
 }
 
 fun gist(request: AgentRequest): String = when (request.kind) {
-    "question" -> request.questions.firstOrNull()?.question.orEmpty()
-    "plan" -> request.plan.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+    "question" -> markdown(request.questions.firstOrNull()?.question.orEmpty()).text
+    "plan" -> markdown(request.plan).text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
     else -> "${request.tool.ifEmpty { "Tool" }}: ${request.preview.lineSequence().firstOrNull().orEmpty()}"
 }.trim().take(GIST)
 
@@ -145,12 +189,13 @@ fun ago(eventMs: Long, nowMs: Long): String {
 }
 
 fun failure(error: String?): String = when (error) {
-    "off" -> "Claude agents are off on your PC."
+    "off" -> "Beacon sharing is off on your PC."
     "not-installed" -> "Beacon isn't installed on your PC."
     "not-running" -> "Beacon isn't running on your PC."
     "unknown" -> "That request or session is gone."
     "invalid" -> "Your PC couldn't accept that."
     "not-allowed" -> "Beacon didn't allow that."
+    "prompt-unavailable" -> "Send the prompt from the session's own app."
     "offline" -> "Not connected to your PC."
     "timeout" -> "No answer from your PC."
     null -> "That didn't go through."
@@ -162,17 +207,17 @@ fun answers(questions: List<AgentQuestion>, picks: Map<Int, Set<String>>): Map<S
         question.question to question.options.filter { it in picks[index].orEmpty() }.joinToString(", ")
     }.takeIf { chosen -> chosen.values.none { it.isEmpty() } }
 
-private fun JsonObject.text(key: String, max: Int) = this[key]?.let { clean(it, max) }.orEmpty()
+private fun JsonObject.text(key: String, max: Int, keepTabs: Boolean = false) = this[key]?.let { clean(it, max, keepTabs) }.orEmpty()
 
 private fun JsonObject.number(key: String) = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull
 
-private fun JsonObject.id(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.content.length <= 80 }?.toString()
+private fun JsonObject.id(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.content.length <= 256 }?.toString()
 
 private fun JsonObject.objects(key: String, max: Int) = (this[key] as? JsonArray).orEmpty().take(max).filterIsInstance<JsonObject>()
 
-private fun clean(value: JsonElement, max: Int) = ((value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: "")
+private fun clean(value: JsonElement, max: Int, keepTabs: Boolean = false) = ((value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: "")
     .take(max)
-    .filter { it == '\n' || !it.isISOControl() }
+    .filter { it == '\n' || (keepTabs && it == '\t') || !it.isISOControl() }
 
 const val MAX_PROMPT = 8_000
 private const val MAX_SESSIONS = 50

@@ -9,7 +9,7 @@ enum class PopupKind(val id: String, val title: String, val quiet: Int = Notific
     Requests("requests", "Screen, audio and camera requests"),
     Pairing("pairing", "Pairing requests"),
     Ringing("ringing", "This phone ringing", silent = true),
-    Agents("agents", "Claude agents"),
+    Agents("agents", "Agents"),
     Files("files", "Received files"),
     Photos("photos", "Photo requests"),
     Updates("updates", "Updates", NotificationManager.IMPORTANCE_LOW),

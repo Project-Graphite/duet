@@ -133,7 +133,8 @@ DUET_MEDIA_API void DuetAudioClose(DuetAudio* audio);
 
 enum {
     DUET_AUDIO_CAPTURE_AAC = 1,
-    DUET_AUDIO_CAPTURE_SYNTHETIC = 2
+    DUET_AUDIO_CAPTURE_SYNTHETIC = 2,
+    DUET_AUDIO_CAPTURE_MUTE_LOCAL = 4
 };
 
 typedef int32_t (*DuetAudioPacketCallback)(uint8_t flags, int64_t ptsMicroseconds, const uint8_t* data, int32_t size);

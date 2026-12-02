@@ -21,7 +21,8 @@ $references += "System.Xml.dll", "System.Xml.Linq.dll" | ForEach-Object { "-refe
 
 New-Item -ItemType Directory -Force $data | Out-Null
 $sources = @(Get-ChildItem (Join-Path $repo "windows\src") -Filter *.cs -Recurse | Where-Object { $_.FullName -ne (Join-Path $repo "windows\src\App\Program.cs") }) + @(Get-ChildItem $PSScriptRoot -Filter *.cs) | ForEach-Object FullName
-& $csc -nologo -noconfig -nostdlib -langversion:latest -platform:x64 -target:exe -warnaserror "-win32manifest:$(Join-Path $repo 'windows\assets\app.manifest')" "-resource:$(Join-Path $repo 'windows\assets\app.ico'),app.ico" "-out:$driver" @references $sources
+& $csc -nologo -noconfig -nostdlib -langversion:latest -platform:x64 -target:exe -warnaserror "-win32manifest:$(Join-Path $repo 'windows\assets\app.manifest')" "-resource:$(Join-Path $repo 'windows\assets\app.ico'),app.ico" `
+    "-resource:$(Join-Path $repo 'CHANGELOG.md'),CHANGELOG.md" "-out:$driver" @references $sources
 if ($LASTEXITCODE) { throw "Driver build failed." }
 
 $adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"

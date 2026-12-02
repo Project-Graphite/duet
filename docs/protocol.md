@@ -941,11 +941,13 @@ was restored (or needed no restore); otherwise it keeps them and reports failure
 The PC's sound on the phone while viewing the PC's screen. It has no separate permission or feature
 page: it is allowed exactly when PC screen is allowed (`enabled`), runs only while a PC screen
 session is on with that phone (`pcScreenState` `state` is `on` and the viewing indicator is showing;
-an earlier request is refused with `no-session`), and does not mute the PC's speakers. It is opened only for a
+an earlier request is refused with `no-session`). It is opened only for a
 `pcAudioRequest` with `on: true` and uses the same session-binding rules as `pcScreen`. On the Away
 route it opens through `awayPipe` with `"for":"pcAudio"`.
 
-The PC never starts capturing before the phone answers `streamReady`. The first line, from the PC:
+The PC never starts capturing before the phone answers `streamReady`. During capture, Windows mutes
+the captured playback endpoint and restores its prior mute state when capture ends or moves to another
+endpoint. WASAPI loopback takes audio before that endpoint mute. The first line, from the PC:
 
 ```json
 {"t":"pcAudio","pcId":"7f3c…","token":"<base64>","request":3,"codec":"pcm","sampleRate":48000,"channels":2}
@@ -1081,7 +1083,7 @@ leaves the setup over a USB cable.
 
 ## Beacon extension
 
-Beacon is a separate app that runs Claude agents on the PC. With the extension on, Duet for Windows
+Beacon is a separate app that tracks agent sessions on the PC. With the extension on, Duet for Windows
 sends a reduced view of Beacon to the paired phone over the session, on Wi-Fi, Bluetooth or Away. It is
 off by default and only the PC's person can switch it on, under Settings › Extensions; the phone
 cannot. Duet for Windows talks to Beacon only through Beacon's local control pipe, with the token
@@ -1095,7 +1097,7 @@ Phone to PC:
 
 | Message | Meaning |
 | :--- | :--- |
-| `{"t":"beaconWatch","on":true}` | Start or stop sending updates. The phone watches while its Claude agents page is open or it notifies about agents, and sends `false` otherwise |
+| `{"t":"beaconWatch","on":true}` | Start or stop sending updates. The phone watches while its Agents page is open or it notifies about agents, and sends `false` otherwise |
 | `{"t":"beaconDecide","request":7,"id":12,"decision":"deny","message":"…"}` | Answer a pending request. `decision`: `allow`, `deny`, `denyAndStop` or `answer`. `message` (optional, at most 2,000 characters) goes with `deny` and `denyAndStop`. `answer` needs `answers`, an object from each question's text to the chosen option's label (at most 2,000 characters each) |
 | `{"t":"beaconPrompt","request":8,"sessionId":"…","text":"…"}` | Send a prompt to a session; `text` is not blank and at most 8,000 characters |
 | `{"t":"beaconAck","sessionId":"…"}` | Acknowledge a session. No answer |
@@ -1107,7 +1109,7 @@ none.
 PC to phone:
 
 ```json
-{"t":"beacon","available":true,"sessions":[{"id":"…","title":"…","project":"…","state":"waiting","activity":"…","lastMessage":"…","canWake":true}],"pending":[{"id":12,"sessionId":"…","kind":"tool","tool":"Bash","preview":"…","cwd":"…","expiresMs":1795000000000}]}
+{"t":"beacon","available":true,"sessions":[{"id":"…","provider":"claude","title":"…","project":"…","state":"needs_permission","activity":"…","lastMessage":"…","canWake":true,"canPrompt":true}],"pending":[{"id":12,"sessionId":"…","kind":"tool","tool":"Bash","preview":"…","cwd":"…","expiresMs":1795000000000}]}
 {"t":"beacon","available":false,"reason":"not-running"}
 {"t":"beaconResult","request":7,"ok":false,"error":"unknown"}
 ```
@@ -1116,6 +1118,10 @@ PC to phone:
 differs from the last one, and once after `welcome`. With `available:false`, `reason` is `off`,
 `not-installed` or `not-running`. A pending request's `kind` is `tool`, `question` or `plan`;
 questions carry `questions`, each with `question`, `options` and `multi`, and plans carry `plan`.
+Sessions can include `provider`, `model`, `canPrompt`, `dismissed`, `tasksCreated` and `tasksCompleted`.
+Older snapshots without `provider` are treated as Claude Code. `canPrompt` describes whether the
+current provider and session state accept a prompt. Dismissed sessions are included only when they
+have a pending request.
 Fields Beacon leaves empty are left out. The PC caps what it sends: 50 sessions and 50 pending
 requests; 1 KiB for titles, projects, activities, previews, folders and question texts; 16 KiB for
 a last message; 256 bytes for tool names and option labels; 8 questions with 12 options each; and
@@ -1124,9 +1130,11 @@ a last message; 256 bytes for tool names and option labels; 8 questions with 12 
 `beaconResult` carries `ok` and, on failure, `error`. The PC's own errors are `off`,
 `not-installed`, `not-running`, `unknown` (no such pending request or session), `invalid` (a
 missing id, a message or answer that is too long or does not match the question, or a blank or too
-long prompt) and `not-allowed` (an unknown decision). Other errors are Beacon's own, cut to 1 KiB. A
+long prompt), `not-allowed` (an unknown decision) and `prompt-unavailable`. Other errors are Beacon's
+own, cut to 1 KiB. A
 successful `beaconDetail` also carries `lastMessage` (up to 16 KiB) and the session's last 100
-`steps`, each with `kind`, `label` (up to 512 bytes), `status` and `durationMs`.
+`steps`, each with `kind`, `label` (up to 512 bytes), `status` and `durationMs`. It may include up to
+100 `tasks`, each with `subject` (up to 512 bytes) and `done`.
 
 On the phone, notifications for a pending request offer Allow and Deny only behind the phone's
 unlock; questions open the app instead.

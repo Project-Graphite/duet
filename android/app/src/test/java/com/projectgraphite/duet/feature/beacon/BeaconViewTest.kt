@@ -95,4 +95,29 @@ second line"}]}""").pending.single()
         assertEquals(1_700_000_000_000L, view.sessions.single().lastEventMs)
         assertEquals(1_700_000_001_000L, view.pending.single().createdMs)
     }
+
+    @Test
+    fun groupsProvidersWithoutRepeatingRequestSessionsOrShowingDismissedSessions() {
+        val external = "agent:cursor:" + "x".repeat(100)
+        val view = parse(
+            """{"t":"beacon","available":true,"sessions":[
+                {"id":"legacy","state":"working","lastEventMs":1},
+                {"id":"codex:one","provider":"codex","state":"working","lastEventMs":2,"canPrompt":true,"tasksCreated":3,"tasksCompleted":1},
+                {"id":"$external","provider":"external","state":"ended","lastEventMs":0},
+                {"id":"hidden","provider":"copilot","state":"done","dismissed":true},
+                {"id":"needs","provider":"antigravity","state":"needs_permission"}],
+                "pending":[{"id":1,"sessionId":"needs","kind":"tool","createdMs":0}]}""",
+        )
+        val groups = view.sessionSections()
+        val working = groups.getValue(SessionSection.Working)
+        assertEquals(listOf("Codex", "Claude Code"), working.map { it.providerName })
+        assertFalse(working.first().canPrompt)
+        assertTrue(working.last().canPrompt)
+        assertEquals("1 of 3 tasks", working.first().taskProgress)
+        assertEquals("cursor", groups.getValue(SessionSection.Finished).single().providerName)
+        assertEquals(null, groups.getValue(SessionSection.Finished).single().lastEventMs)
+        assertEquals(null, view.pending.single().createdMs)
+        assertFalse(groups.containsKey(SessionSection.Attention))
+        assertEquals(4, view.visibleSessions.size)
+    }
 }

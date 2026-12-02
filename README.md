@@ -50,7 +50,7 @@ Settings, About and updates, shows the new version and what changed before anyth
 | Feature | |
 | :--- | :--- |
 | Phone screen | The phone's screen in a window on the PC, up to 120 frames per second where the phone allows. Use it with mouse and keyboard once control is on. One choice on the Screens page picks how: Duet's own stream, scrcpy over Wi-Fi or scrcpy over a USB cable |
-| PC screen | View and control the PC's screen from the phone, with the PC's sound: Trackpad or Touch mode, a key strip, pinch to zoom, and a session drawer for the display, quality, sound and Disconnect. Off by default, switched on only at the PC, and asks for your phone's screen lock or fingerprint before every session. An extra PC-only switch adds the lock screen, administrator prompts and Ctrl+Alt+Del |
+| PC screen | View and control the PC's screen from the phone, with Trackpad or Touch mode, a key strip, pinch to zoom, and a session drawer for display, quality, sound and Disconnect. **PC sound** mutes the captured Windows output while sound plays on the phone. PC screen is off by default, can be enabled only at the PC, and asks for your phone's screen lock or fingerprint. An extra PC-only switch adds the lock screen, administrator prompts and Ctrl+Alt+Del |
 | Audio | The phone's sound through the PC. Automatic prefers paired Bluetooth and falls back to uncompressed Wi-Fi playback. Wi-Fi playback needs Android approval |
 | Camera | The phone as a webcam for any app on Windows 11: back or front, 30 or 60 fps where the phone offers it |
 | Files | Send files either way, into `Downloads\Duet` on the PC and `Downloads/Duet` on the phone, or drop them on the phone's screen window. Browse the phone's storage from the PC: preview, open, copy, upload, rename, delete |
@@ -143,17 +143,17 @@ apps off.
 
 ## Extensions: Beacon
 
-If you run [Beacon](https://github.com/Project-Graphite/beacon) for Claude agents on the PC, Duet
-can show those agents on the phone: what they are doing, their requests to approve or deny, and a
-box to send them prompts. It is off by default; turn it on at the PC under **Settings ›
-Extensions**.
+If you run [Beacon](https://github.com/Project-Graphite/beacon) on the PC, Duet's **Agents** page
+can show Claude Code, Codex, Antigravity, GitHub Copilot and external agent sessions that Beacon
+tracks. It shows session activity and task progress, lets you answer pending requests, and offers
+prompting where Beacon supports it. Turn the extension on at the PC under **Settings › Extensions**.
 
 **Be careful:** with it on, the paired phone can approve agent requests and send prompts, which is
 as powerful as sitting at the PC.
 
 | | |
 | :---: | :---: |
-| ![Settings on the PC, with the Beacon extension on](.images/windows-settings.png) | ![The Claude agents page on the phone, with a request to allow or deny](.images/android-agents.png) |
+| ![Settings on the PC, with the Beacon extension on](.images/windows-settings.png) | ![The Agents page on the phone, with a request to allow or deny](.images/android-agents.png) |
 
 ## Known limits
 
