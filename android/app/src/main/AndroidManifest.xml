@@ -166,7 +166,7 @@
             android:name=".link.AudioTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_duet"
-            android:label="PC audio"
+            android:label="Play phone audio"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -180,7 +180,7 @@
             android:name=".feature.screen.ScreenTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_duet"
-            android:label="Show screen"
+            android:label="Show phone screen"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

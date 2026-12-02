@@ -17,7 +17,6 @@ import android.os.SystemClock
 import android.view.Display
 import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.core.Feature
-import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -39,7 +38,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 class InfoFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
@@ -83,11 +81,9 @@ class InfoFeature(private val host: FeatureHost) : Feature {
 
     override val home: Flow<FeatureHome> = combine(host.status, host.connectedPc, pc, status) { link, paired, rows, status ->
         val details = if (status == null) rows else rows.filterNot { it.first == "Battery" } + status.rows()
-        val summary = status?.homeLines() ?: if (rows.isEmpty()) emptyList() else listOf("Status unavailable")
         FeatureHome(
-            widgets = if (link.state == LinkState.Connected && paired != null) listOf(DashWidget("pc", "PC") { PcWidget(summary, it) }) else emptyList(),
             pages = if (link.state != LinkState.NotPaired) {
-                listOf(Page("pc", "PC", paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label, value) }))
+                listOf(Page(PC_PAGE, "PC", paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label, value) }))
             } else {
                 emptyList()
             },
@@ -99,6 +95,8 @@ class InfoFeature(private val host: FeatureHost) : Feature {
     }
 }
 
+const val PC_PAGE = "pc"
+
 fun pcRows(body: JsonObject): List<Pair<String, String>> = listOfNotNull(
     body.text("name")?.let { "Name" to it },
     body.text("windows")?.let { "Windows" to it },
@@ -107,21 +105,6 @@ fun pcRows(body: JsonObject): List<Pair<String, String>> = listOfNotNull(
     },
     body.text("uptimeSeconds")?.toLongOrNull()?.let { "Up for" to uptime(it) },
     body.text("app")?.let { "Duet" to it },
-)
-
-internal fun PcStatus.homeLines() = listOf(
-    "${desktopState()} · " + when {
-        idleSeconds < 60 -> "active now"
-        idleSeconds < 3600 -> "idle ${idleSeconds / 60} min"
-        idleSeconds < 86400 -> "idle ${idleSeconds / 3600} h"
-        else -> "idle ${idleSeconds / 86400} d"
-    },
-    listOfNotNull(
-        battery?.let { "Battery ${it.level}%" },
-        "CPU $cpu%",
-        memoryPercent()?.let { "Memory $it%" },
-        "${(diskFree / BYTES_PER_GB).roundToLong()} GB free".takeIf { diskTotal > 0 },
-    ).joinToString(" · "),
 )
 
 private fun PcStatus.rows() = listOfNotNull(

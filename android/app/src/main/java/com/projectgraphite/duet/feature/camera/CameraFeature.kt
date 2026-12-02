@@ -18,8 +18,6 @@ import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.Module
-import com.projectgraphite.duet.core.Quick
-import com.projectgraphite.duet.core.QuickState
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
@@ -103,7 +101,7 @@ class CameraFeature(private val host: FeatureHost) : Feature {
     }
 
     override val settings = listOf(
-        toggle(ENABLED, "Offer the phone as a camera", Owner.Pc, true),
+        toggle(ENABLED, "Offer phone as webcam", Owner.Pc, true),
         pick(FACING, "Which camera", choice("back", "Back"), choice("back", "Back"), choice("front", "Front")),
         pick("camera.orientation", "Orientation", choice("auto", "Auto"), choice("auto", "Auto"), choice("landscape", "Landscape"), choice("portrait", "Portrait")),
         pick("camera.quality", "Quality", choice("balanced", "Balanced"), choice("saver", "Saver"), choice("balanced", "Balanced"), choice("high", "High")),
@@ -112,40 +110,21 @@ class CameraFeature(private val host: FeatureHost) : Feature {
 
     override val home: Flow<FeatureHome> = combine(state, host.status, host.connectedRoute, host.settings.values) { camera, link, route, values ->
         val front = values[FACING]?.content == "front"
-        val flip = HomeAction(if (front) "Use back" else "Use front", link.unavailable) { host.settings.change(FACING, JsonPrimitive(if (front) "back" else "front")) }
         val offered = values[ENABLED]?.booleanOrNull != false
         FeatureHome(
             card = when {
-                camera == CameraState.Streaming -> FeatureCard("Camera", if (front) "In use · front camera" else "In use · back camera", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { endStream() }, flip))
+                camera == CameraState.Streaming -> FeatureCard("Camera", if (front) "In use · front camera" else "In use · back camera", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { endStream() }))
                 camera != CameraState.Idle -> FeatureCard("Camera", "Starting…", Tone.Waiting)
-                !offered -> FeatureCard("Camera", "Off", actions = listOf(HomeAction("Turn on", link.unavailable, "Turned on") { host.settings.change(ENABLED, JsonPrimitive(true)) }))
+                !offered -> FeatureCard("Camera", "Off")
                 else -> FeatureCard(
                     "Camera",
                     when {
                         link.state != LinkState.Connected -> "Not connected"
                         else -> "Ready"
                     },
-                    actions = listOf(HomeAction("Turn off", link.unavailable, "Turned off") { host.settings.change(ENABLED, JsonPrimitive(false)) }, flip),
                     detail = if (route == RouteKind.Bluetooth) "Needs Wi-Fi to stream." else null,
                 )
             },
-            quick = listOf(
-                Quick(
-                    "Camera", DuetIcons.camera,
-                    when {
-                        camera == CameraState.Streaming -> QuickState.On
-                        camera != CameraState.Idle -> QuickState.Busy
-                        offered -> QuickState.On
-                        else -> QuickState.Off
-                    },
-                    link.unavailable.takeIf { camera != CameraState.Streaming },
-                ) {
-                    when {
-                        camera == CameraState.Streaming -> endStream()
-                        else -> host.settings.change(ENABLED, JsonPrimitive(!offered))
-                    }
-                },
-            ),
             waiting = if (camera == CameraState.Tap) Waiting("Your PC wants to use the camera", HomeAction("Start camera") { context.startActivity(startCamera) }) else null,
             needs = listOf(Need("Camera", "Lets your PC use this phone as a webcam.", listOf(Manifest.permission.CAMERA), onFirstUse = true, wanted = camera == CameraState.Permission)),
         )

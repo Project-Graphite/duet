@@ -76,7 +76,7 @@ namespace Duet.E2E
                 try
                 {
                     var fromPhone = "duet-e2e-away-from-phone-" + Guid.NewGuid().ToString("N");
-                    await phone.ShellAsync("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT " + fromPhone + " " + Phone.Package);
+                    await phone.ShellAsync("am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT " + fromPhone + " -n " + Phone.Package + "/.ui.ShareActivity");
                     await Toasted("Copied from", mark, 15);
                     Expect(ClipboardText.TryGet() == fromPhone, "the PC clipboard to hold the text the phone sent over Away");
                     var fromPc = "duet-e2e-away-from-pc-" + Guid.NewGuid().ToString("N");

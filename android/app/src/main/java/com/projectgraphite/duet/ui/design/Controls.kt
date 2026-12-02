@@ -249,7 +249,7 @@ fun ChoiceRow(title: String, options: List<String>, selected: Int, enabled: Bool
         val fits = with(LocalDensity.current) {
             segmented(
                 options.map { measurer.measure(it, TypeScale.label, maxLines = 1, softWrap = false).size.width },
-                (maxWidth - TRACK_INSET * 2).roundToPx(), TRACK_INSET.roundToPx(), Space.s.roundToPx(),
+                (maxWidth - TRACK_INSET * 2).roundToPx(), TRACK_INSET.roundToPx(), Space.xs.roundToPx(),
             )
         }
         if (fits) Segments(title, detail, options, selected, enabled, allowed, maxWidth, onPick) else PickerRow(title, detail, options, selected, enabled, allowed, onPick)
@@ -287,7 +287,7 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
                             .heightIn(min = 40.dp)
                             .clip(SEGMENT_SHAPE)
                             .selectable(chosen, enabled = itemEnabled, role = Role.RadioButton) { onPick(index) }
-                            .padding(horizontal = Space.s),
+                            .padding(horizontal = Space.xs),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(option, style = TypeScale.label, maxLines = 1, color = if (itemEnabled || chosen) ink else colors.textFaint)
@@ -424,10 +424,10 @@ fun CardRows(rows: List<@Composable () -> Unit>, plain: Boolean = false) {
 }
 
 @Composable
-fun Section(title: String, note: String? = null, rows: List<@Composable () -> Unit>) {
+fun Section(title: String, note: String? = null, rows: List<@Composable () -> Unit>, plain: Boolean = false) {
     Column {
         SectionTitle(title)
-        CardRows(rows)
+        CardRows(rows, plain)
         note?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(top = Space.s)) }
     }
 }

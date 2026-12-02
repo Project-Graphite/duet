@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
+import com.projectgraphite.duet.core.AWAY_CAPPED_NOTE
 import com.projectgraphite.duet.core.Choice
 import com.projectgraphite.duet.ui.design.Chevron
 import com.projectgraphite.duet.ui.design.Duet
@@ -115,7 +116,7 @@ internal fun PcSessionDrawer(visible: Boolean, data: PcDrawerData, actions: PcDr
         SlideFromStart(visible, Modifier.align(Alignment.CenterStart).safeDrawingPadding().padding(Space.s)) {
             Surface(
                 Modifier.width(if (landscape) 280.dp else 264.dp),
-                color = Duet.colors.surface.copy(alpha = 0.96f),
+                color = Duet.colors.surface,
                 shape = Shapes.large,
                 border = BorderStroke(1.dp, Duet.colors.outlineStrong),
             ) { DrawerContent(data, actions) }
@@ -131,65 +132,68 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
     var qualityOpen by remember { mutableStateOf(false) }
     var gesturesOpen by remember { mutableStateOf(false) }
     val monitor = data.state.monitors.firstOrNull { it.id == data.selectedMonitor }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Space.s, vertical = Space.xs)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = Space.s), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(data.pcName ?: "PC", style = TypeScale.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                StatusLine(pcRouteLabel(data.away), if (data.away) colors.warning else colors.positive)
+    Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = Space.s), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(data.pcName ?: "PC", style = TypeScale.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    StatusLine(pcRouteLabel(data.away), if (data.away) colors.warning else colors.positive)
+                }
+                IconAction(DuetIcons.close, "Close session menu", Modifier.size(36.dp), tint = colors.textMuted, onClick = actions.close)
             }
-            IconAction(DuetIcons.close, "Close session menu", Modifier.size(36.dp), tint = colors.textMuted, onClick = actions.close)
-        }
-        Divider()
-        Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            Text("Input mode", style = TypeScale.label, color = colors.textMuted)
-            Segments(listOf(DuetIcons.cursor to "Trackpad", DuetIcons.touch to "Touch"), PcInputMode.entries.indexOf(data.mode)) { actions.setMode(PcInputMode.entries[it]) }
-            Text(pcModeHint(data.mode), style = TypeScale.caption, color = colors.textMuted)
-        }
-        DrawerRow(DuetIcons.keyboard, "Keyboard", if (rows.keyboardShortcut) "3-finger ↑" else null, enabled = data.state.showing, onClick = actions.keyboard)
-        pcFitRow(data.framing)?.let { row ->
-            DrawerRow(DuetIcons.fit, row.title, row.value, enabled = data.state.video != null) { actions.frame(row.target) }
-        }
-        Divider()
-        if (rows.display) {
-            DrawerRow(DuetIcons.monitor, "Display", monitor?.let(::pcMonitorValue), enabled = !data.busy, chevron = if (displayOpen) 180f else 0f) { displayOpen = !displayOpen }
-            Reveal(displayOpen) {
-                Column(Modifier.padding(start = Space.xxl)) {
-                    for (item in data.state.monitors) {
-                        MonitorRow(item, item.id == data.selectedMonitor, !data.busy) { actions.display(item.id) }
+            Divider()
+            Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text("Input mode", style = TypeScale.label, color = colors.textMuted)
+                Segments(listOf(DuetIcons.cursor to "Trackpad", DuetIcons.touch to "Touch"), PcInputMode.entries.indexOf(data.mode)) { actions.setMode(PcInputMode.entries[it]) }
+                Text(pcModeHint(data.mode), style = TypeScale.caption, color = colors.textMuted)
+            }
+            DrawerRow(DuetIcons.keyboard, "Keyboard", if (rows.keyboardShortcut) "3-finger ↑" else null, enabled = data.state.showing, onClick = actions.keyboard)
+            pcFitRow(data.framing)?.let { row ->
+                DrawerRow(DuetIcons.fit, row.title, row.value, enabled = data.state.video != null) { actions.frame(row.target) }
+            }
+            Divider()
+            if (rows.display) {
+                DrawerRow(DuetIcons.monitor, "Display", monitor?.let(::pcMonitorValue), enabled = !data.busy, chevron = if (displayOpen) 180f else 0f) { displayOpen = !displayOpen }
+                Reveal(displayOpen) {
+                    Column(Modifier.padding(start = Space.xxl)) {
+                        for (item in data.state.monitors) {
+                            MonitorRow(item, item.id == data.selectedMonitor, !data.busy) { actions.display(item.id) }
+                        }
                     }
                 }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DuetIcon(DuetIcons.speaker, Modifier.padding(start = Space.s), colors.textMuted, Size.iconSmall)
-            Box(Modifier.weight(1f).padding(start = Space.m, end = Space.s)) {
-                ToggleRow(
-                    title = "PC sound",
-                    detail = if (data.state.audioBlocked) PC_AUDIO_ECHO_NOTE else data.state.audioLine,
-                    checked = pcSoundSwitchOn(data.soundOn, data.state.audioBlocked, data.state.audioActive, data.state.showing),
-                    enabled = !data.state.audioBlocked,
-                    onChange = actions.sound,
-                )
-            }
-        }
-        DrawerRow(DuetIcons.settings, "Quality", data.qualityChoices.firstOrNull { it.value == data.quality }?.label, enabled = data.state.showing && !data.busy, chevron = if (qualityOpen) 180f else 0f) { qualityOpen = !qualityOpen }
-        Reveal(qualityOpen) {
-            Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Segments(data.qualityChoices.map { null to it.label }, data.qualityChoices.indexOfFirst { it.value == data.quality }, enabled = data.state.showing && !data.busy) {
-                    actions.quality(data.qualityChoices[it].value)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DuetIcon(DuetIcons.speaker, Modifier.padding(start = Space.s), colors.textMuted, Size.iconSmall)
+                Box(Modifier.weight(1f).padding(start = Space.m, end = Space.s)) {
+                    ToggleRow(
+                        title = "PC sound",
+                        detail = if (data.state.audioBlocked) PC_AUDIO_ECHO_NOTE else data.state.audioLine,
+                        checked = pcSoundSwitchOn(data.soundOn, data.state.audioBlocked, data.state.audioActive, data.state.showing),
+                        enabled = !data.state.audioBlocked,
+                        onChange = actions.sound,
+                    )
                 }
-                if (rows.awayLine) Text(PC_SCREEN_AWAY_NOTE, style = TypeScale.caption, color = colors.textMuted)
+            }
+            DrawerRow(DuetIcons.settings, "Quality", data.qualityChoices.firstOrNull { it.value == data.quality }?.label, enabled = data.state.showing && !data.busy, chevron = if (qualityOpen) 180f else 0f) { qualityOpen = !qualityOpen }
+            Reveal(qualityOpen) {
+                Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Segments(data.qualityChoices.map { null to it.label }, data.qualityChoices.indexOfFirst { it.value == data.quality }, enabled = data.state.showing && !data.busy) {
+                        actions.quality(data.qualityChoices[it].value)
+                    }
+                    if (rows.awayLine) Text(AWAY_CAPPED_NOTE, style = TypeScale.caption, color = colors.textMuted)
+                }
+            }
+            Divider()
+            if (rows.ctrlAltDel) DrawerRow(DuetIcons.shield, "Send Ctrl+Alt+Del", null, enabled = data.state.showing, onClick = actions.sas)
+            DrawerRow(DuetIcons.info, "Gestures", null, chevron = if (gesturesOpen) 180f else 0f) { gesturesOpen = !gesturesOpen }
+            Reveal(gesturesOpen) {
+                Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    GestureList("Trackpad", PC_GESTURES_TRACKPAD)
+                    GestureList("Touch", PC_GESTURES_TOUCH)
+                }
             }
         }
         Divider()
-        if (rows.ctrlAltDel) DrawerRow(DuetIcons.shield, "Send Ctrl+Alt+Del", null, enabled = data.state.showing, onClick = actions.sas)
-        DrawerRow(DuetIcons.info, "Gestures", null, chevron = if (gesturesOpen) 180f else 0f) { gesturesOpen = !gesturesOpen }
-        Reveal(gesturesOpen) {
-            Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                GestureList("Trackpad", PC_GESTURES_TRACKPAD)
-                GestureList("Touch", PC_GESTURES_TOUCH)
-            }
-        }
         DrawerRow(DuetIcons.power, "Disconnect", null, danger = true, onClick = actions.disconnect)
     }
 }

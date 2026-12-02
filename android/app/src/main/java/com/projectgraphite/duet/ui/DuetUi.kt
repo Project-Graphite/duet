@@ -66,6 +66,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.link.Link
+import com.projectgraphite.duet.feature.files.FilesFeature
+import com.projectgraphite.duet.feature.info.PC_PAGE
 import com.projectgraphite.duet.ui.design.Appear
 import com.projectgraphite.duet.ui.design.AxisTransition
 import com.projectgraphite.duet.ui.design.ButtonStyle
@@ -152,11 +154,15 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                     ) { shown ->
                         when {
                             shown == HOME -> HomeScreen(link, resumeCount, open)
-                            shown == SETTINGS -> SettingsScreen(link, resumeCount, open, if (routes.size > 1) back else null)
+                            shown == SETTINGS -> SettingsScreen(link, resumeCount, open)
+                            shown == PC_PAGE -> PcTab(link)
+                            shown == FilesFeature.FILES -> FilesScreen(link, resumeCount)
                             shown == ABOUT -> AboutScreen(open, back)
+                            shown == PERMISSIONS -> PermissionsScreen(link, resumeCount, back)
+                            shown == HANDS_FREE -> HandsFreeScreen(link, back)
                             shown == DISCLOSURE -> DisclosureScreen(link, back)
-                            shown.startsWith(TEXT) -> TextScreen(shown.removePrefix(TEXT), back)
-                            shown.startsWith(MODULE) -> ModuleScreen(link, resumeCount, shown.removePrefix(MODULE), back)
+                            shown.startsWith(TEXT) -> TextScreen(shown.removePrefix(TEXT), open, back)
+                            shown.startsWith(FEATURE) -> FeatureScreen(link, resumeCount, shown.removePrefix(FEATURE), back)
                             else -> FeaturePageScreen(link, shown, open, if (routes.size > 1) back else null)
                         }
                     }
@@ -267,6 +273,8 @@ const val SETTINGS = "settings"
 const val ABOUT = "about"
 const val DISCLOSURE = "disclosure"
 const val TEXT = "text:"
-const val MODULE = "module:"
+const val FEATURE = "feature:"
+const val PERMISSIONS = "permissions"
+const val HANDS_FREE = "handsfree"
 private const val RAIL_FROM_DP = 600
 private val RAIL_WIDTH = 88.dp

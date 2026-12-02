@@ -78,11 +78,11 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val streamTypes = setOf("audio")
     override val messageTypes = setOf("audioState")
     override val actions = setOf(STOP_AUDIO, START_AUDIO)
-    override val module = Module("audio", "Audio", DuetIcons.speaker)
-    override val quickActions = listOf(QuickAction("audio", "Play audio", STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
+    override val module = Module("audio", "Phone audio", DuetIcons.speaker)
+    override val quickActions = listOf(QuickAction("audio", "Play phone audio", STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
 
     override val ongoing: Flow<Ongoing?> = state.map {
-        if (it.state == "on") Ongoing({ pcName -> if (it.via == "bluetooth") "Playing audio on $pcName over Bluetooth" else "Playing audio on $pcName" }, "Stop audio", STOP_AUDIO)
+        if (it.state == "on") Ongoing({ pcName -> if (it.via == "bluetooth") "Playing phone audio on $pcName over Bluetooth" else "Playing phone audio on $pcName" }, "Stop phone audio", STOP_AUDIO)
         else null
     }
 
@@ -126,17 +126,17 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = combine(state, waitingForPermission, host.status) { audio, waiting, link ->
         FeatureHome(
             card = when {
-                audio.state == "on" -> FeatureCard("Audio", if (audio.via == "bluetooth") "Playing over Bluetooth" else "Playing", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { request(false) }))
-                audio.state == "connecting" -> FeatureCard("Audio", "Connecting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
+                audio.state == "on" -> FeatureCard("Phone audio", if (audio.via == "bluetooth") "Playing over Bluetooth" else "Playing", Tone.Live, listOf(HomeAction("Stop phone audio", done = "Stopped") { request(false) }))
+                audio.state == "connecting" -> FeatureCard("Phone audio", "Connecting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
                 else -> FeatureCard(
-                    "Audio",
+                    "Phone audio",
                     when {
                         audio.error != null -> "Didn't start"
                         link.state != LinkState.Connected -> "Not connected"
                         else -> "Ready"
                     },
                     if (audio.error != null) Tone.Trouble else Tone.Calm,
-                    listOf(HomeAction("Play audio", link.unavailable, "Starting…") { request(true) }),
+                    listOf(HomeAction("Play phone audio", link.unavailable, "Starting…") { request(true) }),
                     when (audio.error) {
                         null -> null
                         "bluetooth-unavailable" -> "Pair the phone with the PC in Bluetooth settings."
@@ -149,7 +149,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
             },
             quick = listOf(
                 Quick(
-                    "Play audio", DuetIcons.speaker,
+                    "Play phone audio", DuetIcons.speaker,
                     when (audio.state) {
                         "on" -> QuickState.On
                         "connecting" -> QuickState.Busy

@@ -26,7 +26,6 @@ import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
-import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.Tone
@@ -51,7 +50,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
 
     override val module = Module("notifications", "Notifications", DuetIcons.bell)
 
-    override val settings = listOf(toggle(MIRROR, "Show the phone's notifications on the PC", Owner.Pc, true))
+    override val settings = listOf(toggle(MIRROR, "Show phone notifications on PC", Owner.Pc, true))
 
     override fun refresh() {
         access.value = hasAccess()
@@ -99,7 +98,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
         if (host.settings.isOn(MIRROR) && notification.packageName != context.packageName && notification.packageName !in muted) host.post(NotificationRemoved(notification.key))
     }
 
-    override val home: Flow<FeatureHome> = combine(host.settings.on(MIRROR), host.status, access) { mirroring, link, allowed ->
+    override val home: Flow<FeatureHome> = combine(host.settings.on(MIRROR), access) { mirroring, allowed ->
         FeatureHome(
             card = FeatureCard(
                 "Notifications",
@@ -113,7 +112,6 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
                     !allowed -> Tone.Waiting
                     else -> Tone.Live
                 },
-                listOf(HomeAction(if (mirroring) "Turn off" else "Turn on", link.unavailable, if (mirroring) "Turned off" else "Turned on") { host.settings.change(MIRROR, JsonPrimitive(!mirroring)) }),
             ),
             needs = if (mirroring) {
                 listOf(

@@ -769,8 +769,8 @@ class Link(
         val LINK_SETTINGS = listOf(
             toggle("link.stopOnLock", "Stop when the PC locks or sleeps", Owner.Pc, false),
             pick(
-                NOTIFICATION_BUTTON, "Notification button", choice("audio", "Play audio"),
-                choice("audio", "Play audio"), choice("screen", "Show screen"), choice("clipboard", "Send clipboard"), choice("ring", "Ring PC"), choice("none", "None"),
+                NOTIFICATION_BUTTON, "Notification button", choice("audio", "Play phone audio"),
+                choice("audio", "Play phone audio"), choice("screen", "Show phone screen"), choice("clipboard", "Send clipboard"), choice("ring", "Ring PC"), choice("none", "None"),
                 owner = Owner.Phone,
             ),
         )

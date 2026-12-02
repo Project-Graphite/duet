@@ -49,7 +49,7 @@ import com.projectgraphite.duet.ui.design.ToggleRow
 import com.projectgraphite.duet.ui.design.TypeScale
 
 @Composable
-fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (() -> Unit)?) {
+fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     val status by link.status.collectAsState()
     val values by link.settings.values.collectAsState()
     val pcs by link.trust.pcs.collectAsState()
@@ -63,17 +63,16 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
     val awayChoices by link.away.all.collectAsState()
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
 
-    PageScaffold("Settings", back, wide = true) {
+    PageScaffold("Settings", null, wide = true) {
         val missing = needs.all.filter { it in needs.missing }
         val allowed = needs.all - missing.toSet()
-        val (showAllowed, setShowAllowed) = rememberExpanded("permissions.allowed")
         val resolver = context.contentResolver
         var usbDebugging by remember(resumeCount) { mutableStateOf(Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0) }
         val extras = homes.flatMap(FeatureHome::extras)
         TwoColumns(listOfNotNull<@Composable () -> Unit>(
         {
         Section("General", rows = listOfNotNull<@Composable () -> Unit>(
-            { ChoiceRow("Theme", Appearance.entries.map(Appearance::label), appearance.ordinal, true) { link.preferences.appearance.set(Appearance.entries[it]) } },
+            { ChoiceRow("Appearance", Appearance.entries.map(Appearance::label), appearance.ordinal, true) { link.preferences.appearance.set(Appearance.entries[it]) } },
             link.settings.declared(NOTIFICATION_BUTTON)?.let { { SettingRow(it, values[it.id], true, "Shown in Duet's notification.") { value -> link.settings.change(it.id, value) } } },
         ))
         },
@@ -106,69 +105,36 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: (
         })
         },
         {
-        Section("Permissions", needs.hint(missing), buildList<@Composable () -> Unit> {
-            missing.forEach { need -> add { NeedRow(need.title, need.why, false, need.optional, needs.label(need)) { needs.answer(need) } } }
-            if (allowed.isNotEmpty()) {
-                add {
-                    Expandable("Allowed (${allowed.size})", showAllowed, { setShowAllowed(!showAllowed) }) {
-                        allowed.forEach { need -> NeedRow(need.title, null, true, need.optional, needs.label(need)) { needs.answer(need) } }
-                    }
-                }
-            }
-        })
-        },
-        link.settings.declared(BANKING_SAFE)?.let { setting ->
-            {
-            Section("Banking apps", rows = buildList<@Composable () -> Unit> {
+        Section("Security and permissions", rows = buildList<@Composable () -> Unit> {
+            link.settings.declared(BANKING_SAFE)?.let { setting ->
                 add {
                     SettingRow(setting, values[BANKING_SAFE], true, "Keeps Duet's accessibility service off unless your PC is controlling this phone. For apps like InstaPay.") {
                         link.settings.change(BANKING_SAFE, it)
                         context.feature<ControlFeature>().refresh()
                     }
                 }
-                if (usbDebugging) {
-                    val granted = OneTimeGrants.secureSettings(context)
-                    add {
-                        NeedRow("USB debugging is on", "Some banking apps refuse it.", false, false, if (granted) "Turn off" else "Developer options") {
-                            if (OneTimeGrants.secureSettings(context)) {
-                                Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
-                                usbDebugging = Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0
-                                if (usbDebugging) link.feedback("Couldn't turn off USB debugging.")
-                            } else {
-                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-                            }
+            }
+            if (usbDebugging) {
+                val granted = OneTimeGrants.secureSettings(context)
+                add {
+                    NeedRow("USB debugging is on", "Some banking apps refuse it.", false, false, if (granted) "Turn off" else "Developer options") {
+                        if (OneTimeGrants.secureSettings(context)) {
+                            Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
+                            usbDebugging = Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0
+                            if (usbDebugging) link.feedback("Couldn't turn off USB debugging.")
+                        } else {
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
                         }
                     }
                 }
-                if (values.phoneToPcIsManual()) add { Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(vertical = Space.xs)) }
-            })
             }
-        },
-        extras.takeIf { it.isNotEmpty() }?.let {
-            {
-            Section("Hands-free extras", "Optional. Set up once from Duet on your PC.", extras.map { extra ->
-                {
-                    val (more, setMore) = rememberExpanded("extra.${extra.title}")
-                    Expandable(
-                        extra.title, more, { setMore(!more) },
-                        badge = {
-                            when (extra.state) {
-                                ExtraState.On -> StatusLine("On", Duet.colors.positive)
-                                ExtraState.Off -> StatusLine("Off", Duet.colors.textMuted)
-                                ExtraState.Reset -> StatusLine("Turned off", Duet.colors.warning)
-                            }
-                        },
-                    ) {
-                        if (extra.state == ExtraState.Reset && !status.away) Text("Turned off since setup. Duet on your PC can turn it back on.", style = TypeScale.small)
-                        Text(extra.detail, style = TypeScale.small, color = Duet.colors.textMuted)
-                        extra.action?.let { ActionButton(it, ButtonStyle.Secondary, compact = true) }
-                    }
-                }
-            })
-            }
+            if (values.phoneToPcIsManual()) add { Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(vertical = Space.xs)) }
+            add { ValueRow("Permissions", if (missing.isEmpty()) "All allowed" else "${missing.size} need access · ${allowed.size} allowed") { open(PERMISSIONS) } }
+            if (extras.isNotEmpty()) add { ValueRow("Hands-free extras", if (extras.all { it.state == ExtraState.On }) "All on" else "${extras.count { it.state == ExtraState.On }} of ${extras.size} on") { open(HANDS_FREE) } }
+        })
         },
         ) + homes.mapNotNull(FeatureHome::extension).map { extension ->
-            { Section(extension.title, extension.warning, extension.toggles.map { { LocalToggleRow(it) } }) }
+            { Section("Extensions", extension.warning, listOf<@Composable () -> Unit>({ Text(extension.title, style = TypeScale.bodyStrong) }) + extension.toggles.map { { LocalToggleRow(it) } }) }
         } + listOf<@Composable () -> Unit>({
         Section("About", rows = listOfNotNull<@Composable () -> Unit>(
             if (status.away) {

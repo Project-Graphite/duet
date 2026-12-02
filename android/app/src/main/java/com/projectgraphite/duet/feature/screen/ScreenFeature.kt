@@ -77,11 +77,11 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     override val streamTypes = setOf("screen")
     override val messageTypes = setOf("screenState", "wirelessDebugging")
     override val actions = setOf(STOP_SCREEN, START_SCREEN)
-    override val module = Module("screen", "Screen", DuetIcons.screen)
-    override val quickActions = listOf(QuickAction("screen", "Show screen", STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
+    override val module = Module("screen", "Phone screen", DuetIcons.screen)
+    override val quickActions = listOf(QuickAction("screen", "Show phone screen", STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
 
     override val ongoing: Flow<Ongoing?> = state.map {
-        if (it.state == "on") Ongoing({ pcName -> if (it.via == SCREEN_METHOD_SCRCPY) "Showing screen on $pcName with scrcpy" else "Showing screen on $pcName" }, "Stop screen", STOP_SCREEN) else null
+        if (it.state == "on") Ongoing({ pcName -> if (it.via == SCREEN_METHOD_SCRCPY) "Showing phone screen on $pcName with scrcpy" else "Showing phone screen on $pcName" }, "Stop phone screen", STOP_SCREEN) else null
     }
 
     override fun start(scope: CoroutineScope) {
@@ -197,7 +197,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                 .setContentText("Turn on Wireless debugging in Developer options once to allow this network")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
-                .setContentIntent(DuetNotifications.openPage(context, "module:screen"))
+                .setContentIntent(DuetNotifications.openPage(context, "feature:screen"))
                 .setAutoCancel(true)
                 .build(),
         )
@@ -211,7 +211,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     }
 
     override val settings = listOf(
-        pick(SCREEN_METHOD, "Show screen with", choice(SCREEN_METHOD_DUET, "Duet"), choice(SCREEN_METHOD_DUET, "Duet"), choice(SCREEN_METHOD_SCRCPY, "scrcpy over Wi-Fi")),
+        pick(SCREEN_METHOD, "Show screen with", choice(SCREEN_METHOD_DUET, "Duet"), choice(SCREEN_METHOD_DUET, "Duet"), choice(SCREEN_METHOD_SCRCPY, "scrcpy (Wi-Fi)")),
     ) + screenQualitySettings("screen")
 
     private data class ScreenInputs(val screen: ScreenState, val link: LinkStatus, val route: RouteKind?, val asked: Boolean)
@@ -232,15 +232,15 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         FeatureHome(
             card = when {
                 screen.state == "on" -> FeatureCard(
-                    "Screen",
+                    "Phone screen",
                     if (screen.via == SCREEN_METHOD_SCRCPY) "Showing with scrcpy" else if (asked && !controlling) "On · control off" else "On",
                     Tone.Live,
-                    listOf(HomeAction("Stop", done = "Stopped") { request(false) }),
+                    listOf(HomeAction("Stop phone screen", done = "Stopped") { request(false) }),
                     if (screen.via == SCREEN_METHOD_SCRCPY) null else unavailable?.takeIf { asked },
                 )
-                screen.state == "connecting" -> FeatureCard("Screen", "Starting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
+                screen.state == "connecting" -> FeatureCard("Phone screen", "Starting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
                 else -> FeatureCard(
-                    "Screen",
+                    "Phone screen",
                     when {
                         screen.error != null -> "Didn't start"
                         link.state != LinkState.Connected -> "Not connected"
@@ -248,7 +248,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                         else -> "Ready"
                     },
                     if (screen.error != null) Tone.Trouble else Tone.Calm,
-                    listOf(HomeAction("Show screen", link.unavailable ?: if (route == RouteKind.Bluetooth) "Needs Wi-Fi" else null, "Starting…") { request(true) }),
+                    listOf(HomeAction("Show phone screen", link.unavailable ?: if (route == RouteKind.Bluetooth) "Needs Wi-Fi" else null, "Starting…") { request(true) }),
                     when (screen.error) {
                         null -> if (usingScrcpy) null else unavailable?.takeIf { link.state == LinkState.Connected && route != RouteKind.Bluetooth }
                         "needs-wifi" -> "Needs Wi-Fi on both devices."
@@ -276,7 +276,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
             } else null,
             quick = listOf(
                 Quick(
-                    "Show screen", DuetIcons.screen,
+                    "Show phone screen", DuetIcons.screen,
                     when (screen.state) {
                         "on" -> QuickState.On
                         "connecting" -> QuickState.Busy
@@ -343,6 +343,6 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
 
 internal fun screenQualitySettings(prefix: String) = listOf(
     pick("$prefix.fps", "Smoothness", choice("auto", "Auto"), choice("auto", "Auto"), choice(30, "30"), choice(60, "60"), choice(90, "90"), choice(120, "120")),
-    pick("$prefix.quality", "Quality", choice("balanced", "Balanced"), choice("saver", "Saver"), choice("balanced", "Balanced"), choice("high", "High")),
     pick("$prefix.size", "Sharpness", choice(1920, "1920"), choice(1280, "1280"), choice(1920, "1920"), choice(2560, "2560"), choice("native", "Native")),
+    pick("$prefix.quality", "Quality", choice("balanced", "Balanced"), choice("saver", "Saver"), choice("balanced", "Balanced"), choice("high", "High")),
 )
