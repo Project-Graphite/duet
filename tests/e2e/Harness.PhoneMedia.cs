@@ -395,6 +395,21 @@ namespace Duet.E2E
                         await Until("the phone slider to set the PC volume", () => link.Settings.AudioPlaybackVolume >= 45 && link.Settings.AudioPlaybackVolume <= 55, 10);
                         audio.PlaybackVolume.Set(65);
                         await phone.WaitForAsync("the volume set on the PC", node => node.Text == "65%", 10);
+                        await phone.ShellAsync("cmd statusbar expand-notifications");
+                        try
+                        {
+                            var notice = await phone.WaitForAsync("Duet's audio notification", node => node.Text.Contains("Playing phone audio on"), 10);
+                            if (!(await phone.ScreenAsync()).Any(node => node.Text == "Volume −"))
+                                await phone.ShellAsync("input swipe " + notice.X + " " + notice.Y + " " + notice.X + " " + (notice.Y + 280) + " 300");
+                            await phone.TapAsync("Volume −");
+                            await Until("the notification to lower the PC volume", () => link.Settings.AudioPlaybackVolume == 55, 10);
+                            await phone.TapAsync("Volume +");
+                            await Until("the notification to raise the PC volume", () => link.Settings.AudioPlaybackVolume == 65, 10);
+                        }
+                        finally
+                        {
+                            await phone.ShellAsync("cmd statusbar collapse");
+                        }
                         audio.PlaybackVolume.Set(100);
                     }
                     await Task.Delay(2000);
@@ -406,8 +421,24 @@ namespace Duet.E2E
                     await Until("the audio to stop", () => audio.State == StreamState.Idle, 5);
                 }
                 await Task.Delay(1500);
+                if (round == 0)
+                    Expect(!(await phone.ShellAsync("dumpsys notification --noredact")).Contains("LOWER_PLAYBACK_VOLUME"), "volume controls disappear after playback stops");
             }
             Console.WriteLine("  tier 1 (emulator): Play audio to the first packet played " + string.Join(", ", played) + " ms");
+
+            try
+            {
+                if (!(await phone.ScreenAsync()).Any(node => node.Text == "Wi-Fi (scrcpy)"))
+                    await phone.TapScrolledAsync("Play audio over", restore: false);
+                await phone.TapAsync("Wi-Fi (scrcpy)");
+                await Until("the Android audio picker to select scrcpy", () => link.Settings.AudioOver == AudioOver.Scrcpy, 10);
+                await phone.WaitForAsync("the scrcpy audio setup hint", node => node.Text.StartsWith("Plays without screen sharing."), 10);
+                Expect(!(await phone.ScreenAsync()).Any(node => node.Text == "Silence the phone during Wi-Fi playback"), "the capture-only option is hidden with scrcpy");
+            }
+            finally
+            {
+                audio.Over.Set("auto");
+            }
         }
 
         async Task PhoneStop()

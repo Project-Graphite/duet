@@ -128,6 +128,7 @@ DUET_MEDIA_API void DuetVideoDestroy(DuetVideo* video);
 
 DUET_MEDIA_API int32_t DuetAudioOpen(uint32_t flags, DuetAudio** audio);
 DUET_MEDIA_API int32_t DuetAudioPush(DuetAudio* audio, const uint8_t* data, uint32_t size);
+DUET_MEDIA_API int32_t DuetAudioSetProcessVolume(uint32_t pid, float volume);
 DUET_MEDIA_API int32_t DuetAudioGetLatency(DuetAudio* audio, DuetLatency* latency);
 DUET_MEDIA_API void DuetAudioClose(DuetAudio* audio);
 

@@ -3,6 +3,15 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.10.0 - 2026-12-03
+
+### Added
+
+- **Wi-Fi (scrcpy)** plays uncompressed phone audio on the PC without Bluetooth or the Android
+  screen-sharing prompt. It needs Android 11 or later and a one-time Hands-free extras setup.
+- Android's Duet notification shows the playback level while Wi-Fi forwarding is active. Use
+  **Volume −**, **Volume +** and **Stop phone audio**, or tap the notification to open the slider.
+
 ## 2.9.1 - 2026-12-03
 
 ### Added

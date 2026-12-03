@@ -43,7 +43,9 @@ inline fun <reified T> FeatureHost.post(message: T): Boolean = send(DuetJson.enc
 
 class Connection(val socket: SSLSocket, val input: InputStream, val output: OutputStream, val pc: PairedPc, val route: RouteKind)
 
-class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, val stopAction: String)
+class NotificationControls(val page: String, val actions: List<Pair<String, String>>)
+
+class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, val stopAction: String, val controls: NotificationControls? = null)
 
 class QuickAction(val id: String, val label: String, val shownBy: String? = null, val open: (Context) -> PendingIntent)
 

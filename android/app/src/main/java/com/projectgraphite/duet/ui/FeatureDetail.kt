@@ -36,6 +36,9 @@ import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.SharedSetting
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.audio.AUDIO_OVER
+import com.projectgraphite.duet.feature.audio.AUDIO_OVER_SCRCPY
+import com.projectgraphite.duet.feature.audio.SILENCE_PHONE_AUDIO
 import com.projectgraphite.duet.feature.clipboard.CLIPBOARD_MODE
 import com.projectgraphite.duet.feature.clipboard.MANUAL_CLIPBOARD_NOTE
 import com.projectgraphite.duet.feature.clipboard.phoneToPcIsManual
@@ -160,7 +163,10 @@ fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, 
     card?.let { StatusCard(it, entry.icon, plain) }
     if (status.away && (entry.id == "screen" || entry.id == "camera")) Text(AWAY_CAPPED_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
     val advertised by link.settings.advertised.collectAsState()
-    val settings = link.settingsOf(module.id).filter { it.range == null || it.id in advertised }
+    val audioUsesScrcpy = values[AUDIO_OVER]?.contentOrNull == AUDIO_OVER_SCRCPY
+    val settings = link.settingsOf(module.id).filter {
+        (it.range == null || it.id in advertised) && (it.id != SILENCE_PHONE_AUDIO || !audioUsesScrcpy)
+    }
     val rows = buildList<@Composable () -> Unit> {
         if (entry.id == "screen") {
             val onWifi = connected && route == RouteKind.WiFi
@@ -188,7 +194,12 @@ fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, 
         }
         settings.filter { it.id != SCREEN_METHOD }.forEach { setting ->
             add {
-                SettingRow(setting, values[setting.id], setting.owner == Owner.Phone || connected, MANUAL_CLIPBOARD_NOTE.takeIf { setting.id == CLIPBOARD_MODE && values.phoneToPcIsManual() }) { link.settings.change(setting.id, it) }
+                val detail = when (setting.id) {
+                    AUDIO_OVER -> if (audioUsesScrcpy) "Plays without screen sharing. Set up Hands-free extras once over USB." else null
+                    CLIPBOARD_MODE -> MANUAL_CLIPBOARD_NOTE.takeIf { values.phoneToPcIsManual() }
+                    else -> null
+                }
+                SettingRow(setting, values[setting.id], setting.owner == Owner.Phone || connected, detail) { link.settings.change(setting.id, it) }
             }
         }
     }

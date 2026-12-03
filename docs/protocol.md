@@ -245,8 +245,8 @@ seconds without receiving anything.
 
 | Message | Meaning |
 | :--- | :--- |
-| `{"t":"audioState","state":"on","via":"wifi"}` | The PC's audio. `state`: `idle`, `connecting` or `on`. `via`, only with `on`: `wifi` (an audio stream) or `bluetooth` (see Audio over Bluetooth). `error`, only with `idle` and only after a failure: `bluetooth-unavailable`, `needs-wifi`, `declined`, `timeout` or `unavailable`. Sent after `welcome` and on every change; drives the phone's audio button, tile and notification |
-| `{"t":"screenState","state":"on","via":"scrcpy"}` | The same for the screen. `via`, only with `on`: `duet` or `scrcpy`. `error`, only with `idle` and only after a failure: `needs-wifi`, `needs-extras`, `network-not-allowed`, `not-authorised`, `declined`, `timeout` or `unavailable` |
+| `{"t":"audioState","state":"on","via":"wifi"}` | Phone audio playing on the PC. `state`: `idle`, `connecting` or `on`. `via`, only with `on`: `wifi` (an audio stream), `bluetooth` or `scrcpy`. `error`, only with `idle` after a failure: `bluetooth-unavailable`, `needs-wifi`, `needs-extras`, `network-not-allowed`, `not-authorised`, `busy`, `declined`, `timeout` or `unavailable`. Sent after `welcome` and on every change. Drives the phone's audio button, tile and notification |
+| `{"t":"screenState","state":"on","via":"scrcpy"}` | The same for the screen. `via`, only with `on`: `duet` or `scrcpy`. `error`, only with `idle` and only after a failure: `needs-wifi`, `needs-extras`, `network-not-allowed`, `not-authorised`, `busy`, `declined`, `timeout` or `unavailable` |
 | `{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. `elevated` is `true`, and otherwise left out, when the PC can also show its lock screen and administrator prompts (see Lock screen and administrator prompts): the phone then offers Ctrl+Alt+Del. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
 | `{"t":"pcAudioState","enabled":true,"state":"idle"}` | The PC's sound sharing inside PC screen (see PC audio stream). `enabled` mirrors the PC-only PC screen switch. `state`: `idle`, `connecting` or `on`. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `busy`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `capture-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
@@ -283,7 +283,7 @@ ignored.
 
 | Id | Owner | Values | Default |
 | :--- | :--- | :--- | :--- |
-| `audio.over` | PC | `"auto"`, `"wifi"`, `"bluetooth"` | `"auto"` |
+| `audio.over` | PC | `"auto"`, `"wifi"`, `"bluetooth"`, `"scrcpy"` | `"auto"` |
 | `audio.playbackVolume` | PC | Integer from `0` (muted) to `100` (full volume) | `100` |
 | `audio.silencePhone` | phone | `true`, `false` | `true` |
 | `camera.enabled` | PC | `true`, `false` | `true` |
@@ -1001,6 +1001,16 @@ usage; Android leaves out apps that do not allow their audio to be captured. The
 The phone has a setting to silence itself while the PC plays, on by default. When it is on, the
 phone sets its media volume to 0 once it has the screen capture and, when the stream ends, puts the
 old volume back if the volume is still 0. Nothing about it travels over the protocol.
+
+## Audio over Wi-Fi with scrcpy
+
+With `audio.over` set to `scrcpy`, the PC uses the same authenticated wireless debugging exchange
+as wireless screen mirroring. It starts the bundled scrcpy with audio forwarding only and targets
+a 50 ms buffer for raw PCM playback. The PC sends `audioState` `connecting` before the exchange and
+`on` with `via: "scrcpy"` once the Windows audio session is ready. `audio.playbackVolume` controls
+that session. Stop or disconnect ends the scrcpy process, releases wireless debugging and returns
+audio to `idle`. An active scrcpy mirror and audio-only scrcpy use the same connection exclusively.
+Android 11 or later and the Hands-free extras grant are required.
 
 ## Audio over Bluetooth
 

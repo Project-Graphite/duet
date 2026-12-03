@@ -351,6 +351,42 @@ extern "C" DUET_MEDIA_API int32_t DuetAudioPush(DuetAudio* audio, const uint8_t*
     return duet::Guard([&] { return audio->Push(data, size); });
 }
 
+extern "C" DUET_MEDIA_API int32_t DuetAudioSetProcessVolume(uint32_t pid, float volume)
+{
+    if (pid == 0 || !std::isfinite(volume) || volume < 0 || volume > 1) return E_INVALIDARG;
+    return duet::Guard([&]() -> HRESULT {
+        duet::ComScope com;
+        const auto initialized = com.Enter(COINIT_MULTITHREADED);
+        if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE) return initialized;
+        ComPtr<IMMDeviceEnumerator> endpoints;
+        RETURN_IF_FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&endpoints)));
+        ComPtr<IMMDeviceCollection> devices;
+        RETURN_IF_FAILED(endpoints->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &devices));
+        UINT count = 0;
+        RETURN_IF_FAILED(devices->GetCount(&count));
+        HRESULT result = S_FALSE;
+        for (UINT index = 0; index < count; ++index) {
+            ComPtr<IMMDevice> device;
+            ComPtr<IAudioSessionManager2> manager;
+            ComPtr<IAudioSessionEnumerator> sessions;
+            int size = 0;
+            if (FAILED(devices->Item(index, &device)) || FAILED(device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, &manager)) ||
+                FAILED(manager->GetSessionEnumerator(&sessions)) || FAILED(sessions->GetCount(&size))) continue;
+            for (int i = 0; i < size; ++i) {
+                ComPtr<IAudioSessionControl> session;
+                ComPtr<IAudioSessionControl2> control;
+                ComPtr<ISimpleAudioVolume> gain;
+                DWORD process = 0;
+                if (FAILED(sessions->GetSession(i, &session)) || FAILED(session.As(&control)) || control->GetProcessId(&process) != S_OK ||
+                    process != pid || FAILED(session.As(&gain))) continue;
+                RETURN_IF_FAILED(gain->SetMasterVolume(volume, nullptr));
+                result = S_OK;
+            }
+        }
+        return result;
+    });
+}
+
 extern "C" DUET_MEDIA_API int32_t DuetAudioGetLatency(DuetAudio* audio, DuetLatency* latency)
 {
     *latency = audio->Latency();

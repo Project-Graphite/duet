@@ -19,10 +19,12 @@ namespace Duet
         const string EngineMissing = "Duet's scrcpy engine is missing. Reinstall Duet.";
 
         readonly ScrcpyProcess engine;
+        readonly WirelessScrcpy wireless;
         int attempt;
 
-        public ScrcpyFeature(PhoneLink link) : base(link)
+        public ScrcpyFeature(PhoneLink link, WirelessScrcpy wireless) : base(link)
         {
+            this.wireless = wireless;
             engine = new ScrcpyProcess(link.OnUi);
             link.PcAway += Stop;
         }
@@ -44,6 +46,11 @@ namespace Duet
         public async void Start()
         {
             if (Starting || Running || !Available) return;
+            if (wireless.Busy)
+            {
+                ReportError("Could not show your phone's screen", "Stop the wireless scrcpy session before starting USB mirroring.");
+                return;
+            }
             var current = ++attempt;
             var phone = Link.Phone;
             Starting = true;

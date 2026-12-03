@@ -27,6 +27,7 @@ import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.Need
+import com.projectgraphite.duet.core.NotificationControls
 import com.projectgraphite.duet.core.Ongoing
 import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.SharedSetting
@@ -44,6 +45,7 @@ import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
+import com.projectgraphite.duet.ui.FEATURE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
@@ -53,12 +55,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+
+internal const val AUDIO_OVER = "audio.over"
+internal const val AUDIO_OVER_SCRCPY = "scrcpy"
+internal const val SILENCE_PHONE_AUDIO = "audio.silencePhone"
 
 class AudioFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
@@ -78,19 +86,31 @@ class AudioFeature(private val host: FeatureHost) : Feature {
 
     override val streamTypes = setOf("audio")
     override val messageTypes = setOf("audioState")
-    override val actions = setOf(STOP_AUDIO, START_AUDIO)
+    override val actions = setOf(STOP_AUDIO, START_AUDIO, LOWER_PLAYBACK_VOLUME, RAISE_PLAYBACK_VOLUME)
     override val module = Module("audio", "Phone audio")
     override val quickActions = listOf(QuickAction("audio", "Play phone audio", STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
 
-    override val ongoing: Flow<Ongoing?> = state.map {
-        if (it.state == "on") Ongoing({ pcName -> if (it.via == "bluetooth") "Playing phone audio on $pcName over Bluetooth" else "Playing phone audio on $pcName" }, "Stop phone audio", STOP_AUDIO)
-        else null
-    }
+    private val notificationControls = NotificationControls(FEATURE + module.id, listOf("Volume −" to LOWER_PLAYBACK_VOLUME, "Volume +" to RAISE_PLAYBACK_VOLUME))
 
+    override val ongoing: Flow<Ongoing?> = combine(
+        state,
+        host.settings.advertised.map { PLAYBACK_VOLUME in it }.distinctUntilChanged(),
+        host.settings.values.map { it[PLAYBACK_VOLUME]?.intOrNull }.distinctUntilChanged(),
+    ) { audio, supported, volume ->
+        if (audio.state != "on") return@combine null
+        val controls = notificationControls.takeIf { audio.hasWifiPlayback && supported && volume != null }
+        Ongoing({ pcName ->
+            when {
+                controls != null -> "Playing phone audio on $pcName · Volume $volume%"
+                audio.via == "bluetooth" -> "Playing phone audio on $pcName over Bluetooth"
+                else -> "Playing phone audio on $pcName"
+            }
+        }, "Stop phone audio", STOP_AUDIO, controls)
+    }
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
-        host.preferences.takeLegacy("silenceWhilePlaying")?.let { host.settings.change(SILENCE, JsonPrimitive(it)) }
+        host.preferences.takeLegacy("silenceWhilePlaying")?.let { host.settings.change(SILENCE_PHONE_AUDIO, JsonPrimitive(it)) }
         restoreVolume(lastChance = true)
         scope.launch {
             combine(host.status, state) { _, _ -> }
@@ -115,14 +135,29 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         _state.value = body.decode()
     }
 
-    override fun perform(intent: Intent) = request(intent.action == START_AUDIO)
+    override fun perform(intent: Intent) {
+        when (intent.action) {
+            START_AUDIO -> request(true)
+            STOP_AUDIO -> request(false)
+            LOWER_PLAYBACK_VOLUME -> adjustPlaybackVolume(-10)
+            RAISE_PLAYBACK_VOLUME -> adjustPlaybackVolume(10)
+        }
+    }
+
+    private fun adjustPlaybackVolume(step: Int) {
+        val playing = state.value
+        if (playing.state != "on" || !playing.hasWifiPlayback || PLAYBACK_VOLUME !in host.settings.advertised.value) return
+        val volume = host.settings.values.value[PLAYBACK_VOLUME]?.intOrNull ?: return
+        val next = (volume + step).coerceIn(0, 100)
+        if (next != volume) host.settings.change(PLAYBACK_VOLUME, JsonPrimitive(next))
+    }
 
     override fun stream(type: String, body: JsonObject): suspend (Stream) -> Unit = { serve(it) }
 
     override val settings = listOf(
-        pick("audio.over", "Play audio over", choice("auto", "Automatic"), choice("auto", "Automatic"), choice("bluetooth", "Bluetooth"), choice("wifi", "Wi-Fi")),
+        pick(AUDIO_OVER, "Play audio over", choice("auto", "Automatic"), choice("auto", "Automatic"), choice("bluetooth", "Bluetooth"), choice("wifi", "Wi-Fi capture"), choice(AUDIO_OVER_SCRCPY, "Wi-Fi (scrcpy)")),
         SharedSetting(PLAYBACK_VOLUME, "Wi-Fi playback volume", Owner.Pc, JsonPrimitive(100), range = 0..100),
-        toggle(SILENCE, "Silence the phone during Wi-Fi playback", Owner.Phone, true),
+        toggle(SILENCE_PHONE_AUDIO, "Silence the phone during Wi-Fi playback", Owner.Phone, true),
     )
 
     override val home: Flow<FeatureHome> = combine(state, waitingForPermission, host.status) { audio, waiting, link ->
@@ -143,6 +178,10 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                         null -> null
                         "bluetooth-unavailable" -> "Pair the phone with the PC in Bluetooth settings."
                         "needs-wifi" -> "Needs Wi-Fi on both devices."
+                        "needs-extras" -> "Set up Hands-free extras over USB once to use scrcpy."
+                        "network-not-allowed" -> "Allow wireless debugging on this Wi-Fi in Developer options."
+                        "not-authorised" -> "Connect this phone to the PC over USB and allow USB debugging."
+                        "busy" -> "Stop the other scrcpy session before playing audio."
                         "declined" -> "Not confirmed on the phone."
                         "timeout" -> "Nobody confirmed in time."
                         else -> "Something failed. Try again."
@@ -218,7 +257,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                         false -> stream.reject("declined")
                         true -> {
                             restoreVolume(lastChance = true)
-                            if (host.settings.isOn(SILENCE)) silencePhone()
+                            if (host.settings.isOn(SILENCE_PHONE_AUDIO)) silencePhone()
                             try {
                                 AudioSession(stream, projection!!).also { session = it }.run()
                             } finally {
@@ -284,7 +323,8 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     private companion object {
         const val STOP_AUDIO = "com.projectgraphite.duet.STOP_AUDIO"
         const val START_AUDIO = "com.projectgraphite.duet.START_AUDIO"
-        const val SILENCE = "audio.silencePhone"
+        const val LOWER_PLAYBACK_VOLUME = "com.projectgraphite.duet.LOWER_PLAYBACK_VOLUME"
+        const val RAISE_PLAYBACK_VOLUME = "com.projectgraphite.duet.RAISE_PLAYBACK_VOLUME"
         const val PLAYBACK_VOLUME = "audio.playbackVolume"
         const val REQUEST_ID = 1
         const val START_TIMEOUT_MILLIS = 60_000L

@@ -14,6 +14,7 @@ namespace Duet
         public int MaxSize;
         public int AudioDelayMs;
         public bool TurnScreenOff;
+        public bool AudioOnly;
     }
 
     sealed class ScrcpyProcess
@@ -30,6 +31,7 @@ namespace Duet
         }
 
         public bool Running => engine != null;
+        public int? ProcessId => engine != null && !engine.HasExited ? engine.Id : (int?)null;
 
         public Task Stopped { get; private set; } = Task.FromResult(true);
 
@@ -82,7 +84,8 @@ namespace Duet
         }
 
         static string Arguments(string serial, ScrcpyOptions options, string phoneName) =>
-            "-s " + serial + " --video-bit-rate=" + options.VideoBitrate
+            options.AudioOnly ? "-s " + serial + " --no-window --no-video --no-control --require-audio --audio-source=output --audio-codec=raw --audio-buffer=50"
+                : "-s " + serial + " --video-bit-rate=" + options.VideoBitrate
                 + (options.MaxFps > 0 ? " --max-fps=" + options.MaxFps : "")
                 + (options.MaxSize > 0 ? " --max-size=" + options.MaxSize : "")
                 + " --audio-codec=raw --audio-buffer=" + options.AudioDelayMs + " --audio-output-buffer=20"

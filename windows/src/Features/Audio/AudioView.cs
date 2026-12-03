@@ -14,7 +14,7 @@ namespace Duet
                 <TextBlock x:Name='PlaybackVolumeValue' DockPanel.Dock='Right' Style='{DynamicResource Caption}' Width='42' TextAlignment='Right'/>
                 <Slider x:Name='PlaybackVolume' Style='{DynamicResource Seek}' MinWidth='150' Minimum='0' Maximum='100' IsSnapToTickEnabled='True' TickFrequency='1' SmallChange='1' LargeChange='10' AutomationProperties.Name='Wi-Fi playback volume'/>
               </DockPanel>", true)
-            + ViewFrame.SwitchRow("SilenceSwitch", "Silence the phone during Wi-Fi playback", "Duet restores the phone&apos;s media volume when playback stops.", true)
+            + "<Border x:Name='CaptureSettings'>" + ViewFrame.SwitchRow("SilenceSwitch", "Silence the phone during Wi-Fi playback", "Duet restores the phone&apos;s media volume when playback stops.", true) + "</Border>"
             + "</StackPanel>"));
 
         readonly AudioFeature audio;
@@ -24,7 +24,7 @@ namespace Duet
         public AudioView(PhoneLink link, AudioFeature audio) : base(link, new Feature[] { audio }, Layout)
         {
             this.audio = audio;
-            Options("AudioOverOptions", "Play audio over", new[] { Tuple.Create("Automatic", "auto"), Tuple.Create("Bluetooth", "bluetooth"), Tuple.Create("Wi-Fi", "wifi") }, audio.Over);
+            Options("AudioOverOptions", "Play audio over", new[] { Tuple.Create("Automatic", "auto"), Tuple.Create("Bluetooth", "bluetooth"), Tuple.Create("Wi-Fi capture", "wifi"), Tuple.Create("Wi-Fi (scrcpy)", "scrcpy") }, audio.Over);
             Toggle("SilenceSwitch", audio.SilencePhone);
             var volume = Find<Slider>("PlaybackVolume");
             volume.ValueChanged += (_, change) =>
@@ -48,6 +48,7 @@ namespace Duet
             var bluetoothAvailable = BluetoothAudio.Supported && Link.BluetoothRadio != BluetoothRadio.Missing;
             Allow("AudioOverOptions", 1, bluetoothAvailable);
             Show("WifiAudioSettings", audio.Via != "bluetooth" && !Link.OverBluetooth && Link.Settings.AudioOver != AudioOver.Bluetooth);
+            Show("CaptureSettings", Link.Settings.AudioOver != AudioOver.Scrcpy);
             if (!volumeChange.IsEnabled)
             {
                 syncingVolume = true;
@@ -55,7 +56,9 @@ namespace Duet
                 Text("PlaybackVolumeValue", audio.PlaybackVolume.Value + "%");
                 syncingVolume = false;
             }
-            Text("AudioNote", Link.OverBluetooth || Link.Settings.AudioOver == AudioOver.Bluetooth
+            Text("AudioNote", Link.Settings.AudioOver == AudioOver.Scrcpy
+                ? "Plays uncompressed audio without screen sharing. Set up Hands-free extras once over USB."
+                : Link.OverBluetooth || Link.Settings.AudioOver == AudioOver.Bluetooth
                 ? "Routes media audio to this PC through your Bluetooth pairing."
                 : Link.Settings.AudioOver == AudioOver.Auto && bluetoothAvailable
                     ? "Uses paired Bluetooth when available. Wi-Fi playback needs Android approval."

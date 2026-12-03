@@ -158,6 +158,9 @@ namespace Duet
         public static extern int DuetAudioPush(IntPtr audio, byte[] data, uint size);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAudioSetProcessVolume(uint pid, float volume);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int DuetAudioGetLatency(IntPtr audio, out Latency latency);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

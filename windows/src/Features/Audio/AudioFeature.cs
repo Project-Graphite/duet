@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 
 namespace Duet
 {
-    enum AudioOver { WiFi, Bluetooth, Auto }
+    enum AudioOver { WiFi, Bluetooth, Auto, Scrcpy }
 
     partial class Settings
     {
@@ -16,13 +17,17 @@ namespace Duet
     sealed class AudioFeature : Feature
     {
         BluetoothAudio bluetoothAudio;
+        readonly WirelessScrcpy wireless;
+        readonly Func<bool> usbScrcpyInUse;
         AudioStream stream;
         int attempt;
         string toasted;
         volatile int playbackVolume;
 
-        public AudioFeature(PhoneLink link) : base(link)
+        public AudioFeature(PhoneLink link, WirelessScrcpy wireless, Func<bool> usbScrcpyInUse) : base(link)
         {
+            this.wireless = wireless;
+            this.usbScrcpyInUse = usbScrcpyInUse;
             link.On("audioRequest", message =>
             {
                 if (message.Bool("on")) Start();
@@ -37,13 +42,13 @@ namespace Duet
             link.SessionEnding += Stop;
             link.SessionClosed += () =>
             {
-                if (link.Route == null && State != StreamState.Idle) Stop("Your phone is out of reach, so Duet stopped its audio.");
+                if (wireless.IsOwnedBy(this) || (link.Route == null && State != StreamState.Idle)) Stop("Your phone is out of reach, so Duet stopped its audio.");
             };
             link.PcAway += Stop;
-            Over = link.Share("audio.over", value => value is string over && (over == "auto" || over == "wifi" || over == "bluetooth"),
-                () => link.Settings.AudioOver == AudioOver.Auto ? "auto" : link.Settings.AudioOver == AudioOver.Bluetooth ? "bluetooth" : "wifi", value =>
+            Over = link.Share("audio.over", value => value is string over && (over == "auto" || over == "wifi" || over == "bluetooth" || over == "scrcpy"),
+                () => link.Settings.AudioOver.ToString().ToLowerInvariant(), value =>
             {
-                link.Settings.AudioOver = (string)value == "auto" ? AudioOver.Auto : (string)value == "bluetooth" ? AudioOver.Bluetooth : AudioOver.WiFi;
+                link.Settings.AudioOver = (AudioOver)Enum.Parse(typeof(AudioOver), (string)value, ignoreCase: true);
                 link.Settings.Save();
                 if (State == StreamState.Idle) return;
                 Stop();
@@ -55,6 +60,7 @@ namespace Duet
                 () => playbackVolume, value =>
                 {
                     playbackVolume = (int)value;
+                    if (Via == "scrcpy") ApplyScrcpyVolume();
                     link.Settings.AudioPlaybackVolume = playbackVolume;
                     link.Settings.Save();
                 });
@@ -77,7 +83,7 @@ namespace Duet
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
-            : State == StreamState.On ? (Via == "bluetooth" ? "Playing over Bluetooth" : SilencePhone.Value as bool? == false ? "Playing · the phone plays too" : "Playing")
+            : State == StreamState.On ? (Via == "bluetooth" ? "Playing over Bluetooth" : Via == "scrcpy" ? "Playing over Wi-Fi with scrcpy" : SilencePhone.Value as bool? == false ? "Playing · the phone plays too" : "Playing")
             : State == StreamState.Connecting ? StreamText.Waiting(Waiting)
             : StreamText.Problem(Error) ?? "Ready";
 
@@ -117,6 +123,11 @@ namespace Duet
             ClearResult();
             Set(StreamState.Connecting, null, null);
             var mode = Link.Settings.AudioOver;
+            if (mode == AudioOver.Scrcpy)
+            {
+                await StartScrcpy(current);
+                return;
+            }
             var preferBluetooth = mode == AudioOver.Auto && !Link.OverAway && BluetoothAudio.Supported &&
                 Link.BluetoothRadio == BluetoothRadio.On && Link.PhoneBluetooth != "denied" && Link.PhoneBluetooth != "off";
             if (Link.OverBluetooth || mode == AudioOver.Bluetooth || preferBluetooth)
@@ -155,6 +166,7 @@ namespace Duet
         {
             attempt++;
             StopBluetooth();
+            wireless.Stop(this);
             var closing = stream;
             stream = null;
             closing?.Channel?.Close("stopped-on-pc");
@@ -243,6 +255,48 @@ namespace Duet
             ended();
         }
 
+        async Task StartScrcpy(int current)
+        {
+            try
+            {
+                if (!Link.HasStreamRoute || Link.OverAway) throw new StreamFailure("needs-wifi", "Connect both devices to the same Wi-Fi network.");
+                if (Link.Grants?.SecureSettings != true) throw new StreamFailure("needs-extras", "Set up Hands-free extras once with a USB cable to use scrcpy (Wi-Fi).");
+                if (usbScrcpyInUse()) throw new StreamFailure("busy", "Stop USB scrcpy before playing phone audio over Wi-Fi.");
+                if (!NativeMedia.Usable) throw new StreamFailure("unavailable", NativeMedia.UnusableMessage);
+                if (!await wireless.Start(this, new ScrcpyOptions { AudioOnly = true }, (failed, reason) =>
+                {
+                    if (current != attempt) return;
+                    Set(StreamState.Idle, null, failed ? "unavailable" : null);
+                    if (failed) ReportError("Phone audio stopped", reason);
+                })) return;
+
+                var started = Stopwatch.StartNew();
+                while (current == attempt && wireless.IsOwnedBy(this))
+                {
+                    if (NativeMedia.Headless || ApplyScrcpyVolume())
+                    {
+                        Set(StreamState.On, "scrcpy", null);
+                        return;
+                    }
+                    if (started.ElapsedMilliseconds >= 10000) throw new StreamFailure("unavailable", "scrcpy didn't start playing audio on this PC.");
+                    await Task.Delay(100);
+                }
+            }
+            catch (StreamFailure failure)
+            {
+                if (current != attempt) return;
+                wireless.Stop(this);
+                Set(StreamState.Idle, null, failure.Code);
+                ReportError("Could not play your phone's audio", failure.Message);
+            }
+        }
+
+        bool ApplyScrcpyVolume()
+        {
+            var pid = wireless.IsOwnedBy(this) ? wireless.ProcessId : null;
+            return pid.HasValue && !NativeMedia.Headless && NativeMedia.DuetAudioSetProcessVolume((uint)pid.Value, playbackVolume / 100f) == 0;
+        }
+
         void StopBluetooth()
         {
             var audio = bluetoothAudio;
@@ -253,6 +307,7 @@ namespace Duet
         public override void Shutdown()
         {
             StopBluetooth();
+            wireless.Stop(this, sync: true);
             stream?.Channel?.Close("stopped-on-pc");
         }
 

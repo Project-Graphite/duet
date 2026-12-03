@@ -171,6 +171,7 @@ static class Program
         async Task FakeWirelessScrcpy()
         {
             var screen = Of<ScreenFeature>();
+            var audio = Of<AudioFeature>();
             var window = new MainWindow(link, features);
             using (var engine = new FakeEngine(Path.Combine(Log.DataDir, "fake-engine")))
             {
@@ -355,11 +356,31 @@ static class Program
                     await PcSent("wirelessDebugging off after the page action stops the wireless show", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on"));
                     await PcState("screenState", "idle");
                     engine.ResetExitSignal();
+
+                    Expect(audio.Over.Set("scrcpy"), "the audio setting accepts scrcpy");
+                    scrcpyMark = engine.ScrcpyCalls().Length;
+                    fakeSession.Write(Json.Message("audioRequest", "on", true));
+                    await PcState("audioState", "connecting");
+                    id = (await PcSent("wirelessDebugging on for audio", m => m.Str("t") == "wirelessDebugging" && m.Bool("on"))).Str("id");
+                    fakeSession.Write(Json.Message("wirelessDebuggingState", "id", id, "on", true, "port", 37400));
+                    Expect((await PcState("audioState", "on")).Str("via") == "scrcpy", "audio is playing through scrcpy");
+                    await Until("fake scrcpy to log audio-only arguments", () => engine.ScrcpyCalls().Length > scrcpyMark, 5);
+                    var audioCall = engine.ScrcpyCalls().Skip(scrcpyMark).Single();
+                    Expect(audioCall.EndsWith("-s 127.0.0.1:37400 --no-window --no-video --no-control --require-audio --audio-source=output --audio-codec=raw --audio-buffer=50"), "scrcpy started in audio-only mode, got " + audioCall);
+                    screen.Start();
+                    await PcState("screenState", "idle", "busy");
+                    Expect(audio.State == StreamState.On, "the other scrcpy request leaves audio playing");
+                    fakeSession.Write(Json.Message("audioRequest", "on", false));
+                    await PcSent("wirelessDebugging off after the phone stops audio", m => m.Str("t") == "wirelessDebugging" && !m.Bool("on") && m.Str("id") == id);
+                    await PcState("audioState", "idle");
+                    await Until("adb disconnect after audio stops", () => engine.AdbCalls().Any(line => line == Adb.ServerPort + "|disconnect 127.0.0.1:37400"), 5);
                 }
                 finally
                 {
                     Environment.SetEnvironmentVariable("ADB_SERVER_SOCKET", null);
                     Environment.SetEnvironmentVariable("ADB", null);
+                    audio.Stop();
+                    audio.Over.Set("auto");
                     screen.Stop();
                     screen.Method.Set("duet");
                     screen.Size.Set(1920);

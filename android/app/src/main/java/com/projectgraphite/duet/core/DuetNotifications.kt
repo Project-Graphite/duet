@@ -20,6 +20,7 @@ object DuetNotifications {
     const val PAGE = "com.projectgraphite.duet.PAGE"
 
     private const val LINK_CHANNEL = "link"
+    private const val MAX_LINK_ACTIONS = 3
 
     fun createChannels(context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(LINK_CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW))
@@ -44,9 +45,14 @@ object DuetNotifications {
 
     fun link(context: Context, status: LinkStatus, pcName: String?, ongoing: List<Ongoing>, quick: List<QuickAction>): Notification {
         val connected = status.state == LinkState.Connected && pcName != null
+        val controls = if (connected) ongoing.firstNotNullOfOrNull { it.controls } else null
+        val text = if (connected) (listOf(pcName) + ongoing.mapNotNull { it.describe(pcName) } + listOfNotNull(status.detail)).joinToString(" · ") else status.detail
         val actions = buildList {
             if (connected) {
                 ongoing.forEach { add(NotificationCompat.Action(0, it.stopLabel, ActionReceiver.intent(context, it.stopAction))) }
+                if (controls != null && controls.actions.size <= MAX_LINK_ACTIONS - size) {
+                    controls.actions.forEach { (label, action) -> add(NotificationCompat.Action(0, label, ActionReceiver.intent(context, action))) }
+                }
                 quick.forEach { add(NotificationCompat.Action(0, it.label, it.open(context))) }
                 add(NotificationCompat.Action(0, "Disconnect", ActionReceiver.intent(context, ActionReceiver.DISCONNECT)))
             } else if (status.state == LinkState.Disconnected) {
@@ -56,12 +62,15 @@ object DuetNotifications {
         return NotificationCompat.Builder(context, LINK_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle(status.label)
-            .setContentText(if (connected) (listOf(pcName) + ongoing.mapNotNull { it.describe(pcName) } + listOfNotNull(status.detail)).joinToString(" · ") else status.detail)
-            .setContentIntent(openApp(context))
+            .setContentText(text)
+            .setContentIntent(controls?.let { openPage(context, it.page) } ?: openApp(context))
             .setOngoing(true)
             .setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .apply { actions.take(3).forEach(::addAction) }
+            .apply {
+                if (controls != null) setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                actions.take(MAX_LINK_ACTIONS).forEach(::addAction)
+            }
             .build()
     }
 

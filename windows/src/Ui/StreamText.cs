@@ -17,6 +17,7 @@ namespace Duet
             : error == "network-not-allowed" ? "Allow wireless debugging on this Wi-Fi"
             : error == "not-authorised" ? "Connect the USB cable once to allow this PC"
             : error == "bluetooth-unavailable" ? "Bluetooth audio unavailable"
+            : error == "busy" ? "Another scrcpy session is active"
             : null;
     }
 }

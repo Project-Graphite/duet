@@ -29,7 +29,7 @@ namespace Duet
             AudioFeature audio = null;
             PcScreenFeature pcScreen = null;
             ScreenFeature screen;
-            ScrcpyFeature scrcpy;
+            ScrcpyFeature scrcpy = null;
             MediaFeature media;
             CameraFeature camera;
             MessagesFeature messages;
@@ -42,17 +42,18 @@ namespace Duet
             InfoFeature info;
             SetupFeature setup;
             StatusFeature status;
+            var wireless = new WirelessScrcpy(link);
             Groups = new[]
             {
                 new Feature[]
                 {
                     status = new StatusFeature(link),
-                    screen = new ScreenFeature(link),
+                    screen = new ScreenFeature(link, wireless),
                     pcScreen = new PcScreenFeature(link,
                         NativeMedia.Headless ? pcScreenHost : ServicePcScreenHost.Windows(new WindowsPcScreenHost()),
                         NativeMedia.Headless ? pcAudioHost : new WindowsPcAudioHost(),
                         () => audio != null && audio.State != StreamState.Idle),
-                    audio = new AudioFeature(link),
+                    audio = new AudioFeature(link, wireless, () => scrcpy?.Running == true || scrcpy?.Starting == true),
                     media = new MediaFeature(link),
                     camera = new CameraFeature(link)
                 },
@@ -72,7 +73,7 @@ namespace Duet
                 new Feature[]
                 {
                     info = new InfoFeature(link),
-                    scrcpy = new ScrcpyFeature(link),
+                    scrcpy = new ScrcpyFeature(link, wireless),
                     setup = new SetupFeature(link),
                     new BatteryFeature(link),
                     new LockFeature(link),
