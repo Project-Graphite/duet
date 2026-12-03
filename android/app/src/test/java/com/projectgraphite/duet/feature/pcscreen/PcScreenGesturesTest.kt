@@ -50,7 +50,7 @@ class PcScreenGesturesTest {
     }
 
     @Test
-    fun touchTapAndLongPressSendExactlyOneClickEach() {
+    fun touchTapClicksOnceAndPressAndHoldDragsUntilLift() {
         gesture.mode(PcInputMode.Touch)
         gesture.down(50f, 20f)
         gesture.lift(50f, 50f, 10)
@@ -58,24 +58,34 @@ class PcScreenGesturesTest {
         gesture.lift(50f, 50f, 20)
         gesture.down(50f, 50f)
         gesture.longPress()
-        gesture.lift(50f, 50f, 600)
-        assertEquals(listOf("down left", "up left", "down right", "up right"), actions())
-        assertTrue(pointers.all { it.x == 0.5f && it.y == 0.5f })
+        assertTrue(gesture.held)
+        gesture.move(70f, 50f, 0f, 520)
+        gesture.lift(70f, 50f, 536)
+        assertEquals(listOf("down left", "up left", "down left", "move left", "up left"), actions())
+        assertEquals(0.7f, pointers.last().x, 0.0001f)
+        assertFalse(gesture.held)
     }
 
     @Test
-    fun touchDragStartsAtTouchDownAndCancelsWhenPinchTakesOver() {
+    fun touchDragMovesOnlyTheViewAndPinchZoomsAroundTheFingers() {
         gesture.mode(PcInputMode.Touch)
-        gesture.down(25f, 50f)
-        gesture.move(27f, 50f, 0f, 16)
+        viewport.transform(50f, 50f, 50f, 50f, 2f)
+        gesture.down(40f, 50f)
+        gesture.move(42f, 50f, 0f, 16)
+        assertOrigin(-50f, 0f)
+        gesture.move(65f, 50f, 0f, 32)
+        gesture.lift(65f, 50f, 48)
+        assertOrigin(-25f, 0f)
+        assertTrue(flings.single().first > 0f)
+        gesture.coast(10f, 0f)
+        assertOrigin(-15f, 0f)
+        gesture.down(50f, 50f)
+        gesture.addFinger(2, 50f, 50f, 30f, 60)
+        gesture.move(50f, 50f, 60f, 76)
+        gesture.lift(50f, 50f, 92)
+        assertEquals(4f, viewport.zoom, 0f)
         assertTrue(pointers.isEmpty())
-        gesture.move(40f, 50f, 0f, 32)
-        assertEquals(0.25f, pointers.first().x, 0f)
-        gesture.addFinger(2, 50f, 50f, 30f, 40)
-        gesture.move(50f, 50f, 60f, 48)
-        gesture.lift(80f, 50f, 64)
-        assertEquals(listOf("down left", "move left", "cancel left"), actions())
-        assertEquals(2f, viewport.zoom, 0f)
+        assertTrue(scrolls.isEmpty())
     }
 
     @Test
@@ -92,31 +102,36 @@ class PcScreenGesturesTest {
     }
 
     @Test
-    fun touchTwoFingerPanMovesOnlyTheViewport() {
+    fun touchTwoFingerDragScrollsWhereTheFingersStarted() {
         gesture.mode(PcInputMode.Touch)
-        viewport.transform(50f, 50f, 50f, 50f, 2f)
         gesture.down(40f, 50f)
         gesture.addFinger(2, 40f, 50f, 30f, 10)
-        gesture.move(65f, 50f, 30f, 48)
-        gesture.lift(65f, 50f, 64)
-        assertOrigin(-25f, 0f)
+        gesture.move(40f, 66f, 30f, 26)
+        gesture.lift(40f, 66f, 30)
+        val scroll = scrolls.single()
+        assertEquals(0.4f, scroll.x, 0f)
+        assertEquals(0.5f, scroll.y, 0f)
+        assertEquals(0f, scroll.dx, 0f)
+        assertEquals(-2f, scroll.dy, 0f)
+        assertEquals(1f, viewport.zoom, 0f)
+        assertOrigin(0f, 25f)
         assertTrue(pointers.isEmpty())
-        assertTrue(scrolls.isEmpty())
-        assertTrue(flings.isEmpty())
     }
 
     @Test
-    fun touchDragReleaseClampsAtTheEdgeAndCancelReleasesOnlyOnce() {
+    fun touchHeldDragReleaseClampsAtTheEdgeAndCancelReleasesOnlyOnce() {
         gesture.mode(PcInputMode.Touch)
         gesture.down(20f, 50f)
-        gesture.move(50f, 50f, 0f, 16)
-        gesture.lift(120f, 86f, 32)
+        gesture.longPress()
+        gesture.move(50f, 50f, 0f, 516)
+        gesture.lift(120f, 86f, 532)
         assertEquals(PcPointer("up", "left", 1f, 1f), pointers.last())
         gesture.down(20f, 50f)
-        gesture.move(50f, 50f, 0f, 48)
+        gesture.longPress()
+        gesture.move(50f, 50f, 0f, 548)
         gesture.cancel()
         gesture.cancel()
-        assertEquals(listOf("down left", "move left", "up left", "down left", "move left", "cancel left"), actions())
+        assertEquals(listOf("down left", "move left", "move left", "up left", "down left", "move left", "cancel left"), actions())
     }
 
     @Test
@@ -158,17 +173,20 @@ class PcScreenGesturesTest {
     }
 
     @Test
-    fun pinchUsesTheFocusAndFollowsTheCursorAcrossTheZoomedPicture() {
+    fun trackpadPinchZoomsAroundTheCursorAndTheViewFollowsItAcrossThePicture() {
         gesture.down(40f, 50f)
         gesture.addFinger(2, 40f, 50f, 20f, 10)
         gesture.move(40f, 50f, 60f, 26)
         assertEquals(3f, viewport.zoom, 0f)
-        assertEquals(0.4f, viewport.x(40f), 0f)
+        assertEquals(50f, viewport.left + viewport.pictureWidth * gesture.cursorX, 0.001f)
         gesture.move(40f, 50f, 200f, 42)
         assertEquals(5f, viewport.zoom, 0f)
         gesture.lift(40f, 50f, 50)
         gesture.down(20f, 50f)
-        gesture.move(500f, 50f, 0f, 66)
+        gesture.move(120f, 50f, 0f, 66)
+        assertEquals(0.7f, gesture.cursorX, 0.0001f)
+        assertEquals(50f, viewport.left + viewport.pictureWidth * gesture.cursorX, 0.001f)
+        gesture.move(500f, 50f, 0f, 82)
         assertEquals(1f, gesture.cursorX, 0f)
         assertEquals(100f, viewport.left + viewport.pictureWidth * gesture.cursorX, 0f)
         viewport.resize(200, 100, 200, 100)
@@ -208,23 +226,53 @@ class PcScreenGesturesTest {
     }
 
     @Test
-    fun pinchingAwayFromTheCursorKeepsTheFocusOnScreen() {
+    fun trackpadPinchKeepsTheCursorInPlaceWhereverTheFingersAre() {
         gesture.down(10f, 50f)
         gesture.addFinger(2, 10f, 50f, 20f, 10)
         gesture.move(10f, 50f, 100f, 26)
         assertEquals(5f, viewport.zoom, 0f)
-        assertEquals(0.1f, viewport.x(10f), 0.0001f)
+        assertEquals(50f, viewport.left + viewport.pictureWidth * gesture.cursorX, 0.001f)
+        assertEquals(50f, viewport.top + viewport.pictureHeight * gesture.cursorY, 0.001f)
     }
 
     @Test
-    fun changingFromScrollToPinchUsesTheLatestFingerSpacing() {
+    fun aTwoFingerGestureStaysWhatItStartedAs() {
         gesture.down(40f, 50f)
         gesture.addFinger(2, 40f, 50f, 20f, 10)
         gesture.move(46f, 50f, 24f, 26)
+        gesture.move(46f, 50f, 60f, 42)
         assertEquals(1f, viewport.zoom, 0f)
-        gesture.move(46f, 50f, 29f, 42)
-        gesture.move(46f, 50f, 31f, 58)
-        assertEquals(31f / 29f, viewport.zoom, 0.0001f)
+        assertEquals(1, scrolls.size)
+    }
+
+    @Test
+    fun trackpadFlickKeepsTheCursorMovingAndTheCursorStaysOnADisplay() {
+        viewport.show(listOf(PcRegion(0f, 0f, 0.4f, 1f), PcRegion(0.6f, 0f, 1f, 0.5f)))
+        gesture.place(0.5f, 0.9f)
+        assertEquals(0.4f, gesture.cursorX, 0f)
+        assertEquals(0.9f, gesture.cursorY, 0f)
+        assertEquals(PcPointer("move", "left", 0.4f, 0.9f), pointers.single())
+        gesture.down(20f, 50f)
+        gesture.move(30f, 50f, 0f, 16)
+        gesture.lift(30f, 50f, 24)
+        assertEquals(0.4f, gesture.cursorX, 0f)
+        assertEquals(1, flings.size)
+        gesture.coast(40f, -25f)
+        assertEquals(0.8f, gesture.cursorX, 0.0001f)
+        assertEquals(0.4f, gesture.cursorY, 0.0001f)
+        assertEquals(PcPointer("move", "left", gesture.cursorX, gesture.cursorY), pointers.last())
+    }
+
+    @Test
+    fun eachDisplayCanBeZoomedFiveTimesPastItsOwnFit() {
+        val wide = PcScreenViewport().apply { resize(100, 100, 400, 100) }
+        wide.show(listOf(PcRegion(0f, 0f, 0.5f, 1f), PcRegion(0.5f, 0f, 1f, 1f)))
+        assertEquals(2f, wide.fitZoom(wide.regions[0]), 0f)
+        assertEquals(10f, wide.maxZoom, 0f)
+        wide.frame(2f, 0.25f, 0.5f)
+        assertEquals(0f, wide.left, 0f)
+        assertEquals(100f, wide.pictureWidth * wide.regions[0].width, 0f)
+        assertEquals(wide.regions[1], wide.regionAt(0.75f, 0.5f))
     }
 
     @Test

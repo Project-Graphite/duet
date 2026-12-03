@@ -22,12 +22,12 @@ HRESULT SetCodecValue(ICodecAPI* codec, const GUID& property, VARTYPE type, ULON
     return codec->SetValue(&property, &variant);
 }
 
-HRESULT ApplySettings(ICodecAPI* codec, UINT32 fps)
+HRESULT ApplySettings(ICodecAPI* codec, UINT32 groupFrames)
 {
     SetCodecValue(codec, CODECAPI_AVLowLatencyMode, VT_BOOL, TRUE);
     SetCodecValue(codec, CODECAPI_AVEncMPVDefaultBPictureCount, VT_UI4, 0);
     const HRESULT rate = SetCodecValue(codec, CODECAPI_AVEncCommonRateControlMode, VT_UI4, eAVEncCommonRateControlMode_CBR);
-    const HRESULT group = SetCodecValue(codec, CODECAPI_AVEncMPVGOPSize, VT_UI4, fps);
+    const HRESULT group = SetCodecValue(codec, CODECAPI_AVEncMPVGOPSize, VT_UI4, groupFrames);
     return FAILED(rate) ? rate : group;
 }
 
@@ -107,9 +107,10 @@ void H264Encoder::Reset()
     sentConfig_.clear();
 }
 
-HRESULT H264Encoder::Initialize(UINT32 width, UINT32 height, UINT32 fps, UINT32 bitrate, ID3D11Device* device)
+HRESULT H264Encoder::Initialize(UINT32 width, UINT32 height, UINT32 fps, UINT32 bitrate, ID3D11Device* device, UINT32 groupSeconds)
 {
     Reset();
+    groupFrames_ = fps * groupSeconds;
     if (device != nullptr) {
         const MFT_REGISTER_TYPE_INFO input{MFMediaType_Video, MFVideoFormat_NV12};
         const MFT_REGISTER_TYPE_INFO output{MFMediaType_Video, MFVideoFormat_H264};
@@ -154,7 +155,7 @@ HRESULT H264Encoder::Configure(UINT32 width, UINT32 height, UINT32 fps, UINT32 b
     const HRESULT streams = transform_->GetStreamIDs(1, &inputId_, 1, &outputId_);
     if (streams != E_NOTIMPL) RETURN_IF_FAILED(streams);
     RETURN_IF_FAILED(transform_.As(&codec_));
-    ApplySettings(codec_.Get(), fps);
+    ApplySettings(codec_.Get(), groupFrames_);
 
     ComPtr<IMFMediaType> output;
     RETURN_IF_FAILED(MFCreateMediaType(&output));
@@ -167,7 +168,7 @@ HRESULT H264Encoder::Configure(UINT32 width, UINT32 height, UINT32 fps, UINT32 b
     RETURN_IF_FAILED(SetVideoType(input.Get(), MFVideoFormat_NV12, width, height, fps));
     RETURN_IF_FAILED(input->SetUINT32(MF_MT_DEFAULT_STRIDE, width));
     RETURN_IF_FAILED(transform_->SetInputType(inputId_, input.Get(), 0));
-    RETURN_IF_FAILED(ApplySettings(codec_.Get(), fps));
+    RETURN_IF_FAILED(ApplySettings(codec_.Get(), groupFrames_));
     RETURN_IF_FAILED(transform_->GetOutputStreamInfo(outputId_, &outputInfo_));
     duration_ = 10'000'000 / fps;
     ReadConfig();

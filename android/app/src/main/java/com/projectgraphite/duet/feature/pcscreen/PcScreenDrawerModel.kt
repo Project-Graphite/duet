@@ -11,9 +11,16 @@ internal fun pcMonitorResolution(monitor: PcMonitor) = "${monitor.width} × ${mo
 
 internal fun pcMonitorValue(monitor: PcMonitor) = if (pcMonitorPortrait(monitor)) "${monitor.name} · Portrait" else monitor.name
 
+internal fun pcDisplaysValue(monitors: List<PcMonitor>, shown: List<String>) = when (shown.size) {
+    0 -> null
+    1 -> monitors.firstOrNull { it.id == shown[0] }?.let(::pcMonitorValue)
+    monitors.size -> "All displays"
+    else -> "${shown.size} of ${monitors.size}"
+}
+
 internal fun pcModeHint(mode: PcInputMode) = when (mode) {
     PcInputMode.Trackpad -> "Swipe moves cursor · Tap clicks"
-    PcInputMode.Touch -> "Tap directly · Pinch to zoom"
+    PcInputMode.Touch -> "Tap clicks there · Drag moves the view"
 }
 
 internal fun pcRouteLabel(away: Boolean) = if (away) "Away" else "Wi-Fi"
@@ -42,9 +49,13 @@ internal val PC_GESTURES_TRACKPAD = listOf(
 
 internal val PC_GESTURES_TOUCH = listOf(
     "Tap" to "Click there",
-    "Drag" to "Drag there",
-    "Press and hold" to "Right click",
-    "Two-finger drag or pinch" to "Zoom and pan",
+    "Drag" to "Moves the view",
+    "Two-finger tap" to "Right click",
+    "Three-finger tap" to "Middle click",
+    "Press and hold" to "Click and drag",
+    "Two-finger drag" to "Scroll",
+    "Pinch" to "Zoom",
+    "Three fingers up or down" to "Show or hide the keyboard",
 )
 
 internal enum class PcCardIcon { Shield, Monitor, Lock }
@@ -77,7 +88,7 @@ internal fun pcPreSessionCard(pc: String, authorizing: Boolean, requested: Boole
 
 internal fun pcHintText(mode: PcInputMode) = when (mode) {
     PcInputMode.Trackpad -> "Trackpad · Drag moves cursor · Tap clicks · 2-finger tap right-clicks · 3-finger ↑ opens keyboard"
-    PcInputMode.Touch -> "Touch · Tap directly · Long-press right-clicks · Pinch or 2-finger drag to zoom and pan"
+    PcInputMode.Touch -> "Touch · Tap clicks there · Drag moves the view · 2-finger tap right-clicks · 2-finger drag scrolls"
 }
 
 internal class PcStripKey(val label: String, val name: String)

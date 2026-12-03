@@ -45,13 +45,25 @@ namespace Duet.E2E
             await phone.TapAsync("Display");
             await phone.WaitForAsync("the portrait display in the list", n => n.Text == "1080 × 1920 · Portrait", 10);
             await phone.WaitForAsync("the landscape display in the list", n => n.Text == "2560 × 1440", 10);
+            Expect(pcScreenHost.LastStart[0] > pcScreenHost.LastStart[1] * 3 / 2, "one picture to cover both displays side by side, got " + pcScreenHost.LastStart[0] + "x" + pcScreenHost.LastStart[1]);
             var before = pcScreenHost.Encoded;
+            await phone.TapAsync("1080 × 1920 · Portrait");
+            await phone.WaitUntilGoneAsync("the session menu after going to a display", n => n.Text == "Input mode", 10);
+            var taps = pcScreenHost.Sink.Presses;
+            await phone.ShellAsync("input tap 540 1200");
+            await Until("a tap after going to the portrait display to reach the PC", () => pcScreenHost.Sink.Presses > taps, 10);
+            Expect(pcScreenHost.Encoded == before && screen.State == StreamState.On, "going to a display to move the view without restarting the stream");
+            Expect(pcScreenHost.Sink.LastX < 1080.0 / 3640 && pcScreenHost.Sink.LastY >= 0.3 && pcScreenHost.Sink.LastY <= 0.7,
+                "the tap to land inside the portrait display of the combined picture, got " + pcScreenHost.Sink.LastX.ToString("0.00") + ", " + pcScreenHost.Sink.LastY.ToString("0.00"));
+
+            await OpenSessionMenu();
+            await phone.TapAsync("Display");
             var firstFrame = new TaskCompletionSource<bool>();
             pcScreenHost.FirstFrame = firstFrame.Task;
             try
             {
-                await phone.TapAsync("1080 × 1920 · Portrait");
-                await Until("the PC to stream the portrait display", () => pcScreenHost.Encoded != before && pcScreenHost.LastStart[1] > pcScreenHost.LastStart[0] && screen.State == StreamState.On, 30);
+                await phone.TapAsync("Hide Display 1");
+                await Until("the PC to stream the portrait display alone", () => pcScreenHost.Encoded != before && pcScreenHost.LastStart[1] > pcScreenHost.LastStart[0] && screen.State == StreamState.On, 30);
                 await phone.WaitForAsync("the display switch status", n => n.Text == "Switching display…", 10);
                 Expect(!(await phone.ScreenAsync()).Any(n => n.Text.StartsWith("Connecting to ")), "the switch keeps the viewer instead of showing the initial connection card");
             }
@@ -100,6 +112,13 @@ namespace Duet.E2E
             await phone.ShellAsync("input keyevent KEYCODE_BACK");
             await phone.WaitUntilGoneAsync("the session menu closed by Back", n => n.Text == "Input mode", 10);
             Expect(screen.State == StreamState.On, "Back to leave the viewer running");
+
+            before = pcScreenHost.Encoded;
+            await OpenSessionMenu();
+            await phone.TapAsync("Display");
+            await phone.TapAsync("Show Display 1");
+            await Until("the PC to stream both displays again", () => pcScreenHost.Encoded != before && pcScreenHost.LastStart[0] > pcScreenHost.LastStart[1] && screen.State == StreamState.On, 30);
+            await phone.WaitUntilGoneAsync("the session menu after showing a display again", n => n.Text == "Input mode", 15);
         }
 
         async Task<string> WaitForPhoneLog(string what, Func<string, bool> found, int seconds)

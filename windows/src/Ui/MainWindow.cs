@@ -96,7 +96,7 @@ namespace Duet
         readonly Dictionary<Page, RailPage> railPages = new Dictionary<Page, RailPage>();
         readonly Dictionary<Feature, Page> featurePages = new Dictionary<Feature, Page>();
         readonly CommandPalette palette;
-        readonly List<Border> navGaps = new List<Border>();
+        readonly Dictionary<Border, RailPage[]> navGaps = new Dictionary<Border, RailPage[]>();
         string notice;
         bool compact;
         Page current;
@@ -122,7 +122,7 @@ namespace Duet
             AllowDrop = true;
             Drop += (s, e) =>
             {
-                if (e.Data.GetData(DataFormats.FileDrop) is string[] files) features.All.Any(feature => feature.TakeFiles(files));
+                if (e.Data.GetData(DataFormats.FileDrop) is string[] files) features.Included.Any(feature => feature.TakeFiles(files));
             };
 
             foreach (var group in features.Rail)
@@ -134,13 +134,13 @@ namespace Duet
                 }
             overview = new OverviewPage(link, features.All, featurePages.ContainsKey, feature => Open(featurePages[feature]));
             pair = new PairPage(link);
-            settings = new SettingsPage(link, () => Open(pair), features.All.Select(feature => feature.CreateSettingsSection()).OfType<Page>().ToArray(), features.All.Select(feature => feature.CreateExtension()).OfType<Page>().ToArray(), features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
+            settings = new SettingsPage(link, () => Open(pair), Hosted(feature => feature.CreateSettingsSection()), Hosted(feature => feature.CreateExtension()), features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
             var nav = Find<StackPanel>("Nav");
             Navigate(overview, "Home", "Home", nav);
             foreach (var group in features.Rail)
             {
                 var gap = new Border { Height = 12 };
-                navGaps.Add(gap);
+                navGaps[gap] = group;
                 nav.Children.Add(gap);
                 foreach (var rail in group) Navigate(railPages.Single(entry => entry.Value == rail).Key, rail.Title, rail.Glyph, nav);
             }
@@ -216,6 +216,11 @@ namespace Duet
         }
 
         T Find<T>(string name) where T : class => root.FindName(name) as T;
+
+        Tuple<Feature, Page>[] Hosted(Func<Feature, FrameworkElement> create) =>
+            features.All.Select(feature => Tuple.Create(feature, create(feature) as Page)).Where(hosted => hosted.Item2 != null).ToArray();
+
+        bool Offered(RailPage rail) => rail.Features.Any(feature => feature.Included);
 
         void LimitSize() => LimitSize(VisualTreeHelper.GetDpi(this));
 
@@ -302,11 +307,11 @@ namespace Duet
             }) });
             foreach (var view in views.Where(view => Matches(view.Title, query))) yield return Tuple.Create("Views", view);
             if (link.IsConnected)
-                foreach (var feature in features.All)
+                foreach (var feature in features.Included)
                     foreach (var action in new[] { feature.MainAction, feature.Quick }.Where(action => action != null && Matches(action.Label, query)).GroupBy(action => action.Label).Select(group => group.First()))
                         yield return Tuple.Create("Actions", new PaletteEntry(action.Label, feature.Title ?? "", (Geometry)Design.Shared["Icon." + feature.Glyph], action.Run));
             if (query.Length == 0) yield break;
-            foreach (var feature in features.All)
+            foreach (var feature in features.Included)
                 foreach (var found in feature.Search(query).Take(8)) yield return Tuple.Create(feature.Title ?? feature.Id, found);
         }
 
@@ -345,7 +350,7 @@ namespace Duet
             Render();
         }
 
-        IEnumerable<Feature> Shown() => railPages.TryGetValue(current ?? overview, out var rail) ? rail.Features : Enumerable.Empty<Feature>();
+        IEnumerable<Feature> Shown() => railPages.TryGetValue(current ?? overview, out var rail) ? rail.Features.Where(feature => feature.Included) : Enumerable.Empty<Feature>();
 
         void Render()
         {
@@ -355,9 +360,15 @@ namespace Duet
                 Open(pair);
                 return;
             }
+            if (railPages.TryGetValue(current ?? overview, out var open) && !Offered(open))
+            {
+                Open(overview);
+                return;
+            }
             foreach (var entry in navigation.Where(entry => entry.Key != settings))
-                entry.Value.Visibility = entry.Key == pair ? (phone == null || current == pair ? Visibility.Visible : Visibility.Collapsed) : phone == null ? Visibility.Collapsed : Visibility.Visible;
-            foreach (var gap in navGaps) gap.Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
+                entry.Value.Visibility = entry.Key == pair ? (phone == null || current == pair ? Visibility.Visible : Visibility.Collapsed)
+                    : phone == null || (railPages.TryGetValue(entry.Key, out var rail) && !Offered(rail)) ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var gap in navGaps) gap.Key.Visibility = phone == null || !gap.Value.Any(Offered) ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
             Find<TextBlock>("PhoneName").Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
             var badge = Find<ContentControl>("StatusBadge");
@@ -366,20 +377,20 @@ namespace Duet
             badge.Content = LinkText.State(link);
             badge.SetResourceReference(ForegroundProperty, LinkText.Tone(link));
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }
-                .Concat(features.All.Where(feature => feature.Title == null).Select(feature => feature.Status))
+                .Concat(features.Included.Where(feature => feature.Title == null).Select(feature => feature.Status))
                 .Where(part => !string.IsNullOrEmpty(part)));
             var items = RailItems();
             for (var index = 0; index < items.Count; index++) items[index].ToolTip = Design.Tip((string)items[index].Content, index < 9 ? "Ctrl+" + (index + 1) : null);
             foreach (var entry in railPages)
             {
-                var attention = entry.Value.Features.Sum(feature => feature.Attention);
+                var attention = entry.Value.Features.Where(feature => feature.Included).Sum(feature => feature.Attention);
                 Design.SetBadge(navigation[entry.Key], attention == 0 ? null : attention > 99 ? "99+" : attention.ToString());
             }
             var shown = Shown().FirstOrDefault(feature => feature.ResultLine != null);
             Find<Border>("ResultBand").Visibility = shown?.ResultLine == null ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("ResultText").Text = shown?.ResultLine;
             Find<TextBlock>("ResultText").SetResourceReference(TextBlock.ForegroundProperty, shown?.ResultFailed == true ? "Danger" : "Text");
-            notice = features.All.Select(feature => feature.Notice).FirstOrDefault(text => text != null);
+            notice = features.Included.Select(feature => feature.Notice).FirstOrDefault(text => text != null);
             ShowNotice();
             var button = Find<Button>("LinkButton");
             var offeredOnHome = current == overview && !link.IsConnected && (state == LinkState.Disconnected || link.PhoneReinstalled);

@@ -47,6 +47,8 @@ namespace Duet
         public event Action<Toast> RichToast;
         public event Action OpenRequested;
 
+        public bool Included => Link.Includes(this);
+
         public virtual bool HoldsRoute => false;
 
         public virtual string Title => null;
@@ -115,11 +117,21 @@ namespace Duet
         {
         }
 
+        public virtual void Resume()
+        {
+        }
+
         protected void Notify() => Changed?.Invoke();
 
-        protected void ShowToast(PopupKind kind, string title, string text, string path = null) => Toast?.Invoke(kind, title, text, path);
+        protected void ShowToast(PopupKind kind, string title, string text, string path = null)
+        {
+            if (Included) Toast?.Invoke(kind, title, text, path);
+        }
 
-        protected void ShowToast(Toast toast) => RichToast?.Invoke(toast);
+        protected void ShowToast(Toast toast)
+        {
+            if (Included) RichToast?.Invoke(toast);
+        }
 
         protected void ReportError(string title, string text, PopupKind kind = PopupKind.Errors) => Report(kind, true, title, text, null);
 

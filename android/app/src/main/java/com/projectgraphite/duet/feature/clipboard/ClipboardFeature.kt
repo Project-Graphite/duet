@@ -29,6 +29,7 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.QuickAction
+import com.projectgraphite.duet.core.Shortcut
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.link.fitsOnOneLine
@@ -79,6 +80,8 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
             PendingIntent.getActivity(it, 0, Intent(it, ClipboardSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         },
     )
+
+    override val shortcuts = listOf(Shortcut("clipboard", "Send clipboard", SEND_CLIPBOARD))
 
     override fun receive(type: String, body: JsonObject) {
         if (type == "clipboardImage") {

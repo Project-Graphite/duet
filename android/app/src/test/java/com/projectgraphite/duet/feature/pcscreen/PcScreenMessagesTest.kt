@@ -28,7 +28,9 @@ class PcScreenMessagesTest {
         val (stopType, stop) = requireNotNull(parseMessage(DuetJson.encodeToString(PcScreenStop(7))))
         assertEquals("pcScreenRequest", startType)
         assertEquals(startType, stopType)
-        assertEquals(setOf("t", "request", "on", "monitor", "maxSize", "maxFps"), start.keys)
+        assertEquals(setOf("t", "request", "on", "monitor", "monitors", "maxSize", "maxFps"), start.keys)
+        assertEquals(listOf("1"), start.decode<PcScreenStart>().monitors)
+        assertEquals(listOf("2", "1"), PcScreenStart(8, "2", 1920, 60, listOf("2", "1")).monitors)
         assertEquals(setOf("t", "request", "on"), stop.keys)
         assertTrue(start.decode<PcScreenStart>().on)
         assertEquals(false, stop.decode<PcScreenStop>().on)
@@ -40,6 +42,13 @@ class PcScreenMessagesTest {
             """{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"1","name":"Display 1","width":2560,"height":1440,"primary":true}]}""",
         ))
         assertEquals(PcMonitor("1", "Display 1", 2560, 1440, true), advertised.decode<PcScreenState>().monitors.single())
+        val (_, together) = requireNotNull(parseMessage(
+            """{"t":"pcScreenState","enabled":true,"state":"idle","multi":true,"monitors":[{"id":"2","name":"Display 2","width":1440,"height":2560,"primary":false,"x":-1440,"y":0}]}""",
+        ))
+        assertTrue(together.decode<PcScreenState>().multi)
+        assertEquals(PcMonitor("2", "Display 2", 1440, 2560, false, -1440, 0), together.decode<PcScreenState>().monitors.single())
+        assertEquals(listOf("1"), PcScreenOpen(7, "1", "h264", 1280, 720, 60, 4_000_000).shown)
+        assertEquals(listOf("1", "2"), PcScreenOpen(7, "1", "h264", 1280, 720, 60, 4_000_000, listOf("1", "2")).shown)
         val (_, terminal) = requireNotNull(parseMessage(
             """{"t":"pcScreenState","enabled":true,"state":"idle","request":7,"error":"needs-stream-route"}""",
         ))

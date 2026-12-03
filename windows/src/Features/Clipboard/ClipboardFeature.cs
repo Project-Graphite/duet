@@ -93,7 +93,7 @@ namespace Duet
 
         void OfferClipboard(bool manual)
         {
-            if (!Link.IsConnected || (!manual && !PcSends)) return;
+            if (!Included || !Link.IsConnected || (!manual && !PcSends)) return;
             if (!ClipboardText.TryGet(out var text, out var image, out var isPrivate)) return;
             if (text.Length != 0) Offer(text, manual, isPrivate);
             else OfferImage(image, manual, isPrivate, null);

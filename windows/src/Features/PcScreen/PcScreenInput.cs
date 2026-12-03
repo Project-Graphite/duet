@@ -9,7 +9,7 @@ namespace Duet
 {
     interface IPcScreenInputSink
     {
-        string Check(PcScreenMonitor monitor);
+        string Check(PcScreenMonitor[] monitors);
         void Pointer(double x, double y, int button, bool? down, int dx, int dy);
         void Key(ushort key, ushort[] modifiers);
         void Text(string text);
@@ -51,7 +51,7 @@ namespace Duet
 
         public PcScreenInput(IPcScreenInputSink sink) { this.sink = sink; }
 
-        public string Check(PcScreenMonitor monitor) => sink.Check(monitor);
+        public string Check(PcScreenMonitor[] monitors) => sink.Check(monitors);
 
         public void Release() => sink.Release();
 
@@ -182,7 +182,7 @@ namespace Duet
         readonly List<Input> heldKeys = new List<Input>();
         readonly Func<Input[], uint> send;
         readonly Func<bool> interactive;
-        internal PcScreenMonitor monitor;
+        internal PcScreenMonitor[] monitors;
         bool unreleased;
 
         public WindowsPcScreenInput() : this(events => SendInput((uint)events.Length, events, Marshal.SizeOf(typeof(Input))), InputDesktop.Interactive) { }
@@ -193,11 +193,14 @@ namespace Duet
             this.interactive = interactive;
         }
 
-        public string Check(PcScreenMonitor selected)
+        public string Check(PcScreenMonitor[] selected)
         {
-            var status = NativeMedia.DuetDesktopStatus(ref selected.Native);
-            if (status != 0) return status == 2 ? "secure-desktop" : "monitor-lost";
-            monitor = selected;
+            foreach (var monitor in selected)
+            {
+                var status = NativeMedia.DuetDesktopStatus(ref monitor.Native);
+                if (status != 0) return status == 2 ? "secure-desktop" : "monitor-lost";
+            }
+            monitors = selected;
             return null;
         }
 
@@ -211,8 +214,9 @@ namespace Duet
             var height = GetSystemMetrics(79);
             if (width <= 0 || height <= 0) return;
             var move = Mouse(0xC001);
-            move.Data.Mouse.X = Absolute(x, monitor.Native.Left, monitor.Width, GetSystemMetrics(76), width);
-            move.Data.Mouse.Y = Absolute(y, monitor.Native.Top, monitor.Height, GetSystemMetrics(77), height);
+            var area = PcScreenMonitor.Around(monitors);
+            move.Data.Mouse.X = Absolute(x, area.X, area.Width, GetSystemMetrics(76), width);
+            move.Data.Mouse.Y = Absolute(y, area.Y, area.Height, GetSystemMetrics(77), height);
             var events = new List<Input> { move };
             var transition = down.HasValue && buttons.Contains(button) != down.Value;
             if (transition) events.Add(Mouse(ButtonFlags(button, down.Value)));

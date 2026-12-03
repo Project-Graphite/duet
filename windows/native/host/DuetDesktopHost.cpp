@@ -399,25 +399,37 @@ void Collect(const DuetDesktopMonitor* monitor)
 
 class RealDesktop final : public DesktopBackend {
 public:
-    bool Start(const StartData& start, VideoSink& sink) override
+    bool Start(const StartData& start, const std::vector<std::wstring>& monitors, VideoSink& sink) override
     {
-        std::vector<DuetDesktopMonitor> monitors;
-        collecting = &monitors;
+        std::vector<DuetDesktopMonitor> attached;
+        collecting = &attached;
         const int32_t listed = DuetDesktopMonitors(Collect);
         collecting = nullptr;
-        const auto chosen = std::find_if(monitors.begin(), monitors.end(), [&](const DuetDesktopMonitor& monitor) {
-            return listed >= 0 && wcsncmp(monitor.device, start.monitor, 32) == 0;
-        });
-        if (chosen == monitors.end()) return false;
+        std::vector<DuetDesktopMonitor> chosen;
+        for (const auto& wanted : monitors) {
+            const auto found = std::find_if(attached.begin(), attached.end(), [&](const DuetDesktopMonitor& monitor) {
+                return listed >= 0 && wanted == monitor.device;
+            });
+            if (found == attached.end()) return false;
+            chosen.push_back(*found);
+        }
+        MonitorBox box{chosen[0].left, chosen[0].top, chosen[0].right, chosen[0].bottom};
+        for (const auto& monitor : chosen) {
+            box.left = std::min(box.left, monitor.left);
+            box.top = std::min(box.top, monitor.top);
+            box.width = std::max(box.width, monitor.right);
+            box.height = std::max(box.height, monitor.bottom);
+        }
+        box.width -= box.left;
+        box.height -= box.top;
 
         const auto phone = Printable(start.phone);
         sink_ = &sink;
         active_ = this;
-        input_.Begin({chosen->left, chosen->top, chosen->right - chosen->left, chosen->bottom - chosen->top},
-            [this] { sink_->Ended(EndUnavailable); }, [this] { return Permitted(); });
+        input_.Begin(box, [this] { sink_->Ended(EndUnavailable); }, [this] { return Permitted(); });
         notice_.Begin((phone.empty() ? L"A phone" : phone) + L" is viewing this PC", [this] { sink_->Ended(EndNoNotice); });
-        if (DuetDesktopStartEx(&*chosen, start.width, start.height, start.fps, start.bitrate, DUET_DESKTOP_SECURE,
-            OnPacket, OnEnded, &capture_) >= 0) return true;
+        if (DuetDesktopStart(chosen.data(), static_cast<int32_t>(chosen.size()), start.width, start.height, start.fps, start.bitrate,
+            DUET_DESKTOP_SECURE, OnPacket, OnEnded, &capture_) >= 0) return true;
         Stop();
         return false;
     }

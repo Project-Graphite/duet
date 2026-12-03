@@ -5,6 +5,17 @@ import kotlin.math.hypot
 
 internal enum class PcInputMode(val label: String) { Trackpad("Trackpad"), Touch("Touch") }
 
+internal class PcRegion(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width get() = right - left
+    val height get() = bottom - top
+    val centerX get() = (left + right) / 2
+    val centerY get() = (top + bottom) / 2
+
+    fun contains(x: Float, y: Float) = x in left..right && y in top..bottom
+}
+
+internal val PC_WHOLE_PICTURE = PcRegion(0f, 0f, 1f, 1f)
+
 internal class PcScreenViewport {
     var width = 0
         private set
@@ -20,11 +31,14 @@ internal class PcScreenViewport {
         private set
     var top = 0f
         private set
+    var regions = listOf(PC_WHOLE_PICTURE)
+        private set
     val pictureWidth get() = fitWidth * zoom
     val pictureHeight get() = fitHeight * zoom
     val visibleHeight get() = height - bottomInset
     val fitPictureWidth get() = fitWidth
     val fitPictureHeight get() = fitHeight
+    val maxZoom get() = 5f * regions.maxOf(::fitZoom)
 
     fun resize(width: Int, height: Int, videoWidth: Int, videoHeight: Int) {
         val x = if (pictureWidth == 0f) 0.5f else (this.width / 2f - left) / pictureWidth
@@ -35,7 +49,34 @@ internal class PcScreenViewport {
         val fit = minOf(width.toFloat() / videoWidth, height.toFloat() / videoHeight)
         fitWidth = videoWidth * fit
         fitHeight = videoHeight * fit
+        zoom = zoom.coerceIn(1f, maxZoom)
         position(width / 2f - x * pictureWidth, height / 2f - y * pictureHeight)
+    }
+
+    fun show(displays: List<PcRegion>) {
+        regions = displays.ifEmpty { listOf(PC_WHOLE_PICTURE) }
+    }
+
+    fun fitZoom(region: PcRegion) =
+        if (fitWidth <= 0f || fitHeight <= 0f) 1f else minOf(width / (fitWidth * region.width), height / (fitHeight * region.height))
+
+    fun regionAt(x: Float, y: Float) = regions.firstOrNull { it.contains(x, y) }
+
+    fun confine(x: Float, y: Float, into: (Float, Float) -> Unit) {
+        var nearest = Float.MAX_VALUE
+        var nearestX = x
+        var nearestY = y
+        for (region in regions) {
+            val insideX = x.coerceIn(region.left, region.right)
+            val insideY = y.coerceIn(region.top, region.bottom)
+            val distance = hypot((insideX - x) * fitWidth, (insideY - y) * fitHeight)
+            if (distance < nearest) {
+                nearest = distance
+                nearestX = insideX
+                nearestY = insideY
+            }
+        }
+        into(nearestX, nearestY)
     }
 
     fun x(local: Float) = ((local - left) / pictureWidth).coerceIn(0f, 1f)
@@ -48,27 +89,28 @@ internal class PcScreenViewport {
     }
 
     fun frame(zoom: Float, x: Float, y: Float) {
-        this.zoom = zoom.coerceIn(1f, 5f)
+        this.zoom = zoom.coerceIn(1f, maxZoom)
         position(width / 2f - x * pictureWidth, height / 2f - y * pictureHeight)
     }
 
     fun set(zoom: Float, left: Float, top: Float) {
-        this.zoom = zoom.coerceIn(1f, 5f)
+        this.zoom = zoom.coerceIn(1f, maxZoom)
         position(left, top)
     }
 
     fun transform(fromX: Float, fromY: Float, toX: Float, toY: Float, scale: Float) {
         val previous = zoom
-        zoom = (zoom * scale).coerceIn(1f, 5f)
+        zoom = (zoom * scale).coerceIn(1f, maxZoom)
         position(toX - (fromX - left) * zoom / previous, toY - (fromY - top) * zoom / previous)
     }
 
     fun follow(x: Float, y: Float, margin: Float = 0f) {
-        val inset = minOf(margin, width / 2f, visibleHeight / 2f)
+        val insetX = minOf(margin, width / 2f)
+        val insetY = minOf(margin, visibleHeight / 2f)
         val screenX = left + x * pictureWidth
         val screenY = top + y * pictureHeight
-        position(left + screenX.coerceIn(inset, width - inset) - screenX,
-            top + screenY.coerceIn(inset, visibleHeight - inset) - screenY)
+        position(left + screenX.coerceIn(insetX, width - insetX) - screenX,
+            top + screenY.coerceIn(insetY, visibleHeight - insetY) - screenY)
     }
 
     fun keyboardInset(inset: Int) {
@@ -100,7 +142,6 @@ internal class PcScreenGestures(
     private val edge: Float,
     private val swipe: Float,
     private val output: PcGestureOutput,
-    private val followMargin: Float = 0f,
 ) {
     var mode = PcInputMode.Trackpad
         private set
@@ -110,6 +151,11 @@ internal class PcScreenGestures(
         private set
     var held = false
         private set
+    var touchX = 0f
+        private set
+    var touchY = 0f
+        private set
+    val coastMillis get() = if (coasting == Coast.Pan) Long.MAX_VALUE else 250L
     private var fingers = 0
     private var blocked = false
     private var moved = false
@@ -119,18 +165,19 @@ internal class PcScreenGestures(
     private var unsentMove = false
     private var downX = 0f
     private var downY = 0f
-    private var lastX = 0f
-    private var lastY = 0f
     private var lastTime = 0L
     private var lastMove = Long.MIN_VALUE
     private var drag = false
     private var spanStart = 0f
     private var spanLast = 0f
     private var pair = PairGesture.Pending
+    private var coasting = Coast.Scroll
     private var velocityX = 0f
     private var velocityY = 0f
 
     private enum class PairGesture { Pending, Scroll, Zoom }
+
+    private enum class Coast { Scroll, Cursor, Pan }
 
     fun mode(next: PcInputMode) {
         if (mode == next) return
@@ -140,8 +187,16 @@ internal class PcScreenGestures(
     }
 
     fun follow() {
-        if (mode == PcInputMode.Trackpad) view.follow(cursorX, cursorY, followMargin)
+        if (mode == PcInputMode.Trackpad) view.follow(cursorX, cursorY, Float.MAX_VALUE)
         output.redraw()
+    }
+
+    fun place(x: Float, y: Float) {
+        view.confine(x, y) { insideX, insideY ->
+            cursorX = insideX
+            cursorY = insideY
+        }
+        if (mode == PcInputMode.Trackpad) output.pointer("move", "left", cursorX, cursorY)
     }
 
     fun down(x: Float, y: Float) {
@@ -175,8 +230,8 @@ internal class PcScreenGestures(
     private fun start(x: Float, y: Float, time: Long) {
         downX = x
         downY = y
-        lastX = x
-        lastY = y
+        touchX = x
+        touchY = y
         lastTime = time
     }
 
@@ -188,10 +243,9 @@ internal class PcScreenGestures(
             return
         }
         when (fingers) {
-            1 -> movePointer(x, y, time)
+            1 -> moveOne(x, y, time)
             2 -> movePair(x, y, span, time)
             3 -> {
-                if (mode != PcInputMode.Trackpad) return
                 val dy = y - downY
                 moved = moved || hypot(x - downX, dy) > slop
                 if (!consumed && abs(dy) >= swipe && abs(dy) > abs(x - downX)) {
@@ -202,22 +256,25 @@ internal class PcScreenGestures(
         }
     }
 
-    private fun movePointer(x: Float, y: Float, time: Long) {
+    private fun moveOne(x: Float, y: Float, time: Long) {
         if (consumed || !moved && !drag && hypot(x - downX, y - downY) <= slop) return
         moved = true
-        if (mode == PcInputMode.Trackpad) {
-            cursorX = (cursorX + (x - lastX) / view.pictureWidth).coerceIn(0f, 1f)
-            cursorY = (cursorY + (y - lastY) / view.pictureHeight).coerceIn(0f, 1f)
-            follow()
-        } else {
-            if (!touchStartedInPicture) return
-            if (!drag) {
-                output.pointer("down", "left", view.x(downX), view.y(downY))
-                drag = true
-            }
+        val dx = x - touchX
+        val dy = y - touchY
+        track(dx, dy, time)
+        touchX = x
+        touchY = y
+        if (mode == PcInputMode.Touch && !drag) {
+            coasting = Coast.Pan
+            coast(dx, dy)
+            return
         }
-        lastX = x
-        lastY = y
+        if (mode == PcInputMode.Trackpad) {
+            coasting = Coast.Cursor
+            shift(dx, dy)
+        } else {
+            output.redraw()
+        }
         if (lastMove == Long.MIN_VALUE || time - lastMove >= 9) {
             pointer("move", "left", x, y)
             lastMove = time
@@ -227,50 +284,78 @@ internal class PcScreenGestures(
         }
     }
 
-    private fun movePair(x: Float, y: Float, span: Float, time: Long) {
-        if (pair == PairGesture.Pending) {
-            pair = when {
-                abs(span - spanStart) > slop -> PairGesture.Zoom
-                hypot(x - downX, y - downY) > slop -> if (mode == PcInputMode.Touch) PairGesture.Zoom else PairGesture.Scroll
-                else -> return
-            }
-            moved = true
+    private fun shift(dx: Float, dy: Float) {
+        view.confine(cursorX + dx / view.pictureWidth, cursorY + dy / view.pictureHeight) { x, y ->
+            cursorX = x
+            cursorY = y
         }
-        if (pair == PairGesture.Scroll && abs(span - spanStart) > slop * 2) {
-            pair = PairGesture.Zoom
+        follow()
+    }
+
+    private fun track(dx: Float, dy: Float, time: Long) {
+        val elapsed = time - lastTime
+        if (elapsed > 0) {
+            velocityX = dx * 1000f / elapsed
+            velocityY = dy * 1000f / elapsed
         }
-        if (pair == PairGesture.Zoom) {
-            view.transform(lastX, lastY, x, y, if (spanLast > 0f && span > 0f) span / spanLast else 1f)
-            output.redraw()
-        } else {
-            scrollBy(x - lastX, y - lastY)
-            val elapsed = time - lastTime
-            if (elapsed > 0) {
-                velocityX = (x - lastX) * 1000f / elapsed
-                velocityY = (y - lastY) * 1000f / elapsed
-            }
-        }
-        spanLast = span
-        lastX = x
-        lastY = y
         lastTime = time
     }
 
-    fun scrollBy(dx: Float, dy: Float) {
-        if (dx != 0f || dy != 0f) output.scroll(cursorX, cursorY, -dx / detent, -dy / detent)
+    private fun movePair(x: Float, y: Float, span: Float, time: Long) {
+        if (pair == PairGesture.Pending) {
+            val spread = abs(span - spanStart)
+            val travel = hypot(x - downX, y - downY)
+            if (maxOf(spread, travel) <= slop) return
+            pair = if (spread >= travel) PairGesture.Zoom else PairGesture.Scroll
+            moved = true
+            if (pair == PairGesture.Scroll) {
+                coasting = Coast.Scroll
+                if (mode == PcInputMode.Touch) place(view.x(downX), view.y(downY))
+            }
+        }
+        if (pair == PairGesture.Zoom) {
+            val scale = if (spanLast > 0f && span > 0f) span / spanLast else 1f
+            if (mode == PcInputMode.Trackpad) {
+                val cursorAtX = view.left + cursorX * view.pictureWidth
+                val cursorAtY = view.top + cursorY * view.pictureHeight
+                view.transform(cursorAtX, cursorAtY, cursorAtX, cursorAtY, scale)
+                follow()
+            } else {
+                view.transform(touchX, touchY, x, y, scale)
+                output.redraw()
+            }
+        } else {
+            coast(x - touchX, y - touchY)
+            track(x - touchX, y - touchY, time)
+        }
+        spanLast = span
+        touchX = x
+        touchY = y
+        lastTime = time
+    }
+
+    fun coast(dx: Float, dy: Float) {
+        if (dx == 0f && dy == 0f) return
+        when (coasting) {
+            Coast.Scroll -> output.scroll(cursorX, cursorY, -dx / detent, -dy / detent)
+            Coast.Cursor -> {
+                shift(dx, dy)
+                output.pointer("move", "left", cursorX, cursorY)
+            }
+            Coast.Pan -> {
+                view.transform(0f, 0f, dx, dy, 1f)
+                output.redraw()
+            }
+        }
     }
 
     fun longPress() {
         if (blocked || fingers != 1 || moved || held || consumed) return
-        if (mode == PcInputMode.Trackpad) {
-            held = true
-            drag = true
-            output.redraw()
-            pointer("down", "left", lastX, lastY)
-        } else if (touchStartedInPicture) {
-            consumed = true
-            click("right", lastX, lastY)
-        }
+        if (mode == PcInputMode.Touch && !touchStartedInPicture) return
+        held = true
+        drag = true
+        output.redraw()
+        pointer("down", "left", touchX, touchY)
     }
 
     fun lift(x: Float, y: Float, time: Long) {
@@ -278,14 +363,14 @@ internal class PcScreenGestures(
             when (fingers) {
                 1 -> {
                     if (drag) {
-                        if (mode == PcInputMode.Trackpad && (x != lastX || y != lastY)) movePointer(x, y, time)
+                        if (x != touchX || y != touchY) moveOne(x, y, time)
                         pointer("up", "left", x, y)
                         drag = false
-                    } else if (unsentMove) {
-                        pointer("move", "left", x, y)
-                    } else if (!consumed && !moved && hypot(x - downX, y - downY) <= slop &&
-                        (mode == PcInputMode.Trackpad || touchStartedInPicture && view.contains(x, y))) {
-                        click("left", x, y)
+                    } else {
+                        if (unsentMove) pointer("move", "left", x, y)
+                        if (!consumed && !moved && hypot(x - downX, y - downY) <= slop &&
+                            (mode == PcInputMode.Trackpad || touchStartedInPicture && view.contains(x, y))) click("left", x, y)
+                        else if (moved && time - lastTime <= 80) output.fling(velocityX, velocityY)
                     }
                 }
                 2 -> {
@@ -294,8 +379,8 @@ internal class PcScreenGestures(
                     if (pair == PairGesture.Scroll && time - lastTime <= 80) output.fling(velocityX, velocityY)
                 }
                 3 -> {
-                    if (mode == PcInputMode.Trackpad && !moved && !consumed && hypot(x - downX, y - downY) <= slop)
-                        click("middle", x, y)
+                    if (!moved && !consumed && hypot(x - downX, y - downY) <= slop &&
+                        (mode == PcInputMode.Trackpad || view.contains(x, y))) click("middle", x, y)
                 }
             }
         }
@@ -320,10 +405,11 @@ internal class PcScreenGestures(
     private fun releaseDrag() {
         if (!drag) return
         drag = false
-        pointer("cancel", "left", lastX, lastY)
+        pointer("cancel", "left", touchX, touchY)
     }
 
     private fun click(button: String, x: Float, y: Float) {
+        if (mode == PcInputMode.Touch) place(view.x(x), view.y(y))
         pointer("down", button, x, y)
         pointer("up", button, x, y)
     }

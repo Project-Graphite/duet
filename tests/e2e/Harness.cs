@@ -80,6 +80,7 @@ namespace Duet.E2E
             ["fake-beacon"] = FakeBeacon,
             ["fake-update"] = FakeUpdate,
             ["fake-popups"] = FakePopups,
+            ["fake-features"] = FakeFeatures,
             ["settings-compat"] = SettingsCompat,
             ["fake-reinstalled"] = FakeReinstalled,
             ["fake-away"] = FakeAwayRoute,

@@ -19,9 +19,13 @@ namespace Duet.E2E
         static readonly byte[] PcDelta = { 0, 0, 0, 1, 0x41, 0x40 };
         internal static readonly byte[] PcCursor = { 0, 1, 0, 1, 0, 0, 0, 0, 10, 20, 30, 255 };
 
-        static Dictionary<string, object> PcRequest(long request, bool on = true, string monitor = TestDisplay) => on
-            ? Json.Message("pcScreenRequest", "request", request, "on", true, "monitor", monitor, "maxSize", 1280, "maxFps", 45)
-            : Json.Message("pcScreenRequest", "request", request, "on", false);
+        static Dictionary<string, object> PcRequest(long request, bool on = true, string monitor = TestDisplay, string[] monitors = null)
+        {
+            if (!on) return Json.Message("pcScreenRequest", "request", request, "on", false);
+            var message = Json.Message("pcScreenRequest", "request", request, "on", true, "monitor", monitor, "maxSize", 1280, "maxFps", 45);
+            if (monitors != null) message["monitors"] = monitors;
+            return message;
+        }
 
         async Task<Dictionary<string, object>> PcState(long? request = null, string state = "idle")
         {
@@ -233,6 +237,9 @@ namespace Duet.E2E
             Expect(listed.TryGetValue("monitors", out var advertised) && advertised is object[] items && items.Length == 3 &&
                 items.Cast<Dictionary<string, object>>().Select(item => item.Str("id")).SequenceEqual(ThreeDisplays.Select(monitor => monitor.Id)),
                 "all three displays, including a portrait one and a wide strip at negative coordinates, are advertised");
+            Expect(listed.Bool("multi") && ((object[])advertised).Cast<Dictionary<string, object>>().Select(item => item.Int("x")).SequenceEqual(new int?[] { 0, -1080, -3000 }) &&
+                ((object[])advertised).Cast<Dictionary<string, object>>().All(item => item.Int("y") == 0),
+                "each display is advertised with its place on the desktop, and several can be viewed together");
 
             var request = 1L;
             foreach (var (monitor, width, height) in new[] { (ThreeDisplays[1], 720, 1280), (ThreeDisplays[2], 1280, 308), (ThreeDisplays[0], 1280, 720), (ThreeDisplays[2], 1280, 308) })
@@ -263,6 +270,30 @@ namespace Duet.E2E
                 }
             }
 
+            var together = ThreeDisplays.Select(monitor => monitor.Id).ToArray();
+            using (var stream = await OpenPcCapture(request++, TestDisplay, 1280, 442, together))
+            {
+                Expect(pcScreenHost.Capture.Monitor == string.Join("+", together) && pcScreenHost.LastStart[3] > 6000000 && pcScreenHost.LastStart[3] <= 12000000,
+                    "one capture covers all three displays, with a bitrate for their combined area, got " + pcScreenHost.LastStart[3]);
+                foreach (var monitor in ThreeDisplays)
+                {
+                    var x = (monitor.Native.Left + monitor.Width / 2 + 3000) / 5560.0;
+                    var y = (monitor.Native.Top + monitor.Height / 2) / 1920.0;
+                    var pixelX = WindowsPcScreenInput.Absolute(x, -3000, 5560, -3000, 5560) * 5560L / 65536 - 3000;
+                    var pixelY = WindowsPcScreenInput.Absolute(y, 0, 1920, 0, 1920) * 1920L / 65536;
+                    Expect(pixelX >= monitor.Native.Left && pixelX < monitor.Native.Right && pixelY >= monitor.Native.Top && pixelY < monitor.Native.Bottom,
+                        "a pointer at the middle of " + monitor.Id + " in the combined picture lands at " + pixelX + "," + pixelY + " inside that display");
+                }
+                WritePcFrame(stream, Line(Json.Message("pointer", "action", "down", "button", "left", "x", 0.9, "y", 0.1)));
+                await Until("a press on the combined picture", () => pcScreenHost.Sink.Held, 5);
+                Expect(pcScreenHost.Sink.LastX == 0.9 && pcScreenHost.Sink.LastY == 0.1, "the pointer keeps its place in the combined picture");
+                fakeSession.Write(PcRequest(request - 1, false));
+                await PcState(request - 1);
+                Expect(!pcScreenHost.Sink.Held && pcScreenHost.Capture.Disposed, "stopping the combined session releases the pointer and closes the capture");
+            }
+            fakeSession.Write(PcRequest(request++, true, TestDisplay, new[] { TestDisplay, @"\\.\DISPLAY7" }));
+            Expect((await PcState(request - 1)).Str("error") == "monitor-lost", "a combined request naming a display that is not attached is refused as monitor-lost");
+
             using (var stream = await OpenPcCapture(request++, ThreeDisplays[2].Id, 1280, 308))
             {
                 pcScreenHost.Layout = ThreeDisplays.Take(2).ToArray();
@@ -276,9 +307,9 @@ namespace Duet.E2E
             await PcState();
         }
 
-        async Task<SslStream> OpenPcCapture(long request, string display = TestDisplay, int width = 1280, int height = 720)
+        async Task<SslStream> OpenPcCapture(long request, string display = TestDisplay, int width = 1280, int height = 720, string[] displays = null)
         {
-            fakeSession.Write(PcRequest(request, true, display));
+            fakeSession.Write(PcRequest(request, true, display, displays));
             var (client, stream) = await fake.AcceptRawAsync(5);
             try
             {
@@ -289,6 +320,8 @@ namespace Duet.E2E
                     opening.Long("request") == request && opening.Str("monitor") == display &&
                     opening.Int("width") == width && opening.Int("height") == height && opening.Int("fps") == 45,
                     "the opening line binds the selected display, request, pairing and decoder ceilings");
+                Expect(displays == null ? !opening.ContainsKey("monitors") : opening["monitors"] is object[] named && named.Cast<string>().SequenceEqual(displays),
+                    "the opening line names every display of a combined picture, and none for a single display");
                 Expect(!pcScreenHost.IndicatorVisible, "no indicator before a viewer accepts the stream");
                 WritePcFrame(stream, Line(Json.Message("streamReady")));
                 await PcState(request, "on");
@@ -362,7 +395,7 @@ namespace Duet.E2E
                 return (uint)accepted;
             }, () => interactive)
             {
-                monitor = new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor { Device = TestDisplay, Right = 1920, Bottom = 1080 } }
+                monitors = new[] { new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor { Device = TestDisplay, Right = 1920, Bottom = 1080 } } }
             };
             input.Pointer(0.5, 0.5, 1, true, 0, 0);
             Expect(wire.Contains("left-down"), "the fake wire to take the press");
@@ -525,13 +558,13 @@ namespace Duet.E2E
                 return new FakeIndicator(this);
             }
 
-            public IPcScreenCapture Start(PcScreenMonitor monitor, int width, int height, int fps, int bitrate,
+            public IPcScreenCapture Start(PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
                 Func<PacketFlags, long, byte[], bool> packet, Action<string> ended)
             {
                 Expect(IndicatorVisible, "the indicator is visible before the first packet");
                 LastStart = new[] { width, height, fps, bitrate };
                 if (Synthetic) return Encoded = new EncodedCaptureSource(width, height, fps, bitrate, packet, ended, FirstFrame);
-                var source = new FakeCaptureSource(packet, ended) { Monitor = monitor.Id };
+                var source = new FakeCaptureSource(packet, ended) { Monitor = string.Join("+", monitors.Select(monitor => monitor.Id)) };
                 Capture = source;
                 packet(PacketFlags.Config, 0, PcConfig);
                 source.KeyFrame();
@@ -586,7 +619,7 @@ namespace Duet.E2E
             public double LastX = -1;
             public double LastY = -1;
 
-            public string Check(PcScreenMonitor monitor) => null;
+            public string Check(PcScreenMonitor[] monitors) => null;
             public void Pointer(double x, double y, int button, bool? down, int dx, int dy)
             {
                 if (down == true) Presses++;

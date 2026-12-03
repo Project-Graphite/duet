@@ -231,7 +231,7 @@ seconds without receiving anything.
 | `beaconWatch`, `beaconDecide`, `beaconPrompt`, `beaconAck`, `beaconDetail` | The Beacon extension (see Beacon extension) |
 | `{"t":"audioRequest","on":true}` | The person asked on the phone (the app, a quick-settings tile, an app shortcut, or Stop in the Duet notification) to start (`true`) or stop (`false`) playing the phone's audio on the PC. With `false` the phone also ends its audio stream itself |
 | `{"t":"screenRequest","on":true}` | The same for showing the phone's screen on the PC |
-| `{"t":"pcScreenRequest","request":7,"on":true,"monitor":"\\\\.\\DISPLAY1","maxSize":1920,"maxFps":60}` | Ask to view and control the PC's screen (see PC screen stream). `request` is a positive number the phone chooses and increases for each request; the PC ignores an `on` request that is not newer than the last one it saw on this session. `monitor` is an `id` from `pcScreenState`. `maxSize` (2 to 8192, the longest side) and `maxFps` (1 to 120) are the phone's decoder limits. One request is pending or active per session |
+| `{"t":"pcScreenRequest","request":7,"on":true,"monitor":"\\\\.\\DISPLAY1","maxSize":1920,"maxFps":60}` | Ask to view and control the PC's screen (see PC screen stream). `request` is a positive number the phone chooses and increases for each request; the PC ignores an `on` request that is not newer than the last one it saw on this session. `monitor` is an `id` from `pcScreenState`. `monitors`, optional, lists one to eight ids to show together in one picture, with `monitor` as its first entry; a PC that does not report `multi` ignores it and shows `monitor`, and an id that is not attached ends the request with `monitor-lost`. `maxSize` (2 to 8192, the longest side) and `maxFps` (1 to 120) are the phone's decoder limits. One request is pending or active per session |
 | `{"t":"pcScreenRequest","request":7,"on":false}` | Cancel or stop the request with that number. A different number is ignored |
 | `{"t":"pcAudioRequest","request":3,"on":true}` | Ask to play the PC's sound during a running PC screen session (see PC audio stream). `request` is a positive number that increases for each request on this session; one request is pending or active per session |
 | `{"t":"pcAudioRequest","request":3,"on":false}` | Cancel or stop the PC audio request with that number, leaving the PC screen stream running. A different number is ignored |
@@ -247,7 +247,7 @@ seconds without receiving anything.
 | :--- | :--- |
 | `{"t":"audioState","state":"on","via":"wifi"}` | Phone audio playing on the PC. `state`: `idle`, `connecting` or `on`. `via`, only with `on`: `wifi` (an audio stream), `bluetooth` or `scrcpy`. `error`, only with `idle` after a failure: `bluetooth-unavailable`, `needs-wifi`, `needs-extras`, `network-not-allowed`, `not-authorised`, `busy`, `declined`, `timeout` or `unavailable`. Sent after `welcome` and on every change. Drives the phone's audio button, tile and notification |
 | `{"t":"screenState","state":"on","via":"scrcpy"}` | The same for the screen. `via`, only with `on`: `duet` or `scrcpy`. `error`, only with `idle` and only after a failure: `needs-wifi`, `needs-extras`, `network-not-allowed`, `not-authorised`, `busy`, `declined`, `timeout` or `unavailable` |
-| `{"t":"pcScreenState","enabled":true,"state":"idle","monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. `elevated` is `true`, and otherwise left out, when the PC can also show its lock screen and administrator prompts (see Lock screen and administrator prompts): the phone then offers Ctrl+Alt+Del. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
+| `{"t":"pcScreenState","enabled":true,"state":"idle","multi":true,"monitors":[{"id":"\\\\.\\DISPLAY1","name":"Display 1","width":2560,"height":1440,"primary":true,"x":0,"y":0}]}` | The PC's screen sharing (see PC screen stream). `enabled` is the PC-only switch "Allow this phone to view and control this PC", off by default and tied to the current pairing. `state`: `idle`, `connecting` or `on`. `monitors` is left out while `enabled` is false; `x` and `y` are each monitor's top-left corner on the Windows desktop, in pixels. `multi` is `true`, and otherwise left out, when the PC can show several monitors in one picture (Duet 2.11.0 and later). `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. `elevated` is `true`, and otherwise left out, when the PC can also show its lock screen and administrator prompts (see Lock screen and administrator prompts): the phone then offers Ctrl+Alt+Del. Sent after `welcome` and on every change. A phone shows the feature only after one arrives on the current session |
 | `{"t":"pcAudioState","enabled":true,"state":"idle"}` | The PC's sound sharing inside PC screen (see PC audio stream). `enabled` mirrors the PC-only PC screen switch. `state`: `idle`, `connecting` or `on`. `request` is present for a current request or its terminal result, and `error`, only with `idle` and `request`, names why it ended: `disabled`, `needs-stream-route`, `no-session`, `busy`, `declined`, `timeout`, `locked`, `secure-desktop`, `monitor-lost`, `capture-lost`, `connection-lost`, `stopped-on-pc` or `unavailable`. Sent after `welcome` and on every change |
 | `{"t":"checkGrants"}` | Check the grants again now; the phone answers with `grants` |
 | `{"t":"ring"}` / `{"t":"stopRing"}` | Ring the phone at alarm volume until stopped on either side |
@@ -263,7 +263,8 @@ seconds without receiving anything.
 | `{"t":"enableWirelessDebugging"}` / `{"t":"disableWirelessDebugging"}` | Only for the wireless debugging migration (see Wireless debugging migration) |
 | `{"t":"wirelessDebugging","on":true,"id":"4f1c9a0b7d2e"}` | Ask the phone to turn wireless debugging on for wireless scrcpy, or off and restore Developer options and adb settings (see Wireless scrcpy). `id` is a new random string for every request; an off message repeats the `id` of the request it ends and gets no answer |
 
-Both directions also carry `settings` and `setSetting` (see Shared settings).
+Both directions also carry `settings` and `setSetting` (see Shared settings) and `features` (see
+Only selected features).
 
 ## Shared settings
 
@@ -321,6 +322,45 @@ thing it starts is already running, because that item's Stop button is shown ins
 
 `notifications.mirror` decides whether the phone sends notifications at all. A phone upgraded from
 a version that kept this switch on the phone, set to off, asks the PC once to turn it off.
+
+## Only selected features
+
+Either device can keep only some features and switch every other one off:
+
+```json
+{"t":"features","only":true,"selected":["audio","messages"],"changed":1764770000000}
+```
+
+`only` is the switch "Only selected features", `selected` the ids of the features kept while it is
+on, and `changed` the Unix time in milliseconds of the last edit. Each device stores its copy and
+sends it after every `welcome` and on every local edit. A receiver adopts and saves a message only
+when its `changed` is greater than its own, and otherwise ignores it; there is no answer. A local
+edit is stamped with the current time, or one more than the stored `changed` if that is later, so
+it replaces the value both devices hold. Ids a device does not know are kept and ignored. Turning
+the switch on with no known id selected selects every feature.
+
+| Id | Feature |
+| :--- | :--- |
+| `screen` | Phone screen, with scrcpy over Wi-Fi and USB |
+| `pcScreen` | PC screen and PC sound |
+| `audio` | Phone audio |
+| `media` | Phone media |
+| `camera` | Camera |
+| `messages` | Messages |
+| `calls` | Calls |
+| `notifications` | Notifications |
+| `photos` | Photos |
+| `files` | Files and phone storage |
+| `clipboard` | Clipboard |
+| `ring` | Find my device: Ring phone, Ring PC and Lock PC |
+| `dnd` | Status and Do Not Disturb |
+| `pcRemote` | PC media and Open on PC |
+| `agents` | The Beacon extension |
+
+A feature that is off ignores its session messages, answers its connections and streams with
+`rejected` / `unavailable`, sends nothing and stops what it was doing. Pairing, settings, device
+information, the one-time grants and app updates are always on. A device older than 2.11.0 ignores
+`features` and keeps every feature; what it asks of a feature that is off is ignored or refused.
 
 ## Device information
 
@@ -824,10 +864,21 @@ with `auto` fps being the selected monitor's refresh rate) and never exceeds the
 monitor's aspect ratio. The phone answers `{"t":"streamReady"}` or `rejected` with a reason, and
 closes.
 
+For a request with more than one entry in `monitors`, the first line also carries `monitors`, the
+same ids in the same order, and the picture is the rectangle around those monitors on
+the Windows desktop, each monitor in its place and the rest black. `pcScreen.size` then applies to
+the largest of those monitors, so the picture's longest side is the preset times the rectangle's
+longest side divided by that monitor's, still at most 3840 and the request's `maxSize`; `auto` fps
+is the highest refresh rate among them; and the bitrate is multiplied by the monitors' combined
+area divided by the largest one's. The phone works out where each monitor lies in the picture from
+`x`, `y`, `width` and `height` in `pcScreenState`. A phone that leaves out `monitors`, and a PC
+that does not report `multi`, use one monitor as before.
+
 After `streamReady`, PC to phone carries packets in the format of the Streams section: the
 codec configuration with Annex B SPS and PPS, a key frame right after it, then one Annex B access
 unit per packet, no B-frames. The PC sends a codec configuration followed by a key frame again
-whenever it drops frames or the phone sends `keyframe`. While the picture does not change the PC
+whenever it drops frames or the phone sends `keyframe`, and otherwise a key frame every ten
+seconds. While the picture does not change the PC
 repeats the last frame at least once a second, so the phone's 15-second silence timeout holds. The
 PC ends the view with an end packet whose payload is the reason (`stopped-on-pc`, `disabled`,
 `locked`, `secure-desktop`, `monitor-lost`, `connection-lost`, `timeout` or `unavailable`) and
@@ -861,7 +912,7 @@ out-of-range lines are ignored.
 | :--- | :--- |
 | `{"t":"keyframe"}` | Send a codec configuration and a key frame |
 | `{"t":"cursor","local":true}` | Choose local cursor rendering in Trackpad mode. Touch mode sends `false` |
-| `{"t":"pointer","action":"down","button":"left","x":0.44,"y":0.71}` | Actions are `down`, `move`, `up` and `cancel`. Buttons are `left`, `right` and `middle`. A click is a down/up pair. `x` and `y` are fractions of the selected monitor from 0 to 1, starting at the top-left. Trackpad mode sends the local cursor position. The PC limits moves to 120 per second and `cancel` releases every button it holds |
+| `{"t":"pointer","action":"down","button":"left","x":0.44,"y":0.71}` | Actions are `down`, `move`, `up` and `cancel`. Buttons are `left`, `right` and `middle`. A click is a down/up pair. `x` and `y` are fractions of the picture (the selected monitor, or the rectangle around all requested monitors) from 0 to 1, starting at the top-left. Trackpad mode sends the local cursor position. The PC limits moves to 120 per second and `cancel` releases every button it holds |
 | `{"t":"scroll","x":0.44,"y":0.71,"dx":0.25,"dy":-0.5}` | Wheel detents at `x`, `y`. The PC clamps each axis to -10 to 10, converts detents to Windows wheel units at 120 per detent, and carries sub-unit remainders. Windows receives whole detents and any remaining wheel units separately. Positive `dy` corresponds to fingers moving up and a negative Windows wheel delta. Positive `dx` corresponds to fingers moving left and a positive horizontal wheel delta |
 | `{"t":"key","key":"tab","modifiers":["alt"]}` | One press and release, with the `modifiers` held for that key only. Allowed keys are `a` to `z`, `0` to `9`, `f1` to `f12`, `escape`, `tab`, `enter`, `backspace`, `space`, `left`, `up`, `right`, `down`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `printscreen`, `ctrl`, `alt`, `shift`, `win`, `capslock`, `numlock`, `scrolllock`, `pause`, `menu`, `minus`, `equals`, `leftbracket`, `rightbracket`, `backslash`, `semicolon`, `apostrophe`, `comma`, `period`, `slash` and `grave`. Modifiers are `ctrl`, `alt`, `shift` and `win`, without repeats |
 | `{"t":"text","value":"Hello"}` | Typed text, 1 to 256 characters, no control characters |
@@ -870,7 +921,7 @@ out-of-range lines are ignored.
 The PC ends the stream at once, and releases every held button and key, when Stop is pressed on
 either side, the switch is turned off, the stream or the main session ends or is replaced, the PC
 is unpaired from the phone, the PC locks or goes to sleep, a secure desktop (the lock screen or a
-UAC prompt) takes over, or the monitor is lost or changes. This does not depend on `link.stopOnLock`.
+UAC prompt) takes over, or a monitor in the picture is lost or changes. This does not depend on `link.stopOnLock`.
 While it runs the PC shows an always-on-top indicator "<phone name> is viewing this PC" with a Stop
 button, shown before the first frame is captured. Windows input is refused while the secure desktop
 is active. A PC that reports `elevated` differs only in that locking the PC, the lock screen and
@@ -911,8 +962,9 @@ pipe client's token and require the caller to be the console session's user:
   arguments `--desktop <nonce>`, serves two pipes named `ProjectGraphite.Duet.Desktop.<session>.<nonce>`
   (commands, both directions) and `...<nonce>.Video` (packets, helper to Duet.exe), open only to the
   signed-in user and checked again as above. A command is a type byte, a 16-bit little endian length
-  of at most 512 and the payload: `1` start (width, height, fps, bitrate as 32-bit integers, the
-  display name as 32 and the phone name as 64 UTF-16 units, bounded as `DuetDesktopStart` bounds
+  of at most 1024 and the payload: `1` start (width, height, fps, bitrate as 32-bit integers, the
+  display name as 32 and the phone name as 64 UTF-16 units, then up to seven more display names of
+  32 UTF-16 units each for a picture of several displays, bounded as `DuetDesktopStart` bounds
   them), `2` pointer (x and y as doubles in 0 to 1, button 0 to 3, action -1 move, 0 up or 1 down,
   wheel units dx and dy within 1200), `3` key (a key and up to four modifiers from Duet's
   allowlist), `4` text (1 to 256 UTF-16 units, no control characters), `5` release all, `6` key frame,

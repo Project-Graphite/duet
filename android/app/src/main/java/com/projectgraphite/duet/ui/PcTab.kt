@@ -57,13 +57,16 @@ fun PcTab(link: Link) {
     val ring = remember { context.feature<RingFeature>() }
     val phoneRinging by ring.phoneRinging.collectAsState()
     val pcRinging by ring.pcRinging.collectAsState()
+    val chosen by link.selection.collectAsState()
+    val remote = remember { context.feature<PcRemoteFeature>() }
+    val ringOffered = chosen.includes(link.choiceOf(ring))
     val pcScreen = remember { link.features.filterIsInstance<PcScreenFeature>().first() }
     val card = homes.getOrNull(link.features.indexOf(pcScreen))?.card
     val items = homes.flatMap(FeatureHome::pages).firstOrNull { it.id == PC_PAGE }?.blocks?.filterIsInstance<Item>().orEmpty()
     val connected = status.state == LinkState.Connected
     PageScaffold("PC", null, wide = true) {
         if (!connected) {
-            if (phoneRinging) RingingBanner(ring)
+            if (phoneRinging && ringOffered) RingingBanner(ring)
             Card {
                 Text(status.label, style = TypeScale.headline)
                 Text("This page fills in once your PC is connected.", style = TypeScale.small, color = Duet.colors.textMuted)
@@ -74,7 +77,7 @@ fun PcTab(link: Link) {
         TwoColumns(listOf(
             {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-                    Card {
+                    if (chosen.includes(link.choiceOf(pcScreen))) Card {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                             DuetIcon(DuetIcons.monitor, tint = card?.let { toneColor(it.tone) } ?: Duet.colors.textMuted)
                             Text("PC screen", style = TypeScale.headline)
@@ -94,12 +97,12 @@ fun PcTab(link: Link) {
                             }
                         }
                     }
-                    if (phoneRinging) RingingBanner(ring)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    if (phoneRinging && ringOffered) RingingBanner(ring)
+                    if (ringOffered) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                         ActionButton(HomeAction(if (pcRinging) "Stop ringing PC" else "Ring PC", status.unavailable, if (pcRinging) null else "Ringing your PC") { ring.ringPc() }, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
                         ActionButton(HomeAction("Lock PC", status.unavailable, "PC locked") { ring.lockPc() }, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
                     }
-                    if (pcUnderstandsRemote(pcApp)) PcMediaWidget(remember { context.feature<PcRemoteFeature>() })
+                    if (pcUnderstandsRemote(pcApp) && chosen.includes(link.choiceOf(remote))) PcMediaWidget(remote)
                 }
             },
             {

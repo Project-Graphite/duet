@@ -87,12 +87,12 @@ namespace Duet
             return local.ShowIndicator(phone, stop);
         }
 
-        public IPcScreenCapture Start(PcScreenMonitor monitor, int width, int height, int fps, int bitrate,
+        public IPcScreenCapture Start(PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
             Func<PacketFlags, long, byte[], bool> packet, Action<string> ended)
         {
             var input = pending;
             pending = null;
-            if (input == null) return local.Start(monitor, width, height, fps, bitrate, packet, ended);
+            if (input == null) return local.Start(monitors, width, height, fps, bitrate, packet, ended);
             PipeStream control = null, commands = null, video = null;
             try
             {
@@ -114,8 +114,9 @@ namespace Duet
                     writer.Write(height);
                     writer.Write(fps);
                     writer.Write(bitrate);
-                    WriteFixed(writer, monitor.Id, 32);
+                    WriteFixed(writer, monitors[0].Id, 32);
                     WriteFixed(writer, phone ?? "", 64);
+                    foreach (var monitor in monitors.Skip(1)) WriteFixed(writer, monitor.Id, 32);
                 });
                 input.Target = capture;
                 control = commands = video = null;
@@ -260,7 +261,7 @@ namespace Duet
         {
             public volatile Capture Target;
 
-            public string Check(PcScreenMonitor monitor) => null;
+            public string Check(PcScreenMonitor[] monitors) => null;
             public void Pointer(double x, double y, int button, bool? down, int dx, int dy) => Target?.Pointer(x, y, button, down, dx, dy);
             public void Key(ushort key, ushort[] modifiers) => Target?.Key(key, modifiers);
             public void Text(string text) => Target?.Text(text);

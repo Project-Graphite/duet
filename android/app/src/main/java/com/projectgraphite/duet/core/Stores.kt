@@ -26,6 +26,10 @@ class AppPreferences(context: Context) {
 
     val appearance = AppearancePreference(prefs)
 
+    var features: FeatureSelection
+        get() = prefs.getString("features", null)?.let { DuetJson.decodeFromString<FeatureSelection>(it) } ?: FeatureSelection()
+        set(value) = prefs.edit { putString("features", DuetJson.encodeToString(value)) }
+
     fun flag(key: String, default: Boolean) = BooleanPreference(prefs, key, default)
 
     fun takeLegacy(key: String): Boolean? {

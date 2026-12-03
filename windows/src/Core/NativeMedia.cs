@@ -106,8 +106,8 @@ namespace Duet
         public static extern int DuetDesktopStatus([In] ref DesktopMonitor monitor);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int DuetDesktopStart(ref DesktopMonitor monitor, int width, int height, int fps, int bitrate,
-            DesktopPacketCallback packet, DesktopEndedCallback ended, out IntPtr capture);
+        public static extern int DuetDesktopStart([In] DesktopMonitor[] monitors, int count, int width, int height, int fps, int bitrate,
+            uint flags, DesktopPacketCallback packet, DesktopEndedCallback ended, out IntPtr capture);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void DuetDesktopKeyFrame(IntPtr capture);

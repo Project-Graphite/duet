@@ -22,10 +22,12 @@ import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LocalToggle
 import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.PairedPc
+import com.projectgraphite.duet.core.SharedSetting
 import com.projectgraphite.duet.core.link.AwayChoice
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.clipboard.ClipboardFeature
 import com.projectgraphite.duet.feature.clipboard.MANUAL_CLIPBOARD_NOTE
 import com.projectgraphite.duet.feature.clipboard.phoneToPcIsManual
 import com.projectgraphite.duet.feature.control.BANKING_SAFE
@@ -62,6 +64,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     val connected = status.state == LinkState.Connected
     val awayChoices by link.away.all.collectAsState()
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
+    val chosen by link.selection.collectAsState()
 
     PageScaffold("Settings", null, wide = true) {
         val missing = needs.all.filter { it in needs.missing }
@@ -73,7 +76,10 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
         {
         Section("General", rows = listOfNotNull<@Composable () -> Unit>(
             { ChoiceRow("Appearance", Appearance.entries.map(Appearance::label), appearance.ordinal, true) { link.preferences.appearance.set(Appearance.entries[it]) } },
-            link.settings.declared(NOTIFICATION_BUTTON)?.let { { SettingRow(it, values[it.id], true, "Shown in Duet's notification.") { value -> link.settings.change(it.id, value) } } },
+            link.settings.declared(NOTIFICATION_BUTTON)
+                ?.let { button -> SharedSetting(button.id, button.label, button.owner, button.default, button.choices.filter { option -> link.choices.none { it.id == option.value.content && !chosen.includes(it) } }) }
+                ?.takeIf { it.choices.size > 1 }
+                ?.let { { SettingRow(it, values[it.id], true, "Shown in Duet's notification.") { value -> link.settings.change(it.id, value) } } },
         ))
         },
         {
@@ -128,9 +134,15 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
                     }
                 }
             }
-            if (values.phoneToPcIsManual()) add { Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(vertical = Space.xs)) }
+            if (values.phoneToPcIsManual() && link.included(context.feature<ClipboardFeature>())) add { Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(vertical = Space.xs)) }
             add { ValueRow("Permissions", if (missing.isEmpty()) "All allowed" else "${missing.size} need access · ${allowed.size} allowed") { open(PERMISSIONS) } }
             if (extras.isNotEmpty()) add { ValueRow("Hands-free extras", if (extras.all { it.state == ExtraState.On }) "All on" else "${extras.count { it.state == ExtraState.On }} of ${extras.size} on") { open(HANDS_FREE) } }
+        })
+        },
+        {
+        Section("Features", rows = buildList<@Composable () -> Unit> {
+            add { ToggleRow("Only selected features", "Everything else is switched off and removed from Duet on this phone and on your PC.", chosen.only) { link.limit(it) } }
+            if (chosen.only) link.choices.forEach { choice -> add { ToggleRow(choice.title, null, choice.id in chosen.selected) { link.select(choice, it) } } }
         })
         },
         ) + homes.mapNotNull(FeatureHome::extension).map { extension ->

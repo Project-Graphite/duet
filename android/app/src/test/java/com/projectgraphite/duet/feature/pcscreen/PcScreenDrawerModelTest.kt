@@ -39,6 +39,15 @@ class PcScreenDrawerModelTest {
     }
 
     @Test
+    fun displayRowNamesWhatIsShown() {
+        val monitors = listOf(landscapeMonitor, portraitMonitor, PcMonitor("c", "Monitor 3", 1920, 464, false))
+        assertEquals("Monitor 2 · Portrait", pcDisplaysValue(monitors, listOf("b")))
+        assertEquals("All displays", pcDisplaysValue(monitors, listOf("a", "b", "c")))
+        assertEquals("2 of 3", pcDisplaysValue(monitors, listOf("a", "c")))
+        assertNull(pcDisplaysValue(monitors, emptyList()))
+    }
+
+    @Test
     fun backClosesTheKeyboardThenTheDrawerThenOpensTheDrawerAndOnlyFinishesBeforeASession() {
         assertEquals(PcBackAction.HideKeyboard, pcBackAction(true, true, true))
         assertEquals(PcBackAction.CloseDrawer, pcBackAction(false, true, true))

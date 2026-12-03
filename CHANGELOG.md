@@ -3,6 +3,28 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.11.0 - 2026-12-03
+
+### Added
+
+- **Only selected features** under Settings on either device. Choose the features to keep, and
+  Duet removes every other feature from both apps and switches it off. The choice follows to the
+  other device.
+- **PC screen** shows all your displays in one picture. Open the session menu to go to a display,
+  leave one out with its eye button, or choose **Fit all displays**. Moving between displays no
+  longer restarts the picture.
+
+### Changed
+
+- **PC screen** responds faster. The phone shows each frame as soon as it is decoded and no longer
+  holds the picture back to match PC sound, and the PC sends frames at a steadier pace.
+- **Trackpad** mode keeps the view centred on the cursor, zooms around it, and lets a flick carry
+  the cursor on.
+- **Touch** mode: drag with one finger to move the view, drag with two to scroll, and press and
+  hold before dragging to drag on the PC. A two-finger tap right-clicks. A long press no longer
+  does.
+- The phone keyboard sends each character to the PC as you type it.
+
 ## 2.10.0 - 2026-12-03
 
 ### Added

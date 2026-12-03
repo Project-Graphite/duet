@@ -92,8 +92,10 @@ private class ModuleHome(val id: String, val title: String, val home: FeatureHom
     val card: FeatureCard? get() = home.card
 }
 
+fun Link.offers(entry: FeatureEntry) = features.any { it.module?.id in entry.modules && included(it) }
+
 private fun Link.modules(homes: List<FeatureHome>, ids: List<String>) = ids.mapNotNull { id ->
-    val index = features.indexOfFirst { it.module?.id == id }
+    val index = features.indexOfFirst { it.module?.id == id && included(it) }
     val home = homes.getOrNull(index)
     features.getOrNull(index)?.module?.let { module -> home?.let { ModuleHome(id, module.title, it) } }
 }
@@ -104,7 +106,7 @@ private fun Link.settingsOf(id: String): List<SharedSetting> = features.first { 
 fun FeatureList(link: Link, homes: List<FeatureHome>, needs: Needs, open: (FeatureEntry) -> Unit) {
     Column {
         SectionTitle("Features")
-        CardRows(FEATURES.map { entry ->
+        CardRows(FEATURES.filter(link::offers).map { entry ->
             {
                 val modules = link.modules(homes, entry.modules)
                 val value = if (entry.id == "data") {

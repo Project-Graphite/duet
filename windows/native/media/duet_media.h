@@ -32,6 +32,10 @@ enum {
 };
 
 enum {
+    DUET_DESKTOP_MAX_MONITORS = 8
+};
+
+enum {
     DUET_VIDEO_SHOW_INACTIVE = 1,
     DUET_VIDEO_HIDDEN = 2
 };
@@ -93,9 +97,7 @@ typedef void (*DuetDesktopEndedCallback)(int32_t reason, int32_t result);
 
 DUET_MEDIA_API int32_t DuetDesktopMonitors(DuetDesktopMonitorCallback callback);
 DUET_MEDIA_API int32_t DuetDesktopStatus(const DuetDesktopMonitor* monitor);
-DUET_MEDIA_API int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
-    DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture);
-DUET_MEDIA_API int32_t DuetDesktopStartEx(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
+DUET_MEDIA_API int32_t DuetDesktopStart(const DuetDesktopMonitor* monitors, int32_t count, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
     uint32_t flags, DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture);
 DUET_MEDIA_API void DuetDesktopKeyFrame(DuetDesktopCapture* capture);
 DUET_MEDIA_API void DuetDesktopLocalCursor(DuetDesktopCapture* capture, int32_t local);

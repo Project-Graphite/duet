@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -22,6 +23,13 @@ namespace Duet
         public int Width => Native.Right - Native.Left;
         public int Height => Native.Bottom - Native.Top;
         public bool Primary => Native.Primary != 0;
+
+        public static Int32Rect Around(PcScreenMonitor[] monitors)
+        {
+            var left = monitors.Min(monitor => monitor.Native.Left);
+            var top = monitors.Min(monitor => monitor.Native.Top);
+            return new Int32Rect(left, top, monitors.Max(monitor => monitor.Native.Right) - left, monitors.Max(monitor => monitor.Native.Bottom) - top);
+        }
     }
 
     interface IPcScreenCapture : IDisposable
@@ -36,7 +44,7 @@ namespace Duet
         IPcScreenInputSink Input();
         string DesktopError();
         IDisposable ShowIndicator(string phone, Action stop);
-        IPcScreenCapture Start(PcScreenMonitor monitor, int width, int height, int fps, int bitrate,
+        IPcScreenCapture Start(PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
             Func<PacketFlags, long, byte[], bool> packet, Action<string> ended);
     }
 
@@ -186,9 +194,11 @@ namespace Duet
             {
                 var message = Json.Message("pcScreenState", "enabled", Enabled, "state", State.ToString().ToLowerInvariant());
                 if (Enabled && ElevatedNow) message["elevated"] = true;
+                if (Enabled) message["multi"] = true;
                 if (Enabled) message["monitors"] = monitors.Select(monitor => new
                 {
-                    id = monitor.Id, name = monitor.Name, width = monitor.Width, height = monitor.Height, primary = monitor.Primary
+                    id = monitor.Id, name = monitor.Name, width = monitor.Width, height = monitor.Height, primary = monitor.Primary,
+                    x = monitor.Native.Left, y = monitor.Native.Top
                 }).ToArray();
                 if (request.HasValue) message["request"] = request.Value;
                 if (reason != null) message["error"] = reason;
@@ -211,12 +221,13 @@ namespace Duet
             if (current != null || request <= lastRequest) return;
             lastRequest = request;
 
-            var monitor = monitors.FirstOrDefault(candidate => candidate.Id == message.Str("monitor"));
+            var chosen = (message.TryGetValue("monitors", out var several) && several is IList ids ? ids.OfType<string>().Distinct() : new[] { message.Str("monitor") })
+                .Select(wanted => monitors.FirstOrDefault(candidate => candidate.Id == wanted)).ToArray();
             var maxSize = message.Int("maxSize", 2, 8192);
             var maxFps = message.Int("maxFps", 1, 120);
             error = !Enabled ? "disabled" : !Link.HasStreamRoute ? "needs-stream-route" :
-                host == null || ChangingElevated ? "unavailable" : DesktopError() ?? (monitor == null ? "monitor-lost" :
-                !maxSize.HasValue || !maxFps.HasValue ? "unavailable" : null);
+                host == null || ChangingElevated ? "unavailable" : DesktopError() ?? (chosen.Length == 0 || chosen.Contains(null) ? "monitor-lost" :
+                chosen.Length > 8 || !maxSize.HasValue || !maxFps.HasValue ? "unavailable" : null);
             if (error != null)
             {
                 Publish(request, error);
@@ -224,14 +235,18 @@ namespace Duet
             }
 
             var away = Link.OverAway;
-            var size = Math.Min(away ? StreamQuality.AwaySize : 3840, Math.Min(maxSize.Value, Size.Value is int preset ? preset : 8192));
-            var scale = Math.Min(1.0, size / (double)Math.Max(monitor.Width, monitor.Height));
-            var width = Math.Max(2, (int)(monitor.Width * scale) & ~1);
-            var height = Math.Max(2, (int)(monitor.Height * scale) & ~1);
-            var fps = Math.Min(away ? StreamQuality.AwayFps : 120, Math.Min(maxFps.Value, Fps.Value is int rate ? rate : Math.Max(1, monitor.Native.Refresh)));
-            var bitrate = StreamQuality.Bitrate(Link.Settings.PcScreenSize, fps, Link.Settings.PcScreenQuality);
+            var area = PcScreenMonitor.Around(chosen);
+            var side = Math.Max(area.Width, area.Height);
+            var size = Math.Min(away ? StreamQuality.AwaySize : 3840, Math.Min(maxSize.Value,
+                Size.Value is int preset ? (int)((long)preset * side / chosen.Max(monitor => Math.Max(monitor.Width, monitor.Height))) : 8192));
+            var scale = Math.Min(1.0, size / (double)side);
+            var width = Math.Max(2, (int)(area.Width * scale) & ~1);
+            var height = Math.Max(2, (int)(area.Height * scale) & ~1);
+            var fps = Math.Min(away ? StreamQuality.AwayFps : 120, Math.Min(maxFps.Value, Fps.Value is int rate ? rate : Math.Max(1, chosen.Max(monitor => monitor.Native.Refresh))));
+            var bitrate = StreamQuality.Bitrate(Link.Settings.PcScreenSize, fps, Link.Settings.PcScreenQuality,
+                chosen.Sum(monitor => (double)monitor.Width * monitor.Height) / chosen.Max(monitor => (double)monitor.Width * monitor.Height));
             if (away) bitrate = Math.Min(bitrate, StreamQuality.AwayBitrate);
-            var session = new Session(request, monitor, host.Input(), Link.CurrentStreamSession());
+            var session = new Session(request, chosen, host.Input(), Link.CurrentStreamSession());
             error = session.Check();
             if (error != null)
             {
@@ -242,11 +257,13 @@ namespace Duet
             State = StreamState.Connecting;
             desktopWatch.Start();
             Publish(request);
-            Link.OpenOutgoingVideo(session.Stream, new Dictionary<string, object>
+            var opening = new Dictionary<string, object>
             {
-                ["request"] = request, ["monitor"] = monitor.Id, ["codec"] = "h264",
+                ["request"] = request, ["monitor"] = chosen[0].Id, ["codec"] = "h264",
                 ["width"] = width, ["height"] = height, ["fps"] = fps, ["bitrate"] = bitrate
-            }, () => Link.OnUi(() => Ready(session, width, height, fps, bitrate)), session.Control,
+            };
+            if (chosen.Length > 1) opening["monitors"] = chosen.Select(monitor => monitor.Id).ToArray();
+            Link.OpenOutgoingVideo(session.Stream, opening, () => Link.OnUi(() => Ready(session, width, height, fps, bitrate)), session.Control,
                 reason => Link.OnUi(() => Stop(session, reason)));
         }
 
@@ -260,7 +277,7 @@ namespace Duet
                 return;
             }
             session.Indicator = host.ShowIndicator(Link.Phone.Name, () => Stop(session, null));
-            var capture = host.Start(session.Monitor, width, height, fps, bitrate, session.Stream.Push,
+            var capture = host.Start(session.Monitors, width, height, fps, bitrate, session.Stream.Push,
                 ended => Link.OnUi(() => Stop(session, DesktopError() ?? ended)));
             if (capture == null)
             {
@@ -314,15 +331,15 @@ namespace Duet
             readonly Func<bool> isCurrent;
 
             public readonly long Request;
-            public readonly PcScreenMonitor Monitor;
+            public readonly PcScreenMonitor[] Monitors;
             public readonly bool Elevated;
             public readonly OutgoingVideoStream Stream = new OutgoingVideoStream();
             public IDisposable Indicator;
 
-            public Session(long request, PcScreenMonitor monitor, IPcScreenInputSink sink, Func<bool> isCurrent)
+            public Session(long request, PcScreenMonitor[] monitors, IPcScreenInputSink sink, Func<bool> isCurrent)
             {
                 Request = request;
-                Monitor = monitor;
+                Monitors = monitors;
                 this.isCurrent = isCurrent;
                 Elevated = sink is IPcScreenSas;
                 input = new PcScreenInput(sink);
@@ -330,7 +347,7 @@ namespace Duet
 
             public string Check()
             {
-                lock (gate) return input.Check(Monitor);
+                lock (gate) return input.Check(Monitors);
             }
 
             public void Begin(IPcScreenCapture opened)
@@ -357,7 +374,7 @@ namespace Duet
                         return;
                     }
                     if (capture == null) return;
-                    var reason = input.Check(Monitor);
+                    var reason = input.Check(Monitors);
                     if (reason == null)
                     {
                         if (message.Str("t") == "keyframe")

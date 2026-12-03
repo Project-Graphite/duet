@@ -42,6 +42,9 @@ namespace Duet
             InfoFeature info;
             SetupFeature setup;
             StatusFeature status;
+            LockFeature lockPc;
+            PcRemoteFeature pcRemote;
+            BeaconFeature beacon;
             var wireless = new WirelessScrcpy(link);
             Groups = new[]
             {
@@ -76,9 +79,9 @@ namespace Duet
                     scrcpy = new ScrcpyFeature(link, wireless),
                     setup = new SetupFeature(link),
                     new BatteryFeature(link),
-                    new LockFeature(link),
-                    new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener()),
-                    new BeaconFeature(link),
+                    lockPc = new LockFeature(link),
+                    pcRemote = new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener()),
+                    beacon = new BeaconFeature(link),
                     new UpdateFeature(link)
                 }
             };
@@ -86,6 +89,24 @@ namespace Duet
             screen.Usb = scrcpy;
             RailPage Alone(string title, Feature feature) => new RailPage(title, feature.Glyph, new[] { feature }, () => (Page)feature.CreateView());
             RailPage Merged(string title, string glyph, Feature primaryFeature, Func<FeatureAction> primary, params Feature[] parts) => new RailPage(title, glyph, parts, () => new ComposedPage(link, title, primary, primaryFeature, parts));
+            link.Offer(new[]
+            {
+                new FeatureChoice("screen", "Phone screen", new Feature[] { screen, scrcpy }),
+                new FeatureChoice("pcScreen", "PC screen", new Feature[] { pcScreen }),
+                new FeatureChoice("audio", "Phone audio", new Feature[] { audio }),
+                new FeatureChoice("media", "Phone media", new Feature[] { media }),
+                new FeatureChoice("camera", "Camera", new Feature[] { camera }),
+                new FeatureChoice("messages", "Messages", new Feature[] { messages }, PopupKind.Messages),
+                new FeatureChoice("calls", "Calls", new Feature[] { calls }, PopupKind.Calls),
+                new FeatureChoice("notifications", "Notifications", new Feature[] { notifications }, PopupKind.Banners),
+                new FeatureChoice("photos", "Photos", new Feature[] { photos }, PopupKind.Screenshots),
+                new FeatureChoice("files", "Files", new Feature[] { files }),
+                new FeatureChoice("clipboard", "Clipboard", new Feature[] { clipboard }),
+                new FeatureChoice("ring", "Find & lock", new Feature[] { ring, lockPc }, PopupKind.Ringing),
+                new FeatureChoice("dnd", "Status and Do Not Disturb", new Feature[] { status }),
+                new FeatureChoice("pcRemote", "PC media and Open on PC", new Feature[] { pcRemote }),
+                new FeatureChoice("agents", "Agents", new Feature[] { beacon })
+            });
             Rail = new[]
             {
                 new[]
@@ -110,5 +131,7 @@ namespace Duet
         }
 
         public Feature[] All => Groups.SelectMany(group => group).ToArray();
+
+        public Feature[] Included => All.Where(feature => feature.Included).ToArray();
     }
 }

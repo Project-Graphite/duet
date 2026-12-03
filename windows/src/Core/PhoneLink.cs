@@ -84,17 +84,10 @@ namespace Duet
         public event Action Changed;
         public event Action<PopupKind, string, string, string> Toast;
         public event Action Paired;
-        public event Action Connected;
-        public event Action SessionEnding;
-        public event Action SessionClosed;
         public event Action Forgotten;
         public event Action GrantsChanged;
         public event Action PcAway;
-        public event Action<bool, bool> DesktopStateChanged;
-        public event Action DisplaysChanged;
         public event Action PcScreenSessionEnded;
-        public event Action PasteRequested;
-        public event Action<string[]> FilesDropped;
 
         public PhoneLink(Dispatcher dispatcher, IAwayPortMapper portMapper = null, IPEndPoint awayBind = null, Func<int, string[]> ipv6Endpoints = null)
         {
@@ -134,7 +127,7 @@ namespace Duet
                     if (e.Mode == PowerModes.Resume) RefreshAfterNetworkChange();
                 });
             };
-            SystemEvents.DisplaySettingsChanged += (s, e) => OnUi(() => DisplaysChanged?.Invoke());
+            SystemEvents.DisplaySettingsChanged += (s, e) => OnUi(() => displaysChanged?.Invoke());
             On("grants", message =>
             {
                 Grants = new PhoneGrants(message);
@@ -157,6 +150,7 @@ namespace Duet
                 session.Close("unpaired by the phone");
             });
             On("awayPipeRefused", RefuseAwayPipe);
+            On("features", ReceiveFeatures);
             On("settings", message =>
             {
                 if (!(message.TryGetValue("values", out var sent) && sent is Dictionary<string, object> values)) return;
@@ -200,8 +194,6 @@ namespace Duet
 
         LinkState IdleState => Phone == null ? LinkState.NotPaired : Phone.Disconnected ? LinkState.Disconnected : LinkState.Searching;
 
-        public void Add(Feature feature) => features.Add(feature);
-
         public FeatureAction QuickOf(string id) => features.FirstOrDefault(feature => feature.Id == id)?.Quick;
 
         public SharedSetting Share(string id, Func<object, bool> accepts, Func<object> read, Action<object> write, bool readOnly = false)
@@ -223,17 +215,15 @@ namespace Duet
             Notify();
         }
 
-        public void On(string type, Action<Dictionary<string, object>> handler) => handlers.Add(type, handler);
-
         public bool Send(Dictionary<string, object> message)
         {
             if (OverAway && (message.Str("t") == "pair" || message.Str("t") == "discover")) return false;
             return session?.Send(message) ?? false;
         }
 
-        public void RequestPaste() => PasteRequested?.Invoke();
+        public void RequestPaste() => pasteRequested?.Invoke();
 
-        public void DropFiles(string[] paths) => FilesDropped?.Invoke(paths);
+        public void DropFiles(string[] paths) => filesDropped?.Invoke(paths);
 
         public void OnUi(Action action) => dispatcher.BeginInvoke(action);
 
@@ -354,7 +344,7 @@ namespace Duet
         {
             desktopLocked = locked;
             desktopSleeping = sleeping;
-            DesktopStateChanged?.Invoke(locked, sleeping);
+            desktopStateChanged?.Invoke(locked, sleeping);
         }
 
         void LeaveForSystem(string reason)
@@ -781,7 +771,7 @@ namespace Duet
             UpdateProbing();
             Grants = null;
             PcScreenSessionEnded?.Invoke();
-            SessionClosed?.Invoke();
+            sessionClosed.Run(owner => true);
             if (wasPairing) Warn("Pairing stopped", "The phone did not finish pairing.");
             Notify();
         }
@@ -827,8 +817,9 @@ namespace Duet
             State = LinkState.Connected;
             ConnectionProblem = null;
             PublishAwayEndpoints();
-            Connected?.Invoke();
+            connected.Run(owner => owner == null || Includes(owner));
             PublishSettings();
+            SendFeatures();
             Notify();
         }
 
@@ -845,7 +836,7 @@ namespace Duet
             if (Phone == null) return;
             DisconnectedHere = true;
             Failure = null;
-            SessionEnding?.Invoke();
+            sessionEnding.Run(owner => true);
             resumeRequested = false;
             linkEpoch++;
             SetDisconnected(true);
@@ -868,7 +859,7 @@ namespace Duet
         void OnPhoneDisconnected()
         {
             DisconnectedHere = false;
-            SessionEnding?.Invoke();
+            sessionEnding.Run(owner => true);
             SetDisconnected(true);
             Toast?.Invoke(PopupKind.Connection, "Disconnected from " + Phone.Name, "The phone disconnected. Connect again from Duet or from the phone.", null);
             session.Close("disconnected from the phone");
@@ -911,7 +902,7 @@ namespace Duet
         {
             var announce = nearby.Preferred;
             if (announce.Route.Kind == RouteKind.Away) return;
-            SessionEnding?.Invoke();
+            sessionEnding.Run(owner => true);
             ConnectionProblem = null;
             linkEpoch++;
             Detach("pairing another phone");
@@ -1003,7 +994,7 @@ namespace Duet
         public void Forget()
         {
             if (Phone == null) return;
-            SessionEnding?.Invoke();
+            sessionEnding.Run(owner => true);
             linkEpoch++;
             ForgetPhone(Phone.Id);
             Detach("forgotten", Json.Message("unpair"));
@@ -1023,7 +1014,7 @@ namespace Duet
             }
             if (session != null && (OverBluetooth && !AllowsBluetooth || Route.Kind == RouteKind.WiFi && !AllowsWiFi))
             {
-                SessionEnding?.Invoke();
+                sessionEnding.Run(owner => true);
                 Detach("connect over changed to " + Settings.ConnectOver);
             }
             ApplyAwaySettings();

@@ -47,6 +47,7 @@ namespace Duet
         sealed class Widget
         {
             public string Id;
+            public Feature Feature;
             public string Title;
             public string DefaultSize;
             public Func<bool> Shown;
@@ -80,7 +81,7 @@ namespace Duet
             {
                 if (!(feature.CreateWidget() is Page body)) continue;
                 var opener = hasPage(feature) ? () => open(feature) : (Action)null;
-                widgets.Add(Build(new Widget { Id = feature.Id, Title = feature.WidgetTitle, DefaultSize = feature.WidgetSize, Shown = () => feature.WidgetShown, Loading = () => feature.WidgetLoading, Empty = () => feature.WidgetEmpty, Body = body }, feature.Glyph, opener));
+                widgets.Add(Build(new Widget { Id = feature.Id, Feature = feature, Title = feature.WidgetTitle, DefaultSize = feature.WidgetSize, Shown = () => feature.WidgetShown, Loading = () => feature.WidgetLoading, Empty = () => feature.WidgetEmpty, Body = body }, feature.Glyph, opener));
             }
             var actions = new ActionRow(Look("Chip"));
             Find<ContentControl>("ActionBar").Content = actions;
@@ -194,7 +195,7 @@ namespace Duet
             var accented = false;
             foreach (var item in quick)
             {
-                var action = item.Item1.MainAction ?? item.Item1.Quick;
+                var action = item.Item1.Included ? item.Item1.MainAction ?? item.Item1.Quick : null;
                 item.Item2.Style = Look(action != null && !accented ? "AccentButton" : "Chip");
                 accented |= action != null;
                 item.Item2.Content = action?.Label;
@@ -206,7 +207,7 @@ namespace Duet
             foreach (var widget in widgets)
             {
                 var hidden = settings.DashboardHidden.Contains(widget.Id);
-                widget.Frame.Visibility = arranging || (!hidden && widget.Shown()) ? Visibility.Visible : Visibility.Collapsed;
+                widget.Frame.Visibility = widget.Feature.Included && (arranging || (!hidden && widget.Shown())) ? Visibility.Visible : Visibility.Collapsed;
                 widget.Frame.Opacity = arranging && (hidden || !widget.Shown()) ? 0.5 : 1;
                 widget.Frame.Arranging(arranging);
                 widget.Frame.Present(connected && widget.Loading?.Invoke() == true, connected ? widget.Empty?.Invoke() : null);

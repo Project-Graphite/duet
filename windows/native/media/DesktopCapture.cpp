@@ -11,6 +11,7 @@
 #include <winrt/Windows.Graphics.Capture.h>
 #include <winrt/Windows.Graphics.DirectX.Direct3D11.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstring>
@@ -145,7 +146,8 @@ HRESULT Texture(ID3D11Device* device, UINT width, UINT height, DXGI_FORMAT forma
 class VideoProcessor {
 public:
     HRESULT Initialize(ID3D11Device* device, ID3D11DeviceContext* context, UINT inputWidth, UINT inputHeight,
-        UINT outputWidth, UINT outputHeight, UINT fps, D3D11_VIDEO_PROCESSOR_ROTATION rotation, DXGI_FORMAT outputFormat)
+        UINT outputWidth, UINT outputHeight, const RECT& placed, const RECT& cleared, UINT fps,
+        D3D11_VIDEO_PROCESSOR_ROTATION rotation, DXGI_FORMAT outputFormat)
     {
         RETURN_IF_FAILED(device->QueryInterface(IID_PPV_ARGS(&device_)));
         RETURN_IF_FAILED(context->QueryInterface(IID_PPV_ARGS(&context_)));
@@ -173,10 +175,11 @@ public:
             context_->VideoProcessorSetStreamRotation(processor_.Get(), 0, TRUE, rotation);
         }
         const RECT inputRect{0, 0, static_cast<LONG>(inputWidth), static_cast<LONG>(inputHeight)};
-        const RECT outputRect{0, 0, static_cast<LONG>(outputWidth), static_cast<LONG>(outputHeight)};
         context_->VideoProcessorSetStreamSourceRect(processor_.Get(), 0, TRUE, &inputRect);
-        context_->VideoProcessorSetStreamDestRect(processor_.Get(), 0, TRUE, &outputRect);
-        context_->VideoProcessorSetOutputTargetRect(processor_.Get(), TRUE, &outputRect);
+        context_->VideoProcessorSetStreamDestRect(processor_.Get(), 0, TRUE, &placed);
+        context_->VideoProcessorSetOutputTargetRect(processor_.Get(), TRUE, &cleared);
+        const D3D11_VIDEO_COLOR black{.RGBA = {0, 0, 0, 1}};
+        context_->VideoProcessorSetOutputBackgroundColor(processor_.Get(), FALSE, &black);
         D3D11_VIDEO_PROCESSOR_COLOR_SPACE color{};
         color.RGB_Range = 0;
         color.YCbCr_Matrix = 1;
@@ -391,24 +394,31 @@ private:
     ComPtr<ID3D11Texture2D> staging_;
 };
 
+bool OnAdapter(ID3D11Device* device, IDXGIAdapter1* adapter)
+{
+    ComPtr<IDXGIDevice> dxgi;
+    ComPtr<IDXGIAdapter> owner;
+    DXGI_ADAPTER_DESC owned{};
+    DXGI_ADAPTER_DESC1 wanted{};
+    return SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&owner)) &&
+        SUCCEEDED(owner->GetDesc(&owned)) && SUCCEEDED(adapter->GetDesc1(&wanted)) &&
+        owned.AdapterLuid.LowPart == wanted.AdapterLuid.LowPart && owned.AdapterLuid.HighPart == wanted.AdapterLuid.HighPart;
+}
+
 class DesktopSource {
 public:
-    HRESULT Initialize(const DuetDesktopMonitor& monitor, UINT width, UINT height, UINT fps, bool secure, bool graphicsOnly)
+    HRESULT Initialize(const DuetDesktopMonitor& monitor, UINT fps, bool secure, bool graphicsOnly, ID3D11Device* shared)
     {
         RETURN_IF_FAILED(CurrentState(monitor, secure));
         desktopWidth_ = monitor.right - monitor.left;
         desktopHeight_ = monitor.bottom - monitor.top;
-        width_ = width;
-        height_ = height;
         fps_ = fps;
-        const HRESULT duplicated = graphicsOnly ? DXGI_ERROR_UNSUPPORTED : OpenDuplication(monitor);
+        const HRESULT duplicated = graphicsOnly ? DXGI_ERROR_UNSUPPORTED : OpenDuplication(monitor, shared);
         if (FAILED(duplicated)) {
             if (!Interactive()) return duplicated;
-            RETURN_IF_FAILED(OpenGraphics(monitor));
+            RETURN_IF_FAILED(OpenGraphics(monitor, shared));
         }
-        RETURN_IF_FAILED(Texture(device_.Get(), desktopWidth_, desktopHeight_, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_BIND_RENDER_TARGET, false, &working_));
-        return convert_.Initialize(device_.Get(), context_.Get(), desktopWidth_, desktopHeight_, width, height, fps,
-            D3D11_VIDEO_PROCESSOR_ROTATION_IDENTITY, DXGI_FORMAT_NV12);
+        return Texture(device_.Get(), desktopWidth_, desktopHeight_, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_BIND_RENDER_TARGET, false, &working_);
     }
 
     ~DesktopSource()
@@ -418,13 +428,21 @@ public:
     }
 
     ID3D11Device* Device() const { return device_.Get(); }
+    ID3D11DeviceContext* Context() const { return context_.Get(); }
+    UINT Width() const { return static_cast<UINT>(desktopWidth_); }
+    UINT Height() const { return static_cast<UINT>(desktopHeight_); }
     const Cursor& Pointer() const { return cursor_; }
     bool HasImage() const { return imaged_; }
     bool UsesGraphicsCapture() const { return framePool_ != nullptr; }
 
 private:
-    HRESULT OpenDevice(IDXGIAdapter1* adapter)
+    HRESULT OpenDevice(IDXGIAdapter1* adapter, ID3D11Device* shared)
     {
+        if (shared != nullptr && (adapter == nullptr || OnAdapter(shared, adapter))) {
+            device_ = shared;
+            shared->GetImmediateContext(context_.ReleaseAndGetAddressOf());
+            return S_OK;
+        }
         RETURN_IF_FAILED(D3D11CreateDevice(adapter, adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr,
             D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, nullptr, 0, D3D11_SDK_VERSION,
             device_.ReleaseAndGetAddressOf(), nullptr, context_.ReleaseAndGetAddressOf()));
@@ -434,7 +452,7 @@ private:
         return S_OK;
     }
 
-    HRESULT OpenDuplication(const DuetDesktopMonitor& monitor)
+    HRESULT OpenDuplication(const DuetDesktopMonitor& monitor, ID3D11Device* shared)
     {
         ComPtr<IDXGIAdapter1> adapter;
         ComPtr<IDXGIOutput> selected;
@@ -445,7 +463,7 @@ private:
             return false;
         }));
         if (!adapter) return DXGI_ERROR_NOT_FOUND;
-        RETURN_IF_FAILED(OpenDevice(adapter.Get()));
+        RETURN_IF_FAILED(OpenDevice(adapter.Get(), shared));
         ComPtr<IDXGIOutput1> output;
         RETURN_IF_FAILED(selected.As(&output));
         RETURN_IF_FAILED(output->DuplicateOutput(device_.Get(), &duplication_));
@@ -455,12 +473,12 @@ private:
         return S_OK;
     }
 
-    HRESULT OpenGraphics(const DuetDesktopMonitor& monitor) try
+    HRESULT OpenGraphics(const DuetDesktopMonitor& monitor, ID3D11Device* shared) try
     {
         if (!GraphicsCaptureSession::IsSupported() ||
             !winrt::Windows::Foundation::Metadata::ApiInformation::IsPropertyPresent(
                 L"Windows.Graphics.Capture.GraphicsCaptureSession", L"IsCursorCaptureEnabled")) return DXGI_ERROR_UNSUPPORTED;
-        RETURN_IF_FAILED(OpenDevice(nullptr));
+        RETURN_IF_FAILED(OpenDevice(nullptr, shared));
         ComPtr<IDXGIDevice> dxgi;
         RETURN_IF_FAILED(device_.As(&dxgi));
         winrt::com_ptr<::IInspectable> device;
@@ -479,7 +497,7 @@ private:
         return error.code();
     }
 
-    HRESULT AcquireGraphics(bool localCursor, bool& changed) try
+    HRESULT AcquireGraphics(bool localCursor, bool& changed, UINT wait) try
     {
         if (graphicsLocalCursor_ != localCursor) {
             captureSession_.IsCursorCaptureEnabled(!localCursor);
@@ -487,9 +505,10 @@ private:
         }
         auto frame = framePool_.TryGetNextFrame();
         if (!frame) {
-            std::this_thread::sleep_for(4ms);
+            if (wait != 0) std::this_thread::sleep_for(std::chrono::milliseconds(wait / 2));
             return S_OK;
         }
+        while (auto newer = framePool_.TryGetNextFrame()) frame = newer;
         const auto size = frame.ContentSize();
         if (size.Width != desktopWidth_ || size.Height != desktopHeight_) return DXGI_ERROR_NOT_FOUND;
         ComPtr<ID3D11Texture2D> image;
@@ -506,12 +525,12 @@ private:
     }
 
 public:
-    HRESULT Acquire(bool localCursor, bool& changed)
+    HRESULT Acquire(bool localCursor, bool& changed, UINT wait)
     {
-        if (framePool_) return AcquireGraphics(localCursor, changed);
+        if (framePool_) return AcquireGraphics(localCursor, changed, wait);
         DXGI_OUTDUPL_FRAME_INFO frame{};
         ComPtr<IDXGIResource> resource;
-        const HRESULT result = duplication_->AcquireNextFrame(8, &frame, &resource);
+        const HRESULT result = duplication_->AcquireNextFrame(wait, &frame, &resource);
         if (result == DXGI_ERROR_WAIT_TIMEOUT) return S_OK;
         RETURN_IF_FAILED(result);
         HRESULT copied = cursor_.Update(duplication_.Get(), frame);
@@ -533,52 +552,18 @@ public:
         return FAILED(copied) ? copied : released;
     }
 
-    HRESULT Convert(bool gpu, bool localCursor, IMFMediaBuffer** buffer)
+    HRESULT Picture(bool localCursor, ID3D11Texture2D** picture)
     {
-        auto* picture = raw_.Get();
+        *picture = raw_.Get();
         const bool drawCursor = !localCursor && cursor_.Visible();
         if (rotated_) {
             RETURN_IF_FAILED(rotate_.Blit(raw_.Get(), working_.Get()));
-            picture = working_.Get();
+            *picture = working_.Get();
         } else if (drawCursor) {
             context_->CopyResource(working_.Get(), raw_.Get());
-            picture = working_.Get();
+            *picture = working_.Get();
         }
-        if (drawCursor) RETURN_IF_FAILED(cursor_.Draw(device_.Get(), context_.Get(), picture, desktopWidth_, desktopHeight_));
-
-        ComPtr<ID3D11Texture2D> encoded;
-        if (gpu) {
-            RETURN_IF_FAILED(Texture(device_.Get(), width_, height_, DXGI_FORMAT_NV12, D3D11_BIND_RENDER_TARGET, false, &encoded));
-        } else {
-            if (!converted_) {
-                RETURN_IF_FAILED(Texture(device_.Get(), width_, height_, DXGI_FORMAT_NV12, D3D11_BIND_RENDER_TARGET, false, &converted_));
-                RETURN_IF_FAILED(Texture(device_.Get(), width_, height_, DXGI_FORMAT_NV12, 0, true, &staging_));
-            }
-            encoded = converted_;
-        }
-        RETURN_IF_FAILED(convert_.Blit(picture, encoded.Get()));
-        if (gpu) {
-            context_->Flush();
-            return MFCreateDXGISurfaceBuffer(__uuidof(ID3D11Texture2D), encoded.Get(), 0, FALSE, buffer);
-        }
-
-        const DWORD length = width_ * height_ * 3 / 2;
-        ComPtr<IMFMediaBuffer> cpu;
-        RETURN_IF_FAILED(MFCreateMemoryBuffer(length, &cpu));
-        {
-            BufferLock lock(cpu.Get());
-            RETURN_IF_FAILED(lock.Lock());
-            context_->CopyResource(staging_.Get(), encoded.Get());
-            D3D11_MAPPED_SUBRESOURCE map{};
-            RETURN_IF_FAILED(context_->Map(staging_.Get(), 0, D3D11_MAP_READ, 0, &map));
-            for (UINT row = 0; row < height_ + height_ / 2; ++row) {
-                std::memcpy(lock.Data() + size_t{row} * width_, static_cast<const BYTE*>(map.pData) + size_t{row} * map.RowPitch, width_);
-            }
-            context_->Unmap(staging_.Get(), 0);
-        }
-        RETURN_IF_FAILED(cpu->SetCurrentLength(length));
-        *buffer = cpu.Detach();
-        return S_OK;
+        return drawCursor ? cursor_.Draw(device_.Get(), context_.Get(), *picture, desktopWidth_, desktopHeight_) : S_OK;
     }
 
 private:
@@ -589,7 +574,8 @@ private:
         const DesktopImageFit fit = FitDesktopImage(image.Width, image.Height, desktopWidth_, desktopHeight_, rotation_);
         if (fit == DesktopImageFit::Mismatch) return DXGI_ERROR_NOT_FOUND;
         if (fit == DesktopImageFit::Rotate) {
-            RETURN_IF_FAILED(rotate_.Initialize(device_.Get(), context_.Get(), image.Width, image.Height, desktopWidth_, desktopHeight_, fps_,
+            const RECT whole{0, 0, desktopWidth_, desktopHeight_};
+            RETURN_IF_FAILED(rotate_.Initialize(device_.Get(), context_.Get(), image.Width, image.Height, desktopWidth_, desktopHeight_, whole, whole, fps_,
                 static_cast<D3D11_VIDEO_PROCESSOR_ROTATION>(rotation_ - DXGI_MODE_ROTATION_IDENTITY), DXGI_FORMAT_B8G8R8A8_UNORM));
         }
         RETURN_IF_FAILED(Texture(device_.Get(), image.Width, image.Height, DXGI_FORMAT_B8G8R8A8_UNORM, 0, false, &raw_));
@@ -598,7 +584,7 @@ private:
     }
 
     LONG desktopWidth_ = 0, desktopHeight_ = 0;
-    UINT width_ = 0, height_ = 0, fps_ = 0;
+    UINT fps_ = 0;
     DXGI_MODE_ROTATION rotation_ = DXGI_MODE_ROTATION_IDENTITY;
     bool rotated_ = false;
     bool imaged_ = false;
@@ -608,15 +594,158 @@ private:
     bool graphicsLocalCursor_ = false;
     ComPtr<ID3D11Device> device_;
     ComPtr<ID3D11DeviceContext> context_;
-    ComPtr<ID3D11Texture2D> raw_, working_, converted_, staging_;
-    VideoProcessor rotate_, convert_;
+    ComPtr<ID3D11Texture2D> raw_, working_;
+    VideoProcessor rotate_;
     Cursor cursor_;
+};
+
+HRESULT CurrentState(const std::vector<DuetDesktopMonitor>& monitors, bool secure)
+{
+    for (const auto& monitor : monitors) RETURN_IF_FAILED(CurrentState(monitor, secure));
+    return S_OK;
+}
+
+class Composition {
+public:
+    HRESULT Initialize(const std::vector<DuetDesktopMonitor>& monitors, UINT width, UINT height, UINT fps, bool secure, bool graphicsOnly)
+    {
+        width_ = width;
+        height_ = height;
+        std::vector<RECT> areas;
+        for (const auto& monitor : monitors) areas.push_back({monitor.left, monitor.top, monitor.right, monitor.bottom});
+        const RECT bounds = DesktopBounds(areas.data(), areas.size());
+        const RECT whole{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+        parts_.reserve(monitors.size());
+        for (const auto& monitor : monitors) {
+            auto& part = parts_.emplace_back();
+            part.source = std::make_unique<DesktopSource>();
+            RETURN_IF_FAILED(part.source->Initialize(monitor, fps, secure, graphicsOnly, parts_.size() == 1 ? nullptr : Device()));
+            const RECT placed = PlaceInPicture(bounds, areas[parts_.size() - 1], width, height);
+            RETURN_IF_FAILED(part.convert.Initialize(Device(), Context(), part.source->Width(), part.source->Height(), width, height,
+                placed, parts_.size() == 1 ? whole : placed, fps, D3D11_VIDEO_PROCESSOR_ROTATION_IDENTITY, DXGI_FORMAT_NV12));
+            if (part.source->Device() == Device()) continue;
+            RETURN_IF_FAILED(Texture(part.source->Device(), part.source->Width(), part.source->Height(), DXGI_FORMAT_B8G8R8A8_UNORM, 0, true, &part.readable));
+            RETURN_IF_FAILED(Texture(Device(), part.source->Width(), part.source->Height(), DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_BIND_RENDER_TARGET, false, &part.bridged));
+        }
+        pointer_ = &parts_.front().source->Pointer();
+        return S_OK;
+    }
+
+    ID3D11Device* Device() const { return parts_.front().source->Device(); }
+    ID3D11DeviceContext* Context() const { return parts_.front().source->Context(); }
+    const Cursor& Pointer() const { return *pointer_; }
+    uint64_t PointerRevision() const { return revision_; }
+    bool HasImage() const { return std::all_of(parts_.begin(), parts_.end(), [](const Part& part) { return part.source->HasImage(); }); }
+    bool UsesGraphicsCapture() const { return std::all_of(parts_.begin(), parts_.end(), [](const Part& part) { return part.source->UsesGraphicsCapture(); }); }
+
+    HRESULT Acquire(bool localCursor, bool& changed, UINT wait)
+    {
+        for (auto& part : parts_) {
+            bool fresh = false;
+            RETURN_IF_FAILED(part.source->Acquire(localCursor, fresh, &part == &parts_.front() ? wait : 0));
+            part.stale |= fresh;
+            changed |= fresh;
+            if (part.source->Pointer().revision == part.shape) continue;
+            part.shape = part.source->Pointer().revision;
+            pointer_ = &part.source->Pointer();
+            ++revision_;
+        }
+        return S_OK;
+    }
+
+    HRESULT Convert(bool gpu, bool localCursor, IMFMediaBuffer** buffer)
+    {
+        ComPtr<ID3D11Texture2D> encoded;
+        if (gpu) {
+            RETURN_IF_FAILED(Texture(Device(), width_, height_, DXGI_FORMAT_NV12, D3D11_BIND_RENDER_TARGET, false, &encoded));
+        } else {
+            if (!converted_) {
+                RETURN_IF_FAILED(Texture(Device(), width_, height_, DXGI_FORMAT_NV12, D3D11_BIND_RENDER_TARGET, false, &converted_));
+                RETURN_IF_FAILED(Texture(Device(), width_, height_, DXGI_FORMAT_NV12, 0, true, &staging_));
+            }
+            encoded = converted_;
+        }
+        for (auto& part : parts_) {
+            ID3D11Texture2D* picture = nullptr;
+            RETURN_IF_FAILED(part.source->Picture(localCursor, &picture));
+            if (part.bridged) {
+                if (part.stale || localCursor != drewLocal_) RETURN_IF_FAILED(Bridge(part, picture));
+                picture = part.bridged.Get();
+            }
+            part.stale = false;
+            RETURN_IF_FAILED(part.convert.Blit(picture, encoded.Get()));
+        }
+        drewLocal_ = localCursor;
+        if (gpu) {
+            Context()->Flush();
+            return MFCreateDXGISurfaceBuffer(__uuidof(ID3D11Texture2D), encoded.Get(), 0, FALSE, buffer);
+        }
+
+        const DWORD length = width_ * height_ * 3 / 2;
+        ComPtr<IMFMediaBuffer> cpu;
+        RETURN_IF_FAILED(MFCreateMemoryBuffer(length, &cpu));
+        {
+            BufferLock lock(cpu.Get());
+            RETURN_IF_FAILED(lock.Lock());
+            Context()->CopyResource(staging_.Get(), encoded.Get());
+            D3D11_MAPPED_SUBRESOURCE map{};
+            RETURN_IF_FAILED(Context()->Map(staging_.Get(), 0, D3D11_MAP_READ, 0, &map));
+            for (UINT row = 0; row < height_ + height_ / 2; ++row) {
+                std::memcpy(lock.Data() + size_t{row} * width_, static_cast<const BYTE*>(map.pData) + size_t{row} * map.RowPitch, width_);
+            }
+            Context()->Unmap(staging_.Get(), 0);
+        }
+        RETURN_IF_FAILED(cpu->SetCurrentLength(length));
+        *buffer = cpu.Detach();
+        return S_OK;
+    }
+
+private:
+    struct Part {
+        std::unique_ptr<DesktopSource> source;
+        VideoProcessor convert;
+        ComPtr<ID3D11Texture2D> readable, bridged;
+        bool stale = true;
+        uint64_t shape = 0;
+    };
+
+    HRESULT Bridge(const Part& part, ID3D11Texture2D* picture)
+    {
+        auto* const context = part.source->Context();
+        context->CopyResource(part.readable.Get(), picture);
+        D3D11_MAPPED_SUBRESOURCE map{};
+        RETURN_IF_FAILED(context->Map(part.readable.Get(), 0, D3D11_MAP_READ, 0, &map));
+        Context()->UpdateSubresource(part.bridged.Get(), 0, nullptr, map.pData, map.RowPitch, 0);
+        context->Unmap(part.readable.Get(), 0);
+        return S_OK;
+    }
+
+    UINT width_ = 0, height_ = 0;
+    std::vector<Part> parts_;
+    const Cursor* pointer_ = nullptr;
+    uint64_t revision_ = 0;
+    bool drewLocal_ = false;
+    ComPtr<ID3D11Texture2D> converted_, staging_;
+};
+
+class Pause {
+public:
+    void For(std::chrono::microseconds time)
+    {
+        LARGE_INTEGER due{};
+        due.QuadPart = -10 * time.count();
+        if (timer_ && SetWaitableTimer(timer_.get(), &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer_.get(), INFINITE);
+        else std::this_thread::sleep_for(time);
+    }
+
+private:
+    UniqueHandle timer_{CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)};
 };
 
 }
 
 struct DuetDesktopCapture {
-    DuetDesktopMonitor monitor;
+    std::vector<DuetDesktopMonitor> monitors;
     UINT width, height, fps, bitrate;
     DuetDesktopPacketCallback send;
     DuetDesktopEndedCallback ended;
@@ -634,25 +763,27 @@ struct DuetDesktopCapture {
         MediaFoundationScope media;
         RETURN_IF_FAILED(media.Enter());
         ThreadDesktop desktop;
-        std::unique_ptr<DesktopSource> source;
+        std::unique_ptr<Composition> source;
         std::unique_ptr<H264Encoder> encoder;
         bool changed = false;
         uint64_t sentShape = 0;
         HCURSOR sentSystemCursor = nullptr;
         bool local = false;
+        size_t awaited = 0;
         const auto origin = Clock::now();
         auto lastOpened = origin;
         const auto open = [&](bool graphicsOnly) -> HRESULT {
             encoder.reset();
-            source = std::make_unique<DesktopSource>();
+            source = std::make_unique<Composition>();
             if (secure) RETURN_IF_FAILED(desktop.Follow());
-            RETURN_IF_FAILED(source->Initialize(monitor, width, height, fps, secure, graphicsOnly));
+            RETURN_IF_FAILED(source->Initialize(monitors, width, height, fps, secure, graphicsOnly));
             encoder = std::make_unique<H264Encoder>();
-            RETURN_IF_FAILED(encoder->Initialize(width, height, fps, bitrate, source->Device()));
+            RETURN_IF_FAILED(encoder->Initialize(width, height, fps, bitrate, source->Device(), 10));
             keyFrame = true;
             changed = false;
             sentShape = 0;
             sentSystemCursor = nullptr;
+            awaited = 0;
             lastOpened = Clock::now();
             return S_OK;
         };
@@ -668,22 +799,26 @@ struct DuetDesktopCapture {
         const auto interval = std::chrono::nanoseconds(1'000'000'000 / fps);
         auto checkedAt = origin;
         auto lastFrame = origin - 1s;
+        auto due = origin;
         auto lastOutput = origin;
         bool triedEarlyGraphics = false;
         std::vector<EncodedPacket> packets;
+        Pause pause;
         while (!stopping) {
-            const auto now = Clock::now();
+            auto now = Clock::now();
             if (now - checkedAt >= 100ms) {
-                RETURN_IF_FAILED(CurrentState(monitor, secure));
+                RETURN_IF_FAILED(CurrentState(monitors, secure));
                 checkedAt = now;
                 if (secure && desktop.Moved()) {
                     RETURN_IF_FAILED(reopen());
                     continue;
                 }
             }
-            const HRESULT captured = source->Acquire(local, changed);
+            const bool encoding = awaited != 0 && now - lastFrame < 100ms;
+            const bool polling = monitors.size() > 1 || changed || encoding;
+            const HRESULT captured = source->Acquire(local, changed, polling ? 0 : 8);
             if (FAILED(captured)) {
-                RETURN_IF_FAILED(CurrentState(monitor, secure));
+                RETURN_IF_FAILED(CurrentState(monitors, secure));
                 if (!source->UsesGraphicsCapture() && !source->HasImage() &&
                     (captured == DXGI_ERROR_NOT_FOUND || captured == DXGI_ERROR_ACCESS_LOST) && Interactive()) {
                     RETURN_IF_FAILED(open(true));
@@ -701,9 +836,9 @@ struct DuetDesktopCapture {
                 sentSystemCursor = nullptr;
                 changed = true;
             }
-            if (local && sentShape != source->Pointer().revision) {
+            if (local && sentShape != source->PointerRevision()) {
                 source->Pointer().SendShape(send);
-                sentShape = source->Pointer().revision;
+                sentShape = source->PointerRevision();
             } else if (local && sentShape == 0) {
                 CURSORINFO cursor{};
                 cursor.cbSize = sizeof cursor;
@@ -713,19 +848,25 @@ struct DuetDesktopCapture {
                 }
             }
             RETURN_IF_FAILED(encoder->Poll(packets));
+            now = Clock::now();
             const bool force = keyFrame.load();
-            if (source->HasImage() && encoder->CanAccept() && now - lastFrame >= interval &&
+            bool worked = !packets.empty();
+            if (source->HasImage() && encoder->CanAccept() && now + interval / 4 >= due &&
                 (changed || force || now - lastFrame >= 1s)) {
                 ComPtr<IMFMediaBuffer> frame;
                 RETURN_IF_FAILED(source->Convert(encoder->UsesTextures(), local, &frame));
                 if (keyFrame.exchange(false)) RETURN_IF_FAILED(encoder->ForceKeyFrame());
                 RETURN_IF_FAILED(encoder->Encode(frame.Get(), NowMicroseconds() * 10, packets));
                 lastFrame = now;
+                due = (std::max)(due, now) + interval;
                 changed = false;
+                ++awaited;
+                worked = true;
             }
             for (const auto& packet : packets) {
                 if (stopping) return S_OK;
                 if (send(packet.flags, packet.pts, packet.data.data(), static_cast<int32_t>(packet.data.size())) != 0) keyFrame = true;
+                if (packet.flags != PacketCodecConfig && awaited != 0) --awaited;
                 lastOutput = now;
             }
             packets.clear();
@@ -743,6 +884,10 @@ struct DuetDesktopCapture {
                     continue;
                 }
                 return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+            }
+            if (polling && !worked) {
+                const auto untilDue = std::chrono::duration_cast<std::chrono::microseconds>(due - interval / 4 - now);
+                pause.For(encoding ? 500us : changed ? std::clamp(untilDue, 0us, 1000us) : 2000us);
             }
         }
         return S_OK;
@@ -786,23 +931,18 @@ int32_t DuetDesktopStatus(const DuetDesktopMonitor* monitor)
     return MonitorStatus(monitor, true);
 }
 
-int32_t DuetDesktopStart(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
-    DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture)
-{
-    return DuetDesktopStartEx(monitor, width, height, fps, bitrate, 0, packet, ended, capture);
-}
-
-int32_t DuetDesktopStartEx(const DuetDesktopMonitor* monitor, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
+int32_t DuetDesktopStart(const DuetDesktopMonitor* monitors, int32_t count, int32_t width, int32_t height, int32_t fps, int32_t bitrate,
     uint32_t flags, DuetDesktopPacketCallback packet, DuetDesktopEndedCallback ended, DuetDesktopCapture** capture)
 {
     if (capture == nullptr) return E_INVALIDARG;
     *capture = nullptr;
-    if ((flags & ~static_cast<uint32_t>(DUET_DESKTOP_SECURE)) != 0 || monitor == nullptr || packet == nullptr || ended == nullptr || width < 2 || height < 2 ||
+    if ((flags & ~static_cast<uint32_t>(DUET_DESKTOP_SECURE)) != 0 || monitors == nullptr || count < 1 || count > DUET_DESKTOP_MAX_MONITORS ||
+        packet == nullptr || ended == nullptr || width < 2 || height < 2 ||
         width > 3840 || height > 3840 || ((width | height) & 1) || fps < 1 || fps > 120 || bitrate < 100000 || bitrate > 50000000) return E_INVALIDARG;
 
     return Guard([&]() {
         auto started = std::make_unique<DuetDesktopCapture>();
-        started->monitor = *monitor;
+        started->monitors.assign(monitors, monitors + count);
         started->width = static_cast<UINT>(width);
         started->height = static_cast<UINT>(height);
         started->fps = static_cast<UINT>(fps);

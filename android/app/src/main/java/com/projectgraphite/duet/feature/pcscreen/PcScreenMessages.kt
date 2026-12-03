@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 
 @Serializable
-internal data class PcMonitor(val id: String, val name: String, val width: Int, val height: Int, val primary: Boolean)
+internal data class PcMonitor(val id: String, val name: String, val width: Int, val height: Int, val primary: Boolean, val x: Int = 0, val y: Int = 0)
 
 @Serializable
 internal data class PcScreenState(
@@ -17,6 +17,7 @@ internal data class PcScreenState(
     val request: Long? = null,
     val error: String? = null,
     val elevated: Boolean = false,
+    val multi: Boolean = false,
 )
 
 @Serializable
@@ -25,6 +26,7 @@ internal data class PcScreenStart(
     val monitor: String,
     val maxSize: Int,
     val maxFps: Int,
+    val monitors: List<String> = listOf(monitor),
     val on: Boolean = true,
     val t: String = "pcScreenRequest",
 )
@@ -41,7 +43,10 @@ internal data class PcScreenOpen(
     val height: Int,
     val fps: Int,
     val bitrate: Int,
+    val monitors: List<String> = emptyList(),
 ) {
+    val shown get() = monitors.ifEmpty { listOf(monitor) }
+
     init {
         if (codec != "h264" || width !in 2..8192 || height !in 2..8192 || fps !in VIDEO_FPS || bitrate !in VIDEO_BITRATES) {
             throw SerializationException("pcScreen format out of range")

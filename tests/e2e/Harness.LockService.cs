@@ -225,10 +225,10 @@ namespace Duet.E2E
                 "--disable to restore the policy only when Duet set it and nothing changed it since");
         }
 
-        async Task<SslStream> OpenLockCapture(long request)
+        async Task<SslStream> OpenLockCapture(long request, string[] displays = null)
         {
             HostTest.DuetHostTestClear(lockHost);
-            fakeSession.Write(PcRequest(request));
+            fakeSession.Write(PcRequest(request, true, TestDisplay, displays));
             var (client, stream) = await fake.AcceptRawAsync(5);
             try
             {
@@ -725,6 +725,22 @@ namespace Duet.E2E
                 lockConsole = lockRunning = true;
                 link.SetDesktopState(false, false);
                 Expect(HostTest.DuetHostTestLaunched(lockHost) == launched, "a session that cannot use the service to start no helper");
+
+                pcScreenHost.Layout = ThreeDisplays;
+                link.SetDesktopState(false, false);
+                using (var stream = await OpenLockCapture(29, ThreeDisplays.Take(2).Select(monitor => monitor.Id).ToArray()))
+                {
+                    var pump = new PcPump(stream);
+                    await Until("the picture of two displays", () => pump.After(0).Any(p => p.Flags == PacketFlags.KeyFrame), 5);
+                    Expect(System.Text.RegularExpressions.Regex.IsMatch(HostTest.Record(lockHost), "^start 1280 674 45 [0-9]+ " +
+                        System.Text.RegularExpressions.Regex.Escape(ThreeDisplays[0].Id + "+" + ThreeDisplays[1].Id) + " Fake phone$", System.Text.RegularExpressions.RegexOptions.Multiline),
+                        "the helper to start one capture covering both displays, got " + HostTest.Record(lockHost));
+                    fakeSession.Write(PcRequest(29, false));
+                    await PcState(29);
+                    await WaitRecord("stop\n");
+                }
+                pcScreenHost.Layout = null;
+                link.SetDesktopState(false, false);
 
                 screen.SetEnabled(false);
                 await Until("the switch to stay visible with the permission off", () => rows.Visibility == Visibility.Visible && toggle.IsEnabled, 5);

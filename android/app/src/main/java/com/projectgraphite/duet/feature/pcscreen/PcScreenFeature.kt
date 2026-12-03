@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import androidx.core.content.edit
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -25,7 +26,6 @@ import com.projectgraphite.duet.core.link.Session
 import com.projectgraphite.duet.core.link.SessionStreamFeature
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.media.AndroidAudioFocus
-import com.projectgraphite.duet.core.media.AudioClock
 import com.projectgraphite.duet.core.media.AudioPlayer
 import com.projectgraphite.duet.core.media.AudioTrackSink
 import com.projectgraphite.duet.core.media.AvcDecoders
@@ -33,7 +33,6 @@ import com.projectgraphite.duet.core.media.AvcLimits
 import com.projectgraphite.duet.core.media.AvcPackets
 import com.projectgraphite.duet.core.media.MediaCodecAacDecoder
 import com.projectgraphite.duet.core.media.VideoDecoder
-import com.projectgraphite.duet.core.media.VideoSyncPacer
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.feature.audio.AudioState
@@ -69,12 +68,16 @@ internal data class PcScreenStatus(
     val audioBlocked: Boolean = false,
     val audioLine: String? = null,
     val audioActive: Boolean = false,
+    val displays: List<PcMonitor> = emptyList(),
 ) {
     val monitors get() = advertisement?.monitors.orEmpty()
     val elevated get() = advertisement?.elevated == true
+    val together get() = advertisement?.multi == true
 }
 
-internal class PcScreenAuthorization(val peer: Session, val monitor: PcMonitor, private val pairing: String) {
+internal class PcScreenAuthorization(val peer: Session, val monitors: List<PcMonitor>, private val pairing: String) {
+    val shown get() = monitors.map { it.id }
+
     fun samePc(other: PcScreenAuthorization) = peer.pcId == other.peer.pcId && pairing == other.pairing
 }
 
@@ -90,7 +93,7 @@ internal class PcScreenFeature(
     val trackpadHint = host.preferences.flag("pcScreen.hint.trackpad", false)
     val touchHint = host.preferences.flag("pcScreen.hint.touch", false)
     val pcName get() = host.connectedPc.value?.name
-    private val audioClock = AudioClock()
+    private val hiddenDisplays = host.context.getSharedPreferences("pcScreen", Context.MODE_PRIVATE)
     private var scope: CoroutineScope? = null
     private var peer: Session? = null
     private var lastRequest = 0L
@@ -212,22 +215,29 @@ internal class PcScreenFeature(
     }
 
     @Synchronized
-    fun authorize(monitor: String?): PcScreenAuthorization? {
+    fun authorize(wanted: List<String>?): PcScreenAuthorization? {
         val active = peer ?: return null
         val paired = host.connectedPc.value?.takeIf { it.id == active.pcId } ?: return null
-        val available = status.value.advertisement?.takeIf { it.enabled }?.monitors.orEmpty()
-        val selected = if (monitor == null) available.firstOrNull { it.primary } ?: available.firstOrNull()
-        else available.firstOrNull { it.id == monitor }
-        return selected?.let { PcScreenAuthorization(active, it, paired.tokenHash) }
+        val advertised = status.value.advertisement?.takeIf { it.enabled } ?: return null
+        val shown = pcShownMonitors(advertised.monitors, advertised.multi,
+            wanted ?: pcDefaultMonitors(advertised.monitors, advertised.multi, hiddenDisplays.getStringSet(active.pcId, emptySet()).orEmpty()))
+        return shown.takeIf { it.isNotEmpty() }?.let { PcScreenAuthorization(active, it, paired.tokenHash) }
+    }
+
+    @Synchronized
+    fun hide(display: String, hidden: Boolean) {
+        val pc = peer?.pcId ?: return
+        val current = hiddenDisplays.getStringSet(pc, emptySet()).orEmpty()
+        hiddenDisplays.edit { putStringSet(pc, if (hidden) current + display else current - display) }
     }
 
     fun limits(authorization: PcScreenAuthorization): AvcLimits? {
         val away = authorization.peer.route == RouteKind.Away
-        val monitor = authorization.monitor
+        val layout = pcLayout(authorization.monitors) ?: return null
         val values = host.settings.values.value
-        val size = minOf(values["pcScreen.size"]?.intOrNull ?: 3840, if (away) AWAY_MAX_VIDEO_SIDE else 3840)
+        val size = pcStreamSide(values["pcScreen.size"]?.intOrNull, layout, authorization.monitors, if (away) AWAY_MAX_VIDEO_SIDE else 3840)
         val fps = minOf(values["pcScreen.fps"]?.intOrNull ?: 120, if (away) AWAY_MAX_VIDEO_FPS else 120)
-        return decoders.limits(monitor.width, monitor.height, size, fps)
+        return decoders.limits(layout.width, layout.height, size, fps)
     }
 
     @Synchronized
@@ -235,10 +245,10 @@ internal class PcScreenFeature(
         val active = scope ?: return "connection-lost"
         if (peer !== authorization.peer) return "connection-lost"
         if (status.value.advertisement?.enabled != true) return "disabled"
-        if (status.value.monitors.none { it.id == authorization.monitor.id }) return "monitor-lost"
+        if (authorization.monitors.any { wanted -> status.value.monitors.none { it.id == wanted.id } }) return "monitor-lost"
         if (!surface.isValid || current != null) return "unavailable"
         val id = ++lastRequest
-        if (!authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStart(id, authorization.monitor.id, limits.size, limits.fps)))) {
+        if (!authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStart(id, authorization.shown.first(), limits.size, limits.fps, authorization.shown)))) {
             return "connection-lost"
         }
         current = Viewing(id, owner, authorization, surface, limits, mode, active.launch {
@@ -248,10 +258,10 @@ internal class PcScreenFeature(
             }
         })
         val previous = status.value
-        status.value = previous.copy(requested = true, showing = false, cursor = null, line = when {
+        status.value = previous.copy(requested = true, showing = false, cursor = null, displays = authorization.monitors, line = when {
             recovery != null -> "Reconnecting…"
             previous.video == null -> "Connecting…"
-            previous.video.monitor != authorization.monitor.id -> "Switching display…"
+            previous.video.shown != authorization.shown -> "Switching display…"
             else -> "Updating stream…"
         })
         return null
@@ -352,7 +362,7 @@ internal class PcScreenFeature(
         val viewing = synchronized(this) {
             current?.takeIf {
                 peer === session && it.authorization.peer === session && it.id == request.request &&
-                    it.authorization.monitor.id == request.monitor && it.stream == null && it.surface.isValid &&
+                    it.authorization.shown == request.shown && it.stream == null && it.surface.isValid &&
                     maxOf(request.width, request.height) <= it.limits.size && request.fps <= it.limits.fps
             }
         } ?: return@withLock stream.reject("unavailable")
@@ -387,7 +397,7 @@ internal class PcScreenFeature(
                     }
                 }
                 try {
-                    VideoDecoder(name, request.width, request.height, viewing.surface, VideoSyncPacer(audioClock)) {
+                    VideoDecoder(name, request.width, request.height, viewing.surface) {
                         synchronized(this@PcScreenFeature) {
                             if (current === viewing && !status.value.showing) {
                                 viewing.timeout.cancel()
@@ -450,7 +460,7 @@ internal class PcScreenFeature(
         recovery = null
         detach(notifyPc)
         status.value = status.value.copy(requested = false, video = null, showing = false, reconnecting = false,
-            cursor = null, line = reason?.let(::pcScreenReason), audioLine = null)
+            cursor = null, line = reason?.let(::pcScreenReason), audioLine = null, displays = emptyList())
     }
 
     private fun lost(notifyPc: Boolean) {
@@ -473,7 +483,7 @@ internal class PcScreenFeature(
                         finish("timeout", notifyPc = true)
                         return@launch
                     }
-                    val authorization = if (retry.attemptDue(current != null)) authorize(viewing.authorization.monitor.id) else null
+                    val authorization = if (retry.attemptDue(current != null)) authorize(viewing.authorization.shown) else null
                     if (authorization != null) {
                         if (!viewing.authorization.samePc(authorization)) {
                             finish("connection-lost", notifyPc = false)
@@ -574,7 +584,6 @@ internal class PcScreenFeature(
                 sampleRate = request.sampleRate,
                 channels = request.channels,
                 away = session.route == RouteKind.Away,
-                clock = audioClock,
                 sink = AudioTrackSink(request.sampleRate, request.channels),
                 aac = if (request.codec == "aac") MediaCodecAacDecoder(request.sampleRate, request.channels, request.bitrate) else null,
                 focus = AndroidAudioFocus(host.context.getSystemService(AudioManager::class.java)),
@@ -656,7 +665,6 @@ internal class PcScreenFeature(
     }
 
     private fun detachAudio(notifyPc: Boolean, line: String?) {
-        audioClock.reset()
         val active = audio
         audio = null
         status.value = status.value.copy(audioLine = line, audioActive = false)

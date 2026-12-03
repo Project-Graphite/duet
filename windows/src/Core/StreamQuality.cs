@@ -21,7 +21,7 @@ namespace Duet
 
         public static object Stored(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number.ToString(CultureInfo.InvariantCulture) == value ? (object)number : value;
 
-        public static int Bitrate(string size, int fps, string quality) => Math.Max(1000000, Math.Min(50000000, (int)(BaseBitrates[size] * Math.Max(0.5, fps / 60.0) * Scale[quality])));
+        public static int Bitrate(string size, int fps, string quality, double displays = 1) => Math.Max(1000000, Math.Min(50000000, (int)(BaseBitrates[size] * Math.Max(0.5, fps / 60.0) * Scale[quality] * displays)));
 
         public static readonly Dictionary<string, double> Scale = new Dictionary<string, double> { ["saver"] = 0.5, ["balanced"] = 1, ["high"] = 2 };
     }

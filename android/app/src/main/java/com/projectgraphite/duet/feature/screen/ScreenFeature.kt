@@ -22,6 +22,7 @@ import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.core.QuickState
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.QuickAction
+import com.projectgraphite.duet.core.Shortcut
 import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureCard
@@ -79,6 +80,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     override val actions = setOf(STOP_SCREEN, START_SCREEN)
     override val module = Module("screen", "Phone screen")
     override val quickActions = listOf(QuickAction("screen", "Show phone screen", STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
+    override val shortcuts = listOf(Shortcut("screen", "Show phone screen", START_SCREEN))
 
     override val ongoing: Flow<Ongoing?> = state.map {
         if (it.state == "on") Ongoing({ pcName -> if (it.via == SCREEN_METHOD_SCRCPY) "Showing phone screen on $pcName with scrcpy" else "Showing phone screen on $pcName" }, "Stop phone screen", STOP_SCREEN) else null

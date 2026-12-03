@@ -5,6 +5,8 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
 import com.projectgraphite.duet.core.LOG_TAG
@@ -13,6 +15,8 @@ import com.projectgraphite.duet.core.link.StreamPacket
 import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 internal data class AvcLimits(val size: Int, val fps: Int)
 
@@ -60,15 +64,18 @@ internal class VideoDecoder(
     private val width: Int,
     private val height: Int,
     private val surface: Surface,
-    private val syncPacer: VideoSyncPacer? = null,
     private val rendered: () -> Unit,
 ) : AvcSink, Closeable {
-    private var codec: MediaCodec? = null
-    private var hasOutput = false
-    private val info = MediaCodec.BufferInfo()
+    private class Running(val codec: MediaCodec) {
+        val inputs = LinkedBlockingQueue<Int>()
+        @Volatile var failure: IllegalStateException? = null
+    }
+
+    private val callbacks = HandlerThread("Duet video decoder").apply { start() }
+    private var running: Running? = null
 
     override fun configure(sps: ByteArray, pps: ByteArray) {
-        close()
+        release()
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(sps))
             setByteBuffer("csd-1", ByteBuffer.wrap(pps))
@@ -80,10 +87,31 @@ internal class VideoDecoder(
                     .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
                 format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
             }
+            val started = Running(decoder)
+            decoder.setCallback(object : MediaCodec.Callback() {
+                override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
+                    started.inputs.put(index)
+                }
+
+                override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
+                    try {
+                        codec.releaseOutputBuffer(index, true)
+                    } catch (released: IllegalStateException) {
+                        started.failure = released
+                        return
+                    }
+                    rendered()
+                }
+
+                override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) {
+                    started.failure = error
+                }
+
+                override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) = Unit
+            }, Handler(callbacks.looper))
             decoder.configure(format, surface, null, 0)
             decoder.start()
-            codec = decoder
-            hasOutput = false
+            running = started
             Log.i(LOG_TAG, "Video decoder configured: $name ${width}x$height")
         } catch (failed: RuntimeException) {
             decoder.release()
@@ -92,35 +120,24 @@ internal class VideoDecoder(
     }
 
     override fun frame(payload: ByteArray, pts: Long, key: Boolean): Boolean {
-        val decoder = checkNotNull(codec)
-        drain(decoder, 0)
-        val index = decoder.dequeueInputBuffer(8_000)
-        if (index < 0) return false
-        val buffer = checkNotNull(decoder.getInputBuffer(index))
+        val active = checkNotNull(running)
+        active.failure?.let { throw it }
+        val index = active.inputs.poll(250, TimeUnit.MILLISECONDS) ?: return false
+        val buffer = checkNotNull(active.codec.getInputBuffer(index))
         if (payload.size > buffer.remaining()) throw IOException("AVC packet will not fit into the decoder")
         buffer.put(payload)
-        decoder.queueInputBuffer(index, 0, payload.size, pts, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-        drain(decoder, if (key && !hasOutput) 40_000 else 5_000)
+        active.codec.queueInputBuffer(index, 0, payload.size, pts, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
         return true
     }
 
-    private fun drain(decoder: MediaCodec, timeout: Long) {
-        var index = decoder.dequeueOutputBuffer(info, timeout)
-        while (index >= 0 || index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || index == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
-            if (index >= 0) {
-                hasOutput = true
-                val renderNs = syncPacer?.renderTimeNs(info.presentationTimeUs)
-                if (renderNs == null) decoder.releaseOutputBuffer(index, true) else decoder.releaseOutputBuffer(index, renderNs)
-                rendered()
-            }
-            index = decoder.dequeueOutputBuffer(info, 0)
-        }
+    private fun release() {
+        running?.codec?.release()
+        running = null
     }
 
     override fun close() {
-        val decoder = codec
-        codec = null
-        decoder?.release()
+        release()
+        callbacks.quitSafely()
     }
 }
 

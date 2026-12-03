@@ -41,6 +41,7 @@ import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.core.QuickState
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.QuickAction
+import com.projectgraphite.duet.core.Shortcut
 import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.post
@@ -89,6 +90,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val actions = setOf(STOP_AUDIO, START_AUDIO, LOWER_PLAYBACK_VOLUME, RAISE_PLAYBACK_VOLUME)
     override val module = Module("audio", "Phone audio")
     override val quickActions = listOf(QuickAction("audio", "Play phone audio", STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
+    override val shortcuts = listOf(Shortcut("audio", "Play phone audio", START_AUDIO))
 
     private val notificationControls = NotificationControls(FEATURE + module.id, listOf("Volume −" to LOWER_PLAYBACK_VOLUME, "Volume +" to RAISE_PLAYBACK_VOLUME))
 

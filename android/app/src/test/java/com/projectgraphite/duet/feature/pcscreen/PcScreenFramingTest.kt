@@ -152,4 +152,51 @@ class PcScreenFramingTest {
         assertEquals(left, view.left, 0.01f)
         assertEquals(top, view.top, 0.01f)
     }
+
+    private val primary = PcMonitor("a", "Display 1", 2560, 1440, true)
+    private val portrait = PcMonitor("b", "Display 2", 1440, 2560, false, -1440, 0)
+    private val strip = PcMonitor("c", "Display 9", 1920, 464, false, -3360, 1920)
+
+    @Test
+    fun combinedDisplaysKeepTheirPlacesInThePicture() {
+        val layout = requireNotNull(pcLayout(listOf(primary, portrait, strip)))
+        assertEquals(5920, layout.width)
+        assertEquals(2560, layout.height)
+        assertEquals(layout.regions[0], layout.home)
+        assertEquals(3360f / 5920, layout.home.left, 0.0001f)
+        assertEquals(1f, layout.home.right, 0f)
+        assertEquals(1440f / 2560, layout.home.bottom, 0.0001f)
+        assertEquals(layout.regions[1].right, layout.home.left, 0f)
+        assertEquals(0f, layout.regions[2].left, 0f)
+        assertEquals(0.75f, layout.regions[2].top, 0f)
+        val alone = requireNotNull(pcLayout(listOf(portrait)))
+        assertEquals(0f, alone.home.left, 0f)
+        assertEquals(1f, alone.home.right, 0f)
+        assertEquals(1f, alone.home.bottom, 0f)
+        assertNull(pcLayout(emptyList()))
+    }
+
+    @Test
+    fun displaysAreShownTogetherOnlyWhenThePcCanAndHiddenOnesAreLeftOut() {
+        val all = listOf(portrait, primary, strip)
+        assertEquals(listOf("b", "a", "c"), pcDefaultMonitors(all, true, emptySet()))
+        assertEquals(listOf("b", "a"), pcDefaultMonitors(all, true, setOf("c")))
+        assertEquals(listOf("a"), pcDefaultMonitors(all, true, setOf("a", "b", "c")))
+        assertEquals(listOf("a"), pcDefaultMonitors(all, false, emptySet()))
+        assertEquals(emptyList<String>(), pcDefaultMonitors(emptyList(), true, emptySet()))
+        assertEquals(listOf(primary, portrait, strip), pcShownMonitors(all, true, listOf("c", "b", "a")))
+        assertEquals(listOf(primary), pcShownMonitors(all, false, listOf("b", "a")))
+        assertEquals(emptyList<PcMonitor>(), pcShownMonitors(all, true, listOf("a", "gone")))
+    }
+
+    @Test
+    fun theSharpnessPresetAppliesToTheLargestDisplayOfACombinedPicture() {
+        val together = listOf(primary, portrait, strip)
+        val layout = requireNotNull(pcLayout(together))
+        assertEquals(1920, pcStreamSide(1920, requireNotNull(pcLayout(listOf(primary))), listOf(primary), 3840))
+        assertEquals(3840, pcStreamSide(1920, layout, together, 3840))
+        assertEquals(2960, pcStreamSide(1280, layout, together, 3840))
+        assertEquals(1280, pcStreamSide(1920, layout, together, 1280))
+        assertEquals(3840, pcStreamSide(null, layout, together, 3840))
+    }
 }

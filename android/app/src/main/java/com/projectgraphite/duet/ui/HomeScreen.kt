@@ -150,6 +150,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             RUNNING -> running.isNotEmpty()
             SETUP -> setup.isNotEmpty()
             QUICK -> quick.isNotEmpty()
+            FEATURES_BLOCK -> FEATURES.any(link::offers)
             else -> true
         }
     }

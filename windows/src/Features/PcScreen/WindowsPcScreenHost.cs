@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -29,13 +30,12 @@ namespace Duet
 
         public IDisposable ShowIndicator(string phone, Action stop) => PcScreenView.ShowIndicator(phone, stop);
 
-        public IPcScreenCapture Start(PcScreenMonitor monitor, int width, int height, int fps, int bitrate,
+        public IPcScreenCapture Start(PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
             Func<PacketFlags, long, byte[], bool> packet, Action<string> ended)
         {
             var capture = new Capture(packet, ended);
-            var native = monitor.Native;
-            var result = NativeMedia.DuetDesktopStart(ref native, width, height, fps, bitrate,
-                capture.Packet, capture.Ended, out capture.Handle);
+            var result = NativeMedia.DuetDesktopStart(monitors.Select(monitor => monitor.Native).ToArray(), monitors.Length, width, height, fps, bitrate,
+                0, capture.Packet, capture.Ended, out capture.Handle);
             if (result >= 0) return capture;
             Log.Write("PC screen capture: 0x" + result.ToString("X8"));
             return null;

@@ -122,11 +122,12 @@ namespace Duet
                     WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName), () => app.Dispatcher.BeginInvoke(open));
                     WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName, out _,
                         ReachableByAdministrators(new EventWaitHandleSecurity(), (int)(EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize))), () => app.Dispatcher.BeginInvoke(quit));
-                    var jumpList = new JumpList();
-                    foreach (var feature in features.All.Where(feature => feature.Quick != null))
+                    var quickFeatures = features.All.Where(feature => feature.Quick != null).ToArray();
+                    foreach (var feature in quickFeatures)
                     {
                         WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuickEventName + feature.Id), () => app.Dispatcher.BeginInvoke(new Action(() =>
                         {
+                            if (!feature.Included) return;
                             if (feature.Quick != null) feature.Quick.Run();
                             else
                             {
@@ -134,10 +135,21 @@ namespace Duet
                                 feature.RequestOpen();
                             }
                         })));
-                        jumpList.JumpItems.Add(new JumpTask { Title = feature.Quick.Label, Arguments = "--quick " + feature.Id, ApplicationPath = Assembly.GetExecutingAssembly().Location, IconResourcePath = Assembly.GetExecutingAssembly().Location });
                     }
-                    JumpList.SetJumpList(app, jumpList);
-                    jumpList.Apply();
+                    string listed = null;
+                    Action list = () =>
+                    {
+                        var shown = quickFeatures.Where(feature => feature.Included).ToArray();
+                        var ids = string.Join(",", shown.Select(feature => feature.Id));
+                        if (ids == listed) return;
+                        listed = ids;
+                        var jumpList = new JumpList();
+                        foreach (var feature in shown) jumpList.JumpItems.Add(new JumpTask { Title = feature.Quick.Label, Arguments = "--quick " + feature.Id, ApplicationPath = Assembly.GetExecutingAssembly().Location, IconResourcePath = Assembly.GetExecutingAssembly().Location });
+                        JumpList.SetJumpList(app, jumpList);
+                        jumpList.Apply();
+                    };
+                    list();
+                    link.Changed += list;
                     link.Start();
                     if (!background) app.Dispatcher.BeginInvoke(open);
                     app.Run();

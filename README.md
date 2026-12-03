@@ -50,7 +50,7 @@ Settings, About and updates, shows the new version and what changed before anyth
 | Feature | |
 | :--- | :--- |
 | Phone screen | The phone's screen in a window on the PC, up to 120 frames per second where the phone allows. Use it with mouse and keyboard once control is on. One choice on the Screens page picks how: Duet's own stream, scrcpy over Wi-Fi or scrcpy over a USB cable |
-| PC screen | View and control the PC's screen from the phone, with Trackpad or Touch mode, a key strip, pinch to zoom, and a session drawer for display, quality, sound and Disconnect. **PC sound** mutes the captured Windows output while sound plays on the phone. PC screen is off by default, can be enabled only at the PC, and asks for your phone's screen lock or fingerprint. An extra PC-only switch adds the lock screen, administrator prompts and Ctrl+Alt+Del |
+| PC screen | View and control the PC's screen from the phone: all displays in one picture, or only the ones you choose, with Trackpad or Touch mode, a key strip, pinch to zoom, and a session drawer for displays, quality, sound and Disconnect. **PC sound** mutes the captured Windows output while sound plays on the phone. PC screen is off by default, can be enabled only at the PC, and asks for your phone's screen lock or fingerprint. An extra PC-only switch adds the lock screen, administrator prompts and Ctrl+Alt+Del |
 | Audio | The phone's sound through the PC. Choose **Wi-Fi (scrcpy)** for uncompressed audio without the screen-sharing prompt on Android 11 or later, with Hands-free extras set up once over USB. **Wi-Fi capture** uses Android's sharing prompt. Automatic prefers paired Bluetooth when available. Both Wi-Fi modes support volume control from either device and from the Android notification while forwarding |
 | Camera | The phone as a webcam for any app on Windows 11: back or front, 30 or 60 fps where the phone offers it |
 | Files | Send files either way, into `Downloads\Duet` on the PC and `Downloads/Duet` on the phone, or drop them on the phone's screen window. Browse the phone's storage from the PC: preview, open, copy, upload, rename, delete |
@@ -70,7 +70,8 @@ Settings, About and updates, shows the new version and what changed before anyth
 
 Settings such as audio route, camera, smoothness and clipboard sync are shared: change them on
 either device and the other follows. The phone can also start the screen and audio from its app,
-quick-settings tiles and shortcuts.
+quick-settings tiles and shortcuts. **Only selected features**, under Settings on either device,
+keeps the features you choose and removes every other one from both apps.
 
 Both apps fit the screen they are on. Duet for Windows uses the whole window, with more columns on
 a large display, and **Interface size** under Settings (90% to 150%, or Ctrl+Plus, Ctrl+Minus and

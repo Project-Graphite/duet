@@ -80,6 +80,8 @@ namespace Duet
         </Expander>
       </Border>
       </StackPanel>") + @"
+  <TextBlock Style='{DynamicResource Section}' Text='Features'/>"
+            + ViewFrame.Sheet(ViewFrame.SwitchRow("OnlySwitch", "Only selected features", OnlyDetail, true, "<StackPanel x:Name='FeatureSwitches' Margin='0,8,0,0'/>")) + @"
   <TextBlock Style='{DynamicResource Section}' Text='Pop-ups'/>
   <Border Style='{DynamicResource SettingsSheet}'>
     <StackPanel>
@@ -101,17 +103,23 @@ namespace Duet
   </Border>
   <TextBlock x:Name='AboutHeading' Style='{DynamicResource Section}' Text='About and updates'/>
   <ContentControl x:Name='AboutHost' Focusable='False'/>");
+        const string OnlyDetail = "Everything else is switched off and removed from Duet on this PC and on your phone.";
         const string AwayDetail = "Stay connected when the phone and PC are on different networks. Opens one port on your router.";
         string shownAway;
         readonly Page[] hosted;
+        readonly Tuple<Feature, Page>[] sections;
+        readonly Tuple<Feature, Page>[] extensions;
+        readonly List<Tuple<FeatureChoice, ToggleButton>> featureSwitches = new List<Tuple<FeatureChoice, ToggleButton>>();
         readonly List<Tuple<PopupKind, ToggleButton>> popupSwitches = new List<Tuple<PopupKind, ToggleButton>>();
 
-        public SettingsPage(PhoneLink link, Action pairAnother, Page[] sections, Page[] extensions, Page[] updates) : base(link, new Feature[0], Layout)
+        public SettingsPage(PhoneLink link, Action pairAnother, Tuple<Feature, Page>[] sections, Tuple<Feature, Page>[] extensions, Page[] updates) : base(link, new Feature[0], Layout)
         {
+            this.sections = sections;
+            this.extensions = extensions;
             var about = new AboutSection(link, updates);
             Find<ContentControl>("AboutHost").Content = about;
-            hosted = sections.Concat(extensions).Concat(new Page[] { about }).ToArray();
-            foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section);
+            hosted = sections.Concat(extensions).Select(part => part.Item2).Concat(new Page[] { about }).ToArray();
+            foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section.Item2);
             var settings = link.Settings;
             Options("ConnectOptions", "Connect over", new[] { Tuple.Create("Auto", (int)ConnectOver.Auto), Tuple.Create("Wi-Fi", (int)ConnectOver.WiFi), Tuple.Create("Bluetooth", (int)ConnectOver.Bluetooth) }, (int)settings.ConnectOver, value =>
             {
@@ -154,6 +162,14 @@ namespace Duet
                 Find<StackPanel>("PopupSwitches").Children.Add(toggle);
                 popupSwitches.Add(Tuple.Create(kind.Item1, toggle));
             }
+            Find<ToggleButton>("OnlySwitch").Click += (s, e) => link.LimitFeatures(((ToggleButton)s).IsChecked == true);
+            foreach (var choice in link.Choices)
+            {
+                var toggle = new ToggleButton { Style = Look("Switch"), Content = choice.Title };
+                toggle.Click += (s, e) => link.SelectFeature(choice.Id, toggle.IsChecked == true);
+                Find<StackPanel>("FeatureSwitches").Children.Add(toggle);
+                featureSwitches.Add(Tuple.Create(choice, toggle));
+            }
             On("PopupsOffButton", () =>
             {
                 Popups.SetAll(settings, false);
@@ -173,8 +189,7 @@ namespace Duet
                 link.Forget();
             });
             var host = Find<StackPanel>("ExtensionsHost");
-            foreach (var extension in extensions) host.Children.Add(extension);
-            Show("NoExtensions", extensions.Length == 0);
+            foreach (var extension in extensions) host.Children.Add(extension.Item2);
         }
 
         public void ShowAbout() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => Find<FrameworkElement>("AboutHeading").BringIntoView()));
@@ -211,9 +226,19 @@ namespace Duet
             var radio = Link.BluetoothRadio;
             var interfaceOptions = Find<Panel>("InterfaceOptions").Children;
             for (var index = 0; index < interfaceOptions.Count; index++) ((RadioButton)interfaceOptions[index]).IsChecked = Design.InterfaceSizes[index] == settings.InterfaceSize;
-            foreach (var item in popupSwitches) item.Item2.IsChecked = Popups.Allows(settings, item.Item1);
+            Find<ToggleButton>("OnlySwitch").IsChecked = Link.OnlySelected;
+            Show("FeatureSwitches", Link.OnlySelected);
+            foreach (var item in featureSwitches) item.Item2.IsChecked = settings.FeaturesSelected.Contains(item.Item1.Id);
+            foreach (var part in sections.Concat(extensions).Where(part => Link.Chooses(part.Item1))) part.Item2.Visibility = part.Item1.Included ? Visibility.Visible : Visibility.Collapsed;
+            Show("NoExtensions", !extensions.Any(extension => extension.Item1.Included));
+            foreach (var item in popupSwitches)
+            {
+                item.Item2.IsChecked = Popups.Allows(settings, item.Item1);
+                item.Item2.Visibility = Link.Shows(item.Item1) ? Visibility.Visible : Visibility.Collapsed;
+            }
+            var shown = popupSwitches.Where(item => Link.Shows(item.Item1)).ToList();
             Find<Button>("PopupsOffButton").IsEnabled = !Popups.AllOff(settings);
-            Text("PopupsCount", popupSwitches.Count(item => item.Item2.IsChecked == true) + " of " + popupSwitches.Count + " on");
+            Text("PopupsCount", shown.Count(item => item.Item2.IsChecked == true) + " of " + shown.Count + " on");
             Text("PairedText", phone == null ? "No phone paired" : phone.Name + (string.IsNullOrEmpty(phone.Model) || phone.Model == phone.Name ? "" : " · " + phone.Model));
             Show("ForgetRow", phone != null && Find<UIElement>("ForgetConfirm").Visibility != Visibility.Visible);
             Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";

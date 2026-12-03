@@ -26,7 +26,8 @@ inline constexpr uint8_t CommandStart = 1, CommandPointer = 2, CommandKey = 3, C
     CommandKeyFrame = 6, CommandLocalCursor = 7;
 inline constexpr uint8_t PacketEnd = 4;
 inline constexpr uint8_t EndUnavailable = 0, EndMonitorLost = 1, EndSessionChanged = 2, EndTimeout = 3, EndNoNotice = 4;
-inline constexpr uint16_t MaxCommand = 512;
+inline constexpr uint16_t MaxCommand = 1024;
+inline constexpr size_t MaxMonitors = 8;
 
 struct StartData {
     int32_t width, height, fps, bitrate;

@@ -25,7 +25,7 @@ public:
 class DesktopBackend {
 public:
     virtual ~DesktopBackend() = default;
-    virtual bool Start(const StartData& start, VideoSink& sink) = 0;
+    virtual bool Start(const StartData& start, const std::vector<std::wstring>& monitors, VideoSink& sink) = 0;
     virtual void KeyFrame() = 0;
     virtual void LocalCursor(bool local) = 0;
     virtual void Pointer(const PointerData& pointer) = 0;
@@ -158,13 +158,24 @@ bool RunDesktopSession(const SessionPaths& where, DesktopBackend& backend, Verif
     uint8_t type = 0;
     std::vector<uint8_t> payload;
     StartData start{};
-    if (!ReadCommand(commands.get(), type, payload, waiting) || type != CommandStart || payload.size() != sizeof start) return false;
+    if (!ReadCommand(commands.get(), type, payload, waiting) || type != CommandStart || payload.size() < sizeof start ||
+        (payload.size() - sizeof start) % sizeof start.monitor != 0 ||
+        payload.size() > sizeof start + (MaxMonitors - 1) * sizeof start.monitor) return false;
     DWORD videoClient = 0;
     const DWORD client = verified(commands.get());
     if (!client || !GetNamedPipeClientProcessId(video.get(), &videoClient) || videoClient != client) return false;
     std::memcpy(&start, payload.data(), sizeof start);
     start.monitor[31] = start.phone[63] = L'\0';
-    if (!ValidStart(start.width, start.height, start.fps, start.bitrate) || !start.monitor[0] || !backend.Start(start, writer)) {
+    std::vector<std::wstring> monitors{start.monitor};
+    for (size_t offset = sizeof start; offset < payload.size(); offset += sizeof start.monitor) {
+        wchar_t name[32];
+        std::memcpy(name, payload.data() + offset, sizeof name);
+        name[31] = L'\0';
+        monitors.emplace_back(name);
+    }
+    if (!ValidStart(start.width, start.height, start.fps, start.bitrate) ||
+        std::any_of(monitors.begin(), monitors.end(), [](const std::wstring& monitor) { return monitor.empty(); }) ||
+        !backend.Start(start, monitors, writer)) {
         writer.Ended(EndUnavailable);
         return false;
     }

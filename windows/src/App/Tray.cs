@@ -86,9 +86,9 @@ namespace Duet
 
         void Refresh()
         {
-            var attention = features.All.Sum(feature => feature.Attention);
-            icon.Icon = features.All.Any(feature => feature is PcScreenFeature && feature.Active) ? activeIcon
-                : attention > 0 ? attentionIcon : features.All.Any(feature => feature.Active) ? activeIcon : idleIcon;
+            var attention = features.Included.Sum(feature => feature.Attention);
+            icon.Icon = features.Included.Any(feature => feature is PcScreenFeature && feature.Active) ? activeIcon
+                : attention > 0 ? attentionIcon : features.Included.Any(feature => feature.Active) ? activeIcon : idleIcon;
             var text = "Duet: " + (attention > 0 ? attention + " new · " : "") + Status();
             icon.Text = text.Length > 63 ? text.Substring(0, 63) : text;
         }
@@ -98,8 +98,8 @@ namespace Duet
             var parts = new List<string> { link.Phone?.Name, LinkText.State(link) };
             if (link.State == LinkState.Connected)
             {
-                parts.AddRange(features.All.Where(feature => feature.Title == null && feature.Status != null).Select(feature => feature.Status));
-                parts.AddRange(features.All.Where(feature => feature.Active).Select(feature => feature.Title));
+                parts.AddRange(features.Included.Where(feature => feature.Title == null && feature.Status != null).Select(feature => feature.Status));
+                parts.AddRange(features.Included.Where(feature => feature.Active).Select(feature => feature.Title));
             }
             return string.Join(" · ", parts.Where(part => part != null));
         }
@@ -111,7 +111,7 @@ namespace Duet
             var header = menu.Items.Add(char.ToUpperInvariant(status[0]) + status.Substring(1));
             header.Enabled = false;
             menu.Items.Add(new ToolStripSeparator());
-            var waiting = features.All.Where(feature => feature.Title != null && feature.Attention > 0).ToList();
+            var waiting = features.Included.Where(feature => feature.Title != null && feature.Attention > 0).ToList();
             foreach (var feature in waiting) menu.Items.Add(feature.Title + " · " + feature.Attention + (feature.Unread > 0 ? " new" : " needs a look"), null, (s, e) =>
             {
                 open();
@@ -120,7 +120,7 @@ namespace Duet
             if (waiting.Count > 0) menu.Items.Add(new ToolStripSeparator());
             if (link.State == LinkState.Connected)
             {
-                foreach (var items in features.Groups.Select(group => group.SelectMany(feature => feature.TrayItems()).ToList()).Where(items => items.Count > 0))
+                foreach (var items in features.Groups.Select(group => group.Where(feature => feature.Included).SelectMany(feature => feature.TrayItems()).ToList()).Where(items => items.Count > 0))
                 {
                     foreach (var item in items) menu.Items.Add(item.Label, null, (s, e) => item.Run());
                     menu.Items.Add(new ToolStripSeparator());

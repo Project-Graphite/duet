@@ -87,12 +87,13 @@ Only what a feature needs, and only while you use it:
   (if it has one) and whether it is on Ethernet, Wi-Fi or no network. The phone shows it on Home
   and does not store it.
 - Shared settings: the values of the settings both apps show, such as clipboard sync or which
-  camera to use.
+  camera to use, and which features you kept under "Only selected features". A feature you
+  switched off there sends nothing and accepts nothing.
 - Screen: a video of the phone's whole screen, while you show it on the PC. If you use the phone
   from the PC, the PC sends your taps, scrolls, keys and typed text to the phone. With "Show screen
   with" set to scrcpy over Wi-Fi, the picture, sound and input travel through Android's wireless
   debugging on your local network instead (see the hands-free extras below).
-- PC screen: a video of the PC monitor you chose, while you view it on the phone, and the taps,
+- PC screen: a video of the PC monitors you chose, while you view them on the phone, and the taps,
   clicks, drags, scrolls, keys and typed text the phone sends back. This is off by default and can
   only be switched on at the PC ("Allow this phone to view and control this PC"); the phone cannot
   switch it on. Before every session the phone asks for its screen lock or fingerprint (a phone

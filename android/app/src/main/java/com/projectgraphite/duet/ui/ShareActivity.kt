@@ -10,11 +10,11 @@ import com.projectgraphite.duet.link
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent.hasPrivateClip() && feature<ClipboardFeature>().share(this, intent)) {
+        if (intent.hasPrivateClip() && link.included(feature<ClipboardFeature>()) && feature<ClipboardFeature>().share(this, intent)) {
             finish()
             return
         }
-        link.features.any { it.share(this, intent) }
+        link.features.filter(link::included).any { it.share(this, intent) }
         finish()
     }
 }

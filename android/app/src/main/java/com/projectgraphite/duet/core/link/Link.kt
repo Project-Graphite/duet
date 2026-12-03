@@ -1,14 +1,21 @@
 package com.projectgraphite.duet.core.link
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Network
 import android.net.wifi.WifiManager
 import android.util.Log
 import androidx.core.content.edit
 import com.projectgraphite.duet.BuildConfig
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.AppPreferences
+import com.projectgraphite.duet.core.FeatureChoice
+import com.projectgraphite.duet.core.Composition
 import com.projectgraphite.duet.core.Connection
 import com.projectgraphite.duet.core.Control
 import com.projectgraphite.duet.core.DisconnectedOn
@@ -16,6 +23,8 @@ import com.projectgraphite.duet.core.Disclosure
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
+import com.projectgraphite.duet.core.FeatureSelection
+import com.projectgraphite.duet.core.entryPoints
 import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.LinkFacts
 import com.projectgraphite.duet.core.LinkState
@@ -155,7 +164,7 @@ internal fun awayPipeRefusal(route: RouteKind, type: String, known: Boolean, wan
 
 class Link(
     override val context: Context,
-    featuresOf: (FeatureHost) -> List<Feature>,
+    compose: (FeatureHost) -> Composition,
 ) : FeatureHost {
     override val preferences = AppPreferences(context)
     val trust = TrustStore(context)
@@ -195,6 +204,9 @@ class Link(
     private val unidentifiedPeers = ConcurrentHashMap<InetAddress, Int>()
     private val connections = ConcurrentHashMap.newKeySet<SSLSocket>()
     private val streams = ConcurrentHashMap<Stream, Session>()
+    private val streamOwners = ConcurrentHashMap<Stream, Feature>()
+    private val _selection = MutableStateFlow(preferences.features)
+    val selection: StateFlow<FeatureSelection> = _selection.asStateFlow()
 
     private var scope: CoroutineScope? = null
     private var discoverySocket: DatagramSocket? = null
@@ -221,16 +233,91 @@ class Link(
         linkStatus(LinkFacts(up, stay, paired, pending, handshaking, transport, dropped, disconnectedOn, network, bluetoothReady, nearby, away))
     }.stateIn(statusScope, SharingStarted.Eagerly, LinkStatus(LinkState.Stopped))
 
-    val features = featuresOf(this)
+    private val composition = compose(this)
+    val choices = composition.choices
+    val features = composition.features.map { it.feature }
     private val sessionStreamFeatures = features.filterIsInstance<SessionStreamFeature>()
     private val registry = MessageRegistry(features)
-    val ongoing: Flow<List<Ongoing>> = combine(features.map { it.ongoing }) { all -> all.filterNotNull() }
-    val quickActions = features.flatMap { it.quickActions }
-    val quickAction: Flow<QuickAction?> = settings.values.map { values -> quickActions.firstOrNull { it.id == values[NOTIFICATION_BUTTON]?.contentOrNull } }.distinctUntilChanged()
-    val homes: Flow<List<FeatureHome>> = combine(features.map { it.home }) { it.toList() }
+    val ongoing: Flow<List<Ongoing>> = selected(features.map { it.ongoing }, null).map { it.filterNotNull() }
+    val quickAction: Flow<QuickAction?> = combine(settings.values, selection) { values, _ ->
+        features.filter(::included).flatMap { it.quickActions }.firstOrNull { it.id == values[NOTIFICATION_BUTTON]?.contentOrNull }
+    }.distinctUntilChanged()
+    val homes: Flow<List<FeatureHome>> = selected(features.map { it.home }, FeatureHome())
 
     init {
+        check(composition.features.mapNotNull { it.choice }.toSet() == choices.toSet()) { "The choices and the features they cover differ" }
         settings.declare(LINK_SETTINGS + features.flatMap { it.settings })
+        applyEntryPoints()
+    }
+
+    private inline fun <reified T> selected(flows: List<Flow<T>>, off: T): Flow<List<T>> =
+        combine(combine(flows) { it.toList() }, selection) { all, _ -> all.mapIndexed { index, value -> if (included(features[index])) value else off } }
+
+    fun choiceOf(feature: Feature): FeatureChoice? = composition.features.first { it.feature === feature }.choice
+
+    fun included(feature: Feature) = _selection.value.includes(choiceOf(feature))
+
+    private fun offered(feature: Feature?) = feature?.takeIf(::included)
+
+    override fun limitedTo(choice: FeatureChoice): FeatureHost = object : FeatureHost by this {
+        override fun send(line: String) = _selection.value.includes(choice) && this@Link.send(line)
+
+        override fun feedback(message: String) {
+            if (_selection.value.includes(choice)) this@Link.feedback(message)
+        }
+    }
+
+    fun limit(only: Boolean) = choose(_selection.value.limited(only, choices, System.currentTimeMillis()))
+
+    fun select(choice: FeatureChoice, on: Boolean) = choose(_selection.value.selecting(choice, on, System.currentTimeMillis()))
+
+    private fun choose(next: FeatureSelection) {
+        adopt(next)
+        session.value?.post(next)
+    }
+
+    private fun adopt(received: FeatureSelection): Unit = synchronized(session) {
+        val next = _selection.value.newest(received)
+        if (next === _selection.value) return
+        val before = features.filter(::included)
+        preferences.features = next
+        _selection.value = next
+        applyEntryPoints()
+        val linkScope = scope ?: return
+        val active = session.value
+        val after = features.filter(::included)
+        (before - after.toSet()).forEach { left ->
+            if (active != null) {
+                (left as? SessionStreamFeature)?.sessionChanged(null, false)
+                left.disconnected()
+            }
+            streamOwners.filterValues { it === left }.keys.forEach { stream -> linkScope.launch { stream.stop("feature turned off") } }
+            left.stop()
+        }
+        (after - before.toSet()).forEach { joined ->
+            joined.start(linkScope)
+            if (active != null) {
+                (joined as? SessionStreamFeature)?.sessionChanged(active)
+                joined.connected(active.route)
+            }
+        }
+    }
+
+    private fun applyEntryPoints() {
+        val packages = context.packageManager
+        entryPoints(choices, _selection.value).forEach { (entry, wanted) ->
+            val component = ComponentName(context, entry)
+            val state = if (wanted) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            if (packages.getComponentEnabledSetting(component) != state) packages.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+        }
+        val launcher = packages.getLaunchIntentForPackage(context.packageName)!!.component
+        context.getSystemService(ShortcutManager::class.java).dynamicShortcuts = features.filter(::included).flatMap { it.shortcuts }.map { shortcut ->
+            ShortcutInfo.Builder(context, shortcut.id)
+                .setShortLabel(shortcut.label)
+                .setIcon(Icon.createWithResource(context, R.drawable.ic_stat_duet))
+                .setIntent(Intent(shortcut.action).setComponent(launcher))
+                .build()
+        }
     }
 
     fun start(foreground: (types: Int) -> Unit) {
@@ -241,7 +328,7 @@ class Link(
         multicastLock = context.getSystemService(WifiManager::class.java).createMulticastLock("duet").apply {
             setReferenceCounted(false)
         }
-        features.forEach { it.start(linkScope) }
+        features.filter(::included).forEach { it.start(linkScope) }
         val server = openServer()
         serverSocket = server
         val discovery = DatagramSocket(null).apply {
@@ -289,7 +376,7 @@ class Link(
             closeLogging("the session server") { serverSocket?.close() }
             discoverySocket?.close()
             linkScope.cancel()
-            features.forEach { it.stop() }
+            features.filter(::included).forEach { it.stop() }
             closeLogging("the Bluetooth bridge", bluetooth::stop)
             localNetworks.release()
             multicastLock?.let { lock -> synchronized(lock) { if (lock.isHeld) lock.release() } }
@@ -306,11 +393,11 @@ class Link(
     fun refresh() {
         nearbyAllowed.value = nearbyGranted()
         synchronized(this) { foreground?.invoke(foregroundTypes) }
-        features.forEach { it.refresh() }
+        features.filter(::included).forEach { it.refresh() }
         bluetooth.refresh()
     }
 
-    fun focused(activity: Context) = features.forEach { it.focused(activity) }
+    fun focused(activity: Context) = features.filter(::included).forEach { it.focused(activity) }
 
     fun disconnect() {
         disconnectedOnPc.set(false)
@@ -352,7 +439,7 @@ class Link(
     }
 
     fun perform(intent: Intent) {
-        registry.intentActions[intent.action ?: return]?.perform(intent)
+        offered(registry.intentActions[intent.action ?: return])?.perform(intent)
     }
 
     override fun send(line: String): Boolean = session.value?.enqueue(line) == true
@@ -475,6 +562,7 @@ class Link(
                             active?.route, preferences.disconnected.state.value, active?.pcId, pc.id,
                         )
                         if (refusal != null) return output.writeMessage(Rejected(refusal))
+                        if (!included(owner)) return output.writeMessage(Rejected("unavailable"))
                         if (session.value !== active) return output.writeMessage(Rejected("no-session"))
                         owner.serve(type, body)(Connection(socket, input, output, pc, route))
                     }
@@ -487,11 +575,12 @@ class Link(
                             val refusal = streamAdmission(
                                 route, bound != null, pipe?.matches(type, pc.id, active) == true,
                                 active?.route, preferences.disconnected.state.value, active?.pcId, pc.id,
-                            )
+                            ) ?: "unavailable".takeUnless { included(owner) }
                             if (refusal != null || active == null) {
                                 stream.reject(refusal ?: "no-session")
                             } else {
                                 streams[stream] = active
+                                streamOwners[stream] = owner
                                 socket.tcpNoDelay = true
                                 socket.soTimeout = if (bound == null) 0 else sessionTimeout(route)
                                 if (route == RouteKind.WiFi) wifiLock.hold(stream, true)
@@ -504,6 +593,7 @@ class Link(
                             "connection error ${failed.summary()}"
                         } finally {
                             streams.remove(stream)
+                            streamOwners.remove(stream)
                             if (route == RouteKind.WiFi) wifiLock.hold(stream, false)
                         }
                         Log.i(LOG_TAG, "Stream $type from PC ${pc.id} ended: ${stream.endedBy ?: ended}")
@@ -567,7 +657,7 @@ class Link(
             next.post(DeviceInfo.welcome(context, preferences.deviceId))
             next.post(Bluetooth(bluetooth.state.value))
             session.value = next
-            sessionStreamFeatures.forEach { it.sessionChanged(next) }
+            sessionStreamFeatures.filter(::included).forEach { it.sessionChanged(next) }
             previous?.close("replaced by a new session")
             previous?.let { outgoing ->
                 val ending = streams.ownedBy(outgoing)
@@ -580,7 +670,8 @@ class Link(
             _connectedPcApp.value = pcApp
             settings.newSession()
             settings.announce()
-            features.forEach { it.connected(route) }
+            next.post(_selection.value)
+            features.filter(::included).forEach { it.connected(route) }
             next
         }
         ready()
@@ -607,14 +698,14 @@ class Link(
             val teardown = synchronized(session) {
                 if (session.compareAndSet(active, null)) {
                     val canResume = !preferences.disconnected.state.value && trust.find(pcId) != null
-                    sessionStreamFeatures.forEach { it.sessionChanged(null, canResume) }
+                    sessionStreamFeatures.filter(::included).forEach { it.sessionChanged(null, canResume) }
                     expectBack(pcId)
                     _connectedPc.value = null
                     _connectedPcApp.value = null
                     _connectedRoute.value = null
                     val ending = streams.ownedBy(active)
                     ending.forEach { linkScope.launch { it.stop("session with the PC ended") } }
-                    features.forEach { it.disconnected() }
+                    features.filter(::included).forEach { it.disconnected() }
                     "connection closed, connected PC cleared, ${ending.size} stream(s) of this PC told to stop, features told disconnected"
                 } else {
                     "connection closed; a newer session had replaced it, so the connected PC, streams and features were left to the newer session"
@@ -652,7 +743,8 @@ class Link(
                 settings.receive(type, body)
             }
             "setSetting" -> settings.receive(type, body)
-            else -> when (val owner = registry.sessionMessages[type]) {
+            "features" -> adopt(body.decode())
+            else -> when (val owner = offered(registry.sessionMessages[type])) {
                 is SessionStreamFeature -> owner.receive(active, type, body)
                 else -> owner?.receive(type, body)
             }
@@ -676,7 +768,7 @@ class Link(
 
     private fun openAwayPipe(active: Session, request: AwayPipe) {
         if (!AWAY_PIPE_ID.matches(request.id) || session.value !== active) return
-        val owner = registry.streams[request.type] ?: registry.connections[request.type]
+        val owner = offered(registry.streams[request.type] ?: registry.connections[request.type])
         val refusal = awayPipeRefusal(
             active.route, request.type, owner != null, owner !is SessionStreamFeature || owner.pipeWanted(active, request.type),
         )

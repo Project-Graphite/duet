@@ -339,6 +339,8 @@ namespace Duet
 
         public override void Shutdown() => StopCamera(CameraState.Off, null);
 
+        public override void Resume() => ApplyEnabled();
+
         sealed class CameraStream : IStreamReceiver
         {
             readonly CameraFeature feature;

@@ -37,6 +37,8 @@ interface FeatureHost {
     fun feedback(message: String)
 
     fun foreground(type: Int, active: Boolean)
+
+    fun limitedTo(choice: FeatureChoice): FeatureHost
 }
 
 inline fun <reified T> FeatureHost.post(message: T): Boolean = send(DuetJson.encodeToString(message))
@@ -46,6 +48,8 @@ class Connection(val socket: SSLSocket, val input: InputStream, val output: Outp
 class NotificationControls(val page: String, val actions: List<Pair<String, String>>)
 
 class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, val stopAction: String, val controls: NotificationControls? = null)
+
+class Shortcut(val id: String, val label: String, val action: String)
 
 class QuickAction(val id: String, val label: String, val shownBy: String? = null, val open: (Context) -> PendingIntent)
 
@@ -82,6 +86,7 @@ interface Feature {
     val module: Module? get() = null
     val settings: List<SharedSetting> get() = emptyList()
     val quickActions: List<QuickAction> get() = emptyList()
+    val shortcuts: List<Shortcut> get() = emptyList()
 
     fun start(scope: CoroutineScope) = Unit
 

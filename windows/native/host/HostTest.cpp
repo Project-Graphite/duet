@@ -31,7 +31,7 @@ class TestDesktop final : public DesktopBackend {
 public:
     explicit TestDesktop(TestHost& host) : host_(host) {}
 
-    bool Start(const StartData& start, VideoSink& sink) override;
+    bool Start(const StartData& start, const std::vector<std::wstring>& monitors, VideoSink& sink) override;
     void KeyFrame() override;
     void LocalCursor(bool local) override;
     void Pointer(const PointerData& pointer) override;
@@ -215,14 +215,16 @@ void TestDesktop::Emit(uint8_t flags, const uint8_t* data, int32_t size)
     else sink_->Packet(flags, pts_, data, size);
 }
 
-bool TestDesktop::Start(const StartData& start, VideoSink& sink)
+bool TestDesktop::Start(const StartData& start, const std::vector<std::wstring>& monitors, VideoSink& sink)
 {
     {
         std::lock_guard lock(gate_);
         sink_ = &sink;
         Restart();
     }
-    host_.Record(Fixed(L"start %d %d %d %d %ls %ls", start.width, start.height, start.fps, start.bitrate, start.monitor, start.phone));
+    std::wstring names;
+    for (const auto& monitor : monitors) names += (names.empty() ? L"" : L"+") + monitor;
+    host_.Record(Fixed(L"start %d %d %d %d %ls %ls", start.width, start.height, start.fps, start.bitrate, names.c_str(), start.phone));
     host_.Activate(this);
     ticker_ = std::thread([this] {
         while (!done_) {

@@ -9,6 +9,8 @@ namespace Duet
     sealed class ComposedPage : Page
     {
         readonly Func<FeatureAction> primary;
+        readonly Feature primaryFeature;
+        readonly List<Tuple<Feature, Page>> sections = new List<Tuple<Feature, Page>>();
         readonly Feature[] features;
         readonly Page[] hosted;
         readonly List<Tuple<Feature, Button>> actions = new List<Tuple<Feature, Button>>();
@@ -17,6 +19,7 @@ namespace Duet
         public ComposedPage(PhoneLink link, string title, Func<FeatureAction> primary, Feature primaryFeature, Feature[] features) : base(link, features, ViewFrame.Xaml(title, "", "MainButton"))
         {
             this.primary = primary;
+            this.primaryFeature = primaryFeature;
             this.features = features;
             WireAction("MainButton");
             var row = Find<DockPanel>("TitleRow");
@@ -30,8 +33,9 @@ namespace Duet
             row.Children.Add(more);
             var body = Find<SectionFlow>("Body");
             var pages = new List<Page>();
-            foreach (var section in features.SelectMany(feature => feature.CreateSections()).OrderBy(section => section.Title == null && section.Within == null ? 0 : 1))
+            foreach (var part in features.SelectMany(feature => feature.CreateSections().Select(section => Tuple.Create(feature, section))).OrderBy(part => part.Item2.Title == null && part.Item2.Within == null ? 0 : 1))
             {
+                var section = part.Item2;
                 section.Body.Embed();
                 if (section.Within != null)
                 {
@@ -39,6 +43,7 @@ namespace Duet
                     continue;
                 }
                 pages.Add(section.Body);
+                if (link.Chooses(part.Item1)) sections.Add(Tuple.Create(part.Item1, section.Body));
                 if (section.Title != null)
                 {
                     titled[section.Title] = section.Body;
@@ -77,10 +82,11 @@ namespace Duet
 
         public override void Render()
         {
-            ShowAction("MainButton", primary());
+            ShowAction("MainButton", primaryFeature.Included ? primary() : null);
+            foreach (var section in sections) section.Item2.Visibility = section.Item1.Included ? Visibility.Visible : Visibility.Collapsed;
             foreach (var entry in actions)
             {
-                var action = entry.Item1.HeaderActions().FirstOrDefault();
+                var action = entry.Item1.Included ? entry.Item1.HeaderActions().FirstOrDefault() : null;
                 entry.Item2.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
                 entry.Item2.IsEnabled = action?.Enabled ?? true;
                 entry.Item2.Content = action?.Label;

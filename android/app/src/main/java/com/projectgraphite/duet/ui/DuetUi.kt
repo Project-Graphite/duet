@@ -89,6 +89,7 @@ import com.projectgraphite.duet.ui.design.StatusText
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.TypeScale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 class Tab(val route: String, val title: String, val icon: ImageVector, val badge: Int = 0)
 
@@ -116,6 +117,13 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
             if (routes.lastOrNull() != it) routes.add(it)
             handled()
         }
+    }
+    val chosen by link.selection.collectAsState()
+    var applied by remember { mutableStateOf(chosen) }
+    LaunchedEffect(chosen) {
+        if (chosen == applied) return@LaunchedEffect
+        applied = chosen
+        if (routes.first() !in link.homes.first().flatMap(FeatureHome::pages).map { it.id } + HOME + SETTINGS) select(HOME)
     }
     LaunchedEffect(link) { link.feedback.collect { message = it } }
     var lastMessage by remember { mutableStateOf("") }

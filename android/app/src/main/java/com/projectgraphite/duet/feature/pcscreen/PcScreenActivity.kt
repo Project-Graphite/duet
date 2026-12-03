@@ -55,7 +55,7 @@ class PcScreenActivity : ComponentActivity() {
     private var surface by mutableStateOf<Surface?>(null)
     private var localStatus by mutableStateOf<String?>(null)
     private var authorizing by mutableStateOf(false)
-    private var selected by mutableStateOf<String?>(null)
+    private var wanted by mutableStateOf<List<String>?>(null)
     private val modifiers = PcModifiers()
     private var modifierStates by mutableStateOf(modifiers.states)
     private var menu by mutableStateOf(false)
@@ -177,12 +177,12 @@ class PcScreenActivity : ComponentActivity() {
                 val limits = withContext(Dispatchers.IO) { screen.limits(authorization) }
                 localStatus = when {
                     target !== surface || !target.isValid -> pcScreenReason("unavailable")
-                    limits == null -> "This phone can’t decode ${authorization.monitor.name}."
+                    limits == null -> "This phone can’t decode ${authorization.monitors.joinToString(" and ") { it.name }}."
                     restart -> screen.restart(this@PcScreenActivity, authorization, target, limits, mode)?.let(::pcScreenReason)
                     else -> screen.begin(this@PcScreenActivity, authorization, target, limits, mode)?.let(::pcScreenReason)
                 }
                 if (localStatus == null) {
-                    selected = authorization.monitor.id
+                    wanted = authorization.shown
                     menu = false
                 }
             } finally {
@@ -194,8 +194,8 @@ class PcScreenActivity : ComponentActivity() {
 
     private val mode get() = if (screen.trackpad.state.value) PcInputMode.Trackpad else PcInputMode.Touch
 
-    private fun switchDisplay(monitor: String?) {
-        val authorization = screen.authorize(monitor) ?: run {
+    private fun switchDisplays(displays: List<String>?) {
+        val authorization = screen.authorize(displays) ?: run {
             localStatus = pcScreenReason("monitor-lost")
             return
         }
@@ -204,14 +204,14 @@ class PcScreenActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun authenticate(monitor: String? = selected) {
+    private fun authenticate(displays: List<String>? = wanted) {
         if (!resumed || surface?.isValid != true || authorizing) return
-        val authorization = screen.authorize(monitor) ?: run {
-            localStatus = pcScreenReason(if (monitor == null) "unavailable" else "monitor-lost")
+        val authorization = screen.authorize(displays) ?: run {
+            localStatus = pcScreenReason(if (displays == null) "unavailable" else "monitor-lost")
             return
         }
         stopViewing()
-        selected = authorization.monitor.id
+        wanted = authorization.shown
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isDeviceSecure) {
             localStatus = PC_SCREEN_NO_LOCK
@@ -350,6 +350,7 @@ class PcScreenActivity : ComponentActivity() {
         val keyboardVisible = imeBottom > 0
         val stripHeight = with(density) { 45.dp.roundToPx() }
         var hint by remember { mutableStateOf<PcInputMode?>(null) }
+        val layout = remember(state.displays) { pcLayout(state.displays) }
         SideEffect { imeVisible = keyboardVisible }
         BackHandler {
             when (pcBackAction(keyboardVisible, menu, state.requested)) {
@@ -384,7 +385,7 @@ class PcScreenActivity : ComponentActivity() {
                 },
                 modifier = Modifier.fillMaxSize(),
                 update = {
-                    it.display(state.video, state.showing, selectedMode, state.cursor)
+                    it.display(state.video, layout, state.showing, selectedMode, state.cursor)
                     it.keyboardInset(if (state.showing && keyboardVisible) imeBottom + stripHeight else 0)
                 },
             )
@@ -393,7 +394,9 @@ class PcScreenActivity : ComponentActivity() {
                     screen.pcName ?: "your PC", authorizing, state.requested, state.reconnecting,
                     state.advertisement?.enabled, state.monitors.isNotEmpty(), localStatus ?: state.line,
                 )?.let { card ->
-                    PcPreSessionPanel(card, state.monitors, selected, ::cancelStart, { finish() }, ::authenticate)
+                    PcPreSessionPanel(card, if (state.together) emptyList() else state.monitors, wanted?.singleOrNull(), ::cancelStart, { finish() }) { display ->
+                        authenticate(display?.let(::listOf) ?: wanted)
+                    }
                 }
             }
             PcStreamTransition(!state.showing && (state.reconnecting || state.video != null), state.line, state.reconnecting) { finish() }
@@ -404,7 +407,7 @@ class PcScreenActivity : ComponentActivity() {
             PcDrawerHandle(state.showing && !menu && !keyboardVisible, touches) { menu = true }
             PcSessionDrawer(
                 state.requested && menu,
-                PcDrawerData(state, screen.pcName, state.away, selectedMode, selected, viewer?.framing ?: PcFramingInfo(), screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
+                PcDrawerData(state, screen.pcName, state.away, selectedMode, viewer?.framing ?: PcFramingInfo(), screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
                 PcDrawerActions(
                     close = { menu = false },
                     setMode = { option ->
@@ -416,9 +419,21 @@ class PcScreenActivity : ComponentActivity() {
                         viewer?.frame(zoom)
                         menu = false
                     },
-                    display = { id -> if (id != selected) switchDisplay(id) else menu = false },
+                    display = { id ->
+                        if (state.together) layout?.regions?.getOrNull(state.displays.indexOfFirst { it.id == id })?.let { viewer?.focus(it) }
+                        else if (state.displays.singleOrNull()?.id != id) switchDisplays(listOf(id))
+                        if (state.together || state.displays.singleOrNull()?.id == id) menu = false
+                    },
+                    showDisplay = { id, show ->
+                        screen.hide(id, !show)
+                        switchDisplays(state.displays.map { it.id }.let { if (show) it + id else it - id })
+                    },
+                    allDisplays = {
+                        viewer?.focus(PC_WHOLE_PICTURE)
+                        menu = false
+                    },
                     sound = { screen.setSound(this@PcScreenActivity, it) },
-                    quality = { if (screen.changeQuality(this@PcScreenActivity, it)) switchDisplay(selected) },
+                    quality = { if (screen.changeQuality(this@PcScreenActivity, it)) switchDisplays(wanted) },
                     sas = {
                         screen.sas(this@PcScreenActivity)
                         menu = false

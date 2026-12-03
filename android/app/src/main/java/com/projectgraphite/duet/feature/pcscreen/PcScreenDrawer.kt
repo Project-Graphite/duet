@@ -89,6 +89,8 @@ internal class PcDrawerActions(
     val keyboard: () -> Unit,
     val frame: (Float) -> Unit,
     val display: (String) -> Unit,
+    val showDisplay: (String, Boolean) -> Unit,
+    val allDisplays: () -> Unit,
     val sound: (Boolean) -> Unit,
     val quality: (JsonPrimitive) -> Unit,
     val sas: () -> Unit,
@@ -100,7 +102,6 @@ internal class PcDrawerData(
     val pcName: String?,
     val away: Boolean,
     val mode: PcInputMode,
-    val selectedMonitor: String?,
     val framing: PcFramingInfo,
     val qualityChoices: List<Choice>,
     val quality: JsonPrimitive?,
@@ -135,7 +136,7 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
     var displayOpen by remember { mutableStateOf(false) }
     var qualityOpen by remember { mutableStateOf(false) }
     var gesturesOpen by remember { mutableStateOf(false) }
-    val monitor = data.state.monitors.firstOrNull { it.id == data.selectedMonitor }
+    val shown = data.state.displays.map { it.id }
     Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = Space.s), verticalAlignment = Alignment.CenterVertically) {
@@ -157,11 +158,20 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
             }
             Divider()
             if (rows.display) {
-                DrawerRow(DuetIcons.monitor, "Display", monitor?.let(::pcMonitorValue), enabled = !data.busy, chevron = if (displayOpen) 180f else 0f) { displayOpen = !displayOpen }
+                DrawerRow(DuetIcons.monitor, "Display", pcDisplaysValue(data.state.monitors, shown), enabled = !data.busy, chevron = if (displayOpen) 180f else 0f) { displayOpen = !displayOpen }
                 Reveal(displayOpen) {
-                    Column(Modifier.padding(start = Space.xxl).selectableGroup()) {
-                        for (item in data.state.monitors) {
-                            MonitorRow(item, item.id == data.selectedMonitor, !data.busy) { actions.display(item.id) }
+                    if (data.state.together) {
+                        Column(Modifier.padding(start = Space.xxl)) {
+                            if (shown.size > 1) DrawerRow(DuetIcons.fit, "Fit all displays", null, enabled = data.state.video != null, onClick = actions.allDisplays)
+                            for (item in data.state.monitors) {
+                                DisplayRow(item, item.id in shown, shown.size > 1, !data.busy, { actions.display(item.id) }) { actions.showDisplay(item.id, it) }
+                            }
+                        }
+                    } else {
+                        Column(Modifier.padding(start = Space.xxl).selectableGroup()) {
+                            for (item in data.state.monitors) {
+                                MonitorRow(item, item.id in shown, !data.busy) { actions.display(item.id) }
+                            }
                         }
                     }
                 }
@@ -259,6 +269,24 @@ private fun MonitorRow(monitor: PcMonitor, current: Boolean, enabled: Boolean, o
             Text(pcMonitorResolution(monitor) + if (pcMonitorPortrait(monitor)) " · Portrait" else "", style = TypeScale.caption, color = colors.textMuted)
         }
         if (current) DuetIcon(DuetIcons.check, tint = colors.text, size = Size.iconSmall)
+    }
+}
+
+@Composable
+private fun DisplayRow(monitor: PcMonitor, shown: Boolean, canHide: Boolean, enabled: Boolean, onFocus: () -> Unit, onShow: (Boolean) -> Unit) {
+    val colors = Duet.colors
+    Row(Modifier.fillMaxWidth().heightIn(min = Size.touch), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f).clip(Shapes.small).clickable(enabled = enabled && shown, role = Role.Button, onClick = onFocus)
+                .padding(horizontal = Space.s, vertical = Space.xs),
+        ) {
+            Text(monitor.name, style = TypeScale.body, color = if (enabled && shown) colors.text else colors.textFaint)
+            Text(pcMonitorResolution(monitor) + if (pcMonitorPortrait(monitor)) " · Portrait" else "", style = TypeScale.caption, color = colors.textMuted)
+        }
+        IconAction(
+            if (shown) DuetIcons.eye else DuetIcons.eyeOff, (if (shown) "Hide " else "Show ") + monitor.name,
+            enabled = enabled && (!shown || canHide), tint = colors.textMuted,
+        ) { onShow(!shown) }
     }
 }
 
