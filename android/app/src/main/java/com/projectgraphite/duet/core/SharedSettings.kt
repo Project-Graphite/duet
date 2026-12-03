@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 
 enum class Owner { Phone, Pc }
 
@@ -20,16 +21,17 @@ class Choice(val value: JsonPrimitive, val label: String)
 
 class Replaced(val id: String, val convert: (JsonPrimitive) -> JsonPrimitive?)
 
-class SharedSetting(val id: String, val label: String, val owner: Owner, val default: JsonPrimitive, val choices: List<Choice> = emptyList(), val replaces: Replaced? = null, val phoneOnly: Boolean = false) {
+class SharedSetting(val id: String, val label: String, val owner: Owner, val default: JsonPrimitive, val choices: List<Choice> = emptyList(), val replaces: Replaced? = null, val phoneOnly: Boolean = false, val range: IntRange? = null) {
     fun accepts(value: JsonElement): Boolean =
         value is JsonPrimitive && when {
             choices.isNotEmpty() -> choices.any { it.value == value }
+            range != null -> !value.isString && value.intOrNull?.let { it in range } == true
             default.isString -> value.isString
             else -> !value.isString && value.booleanOrNull != null
         }
 }
 
-fun SharedSetting.replacing(old: String, convert: (JsonPrimitive) -> JsonPrimitive?) = SharedSetting(id, label, owner, default, choices, Replaced(old, convert), phoneOnly)
+fun SharedSetting.replacing(old: String, convert: (JsonPrimitive) -> JsonPrimitive?) = SharedSetting(id, label, owner, default, choices, Replaced(old, convert), phoneOnly, range)
 
 fun toggle(id: String, label: String, owner: Owner, default: Boolean, phoneOnly: Boolean = false) = SharedSetting(id, label, owner, JsonPrimitive(default), phoneOnly = phoneOnly)
 

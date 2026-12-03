@@ -13,13 +13,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.projectgraphite.duet.core.AWAY_CAPPED_NOTE
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
@@ -64,6 +70,8 @@ import com.projectgraphite.duet.ui.design.toneColor
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlin.math.roundToInt
 
 class FeatureEntry(val id: String, val title: String, val icon: ImageVector, val modules: List<String>, val pushed: Boolean = false)
 
@@ -151,7 +159,8 @@ fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, 
     val card = module.card
     card?.let { StatusCard(it, entry.icon, plain) }
     if (status.away && (entry.id == "screen" || entry.id == "camera")) Text(AWAY_CAPPED_NOTE, style = TypeScale.small, color = Duet.colors.textMuted)
-    val settings = link.settingsOf(module.id)
+    val advertised by link.settings.advertised.collectAsState()
+    val settings = link.settingsOf(module.id).filter { it.range == null || it.id in advertised }
     val rows = buildList<@Composable () -> Unit> {
         if (entry.id == "screen") {
             val onWifi = connected && route == RouteKind.WiFi
@@ -222,7 +231,29 @@ private fun DataRow(module: ModuleHome, missing: Need?, needs: Needs) {
 
 @Composable
 fun SettingRow(setting: SharedSetting, value: JsonPrimitive?, enabled: Boolean, detail: String? = null, allowed: List<Boolean>? = null, change: (JsonPrimitive) -> Unit) {
-    if (setting.choices.isEmpty()) {
+    val range = setting.range
+    if (range != null) {
+        val slider = remember(value, enabled, range) {
+            SliderState(
+                value = (value?.intOrNull ?: setting.default.intOrNull ?: range.first).toFloat(),
+                trackRange = range.first.toFloat()..range.last.toFloat(),
+            )
+        }
+        Column {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(setting.label, style = TypeScale.bodyStrong)
+                Text("${slider.value.roundToInt()}%", style = TypeScale.small, color = Duet.colors.textMuted)
+            }
+            Slider(
+                state = slider,
+                onValueChange = { slider.value = it },
+                onValueChangeFinished = { change(JsonPrimitive(slider.value.roundToInt())) },
+                enabled = enabled,
+                colors = SliderDefaults.colors(thumbColor = Duet.colors.text, activeTrackColor = Duet.colors.text, inactiveTrackColor = Duet.colors.surfaceRaised),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = setting.label },
+            )
+        }
+    } else if (setting.choices.isEmpty()) {
         ToggleRow(setting.label, detail, value?.booleanOrNull == true, enabled) { change(JsonPrimitive(it)) }
     } else {
         ChoiceRow(setting.label, setting.choices.map { it.label }, setting.choices.indexOfFirst { it.value == value }, enabled, detail, allowed) { change(setting.choices[it].value) }

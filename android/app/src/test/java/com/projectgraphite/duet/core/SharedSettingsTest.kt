@@ -73,6 +73,20 @@ class SharedSettingsTest {
     }
 
     @Test
+    fun playbackVolumeAcceptsOnlyUnquotedIntegersInRange() {
+        val id = "audio.playbackVolume"
+        settings.declare(listOf(SharedSetting(id, "Wi-Fi playback volume", Owner.Pc, JsonPrimitive(100), range = 0..100)))
+        assertTrue(settings.change(id, JsonPrimitive(0)))
+        assertFalse(settings.change(id, JsonPrimitive(101)))
+        assertFalse(settings.change(id, JsonPrimitive("50")))
+        assertFalse(settings.change(id, JsonPrimitive(50.5)))
+        receive("""{"t":"settings","values":{"audio.playbackVolume":45}}""")
+        assertEquals(JsonPrimitive(45), settings.value(id))
+        receive("""{"t":"settings","values":{"audio.playbackVolume":-1}}""")
+        assertEquals(JsonPrimitive(45), settings.value(id))
+    }
+
+    @Test
     fun storedValuesSurviveARestart() {
         settings.change("audio.silencePhone", JsonPrimitive(false))
         val again = SharedSettings({ stored[it] }, { _, _ -> }, { true }).apply { declare(listOf(toggle("audio.silencePhone", "x", Owner.Phone, true))) }

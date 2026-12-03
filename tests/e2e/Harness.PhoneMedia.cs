@@ -384,6 +384,19 @@ namespace Duet.E2E
                     await Until("the first packet played", () => audio.Latency?.Count >= 1 || audio.Error != null, 15);
                     played.Add(clock.ElapsedMilliseconds);
                     Expect(audio.State == StreamState.On && audio.Via == "wifi", "audio on over Wi-Fi, got " + audio.State + " " + audio.Error);
+                    if (round == 0)
+                    {
+                        await PhoneHome();
+                        await phone.TapScrolledAsync("Phone audio", restore: false, maxY: 2200);
+                        await phone.TapScrolledAsync("Wi-Fi playback volume", restore: false);
+                        var controls = (await phone.ScreenAsync()).Where(node => node.Text == "Wi-Fi playback volume").ToArray();
+                        Expect(controls.Length == 2, "an accessible slider below the Wi-Fi playback volume label");
+                        await phone.ShellAsync("input tap " + controls[1].X + " " + controls[1].Y);
+                        await Until("the phone slider to set the PC volume", () => link.Settings.AudioPlaybackVolume >= 45 && link.Settings.AudioPlaybackVolume <= 55, 10);
+                        audio.PlaybackVolume.Set(65);
+                        await phone.WaitForAsync("the volume set on the PC", node => node.Text == "65%", 10);
+                        audio.PlaybackVolume.Set(100);
+                    }
                     await Task.Delay(2000);
                     Expect(audio.Latency.Value.Count >= 30, "packets reaching the muted player, got " + audio.Latency.Value.Count);
                 }

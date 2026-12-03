@@ -284,6 +284,7 @@ ignored.
 | Id | Owner | Values | Default |
 | :--- | :--- | :--- | :--- |
 | `audio.over` | PC | `"auto"`, `"wifi"`, `"bluetooth"` | `"auto"` |
+| `audio.playbackVolume` | PC | Integer from `0` (muted) to `100` (full volume) | `100` |
 | `audio.silencePhone` | phone | `true`, `false` | `true` |
 | `camera.enabled` | PC | `true`, `false` | `true` |
 | `camera.facing` | PC | `"back"`, `"front"` | `"back"` |

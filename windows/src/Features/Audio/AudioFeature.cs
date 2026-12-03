@@ -10,6 +10,7 @@ namespace Duet
     partial class Settings
     {
         public AudioOver AudioOver = AudioOver.Auto;
+        public int AudioPlaybackVolume = 100;
     }
 
     sealed class AudioFeature : Feature
@@ -18,6 +19,7 @@ namespace Duet
         AudioStream stream;
         int attempt;
         string toasted;
+        volatile int playbackVolume;
 
         public AudioFeature(PhoneLink link) : base(link)
         {
@@ -48,10 +50,19 @@ namespace Duet
                 Start();
             });
             SilencePhone = link.SharePhone("audio.silencePhone", value => value is bool);
+            playbackVolume = Math.Max(0, Math.Min(100, link.Settings.AudioPlaybackVolume));
+            PlaybackVolume = link.Share("audio.playbackVolume", value => value is int level && level >= 0 && level <= 100,
+                () => playbackVolume, value =>
+                {
+                    playbackVolume = (int)value;
+                    link.Settings.AudioPlaybackVolume = playbackVolume;
+                    link.Settings.Save();
+                });
         }
 
         public SharedSetting Over { get; }
         public SharedSetting SilencePhone { get; }
+        public SharedSetting PlaybackVolume { get; }
 
         public StreamState State { get; private set; }
         public string Via { get; private set; }
@@ -245,6 +256,23 @@ namespace Duet
             stream?.Channel?.Close("stopped-on-pc");
         }
 
+        internal static void ApplyPlaybackVolume(byte[] pcm, int volume)
+        {
+            if (volume == 100) return;
+            if (volume == 0)
+            {
+                Array.Clear(pcm, 0, pcm.Length);
+                return;
+            }
+            for (var index = 0; index + 1 < pcm.Length; index += 2)
+            {
+                var sample = (short)(pcm[index] | (pcm[index + 1] << 8));
+                var scaled = sample * volume / 100;
+                pcm[index] = (byte)scaled;
+                pcm[index + 1] = (byte)(scaled >> 8);
+            }
+        }
+
         sealed class AudioStream : IStreamReceiver
         {
             readonly AudioFeature feature;
@@ -281,6 +309,7 @@ namespace Duet
                 lock (gate)
                 {
                     if (player == IntPtr.Zero) return;
+                    ApplyPlaybackVolume(payload, feature.playbackVolume);
                     result = NativeMedia.DuetAudioPush(player, payload, (uint)payload.Length);
                 }
                 if (result >= 0 || Failure != null) return;

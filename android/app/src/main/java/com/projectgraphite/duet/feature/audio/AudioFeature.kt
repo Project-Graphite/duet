@@ -29,6 +29,7 @@ import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Ongoing
 import com.projectgraphite.duet.core.Owner
+import com.projectgraphite.duet.core.SharedSetting
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick
@@ -120,6 +121,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
 
     override val settings = listOf(
         pick("audio.over", "Play audio over", choice("auto", "Automatic"), choice("auto", "Automatic"), choice("bluetooth", "Bluetooth"), choice("wifi", "Wi-Fi")),
+        SharedSetting(PLAYBACK_VOLUME, "Wi-Fi playback volume", Owner.Pc, JsonPrimitive(100), range = 0..100),
         toggle(SILENCE, "Silence the phone during Wi-Fi playback", Owner.Phone, true),
     )
 
@@ -283,6 +285,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         const val STOP_AUDIO = "com.projectgraphite.duet.STOP_AUDIO"
         const val START_AUDIO = "com.projectgraphite.duet.START_AUDIO"
         const val SILENCE = "audio.silencePhone"
+        const val PLAYBACK_VOLUME = "audio.playbackVolume"
         const val REQUEST_ID = 1
         const val START_TIMEOUT_MILLIS = 60_000L
         const val SILENCED_FROM = "silencedFrom"

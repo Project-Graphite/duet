@@ -3,6 +3,13 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.9.1 - 2026-12-03
+
+### Added
+
+- Adjust the volume of phone audio playing on the PC over Wi-Fi from Duet on either device. The
+  sliders stay in sync, and changing the level keeps the stream running.
+
 ## 2.9.0 - 2026-12-03
 
 ### Added
