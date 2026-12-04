@@ -1,11 +1,6 @@
 package com.projectgraphite.duet.feature.pcscreen
 
-import android.app.KeyguardManager
-import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricPrompt
-import android.os.Build
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.provider.Settings
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -16,8 +11,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -33,15 +28,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.projectgraphite.duet.core.LinkService
+import com.projectgraphite.duet.core.Locked
 import com.projectgraphite.duet.feature
 import com.projectgraphite.duet.ui.design.DuetTheme
 import kotlinx.coroutines.Dispatchers
@@ -49,35 +44,33 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class PcScreenActivity : ComponentActivity() {
+class PcScreenActivity : ComponentActivity(), Locked {
     private val screen by lazy { feature<PcScreenFeature>() }
     private var viewer: PcScreenSurface? = null
     private var surface by mutableStateOf<Surface?>(null)
     private var localStatus by mutableStateOf<String?>(null)
-    private var authorizing by mutableStateOf(false)
     private var wanted by mutableStateOf<List<String>?>(null)
     private val modifiers = PcModifiers()
     private var modifierStates by mutableStateOf(modifiers.states)
     private var menu by mutableStateOf(false)
     private var touches by mutableIntStateOf(0)
     private var reducedMotion by mutableStateOf(false)
-    private var imeVisible = false
-    private var pending: PcScreenAuthorization? = null
-    private var authenticated: PcScreenAuthorization? = null
-    private var biometric: CancellationSignal? = null
+    private var typing = false
+    private var fullKeyboardOpen by mutableStateOf(false)
+    private var composing by mutableStateOf(false)
+    private var draft by mutableStateOf("")
+    private var preview by mutableStateOf("")
+    private var capsLock by mutableStateOf(false)
+    private var starting: PcScreenAuthorization? = null
     private var probe by mutableStateOf<Job?>(null)
     private var deadKey = 0
     private var physicalWinAlone = false
     private var resumed = false
     private var autoStart = false
-    private val credential = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        authResult(it.resultCode == RESULT_OK)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         autoStart = savedInstanceState == null
         setContent { DuetTheme(dark = true, reducedMotion = reducedMotion) { Viewer() } }
     }
@@ -97,29 +90,19 @@ class PcScreenActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
-        if (probe != null || authenticated != null) {
-            probe?.cancel()
-            probe = null
-            authenticated = null
-            authorizing = false
-        }
+        probe?.cancel()
+        probe = null
+        starting = null
         stopViewing()
         super.onPause()
     }
 
     override fun onStop() {
-        if (authenticated != null) {
-            authenticated = null
-            authorizing = false
-        }
-        if (!authorizing) LinkService.hideUi(this)
+        LinkService.hideUi(this)
         super.onStop()
     }
 
     override fun onDestroy() {
-        pending = null
-        authenticated = null
-        biometric?.cancel()
         LinkService.hideUi(this)
         super.onDestroy()
     }
@@ -146,8 +129,42 @@ class PcScreenActivity : ComponentActivity() {
         releaseModifiers()
         physicalWinAlone = false
         deadKey = 0
+        closeKeyboard()
+    }
+
+    private fun closeKeyboard() {
+        fullKeyboardOpen = false
+        composing = false
         viewer?.hideKeyboard()
     }
+
+    private fun openKeyboard(full: Boolean = screen.fullKeyboard.state.value) {
+        menu = false
+        if (full) {
+            composing = false
+            viewer?.hideKeyboard()
+            fullKeyboardOpen = true
+        } else {
+            fullKeyboardOpen = false
+            if (typingMode == PcTyping.Compose) composing = true else viewer?.showKeyboard()
+        }
+    }
+
+    private fun useFullKeyboard(full: Boolean) {
+        screen.fullKeyboard.set(full)
+        if (typing) openKeyboard(full)
+    }
+
+    private fun useTyping(mode: PcTyping) {
+        screen.typingPreview.set(mode == PcTyping.Preview)
+        screen.typingCompose.set(mode == PcTyping.Compose)
+        if (typing && !fullKeyboardOpen) {
+            closeKeyboard()
+            openKeyboard(false)
+        }
+    }
+
+    private val typingMode get() = pcTyping(screen.typingPreview.state.value, screen.typingCompose.state.value)
 
     private fun surfaceChanged(next: Surface?) {
         surface = next
@@ -157,15 +174,15 @@ class PcScreenActivity : ComponentActivity() {
 
     private fun continueWhenReady() {
         val target = surface?.takeIf { it.isValid && resumed } ?: return
-        val authorization = authenticated
+        val authorization = starting
         if (authorization == null) {
             if (autoStart) {
                 autoStart = false
-                if (screen.state.value.advertisement?.enabled == true && screen.state.value.monitors.isNotEmpty()) authenticate()
+                if (screen.state.value.advertisement?.enabled == true && screen.state.value.monitors.isNotEmpty()) start()
             }
             return
         }
-        authenticated = null
+        starting = null
         connect(authorization, target, restart = false)
     }
 
@@ -187,7 +204,6 @@ class PcScreenActivity : ComponentActivity() {
                 }
             } finally {
                 probe = null
-                authorizing = false
             }
         }
     }
@@ -203,67 +219,62 @@ class PcScreenActivity : ComponentActivity() {
         connect(authorization, target, restart = true)
     }
 
-    @Suppress("DEPRECATION")
-    private fun authenticate(displays: List<String>? = wanted) {
-        if (!resumed || surface?.isValid != true || authorizing) return
+    private fun start(displays: List<String>? = wanted) {
+        if (!resumed || surface?.isValid != true || probe != null) return
         val authorization = screen.authorize(displays) ?: run {
             localStatus = pcScreenReason(if (displays == null) "unavailable" else "monitor-lost")
             return
         }
         stopViewing()
         wanted = authorization.shown
-        val keyguard = getSystemService(KeyguardManager::class.java)
-        if (!keyguard.isDeviceSecure) {
-            localStatus = PC_SCREEN_NO_LOCK
-            return
-        }
         localStatus = null
-        pending = authorization
-        authorizing = true
-        if (Build.VERSION.SDK_INT >= 30) {
-            val signal = CancellationSignal()
-            biometric = signal
-            BiometricPrompt.Builder(this)
-                .setTitle("Unlock PC screen")
-                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-                .build()
-                .authenticate(signal, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = authResult(true)
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = authResult(false)
-                })
-        } else {
-            val intent = keyguard.createConfirmDeviceCredentialIntent("Unlock PC screen", null)
-            if (intent == null) authResult(false) else credential.launch(intent)
-        }
-    }
-
-    private fun authResult(granted: Boolean) {
-        val authorization = pending ?: return
-        pending = null
-        biometric = null
-        val started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        if (granted && started) {
-            authenticated = authorization
-            continueWhenReady()
-        } else {
-            authorizing = false
-            if (!granted) localStatus = pcScreenReason("declined")
-            if (!started) LinkService.hideUi(this)
-        }
+        starting = authorization
+        continueWhenReady()
     }
 
     private fun key(name: String, held: Set<String> = emptySet()) {
-        screen.send(this, PcKey(name, (modifiers.take() + held).distinct().filter { it != name }))
+        val chord = (modifiers.take() + held).distinct().filter { it != name }
+        screen.send(this, PcKey(name, chord))
         modifierStates = modifiers.states
+        if (chord.all { it == "shift" }) preview = pcPreviewKey(preview, name)
     }
 
     private fun text(value: String) {
         if (modifierStates.isNotEmpty()) {
             pcTextKey(value)?.let { return key(it) }
         }
-        pcTextInput(value, { screen.send(this, PcText(it)) }, { key(it) })
+        pcTextInput(value, {
+            screen.send(this, PcText(it))
+            preview = pcPreview(preview, it)
+        }, { key(it) })
         modifiers.clearArmed()
         modifierStates = modifiers.states
+    }
+
+    private fun sendDraft() {
+        if (draft.isEmpty()) return
+        text(draft)
+        draft = ""
+    }
+
+    private fun fullKey(cap: PcKeyCap) {
+        if (!modifiers.sendsKey(cap.name)) return stripKey(cap.name)
+        val held = modifierStates.keys
+        val plain = held.all { it == "shift" }
+        val typed = if (plain) pcKeyText(cap, "shift" in held, capsLock) else null
+        if (typingMode == PcTyping.Compose && plain && (typed != null || cap.name == "backspace" || cap.name == "enter")) {
+            draft = when (cap.name) {
+                "backspace" -> pcDropLast(draft)
+                "enter" -> draft + "\n"
+                else -> draft + typed
+            }
+            modifiers.clearArmed()
+            modifierStates = modifiers.states
+            return
+        }
+        if (cap.name == "capslock") capsLock = !capsLock
+        key(cap.name)
+        typed?.let { preview = pcPreview(preview, it) }
     }
 
     private fun stripKey(name: String) {
@@ -272,10 +283,6 @@ class PcScreenActivity : ComponentActivity() {
         modifierStates = modifiers.states
     }
 
-    private fun cancelStart() {
-        val signal = biometric
-        if (signal == null) finish() else signal.cancel()
-    }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) touches++
@@ -283,10 +290,8 @@ class PcScreenActivity : ComponentActivity() {
     }
 
     private fun keyboard(up: Boolean) {
-        if (up) {
-            menu = false
-            viewer?.showKeyboard()
-        } else if (imeVisible) viewer?.hideKeyboard()
+        if (up) openKeyboard()
+        else if (typing) closeKeyboard()
         else menu = true
     }
 
@@ -345,16 +350,24 @@ class PcScreenActivity : ComponentActivity() {
         val settings by screen.settingValues.collectAsState()
         val soundOn by screen.sound.state.collectAsState()
         val selectedMode = if (trackpad) PcInputMode.Trackpad else PcInputMode.Touch
+        val fullKeyboard by screen.fullKeyboard.state.collectAsState()
+        val typingPreview by screen.typingPreview.state.collectAsState()
+        val typingCompose by screen.typingCompose.state.collectAsState()
+        val typingChoice = pcTyping(typingPreview, typingCompose)
         val density = LocalDensity.current
         val imeBottom = WindowInsets.ime.getBottom(density)
-        val keyboardVisible = imeBottom > 0
-        val stripHeight = with(density) { 45.dp.roundToPx() }
+        val imeShown = imeBottom > 0
+        val keyboardVisible = imeShown || fullKeyboardOpen || composing
+        var panelHeight by remember { mutableIntStateOf(0) }
         var hint by remember { mutableStateOf<PcInputMode?>(null) }
         val layout = remember(state.displays) { pcLayout(state.displays) }
-        SideEffect { imeVisible = keyboardVisible }
+        SideEffect { typing = keyboardVisible }
+        LaunchedEffect(imeShown) {
+            if (!imeShown) composing = false
+        }
         BackHandler {
             when (pcBackAction(keyboardVisible, menu, state.requested)) {
-                PcBackAction.HideKeyboard -> viewer?.hideKeyboard()
+                PcBackAction.HideKeyboard -> closeKeyboard()
                 PcBackAction.CloseDrawer -> menu = false
                 PcBackAction.OpenDrawer -> menu = true
                 PcBackAction.Finish -> finish()
@@ -386,28 +399,39 @@ class PcScreenActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxSize(),
                 update = {
                     it.display(state.video, layout, state.showing, selectedMode, state.cursor)
-                    it.keyboardInset(if (state.showing && keyboardVisible) imeBottom + stripHeight else 0)
+                    it.keyboardInset(if (state.showing && keyboardVisible) imeBottom + panelHeight else 0)
                 },
             )
             if (!state.showing && state.video == null) {
                 pcPreSessionCard(
-                    screen.pcName ?: "your PC", authorizing, state.requested, state.reconnecting,
+                    screen.pcName ?: "your PC", state.requested, state.reconnecting,
                     state.advertisement?.enabled, state.monitors.isNotEmpty(), localStatus ?: state.line,
                 )?.let { card ->
-                    PcPreSessionPanel(card, if (state.together) emptyList() else state.monitors, wanted?.singleOrNull(), ::cancelStart, { finish() }) { display ->
-                        authenticate(display?.let(::listOf) ?: wanted)
+                    PcPreSessionPanel(card, if (state.together) emptyList() else state.monitors, wanted?.singleOrNull(), { finish() }, { finish() }) { display ->
+                        start(display?.let(::listOf) ?: wanted)
                     }
                 }
             }
             PcStreamTransition(!state.showing && (state.reconnecting || state.video != null), state.line, state.reconnecting) { finish() }
             PcGestureHint(hint?.takeIf { state.showing && !menu && !keyboardVisible }?.let(::pcHintText)) { hint = null }
             if (state.showing && keyboardVisible) {
-                PcKeyStrip(modifierStates, state.elevated, ::stripKey, { screen.sas(this@PcScreenActivity) }, { viewer?.hideKeyboard() }, Modifier.align(Alignment.BottomCenter).imePadding())
+                Column(Modifier.align(Alignment.BottomCenter).imePadding().onSizeChanged { panelHeight = it.height }) {
+                    if (typingChoice != PcTyping.Live) {
+                        PcTypingBar(typingChoice, preview, draft, composing && !fullKeyboardOpen, { draft = it }, ::sendDraft) {
+                            if (typingChoice == PcTyping.Compose) draft = "" else preview = ""
+                        }
+                    }
+                    if (fullKeyboardOpen) {
+                        PcFullKeyboard(modifierStates, capsLock, state.elevated, ::fullKey, { screen.sas(this@PcScreenActivity) }, { useFullKeyboard(false) }, ::closeKeyboard)
+                    } else {
+                        PcKeyStrip(modifierStates, state.elevated, ::stripKey, { screen.sas(this@PcScreenActivity) }, { useFullKeyboard(true) }, ::closeKeyboard)
+                    }
+                }
             }
             PcDrawerHandle(state.showing && !menu && !keyboardVisible, touches) { menu = true }
             PcSessionDrawer(
                 state.requested && menu,
-                PcDrawerData(state, screen.pcName, state.away, selectedMode, viewer?.framing ?: PcFramingInfo(), screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
+                PcDrawerData(state, screen.pcName, state.away, selectedMode, fullKeyboard, typingChoice, viewer?.framing ?: PcFramingInfo(), screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
                 PcDrawerActions(
                     close = { menu = false },
                     setMode = { option ->
@@ -415,6 +439,8 @@ class PcScreenActivity : ComponentActivity() {
                         screen.mode(this@PcScreenActivity, option)
                     },
                     keyboard = { keyboard(true) },
+                    fullKeyboard = ::useFullKeyboard,
+                    typing = ::useTyping,
                     frame = { zoom ->
                         viewer?.frame(zoom)
                         menu = false

@@ -61,21 +61,16 @@ class PcScreenDrawerModelTest {
         assertEquals("Wi-Fi", pcRouteLabel(false))
     }
 
-    private fun card(authorizing: Boolean = false, requested: Boolean = false, reconnecting: Boolean = false, enabled: Boolean? = true, monitors: Boolean = true, line: String? = null) =
-        pcPreSessionCard("Desk", authorizing, requested, reconnecting, enabled, monitors, line)
+    private fun card(requested: Boolean = false, reconnecting: Boolean = false, enabled: Boolean? = true, monitors: Boolean = true, line: String? = null) =
+        pcPreSessionCard("Desk", requested, reconnecting, enabled, monitors, line)
 
     @Test
     fun preSessionCardNamesTheStateAndOffersRetryOnlyWhenItCanHelp() {
-        assertEquals("Confirm your identity", card(authorizing = true)!!.title)
         assertEquals("Connecting to Desk…", card(requested = true)!!.title)
         assertTrue(card(requested = true)!!.busy)
         assertNull(card(requested = true, reconnecting = true))
         assertEquals("PC screen is off on Desk", card(enabled = false)!!.title)
         assertFalse(card(enabled = false)!!.canRetry)
-        assertEquals("Set a phone screen lock", card(line = PC_SCREEN_NO_LOCK)!!.title)
-        assertFalse(card(line = PC_SCREEN_NO_LOCK)!!.canRetry)
-        assertEquals("Identity check declined", card(line = pcScreenReason("declined"))!!.title)
-        assertTrue(card(line = pcScreenReason("declined"))!!.canRetry)
         assertEquals("Desk is locked", card(line = pcScreenReason("locked"))!!.title)
         assertEquals("PC screen stopped on your PC.", card(line = pcScreenReason("stopped-on-pc"))!!.title)
         assertFalse(card(line = pcScreenReason("timeout"), monitors = false)!!.canRetry)

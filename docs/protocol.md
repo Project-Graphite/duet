@@ -885,9 +885,8 @@ PC ends the view with an end packet whose payload is the reason (`stopped-on-pc`
 closes. End of file or `connection-lost` starts recovery if the stream was accepted and the viewer
 is still in the foreground. The viewer keeps the last picture and attempts a fresh request every
 two seconds, for up to 30 seconds, when the same paired PC has a control session and offers the
-display. An explicit disconnect, unpair or any other end reason ends the session. A new viewing
-session requires phone authentication. Within the same foreground session, recovery and display
-or quality changes use fresh request IDs without another screen lock prompt.
+display. An explicit disconnect, unpair or any other end reason ends the session. Recovery and
+display or quality changes use fresh request IDs.
 
 Trackpad mode draws the cursor on the phone. The phone stores `pcScreen.trackpad` locally, with
 Trackpad as the default and Touch when it is false. This preference is sent as a `cursor` line

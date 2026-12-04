@@ -37,6 +37,12 @@ internal fun pcTextInput(value: String, text: (String) -> Unit, key: (String) ->
     if (chunk.isNotEmpty()) text(chunk.toString())
 }
 
+internal fun pcTextChange(sent: String, now: String, text: (String) -> Unit, key: (String) -> Unit) {
+    val same = sent.commonPrefixWith(now).length
+    repeat(sent.codePointCount(same, sent.length)) { key("backspace") }
+    if (same < now.length) text(now.substring(same))
+}
+
 internal class PcScreenInputConnection(
     view: View,
     private val text: (String) -> Unit,
@@ -44,37 +50,34 @@ internal class PcScreenInputConnection(
     private val physical: (KeyEvent) -> Boolean,
 ) : BaseInputConnection(view, true) {
     private val composing = Editable.Factory.getInstance().newEditable("").also { Selection.setSelection(it, 0) }
+    private var sent = ""
 
     override fun getEditable(): Editable = composing
 
-    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-        val committed = super.commitText(text, newCursorPosition)
-        if (committed) sendEditable()
-        return committed
-    }
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int) = super.setComposingText(text, newCursorPosition).also { send() }
 
-    override fun finishComposingText(): Boolean {
-        val finished = super.finishComposingText()
-        if (finished) sendEditable()
-        return finished
-    }
+    override fun commitText(text: CharSequence, newCursorPosition: Int) = super.commitText(text, newCursorPosition).also { send() }
 
-    private fun sendEditable() {
-        if (composing.isEmpty()) return
-        text(composing.toString())
-        composing.clear()
-        Selection.setSelection(composing, 0)
+    override fun finishComposingText() = super.finishComposingText().also { send() }
+
+    private fun send() {
+        pcTextChange(sent, composing.toString(), text, key)
+        if (BaseInputConnection.getComposingSpanStart(composing) < 0) {
+            composing.clear()
+            Selection.setSelection(composing, 0)
+        }
+        sent = composing.toString()
     }
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-        if (composing.isNotEmpty()) return super.deleteSurroundingText(beforeLength, afterLength)
+        if (composing.isNotEmpty()) return super.deleteSurroundingText(beforeLength, afterLength).also { send() }
         repeat(beforeLength.coerceIn(0, 32)) { key("backspace") }
         repeat(afterLength.coerceIn(0, 32)) { key("delete") }
         return true
     }
 
     override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean =
-        if (composing.isNotEmpty()) super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+        if (composing.isNotEmpty()) super.deleteSurroundingTextInCodePoints(beforeLength, afterLength).also { send() }
         else deleteSurroundingText(beforeLength, afterLength)
 
     override fun performEditorAction(actionCode: Int): Boolean {
@@ -87,8 +90,7 @@ internal class PcScreenInputConnection(
 
     companion object {
         fun configure(info: EditorInfo) {
-            info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
-                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            info.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             info.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_FULLSCREEN
             info.initialSelStart = 0
             info.initialSelEnd = 0
@@ -164,6 +166,62 @@ internal class PcModifiers {
     fun reset() {
         states = emptyMap()
     }
+}
+
+internal enum class PcTyping(val label: String, val hint: String) {
+    Live("Live", "Each key reaches the PC as you type."),
+    Preview("Preview", "Each key reaches the PC as you type, and a line shows what you typed."),
+    Compose("Compose", "Write on the phone, then send it all to the PC."),
+}
+
+internal fun pcTyping(preview: Boolean, compose: Boolean) = when {
+    compose -> PcTyping.Compose
+    preview -> PcTyping.Preview
+    else -> PcTyping.Live
+}
+
+internal class PcKeyCap(val name: String, val label: String, val shifted: String? = null, val width: Float = 1f) {
+    val letter get() = name.length == 1 && name[0] in 'a'..'z'
+}
+
+private fun pcCharacterKeys(plain: String, shifted: String) =
+    plain.indices.map { PcKeyCap(checkNotNull(pcTextKey(plain[it].toString())), plain[it].toString(), shifted[it].toString()) }
+
+internal val PC_KEYBOARD: List<List<PcKeyCap>> = listOf(
+    listOf(PcKeyCap("escape", "Esc")) + (1..12).map { PcKeyCap("f$it", "F$it") } +
+        listOf(PcKeyCap("printscreen", "PrtSc"), PcKeyCap("insert", "Ins"), PcKeyCap("delete", "Del")),
+    pcCharacterKeys("`1234567890-=", "~!@#$%^&*()_+") + listOf(PcKeyCap("backspace", "Backspace", width = 2f), PcKeyCap("home", "Home")),
+    listOf(PcKeyCap("tab", "Tab", width = 1.5f)) + pcCharacterKeys("qwertyuiop[]", "QWERTYUIOP{}") +
+        listOf(PcKeyCap("backslash", "\\", "|", 1.5f), PcKeyCap("pageup", "PgUp")),
+    listOf(PcKeyCap("capslock", "Caps", width = 1.75f)) + pcCharacterKeys("asdfghjkl;'", "ASDFGHJKL:\"") +
+        listOf(PcKeyCap("enter", "Enter", width = 2.25f), PcKeyCap("pagedown", "PgDn")),
+    listOf(PcKeyCap("shift", "Shift", width = 2.25f)) + pcCharacterKeys("zxcvbnm,./", "ZXCVBNM<>?") +
+        listOf(PcKeyCap("shift", "Shift", width = 1.75f), PcKeyCap("up", "↑"), PcKeyCap("end", "End")),
+    listOf(PcKeyCap("ctrl", "Ctrl", width = 1.25f), PcKeyCap("win", "Win", width = 1.25f), PcKeyCap("alt", "Alt", width = 1.25f),
+        PcKeyCap("space", "Space", width = 6.25f), PcKeyCap("alt", "Alt"), PcKeyCap("menu", "Menu"), PcKeyCap("ctrl", "Ctrl"),
+        PcKeyCap("left", "←"), PcKeyCap("down", "↓"), PcKeyCap("right", "→")),
+)
+
+internal fun pcKeyLabel(key: PcKeyCap, shift: Boolean, capsLock: Boolean) = when {
+    key.letter -> if (shift != capsLock) key.shifted else key.label
+    shift && key.shifted != null -> key.shifted
+    else -> key.label
+} ?: key.label
+
+internal fun pcKeyText(key: PcKeyCap, shift: Boolean, capsLock: Boolean) = when {
+    key.name == "space" -> " "
+    key.shifted == null -> null
+    else -> pcKeyLabel(key, shift, capsLock)
+}
+
+internal fun pcDropLast(value: String) = if (value.isEmpty()) value else value.substring(0, value.offsetByCodePoints(value.length, -1))
+
+internal fun pcPreview(shown: String, typed: String) = (shown + typed).let { it.substring(it.length - minOf(it.length, 160)) }
+
+internal fun pcPreviewKey(shown: String, key: String) = when (key) {
+    "backspace" -> pcDropLast(shown)
+    "enter" -> pcPreview(shown, "↵")
+    else -> shown
 }
 
 internal fun pcTextKey(value: String): String? {

@@ -64,10 +64,10 @@ passes on only those requests to Beacon and nothing else of Beacon's interface.
 
 Only when the PC's person has switched on "Allow this phone to view and control this PC" (off by
 default, tied to the current pairing and never writable from the phone) can the paired phone view
-and control the PC's screen, and hear what the PC plays while it does. Before every session the
-phone requires its screen lock or biometric (phones with no screen lock are refused) and hides the
-viewer from screenshots and recent-apps previews, while the PC shows an always-on-top indicator
-with a Stop button. By default the PC uses no privileged service, ends the session and releases
+and control the PC's screen, and hear what the PC plays while it does. The phone does not ask for
+its screen lock before a session; "Lock Duet" in the phone's Settings, off by default, asks for the
+screen lock or biometric whenever Duet is opened again. While the screen is viewed, the PC shows an
+always-on-top indicator with a Stop button. By default the PC uses no privileged service, ends the session and releases
 all held keys and buttons on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop
 (such as an administrator prompt), and accepts only bounded input from the active session within
 the selected monitor and key allowlist.

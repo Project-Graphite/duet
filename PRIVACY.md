@@ -96,15 +96,13 @@ Only what a feature needs, and only while you use it:
 - PC screen: a video of the PC monitors you chose, while you view them on the phone, and the taps,
   clicks, drags, scrolls, keys and typed text the phone sends back. This is off by default and can
   only be switched on at the PC ("Allow this phone to view and control this PC"); the phone cannot
-  switch it on. Before every session the phone asks for its screen lock or fingerprint (a phone
-  without a screen lock cannot use it). While it is viewed, the PC shows an always-visible
+  switch it on. While it is viewed, the PC shows an always-visible
   indicator with a Stop button. Sharing stops when either side stops it, when the PC switch is
   turned off, when the pairing is removed, and when the PC locks, sleeps or shows an administrator
   prompt; it does not work while the PC is locked or shows an administrator prompt. If the
   connection drops, the phone tries to resume for up to 30 seconds while the viewer stays open. The
   picture is sent only to the paired phone over the same encrypted connection (at lower quality
-  when away), is not recorded or stored by Duet, and is hidden from the phone's screenshots and
-  recent-apps previews. In Trackpad mode the PC also sends the shape of its mouse pointer.
+  when away) and is not recorded or stored by Duet. In Trackpad mode the PC also sends the shape of its mouse pointer.
 - PC sound: while a PC screen session is running and Sound is on in the phone's viewer (it is on
   by default), everything the PC plays through its default output is sent to the phone and played
   there. The PC's speakers are not muted. It has no permission of its own: it is allowed exactly
@@ -272,9 +270,9 @@ Duet for Android asks only for what its features use:
 - Storage (Android 9 and older only): to save received files to Downloads/Duet.
 - Display over other apps (optional): so the PC can start the screen, audio or camera without a
   tap on the phone.
-- Biometric authentication: declared so Android can ask for your screen lock or fingerprint before
-  every PC screen session. Android handles the check; Duet never sees fingerprint or other
-  biometric data.
+- Biometric authentication: declared so Android can ask for your screen lock or fingerprint when
+  you open Duet, if "Lock Duet" is on in Settings (it is off by default). Android handles the
+  check; Duet never sees fingerprint or other biometric data.
 - Foreground services for the connection, the camera and screen sharing, starting after the phone
   restarts, keeping Wi-Fi and the phone awake while Duet works, network state and Wi-Fi multicast:
   granted at install, used to keep the connection alive.

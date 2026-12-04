@@ -1,7 +1,9 @@
 package com.projectgraphite.duet.ui
 
+import android.app.KeyguardManager
 import android.content.Intent
 import android.provider.Settings
+import com.projectgraphite.duet.DuetApp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.projectgraphite.duet.core.NEEDS_LOCAL
@@ -56,6 +58,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     val values by link.settings.values.collectAsState()
     val pcs by link.trust.pcs.collectAsState()
     val stayAvailable by link.preferences.stayAvailable.state.collectAsState()
+    val appLock by link.preferences.appLock.state.collectAsState()
     val appearance by link.preferences.appearance.state.collectAsState()
     val homes by link.homes.collectAsState(emptyList())
     val context = LocalContext.current
@@ -71,6 +74,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
         val allowed = needs.all - missing.toSet()
         val resolver = context.contentResolver
         var usbDebugging by remember(resumeCount) { mutableStateOf(Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0) }
+        val secure = remember(resumeCount) { context.getSystemService(KeyguardManager::class.java).isDeviceSecure }
         val extras = homes.flatMap(FeatureHome::extras)
         TwoColumns(listOfNotNull<@Composable () -> Unit>(
         {
@@ -112,6 +116,13 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
         },
         {
         Section("Security and permissions", rows = buildList<@Composable () -> Unit> {
+            add {
+                ToggleRow(
+                    "Lock Duet",
+                    if (secure) "Asks for your fingerprint or screen lock each time you open Duet." else "Set a screen lock on this phone to use this.",
+                    appLock && secure, secure,
+                ) { (context.applicationContext as DuetApp).lock.set(it) }
+            }
             link.settings.declared(BANKING_SAFE)?.let { setting ->
                 add {
                     SettingRow(setting, values[BANKING_SAFE], true, "Keeps Duet's accessibility service off unless your PC is controlling this phone. For apps like InstaPay.") {

@@ -87,6 +87,8 @@ internal class PcDrawerActions(
     val close: () -> Unit,
     val setMode: (PcInputMode) -> Unit,
     val keyboard: () -> Unit,
+    val fullKeyboard: (Boolean) -> Unit,
+    val typing: (PcTyping) -> Unit,
     val frame: (Float) -> Unit,
     val display: (String) -> Unit,
     val showDisplay: (String, Boolean) -> Unit,
@@ -102,6 +104,8 @@ internal class PcDrawerData(
     val pcName: String?,
     val away: Boolean,
     val mode: PcInputMode,
+    val fullKeyboard: Boolean,
+    val typing: PcTyping,
     val framing: PcFramingInfo,
     val qualityChoices: List<Choice>,
     val quality: JsonPrimitive?,
@@ -135,6 +139,7 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
     val rows = pcDrawerRows(data.state.monitors.size, data.state.elevated, data.state.away, data.mode)
     var displayOpen by remember { mutableStateOf(false) }
     var qualityOpen by remember { mutableStateOf(false) }
+    var typingOpen by remember { mutableStateOf(false) }
     var gesturesOpen by remember { mutableStateOf(false) }
     val shown = data.state.displays.map { it.id }
     Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs)) {
@@ -148,13 +153,16 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
             }
             Divider()
             Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text("Input mode", style = TypeScale.label, color = colors.textMuted)
-                Segments(listOf(DuetIcons.cursor to "Trackpad", DuetIcons.touch to "Touch"), PcInputMode.entries.indexOf(data.mode)) { actions.setMode(PcInputMode.entries[it]) }
-                Text(pcModeHint(data.mode), style = TypeScale.caption, color = colors.textMuted)
-            }
-            DrawerRow(DuetIcons.keyboard, "Keyboard", if (rows.keyboardShortcut) "3-finger ↑" else null, enabled = data.state.showing, onClick = actions.keyboard)
-            pcFitRow(data.framing)?.let { row ->
-                DrawerRow(DuetIcons.fit, row.title, row.value, enabled = data.state.video != null) { actions.frame(row.target) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Box(Modifier.weight(1f).semantics { contentDescription = "Input mode" }) {
+                        Segments(listOf(DuetIcons.cursor to "Trackpad", DuetIcons.touch to "Touch"), PcInputMode.entries.indexOf(data.mode), iconsOnly = true) { actions.setMode(PcInputMode.entries[it]) }
+                    }
+                    IconAction(DuetIcons.keyboard, "Keyboard", enabled = data.state.showing, onClick = actions.keyboard)
+                    pcFitRow(data.framing)?.let { row ->
+                        IconAction(if (row.target == 1f) DuetIcons.fit else DuetIcons.resize, row.title, enabled = data.state.video != null) { actions.frame(row.target) }
+                    }
+                }
+                Text(pcModeHint(data.mode) + if (rows.keyboardShortcut) " · 3-finger ↑ keyboard" else "", style = TypeScale.caption, color = colors.textMuted)
             }
             Divider()
             if (rows.display) {
@@ -199,6 +207,14 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
                         actions.quality(data.qualityChoices[it].value)
                     }
                     if (rows.awayLine) Text(AWAY_CAPPED_NOTE, style = TypeScale.caption, color = colors.textMuted)
+                }
+            }
+            DrawerRow(DuetIcons.edit, "Typing", pcTypingValue(data.fullKeyboard, data.typing), chevron = if (typingOpen) 180f else 0f) { typingOpen = !typingOpen }
+            Reveal(typingOpen) {
+                Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Segments(listOf(DuetIcons.phone to "Phone", DuetIcons.keyboard to "Full"), if (data.fullKeyboard) 1 else 0) { actions.fullKeyboard(it == 1) }
+                    Segments(PcTyping.entries.map { null to it.label }, data.typing.ordinal) { actions.typing(PcTyping.entries[it]) }
+                    Text(data.typing.hint, style = TypeScale.caption, color = colors.textMuted)
                 }
             }
             Divider()
@@ -291,7 +307,7 @@ private fun DisplayRow(monitor: PcMonitor, shown: Boolean, canHide: Boolean, ena
 }
 
 @Composable
-private fun Segments(options: List<Pair<ImageVector?, String>>, selected: Int, enabled: Boolean = true, onPick: (Int) -> Unit) {
+private fun Segments(options: List<Pair<ImageVector?, String>>, selected: Int, enabled: Boolean = true, iconsOnly: Boolean = false, onPick: (Int) -> Unit) {
     val colors = Duet.colors
     val thumb = RoundedCornerShape(6.dp)
     Row(
@@ -308,10 +324,15 @@ private fun Segments(options: List<Pair<ImageVector?, String>>, selected: Int, e
                     .clip(thumb)
                     .then(if (chosen) Modifier.background(colors.background, thumb).border(1.dp, colors.outlineStrong, thumb) else Modifier)
                     .selectable(chosen, enabled = enabled, role = Role.RadioButton) { if (!chosen) onPick(index) }
+                    .then(if (iconsOnly) Modifier.semantics { contentDescription = label } else Modifier)
                     .padding(horizontal = Space.xs),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (iconsOnly && icon != null) {
+                    DuetIcon(icon, tint = ink, size = Size.iconSmall)
+                    return@Row
+                }
                 icon?.takeIf { LocalDensity.current.fontScale <= 1.3f }?.let {
                     DuetIcon(it, tint = ink, size = 16.dp)
                     Spacer(Modifier.width(Space.xs))

@@ -57,7 +57,7 @@ internal class PcScreenSurface(
         PcFramingInfo(viewport.zoom / fit, pcFillZoom(width.toFloat(), height.toFloat(), viewport.fitPictureWidth * focus.width * fit, viewport.fitPictureHeight * focus.height * fit))
     }
     private val overlay = object : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val arrow = Path().apply {
             moveTo(0f, 0f)
             lineTo(0f, 17 * density)
@@ -82,11 +82,8 @@ internal class PcScreenSurface(
             canvas.translate(x, y)
             val bitmap = cursor
             val hotspot = shape
-            val desktop = layout
-            if (bitmap != null && hotspot != null && desktop != null) {
-                val scale = maxOf(viewport.pictureWidth / desktop.width, 20 * density / hotspot.height)
-                canvas.scale(scale, scale)
-                canvas.drawBitmap(bitmap, -hotspot.hotX.toFloat(), -hotspot.hotY.toFloat(), paint)
+            if (bitmap != null && hotspot != null) {
+                canvas.drawBitmap(bitmap, -hotspot.hotX.toFloat(), -hotspot.hotY.toFloat(), null)
             } else {
                 paint.style = Paint.Style.FILL
                 paint.color = Color.WHITE

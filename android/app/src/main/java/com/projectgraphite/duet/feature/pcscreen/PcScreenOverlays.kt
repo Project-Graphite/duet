@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -86,7 +87,6 @@ internal fun PcPreSessionPanel(card: PcPreSessionCard, monitors: List<PcMonitor>
             Box(Modifier.size(44.dp).background(colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
                 DuetIcon(
                     when (card.icon) {
-                        PcCardIcon.Shield -> DuetIcons.shield
                         PcCardIcon.Monitor -> DuetIcons.monitor
                         PcCardIcon.Lock -> DuetIcons.lock
                     },
@@ -125,7 +125,6 @@ internal fun PcPreSessionPanel(card: PcPreSessionCard, monitors: List<PcMonitor>
             }
             when {
                 card.busy -> DuetButton("Cancel", ButtonStyle.Secondary, true, onClick = onCancel)
-                card.icon == PcCardIcon.Shield -> DuetButton("Cancel", ButtonStyle.Quiet, true, onClick = onCancel)
                 else -> Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     DuetButton("Close", ButtonStyle.Secondary, true, onClick = onClose)
                     if (card.canRetry) DuetButton(card.retryLabel, ButtonStyle.Primary, true) { onRetry(display?.id) }
@@ -205,12 +204,12 @@ internal fun PcKeyStrip(
     elevated: Boolean,
     onKey: (String) -> Unit,
     onSas: () -> Unit,
+    onSwap: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val colors = Duet.colors
     val scroll = rememberScrollState()
-    Column(modifier.background(colors.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+    Column(Modifier.background(colors.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineStrong))
         Row(Modifier.fillMaxWidth().height(44.dp)) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -229,12 +228,18 @@ internal fun PcKeyStrip(
                 if (scroll.canScrollForward) Fade(Modifier.align(Alignment.CenterEnd), colors.surface, true)
             }
             Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = Space.s).background(colors.outline))
-            Box(
-                Modifier.size(44.dp).clickable(role = Role.Button, onClick = onDismiss).semantics { contentDescription = "Hide keyboard" },
-                contentAlignment = Alignment.Center,
-            ) { DuetIcon(DuetIcons.chevron, tint = colors.textMuted) }
+            PcBarButton(DuetIcons.keyboard, "Full keyboard", onSwap)
+            PcBarButton(DuetIcons.chevron, "Hide keyboard", onDismiss)
         }
     }
+}
+
+@Composable
+internal fun PcBarButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { DuetIcon(icon, tint = Duet.colors.textMuted) }
 }
 
 @Composable
@@ -274,4 +279,4 @@ private fun Keycap(label: String, state: PcModifierState?, modifierKey: Boolean,
     }
 }
 
-private val ARROW_KEYS = mapOf("←" to (-90f to "Left arrow"), "↑" to (0f to "Up arrow"), "↓" to (180f to "Down arrow"), "→" to (90f to "Right arrow"))
+internal val ARROW_KEYS =mapOf("←" to (-90f to "Left arrow"), "↑" to (0f to "Up arrow"), "↓" to (180f to "Down arrow"), "→" to (90f to "Right arrow"))

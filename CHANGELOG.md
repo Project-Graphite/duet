@@ -3,6 +3,30 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.12.0 - 2026-12-04
+
+### Added
+
+- **PC screen** has a full PC keyboard with function keys, arrows, Home, End, Page Up and Page
+  Down. Switch between it and the phone keyboard from either one.
+- **Typing** in the PC screen menu: **Live** sends keys as you type, **Preview** also shows what
+  you typed, and **Compose** lets you write on the phone and send it all at once.
+- **Lock Duet** under Settings asks for your fingerprint or screen lock when you open Duet. It is
+  off by default.
+
+### Changed
+
+- **PC screen** no longer asks for your fingerprint or screen lock, and shows in screenshots and
+  recent apps.
+- The PC screen menu shows Trackpad, Touch, Keyboard and Fit as icons.
+
+### Fixed
+
+- The PC cursor no longer turns faint after a press and hold, and no longer grows when you zoom.
+- Gboard voice typing works in PC screen again, and corrected words are fixed on the PC.
+- Two-finger scrolling works when a finger lands near the screen edge, and no longer turns into a
+  zoom.
+
 ## 2.11.0 - 2026-12-03
 
 ### Added

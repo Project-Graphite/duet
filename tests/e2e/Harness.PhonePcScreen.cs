@@ -7,23 +7,12 @@ namespace Duet.E2E
 {
     sealed partial class Harness
     {
-        const string NoScreenLock = "Set a phone screen lock";
-        const string Pin = "1234";
-
         async Task<string> PhoneLog() => await phone.ShellAsync("logcat -d -s Duet");
 
         async Task OpenPcScreenViewer()
         {
             await phone.LaunchAsync();
             await phone.TapAsync("PC screen");
-        }
-
-        async Task EnterPin()
-        {
-            await phone.WaitForAsync("the device credential prompt", n => n.Text == "Unlock PC screen" || n.Text == "Confirm your identity", 15);
-            await Task.Delay(1500);
-            await phone.ShellAsync("input text " + Pin);
-            await phone.ShellAsync("input keyevent KEYCODE_ENTER");
         }
 
         async Task OpenSessionMenu()
@@ -104,6 +93,13 @@ namespace Duet.E2E
             var events = pcScreenHost.Sink.Events;
             await phone.TapAsync("Esc");
             await Until("Esc to reach the PC", () => pcScreenHost.Sink.Events > events && pcScreenHost.Sink.LastKey == 0x1B, 10);
+            await phone.TapAsync("Full keyboard");
+            await phone.WaitForAsync("the full keyboard", n => n.Text == "Backspace", 10);
+            events = pcScreenHost.Sink.Events;
+            await phone.TapAsync("q");
+            await Until("Q from the full keyboard to reach the PC", () => pcScreenHost.Sink.Events > events && pcScreenHost.Sink.LastKey == 0x51, 10);
+            await phone.TapAsync("Phone keyboard");
+            await phone.WaitForAsync("the key strip again", n => n.Text == "Full keyboard", 10);
             await phone.TapAsync("Hide keyboard");
             await phone.WaitUntilGoneAsync("the key strip", n => n.Text == "Esc", 10);
 
@@ -137,7 +133,6 @@ namespace Duet.E2E
         {
             await phone.ShellAsync("logcat -c");
             await OpenPcScreenViewer();
-            await EnterPin();
             await Until("the PC to stream its screen to the phone", () => screen.State == StreamState.On && pcScreenHost.IndicatorVisible, 30);
             var log = await WaitForPhoneLog("the decoder configured and the first decoded frame", l => l.Contains("Video decoder configured: ") && l.Contains("PC screen: first frame decoded"), 20);
             Console.WriteLine("  phone log: " + string.Join(" | ", log.Split('\n').Where(l => l.Contains("Video decoder configured") || l.Contains("first frame decoded")).Select(l => l.Substring(l.IndexOf("Duet")).Trim())));
@@ -182,7 +177,6 @@ namespace Duet.E2E
             var screen = Of<PcScreenFeature>();
             pcScreenHost.Synthetic = true;
             pcScreenHost.PhoneName = link.Phone.Name;
-            var locked = false;
             try
             {
                 pcScreenHost.Layout = TwoDisplays;
@@ -190,13 +184,6 @@ namespace Duet.E2E
                 await Until("the PC to allow PC screen", () => screen.Enabled, 5);
                 await Task.Delay(3000);
 
-                await OpenPcScreenViewer();
-                await phone.WaitForAsync("the screen lock refusal", n => n.Text == NoScreenLock, 15);
-                Expect(screen.State == StreamState.Idle && !pcScreenHost.IndicatorVisible, "no session on the PC for a phone without a screen lock");
-                await phone.TapAsync("Close");
-
-                Expect((await phone.ShellAsync("locksettings set-pin " + Pin)).Contains("Pin set"), "the emulator to take a PIN");
-                locked = true;
                 await ViewPcScreen(screen, true);
                 var local = pcScreenHost.LastStart;
                 Console.WriteLine("  PC capture over Wi-Fi: " + string.Join("x", local.Take(2)) + " at " + local[2] + " fps, " + local[3] + " bit/s");
@@ -233,7 +220,6 @@ namespace Duet.E2E
                 pcScreenHost.Layout = null;
                 pcScreenHost.PhoneName = "Fake phone";
                 pcScreenHost.Encoded = null;
-                if (locked) await phone.ShellAsync("locksettings clear --old " + Pin);
             }
             await Until("the PC to reconnect over Wi-Fi", () => link.State == LinkState.Connected, 60);
         }

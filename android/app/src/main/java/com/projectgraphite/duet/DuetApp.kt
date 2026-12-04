@@ -2,6 +2,7 @@ package com.projectgraphite.duet
 
 import android.app.Application
 import android.content.Context
+import com.projectgraphite.duet.core.AppLock
 import com.projectgraphite.duet.core.FeatureChoice
 import com.projectgraphite.duet.core.Composition
 import com.projectgraphite.duet.core.DuetNotifications
@@ -85,8 +86,11 @@ class DuetApp : Application() {
         }
     }
 
+    val lock = AppLock { link.preferences.appLock }
+
     override fun onCreate() {
         super.onCreate()
+        registerActivityLifecycleCallbacks(lock)
         DuetNotifications.createChannels(this)
         WirelessSettingsOwner.of(this).restoreIfNeeded()
     }

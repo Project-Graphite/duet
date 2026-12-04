@@ -201,7 +201,7 @@ internal class PcScreenGestures(
 
     fun down(x: Float, y: Float) {
         cancel()
-        startedAtEdge = x < edge || y < edge || x >= view.width - edge || y >= view.height - edge
+        startedAtEdge = atEdge(x, y)
         fingers = 1
         touchStartedInPicture = view.contains(x, y)
         start(x, y, 0)
@@ -218,6 +218,7 @@ internal class PcScreenGestures(
         }
         held = false
         moved = cancelledDrag
+        startedAtEdge = atEdge(x, y)
         spanStart = span
         spanLast = span
         pair = PairGesture.Pending
@@ -226,6 +227,8 @@ internal class PcScreenGestures(
         start(x, y, time)
         output.redraw()
     }
+
+    private fun atEdge(x: Float, y: Float) = x < edge || y < edge || x >= view.width - edge || y >= view.height - edge
 
     private fun start(x: Float, y: Float, time: Long) {
         downX = x
@@ -305,8 +308,11 @@ internal class PcScreenGestures(
         if (pair == PairGesture.Pending) {
             val spread = abs(span - spanStart)
             val travel = hypot(x - downX, y - downY)
-            if (maxOf(spread, travel) <= slop) return
-            pair = if (spread >= travel) PairGesture.Zoom else PairGesture.Scroll
+            pair = when {
+                spread > 2 * slop && spread > travel -> PairGesture.Zoom
+                travel > slop && travel >= spread -> PairGesture.Scroll
+                else -> return
+            }
             moved = true
             if (pair == PairGesture.Scroll) {
                 coasting = Coast.Scroll

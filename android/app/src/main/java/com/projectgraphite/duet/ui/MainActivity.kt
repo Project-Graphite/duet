@@ -17,10 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import com.projectgraphite.duet.core.Appearance
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.LinkService
+import com.projectgraphite.duet.core.Locked
 import com.projectgraphite.duet.link
 import com.projectgraphite.duet.ui.design.DuetTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), Locked {
     private val resumeCount = mutableIntStateOf(0)
     private val requested = mutableStateOf<String?>(null)
     private val reducedMotion = mutableStateOf(false)

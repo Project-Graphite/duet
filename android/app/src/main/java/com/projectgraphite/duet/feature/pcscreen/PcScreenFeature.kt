@@ -92,6 +92,9 @@ internal class PcScreenFeature(
     val sound = host.preferences.flag("pcScreen.sound", true)
     val trackpadHint = host.preferences.flag("pcScreen.hint.trackpad", false)
     val touchHint = host.preferences.flag("pcScreen.hint.touch", false)
+    val fullKeyboard = host.preferences.flag("pcScreen.keyboard.full", false)
+    val typingPreview = host.preferences.flag("pcScreen.typing.preview", false)
+    val typingCompose = host.preferences.flag("pcScreen.typing.compose", false)
     val pcName get() = host.connectedPc.value?.name
     private val hiddenDisplays = host.context.getSharedPreferences("pcScreen", Context.MODE_PRIVATE)
     private var scope: CoroutineScope? = null

@@ -24,6 +24,8 @@ class AppPreferences(context: Context) {
 
     val disconnected = flag("disconnected", false)
 
+    val appLock = flag("appLock", false)
+
     val appearance = AppearancePreference(prefs)
 
     var features: FeatureSelection

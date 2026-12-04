@@ -276,6 +276,21 @@ class PcScreenGesturesTest {
     }
 
     @Test
+    fun aTwoFingerScrollWorksWhenTheFirstFingerLandedAtTheEdgeAndASmallSpreadDoesNotZoom() {
+        gesture.down(4f, 50f)
+        gesture.addFinger(2, 30f, 50f, 50f, 10)
+        gesture.move(30f, 42f, 50f, 26)
+        assertEquals(1, scrolls.size)
+        gesture.lift(30f, 42f, 200)
+        gesture.down(40f, 50f)
+        gesture.addFinger(2, 40f, 50f, 20f, 210)
+        gesture.move(40f, 50f, 28f, 226)
+        gesture.move(40f, 59f, 28f, 242)
+        assertEquals(1f, viewport.zoom, 0f)
+        assertEquals(2, scrolls.size)
+    }
+
+    @Test
     fun fingersLandingWithDriftStillTap() {
         gesture.down(50f, 50f)
         gesture.move(60f, 50f, 0f, 16)
