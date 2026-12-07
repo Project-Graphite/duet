@@ -169,6 +169,34 @@ namespace Duet.E2E
             }
         }
 
+        static async Task SendAac(FakeSession phoneSide, int chunks)
+        {
+            Expect(NativeMedia.DuetAacEncoderOpen(48000, 2, 128000, out var encoder) >= 0, "the native AAC encoder to open for the fake phone");
+            var encoded = new List<RecordedPacket>();
+            NativeMedia.AudioPacketCallback collect = (flags, pts, data, size) =>
+            {
+                var payload = new byte[size];
+                Marshal.Copy(data, payload, 0, size);
+                encoded.Add(new RecordedPacket { Flags = (PacketFlags)flags, Pts = pts, Payload = payload });
+                return 0;
+            };
+            try
+            {
+                for (var chunk = 0; chunk < chunks; chunk++)
+                {
+                    encoded.Clear();
+                    Expect(NativeMedia.DuetAacEncoderEncode(encoder, new byte[1920], 1920, chunk * 10000L, collect) >= 0, "the fake phone to encode chunk " + chunk);
+                    foreach (var packet in encoded) phoneSide.WriteBytes(StreamRecorder.Encode(packet.Flags, packet.Pts, packet.Payload));
+                    await Task.Delay(10);
+                }
+                GC.KeepAlive(collect);
+            }
+            finally
+            {
+                NativeMedia.DuetAacEncoderClose(encoder);
+            }
+        }
+
         async Task FakeScreen()
         {
             var screen = Of<ScreenFeature>();
@@ -351,7 +379,9 @@ namespace Duet.E2E
             await RenderStates("audio-idle", "Audio");
             var mark = toasts.Count;
             audio.Start();
-            var (phoneSide, _) = await AcceptFirstLine("audio");
+            var (phoneSide, first) = await AcceptFirstLine("audio");
+            Expect(first.TryGetValue("codecs", out var codecs) && codecs is object[] offered && offered.SequenceEqual(new object[] { "aac", "pcm" }),
+                "the PC to offer AAC before PCM for phone audio, got " + Json.Write(first));
             await PcState("audioState", "connecting");
             phoneSide.Write(Json.Message("streamPending", "reason", "tap"));
             await Until("the audio to wait on a tap", () => audio.Waiting == "tap", 5);
@@ -399,6 +429,19 @@ namespace Duet.E2E
             await SendSilence(phoneSide, 20);
             phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.End, 0, Encoding.UTF8.GetBytes("capture-lost")));
             Expect((await Toasted("Phone audio stopped", mark, 5)).Item2 == "The phone stopped sharing its audio.", "the capture-lost explanation");
+            await PcState("audioState", "idle");
+            phoneSide.Dispose();
+
+            mark = toasts.Count;
+            fakeSession.Write(Json.Message("audioRequest", "on", true));
+            (phoneSide, _) = await AcceptFirstLine("audio");
+            phoneSide.WriteBytes(Line(Json.Message("streamReady", "codec", "aac", "sampleRate", 48000, "channels", 2)));
+            await PcState("audioState", "on");
+            await SendAac(phoneSide, 50);
+            await Until("decoded AAC to reach the muted audio player", () => audio.Latency?.Count >= 10, 5);
+            Expect(audio.State == StreamState.On, "AAC from the phone to keep the audio playing");
+            phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.End, 0, Encoding.UTF8.GetBytes("silent")));
+            Expect((await Toasted("Phone audio stopped", mark, 5)).Item2 == "Nothing played on the phone for 5 minutes.", "the silent explanation");
             await PcState("audioState", "idle");
             phoneSide.Dispose();
 

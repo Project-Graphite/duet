@@ -13,13 +13,13 @@ namespace Duet
             this.synthetic = synthetic;
         }
 
-        public IDisposable Start(bool aac, int bitrate, Action<PacketFlags, long, byte[]> packet, Action<string> ended)
+        public IDisposable Start(int bitrate, Action<PacketFlags, long, byte[]> packet, Action<string> ended)
         {
             if (!synthetic && NativeMedia.Headless)
                 throw new InvalidOperationException("Real WASAPI capture must not run in headless mode");
             if (!NativeMedia.Usable) return null;
             var capture = new Capture(packet, ended);
-            var flags = (aac ? NativeMedia.AudioCaptureAac : 0u) | (synthetic ? NativeMedia.AudioCaptureSynthetic : NativeMedia.AudioCaptureMuteLocal);
+            var flags = synthetic ? NativeMedia.AudioCaptureSynthetic : NativeMedia.AudioCaptureMuteLocal;
             var result = NativeMedia.DuetAudioCaptureStart(flags, bitrate, capture.Packet, capture.Ended, out capture.Handle);
             if (result >= 0) return capture;
             Log.Write("PC audio capture: 0x" + result.ToString("X8"));

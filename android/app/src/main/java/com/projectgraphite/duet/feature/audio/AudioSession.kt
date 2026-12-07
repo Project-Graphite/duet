@@ -11,10 +11,11 @@ import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.link.summary
+import com.projectgraphite.duet.core.media.AacEncoder
 import java.io.IOException
 
 @RequiresApi(Build.VERSION_CODES.Q)
-class AudioSession(private val stream: Stream, private val projection: MediaProjection) {
+class AudioSession(private val stream: Stream, private val projection: MediaProjection, private val aac: Boolean) {
     private var record: AudioRecord? = null
     @Volatile private var running = true
 
@@ -36,9 +37,18 @@ class AudioSession(private val stream: Stream, private val projection: MediaProj
             return stream.reject("unavailable")
         }
         synchronized(this) { record = capture }
+        val encoder = try {
+            if (aac) AacEncoder(SAMPLE_RATE, CHANNELS, AAC_BITRATE) else null
+        } catch (failed: RuntimeException) {
+            synchronized(this) {
+                record = null
+                capture.release()
+            }
+            return stream.reject("unavailable")
+        }
         try {
             if (!running) return
-            stream.ready(AudioReady("pcm", SAMPLE_RATE, CHANNELS))
+            stream.ready(AudioReady(if (encoder != null) "aac" else "pcm", SAMPLE_RATE, CHANNELS))
             try {
                 capture.startRecording()
             } catch (stopped: IllegalStateException) {
@@ -46,6 +56,7 @@ class AudioSession(private val stream: Stream, private val projection: MediaProj
             }
             val start = SystemClock.elapsedRealtimeNanos() / 1000
             var frames = 0L
+            var silentFrames = 0L
             while (running) {
                 val packet = ByteArray(PACKET_BYTES)
                 var filled = 0
@@ -57,12 +68,16 @@ class AudioSession(private val stream: Stream, private val projection: MediaProj
                     }
                     filled += read
                 }
-                stream.packet(0, start + frames * 1_000_000 / SAMPLE_RATE, packet)
+                silentFrames = if (packet.all { it == 0.toByte() }) silentFrames + PACKET_BYTES / FRAME_BYTES else 0
+                if (silentFrames >= SILENT_LIMIT_FRAMES) return stream.end("silent", "nothing played for 5 minutes")
+                val pts = start + frames * 1_000_000 / SAMPLE_RATE
+                if (encoder != null) encoder.encode(packet, pts, stream::packet) else stream.packet(0, pts, packet)
                 frames += PACKET_BYTES / FRAME_BYTES
             }
         } catch (gone: IOException) {
             stream.close("write error ${gone.summary()}")
         } finally {
+            encoder?.close()
             synchronized(this) {
                 record = null
                 capture.release()
@@ -81,5 +96,7 @@ class AudioSession(private val stream: Stream, private val projection: MediaProj
         const val CHANNELS = 2
         const val FRAME_BYTES = 4
         const val PACKET_BYTES = SAMPLE_RATE / 100 * FRAME_BYTES
+        const val AAC_BITRATE = 128_000
+        const val SILENT_LIMIT_FRAMES = SAMPLE_RATE * 300L
     }
 }

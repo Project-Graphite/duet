@@ -10,9 +10,9 @@ namespace Duet
 {
     partial class Settings
     {
-        public string PcScreenFps = "auto";
+        public string PcScreenFps = "30";
         public string PcScreenSize = "1920";
-        public string PcScreenQuality = "balanced";
+        public string PcScreenQuality = "saver";
     }
 
     sealed class PcScreenMonitor
@@ -76,9 +76,9 @@ namespace Duet
                 value => Save(() => link.Settings.PcScreenSize = value.ToString()));
             Quality = link.Share("pcScreen.quality", value => value is string quality && StreamQuality.Scale.ContainsKey(quality),
                 () => link.Settings.PcScreenQuality, value => Save(() => link.Settings.PcScreenQuality = (string)value));
-            if (!Fps.Valid) link.Settings.PcScreenFps = "auto";
+            if (!Fps.Valid) link.Settings.PcScreenFps = "30";
             if (!Size.Valid) link.Settings.PcScreenSize = "1920";
-            if (!Quality.Valid) link.Settings.PcScreenQuality = "balanced";
+            if (!Quality.Valid) link.Settings.PcScreenQuality = "saver";
 
             link.On("pcScreenRequest", Request);
             link.Connected += () =>

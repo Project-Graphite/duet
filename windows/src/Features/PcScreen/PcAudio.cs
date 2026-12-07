@@ -5,11 +5,12 @@ namespace Duet
 {
     interface IPcAudioHost
     {
-        IDisposable Start(bool aac, int bitrate, Action<PacketFlags, long, byte[]> packet, Action<string> ended);
+        IDisposable Start(int bitrate, Action<PacketFlags, long, byte[]> packet, Action<string> ended);
     }
 
     sealed class PcAudioController
     {
+        public const int WiFiBitrate = 128000;
         public const int AwayBitrate = 96000;
 
         readonly PhoneLink link;
@@ -87,26 +88,26 @@ namespace Duet
                 return;
             }
 
-            var aac = link.OverAway;
+            var bitrate = link.OverAway ? AwayBitrate : WiFiBitrate;
             var parameters = new Dictionary<string, object>
             {
                 ["request"] = request,
-                ["codec"] = aac ? "aac" : "pcm",
+                ["codec"] = "aac",
                 ["sampleRate"] = 48000,
-                ["channels"] = 2
+                ["channels"] = 2,
+                ["bitrate"] = bitrate
             };
-            if (aac) parameters["bitrate"] = AwayBitrate;
 
             var session = new AudioSession(request);
             current = session;
             State = StreamState.Connecting;
             Publish(request);
             link.OpenOutgoingAudio(session.Stream, parameters,
-                () => link.OnUi(() => Ready(session, aac)),
+                () => link.OnUi(() => Ready(session, bitrate)),
                 reason => link.OnUi(() => Stop(session, reason)));
         }
 
-        void Ready(AudioSession session, bool aac)
+        void Ready(AudioSession session, int bitrate)
         {
             if (current != session || session.Stream.IsClosed) return;
             var reason = !enabled() ? "disabled"
@@ -117,7 +118,7 @@ namespace Duet
                 Stop(session, reason);
                 return;
             }
-            var capture = host.Start(aac, aac ? AwayBitrate : 0,
+            var capture = host.Start(bitrate,
                 (flags, pts, payload) => session.Stream.Push(flags, pts, payload),
                 ended => link.OnUi(() => Stop(session, ended)));
             if (capture == null)

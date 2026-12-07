@@ -20,7 +20,7 @@ namespace Duet
 
         static readonly string[] Pending = { "permission", "tap", "consent" };
         static readonly string[] Rejections = { "needs-wifi", "disconnected", "busy", "timeout", "unavailable", "declined", "malformed" };
-        static readonly string[] Endings = { "stopped-on-phone", "camera-lost", "capture-lost" };
+        static readonly string[] Endings = { "stopped-on-phone", "camera-lost", "capture-lost", "silent" };
 
         public static string For(string reason) => Reported.Contains(reason) ? reason : reason == "busy" ? "unavailable" : null;
 

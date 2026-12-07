@@ -60,8 +60,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -154,7 +156,10 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         if (next != volume) host.settings.change(PLAYBACK_VOLUME, JsonPrimitive(next))
     }
 
-    override fun stream(type: String, body: JsonObject): suspend (Stream) -> Unit = { serve(it) }
+    override fun stream(type: String, body: JsonObject): suspend (Stream) -> Unit {
+        val aac = (body["codecs"] as? JsonArray)?.any { (it as? JsonPrimitive)?.contentOrNull == "aac" } == true
+        return { serve(it, aac) }
+    }
 
     override val settings = listOf(
         pick(AUDIO_OVER, "Play audio over", choice("auto", "Automatic"), choice("auto", "Automatic"), choice("bluetooth", "Bluetooth"), choice("wifi", "Wi-Fi capture"), choice(AUDIO_OVER_SCRCPY, "Wi-Fi (scrcpy)")),
@@ -237,7 +242,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         tile.updateTile()
     }
 
-    private suspend fun serve(stream: Stream) {
+    private suspend fun serve(stream: Stream, aac: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return stream.reject("unavailable")
         if (!busy.compareAndSet(false, true)) return stream.reject("busy")
         current = stream
@@ -261,7 +266,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                             restoreVolume(lastChance = true)
                             if (host.settings.isOn(SILENCE_PHONE_AUDIO)) silencePhone()
                             try {
-                                AudioSession(stream, projection!!).also { session = it }.run()
+                                AudioSession(stream, projection!!, aac).also { session = it }.run()
                             } finally {
                                 restoreVolume(lastChance = false)
                             }

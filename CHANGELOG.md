@@ -3,6 +3,19 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.13.0 - 2026-12-07
+
+### Changed
+
+- **Phone audio** and **PC sound** over Wi-Fi are compressed, so an hour of sound uses about
+  60 MB instead of about 700 MB. A phone or PC still on an older Duet keeps working.
+- **PC screen** starts at **Saver** quality and **30** frames a second on a new install, which
+  uses about a quarter of the data of Balanced at 60. Settings you already chose stay as they are.
+
+### Fixed
+
+- **Phone audio** stops after 5 minutes in which nothing played, instead of sending silence until
+  you stop it.
 ## 2.12.0 - 2026-12-04
 
 ### Added

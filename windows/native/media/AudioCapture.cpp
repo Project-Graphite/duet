@@ -150,7 +150,6 @@ bool IsDeviceLost(HRESULT hr) noexcept
 }
 
 struct DuetAudioCapture {
-    bool aac = false;
     bool synthetic = false;
     bool muteLocal = false;
     UINT32 bitrate = 0;
@@ -176,11 +175,9 @@ struct DuetAudioCapture {
                 self->enumerator_.Reset();
             }
         } cleanup{this};
-        if (aac) {
-            RETURN_IF_FAILED(media.Enter());
-            encoder_ = std::make_unique<AacEncoder>();
-            RETURN_IF_FAILED(encoder_->Initialize(OutputRate, OutputChannels, bitrate));
-        }
+        RETURN_IF_FAILED(media.Enter());
+        encoder_ = std::make_unique<AacEncoder>();
+        RETURN_IF_FAILED(encoder_->Initialize(OutputRate, OutputChannels, bitrate));
         return synthetic ? RunSynthetic() : RunLoopback();
     }
 
@@ -188,10 +185,6 @@ private:
     HRESULT EmitPcm(const uint8_t* pcm, uint32_t size, int64_t pts)
     {
         if (stopping) return S_OK;
-        if (!aac) {
-            send(0, pts, pcm, static_cast<int32_t>(size));
-            return S_OK;
-        }
         packets_.clear();
         RETURN_IF_FAILED(encoder_->Encode(pcm, size, pts, packets_));
         for (const auto& packet : packets_) {
@@ -500,18 +493,16 @@ extern "C" DUET_MEDIA_API int32_t DuetAudioCaptureStart(uint32_t flags, int32_t 
 {
     if (capture == nullptr) return E_INVALIDARG;
     *capture = nullptr;
-    if (packet == nullptr || ended == nullptr || (flags & ~uint32_t{DUET_AUDIO_CAPTURE_AAC | DUET_AUDIO_CAPTURE_SYNTHETIC | DUET_AUDIO_CAPTURE_MUTE_LOCAL}) != 0) {
+    if (packet == nullptr || ended == nullptr || (flags & ~uint32_t{DUET_AUDIO_CAPTURE_SYNTHETIC | DUET_AUDIO_CAPTURE_MUTE_LOCAL}) != 0 ||
+        !ValidBitrate(bitrate)) {
         return E_INVALIDARG;
     }
-    const bool aac = (flags & DUET_AUDIO_CAPTURE_AAC) != 0;
-    if (aac && !ValidBitrate(bitrate)) return E_INVALIDARG;
 
     return Guard([&]() -> HRESULT {
         auto started = std::make_unique<DuetAudioCapture>();
-        started->aac = aac;
         started->synthetic = (flags & DUET_AUDIO_CAPTURE_SYNTHETIC) != 0;
         started->muteLocal = (flags & DUET_AUDIO_CAPTURE_MUTE_LOCAL) != 0;
-        started->bitrate = aac ? static_cast<UINT32>(bitrate) : 0;
+        started->bitrate = static_cast<UINT32>(bitrate);
         started->send = packet;
         started->ended = ended;
         started->stopEvent.reset(CreateEventW(nullptr, TRUE, FALSE, nullptr));

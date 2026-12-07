@@ -90,7 +90,7 @@ phone is away, it learns the new address the next time it connects at home.
 Pairing, discovery, Hands-free setup, USB and wireless scrcpy, and the phone update hand-off require
 a local route. The PC's own update check remains available. Control messages, streams and transfers
 use their usual authentication and protocol on Away. Video on Away is capped at 1280 pixels on the
-longest side, 30 frames a second and an encoder target of 3 Mbit/s. Phone-to-PC audio keeps its normal format; PC-to-phone audio (`pcAudio`) uses AAC-LC at 96 kbit/s on Away.
+longest side, 30 frames a second and an encoder target of 3 Mbit/s. Phone-to-PC audio keeps its normal format; PC-to-phone audio (`pcAudio`) uses AAC-LC at 96 kbit/s on Away instead of 128 kbit/s.
 
 Both apps show "Connected · Away" with "Directly over the internet. May use mobile data." The switch
 is "Away mode" with "Stay connected when the phone and PC are on different networks. Opens one port
@@ -296,8 +296,8 @@ ignored.
 | `screen.fps` | PC | `"auto"`, `30`, `60`, `90`, `120` | `"auto"` |
 | `screen.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
 | `screen.size` | PC | `1280`, `1920`, `2560`, `"native"` | `1920` |
-| `pcScreen.fps` | PC | `"auto"`, `30`, `60`, `90`, `120` | `"auto"` |
-| `pcScreen.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"balanced"` |
+| `pcScreen.fps` | PC | `"auto"`, `30`, `60`, `90`, `120` | `30` |
+| `pcScreen.quality` | PC | `"saver"`, `"balanced"`, `"high"` | `"saver"` |
 | `pcScreen.size` | PC | `1280`, `1920`, `2560`, `"native"` | `1920` |
 | `clipboard.mode` | PC | `"off"`, `"pcToPhone"`, `"phoneToPc"`, `"both"` | `"both"` |
 | `clipboard.sync` | PC | `true` when `clipboard.mode` is not `"off"`; setting `true` or `false` sets `"both"` or `"off"` | `true` |
@@ -586,8 +586,8 @@ connection.
 
 The phone ends a stream that is ready with an end packet: `flags` 4, `pts` 0 and the reason in
 UTF-8 as the payload. It closes the connection right after. The reason is `stopped-on-phone` (see
-Ending a stream), `camera-lost` (see Camera stream) or `capture-lost` (see Sharing the screen and
-audio). A connection that closes after `streamReady` without an end packet was lost.
+Ending a stream), `camera-lost` (see Camera stream), `capture-lost` (see Sharing the screen and
+audio) or `silent` (see Audio stream). A connection that closes after `streamReady` without an end packet was lost.
 
 For those streams, PC to phone, the connection carries JSON lines for its whole life, before and after `streamReady`.
 The phone ignores unknown types, lines it cannot read and lines with a value out of range (a
@@ -1002,14 +1002,14 @@ the captured playback endpoint and restores its prior mute state when capture en
 endpoint. WASAPI loopback takes audio before that endpoint mute. The first line, from the PC:
 
 ```json
-{"t":"pcAudio","pcId":"7f3c…","token":"<base64>","request":3,"codec":"pcm","sampleRate":48000,"channels":2}
-{"t":"pcAudio","pcId":"7f3c…","token":"<base64>","request":3,"codec":"aac","sampleRate":48000,"channels":2,"bitrate":96000}
+{"t":"pcAudio","pcId":"7f3c…","token":"<base64>","request":3,"codec":"aac","sampleRate":48000,"channels":2,"bitrate":128000}
 ```
 
-On Wi-Fi `codec` is `pcm` (48 kHz signed 16-bit little-endian stereo PCM, 10 ms / 1,920 bytes per
-packet, `flags` 0, no `bitrate` field). On Away `codec` is `aac` (AAC-LC at 96 kbit/s: a
+`codec` is always `aac`: AAC-LC at 128 kbit/s on Wi-Fi and 96 kbit/s on Away, sent as a
 `CODEC_CONFIG` packet with `flags` 1 carrying the 2-byte ISO/IEC 14496-3 AudioSpecificConfig,
-followed by raw AAC access units of 1,024 samples with `flags` 0 and no ADTS header). The phone
+followed by raw AAC access units of 1,024 samples with `flags` 0 and no ADTS header. Phones also
+accept `codec` `pcm` (48 kHz signed 16-bit little-endian stereo PCM, 10 ms / 1,920 bytes per packet,
+`flags` 0, no `bitrate` field), which PCs before 2.13.0 sent on Wi-Fi. The phone
 answers `{"t":"streamReady"}` or `{"t":"rejected","reason":"…"}` and closes.
 
 After `streamReady`, PC to phone carries binary packets with the 13-byte header of the Streams
@@ -1027,10 +1027,11 @@ capture failure (`capture-lost`). Ending `pcAudio` by itself never ends the `pcS
 
 ## Audio stream
 
-The first line carries only the credentials; the phone ignores any other field:
+The first line carries the credentials and the formats the PC can play, most wanted first; the
+phone ignores any other field:
 
 ```json
-{"t":"audio","pcId":"7f3c…","token":"<base64>"}
+{"t":"audio","pcId":"7f3c…","token":"<base64>","codecs":["aac","pcm"]}
 ```
 
 Audio streams need Android 10; on older phones the answer is `rejected` / `unavailable`. To start,
@@ -1040,14 +1041,18 @@ it, and it checks again whenever Duet's screen comes to the front. Then it obtai
 capture (see Sharing the screen and audio), within the same 60 seconds. Then it answers:
 
 ```json
-{"t":"streamReady","codec":"pcm","sampleRate":48000,"channels":2}
+{"t":"streamReady","codec":"aac","sampleRate":48000,"channels":2}
 ```
 
-Every packet has `flags` 0 and 1,920 bytes of payload: 10 ms of signed 16-bit little-endian PCM at
-48 kHz, two interleaved channels. `pts` starts at the phone's monotonic clock in microseconds and
-grows by 10,000 per packet. The phone captures what other apps play as media, games or unknown
-usage; Android leaves out apps that do not allow their audio to be captured. The stream ends with
-`capture-lost` when the capture stops delivering sound or Android stops the projection.
+When `codecs` contains `aac`, the phone answers `codec` `aac` and sends AAC-LC at 128 kbit/s: a
+`CODEC_CONFIG` packet with `flags` 1 carrying the AudioSpecificConfig, then raw AAC access units of
+1,024 samples with `flags` 0 and no ADTS header. Without it, as from PCs before 2.13.0, the phone
+answers `codec` `pcm`, and every packet has `flags` 0 and 1,920 bytes of payload: 10 ms of signed
+16-bit little-endian PCM at 48 kHz, two interleaved channels. `pts` starts at the phone's monotonic
+clock in microseconds and grows by 10,000 per 10 ms captured. The phone captures what other apps
+play as media, games or unknown usage; Android leaves out apps that do not allow their audio to be
+captured. The stream ends with `capture-lost` when the capture stops delivering sound or Android
+stops the projection, and with `silent` after 5 minutes in which nothing played.
 
 The phone has a setting to silence itself while the PC plays, on by default. When it is on, the
 phone sets its media volume to 0 once it has the screen capture and, when the stream ends, puts the

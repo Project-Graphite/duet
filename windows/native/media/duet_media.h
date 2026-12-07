@@ -20,6 +20,7 @@ typedef struct DuetDesktopCapture DuetDesktopCapture;
 typedef struct DuetEncoder DuetEncoder;
 typedef struct DuetAudioCapture DuetAudioCapture;
 typedef struct DuetAacEncoder DuetAacEncoder;
+typedef struct DuetAacDecoder DuetAacDecoder;
 
 enum {
     DUET_PACKET_CODEC_CONFIG = 1,
@@ -135,7 +136,6 @@ DUET_MEDIA_API int32_t DuetAudioGetLatency(DuetAudio* audio, DuetLatency* latenc
 DUET_MEDIA_API void DuetAudioClose(DuetAudio* audio);
 
 enum {
-    DUET_AUDIO_CAPTURE_AAC = 1,
     DUET_AUDIO_CAPTURE_SYNTHETIC = 2,
     DUET_AUDIO_CAPTURE_MUTE_LOCAL = 4
 };
@@ -151,6 +151,12 @@ DUET_MEDIA_API int32_t DuetAacEncoderOpen(int32_t sampleRate, int32_t channels, 
 DUET_MEDIA_API int32_t DuetAacEncoderEncode(DuetAacEncoder* encoder, const uint8_t* pcm, int32_t size, int64_t ptsMicroseconds,
     DuetAudioPacketCallback packet);
 DUET_MEDIA_API void DuetAacEncoderClose(DuetAacEncoder* encoder);
+
+DUET_MEDIA_API int32_t DuetAacDecoderOpen(int32_t sampleRate, int32_t channels, const uint8_t* config, int32_t configSize,
+    DuetAacDecoder** decoder);
+DUET_MEDIA_API int32_t DuetAacDecoderDecode(DuetAacDecoder* decoder, const uint8_t* data, int32_t size, int64_t ptsMicroseconds,
+    DuetAudioPacketCallback pcm);
+DUET_MEDIA_API void DuetAacDecoderClose(DuetAacDecoder* decoder);
 
 DUET_MEDIA_API int32_t DuetCameraStart(const wchar_t* friendlyName, DuetCameraCallback callback, void* context, DuetCamera** camera);
 DUET_MEDIA_API int32_t DuetCameraPush(DuetCamera* camera, uint8_t flags, int64_t ptsMicroseconds, const uint8_t* data, uint32_t size);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
 namespace Duet
@@ -157,7 +158,7 @@ namespace Duet
             }
             var opening = new AudioStream(this);
             stream = opening;
-            opening.Channel = Link.OpenStream("audio", new Dictionary<string, object>(), opening);
+            opening.Channel = Link.OpenStream("audio", new Dictionary<string, object> { ["codecs"] = new[] { "aac", "pcm" } }, opening);
         }
 
         public void Stop() => Stop(null);
@@ -209,6 +210,7 @@ namespace Duet
             var explanation = from.Failure ?? (reason == "declined" ? "Sharing was declined on the phone."
                 : reason == "timeout" ? "Nobody allowed sharing on the phone in time."
                 : reason == "capture-lost" ? "The phone stopped sharing its audio."
+                : reason == "silent" ? "Nothing played on the phone for 5 minutes."
                 : reason == "needs-wifi" ? "Audio from the phone needs Wi-Fi."
                 : reason == "connection-lost" || reason == "protocol-error" ? "The connection to the phone dropped."
                 : reason == "busy" || reason == "unavailable" ? "The phone can't share its audio right now."
@@ -332,13 +334,26 @@ namespace Duet
         {
             readonly AudioFeature feature;
             readonly object gate = new object();
+            readonly NativeMedia.AudioPacketCallback decoded;
             IntPtr player;
+            IntPtr decoder;
+            bool aac;
+            int sampleRate;
+            int channels;
+            int played;
             public StreamChannel Channel;
             public volatile string Failure;
 
             public AudioStream(AudioFeature feature)
             {
                 this.feature = feature;
+                decoded = (flags, pts, data, size) =>
+                {
+                    var pcm = new byte[size];
+                    Marshal.Copy(data, pcm, 0, size);
+                    played = Play(pcm);
+                    return 0;
+                };
             }
 
             public NativeMedia.Latency? Latency
@@ -354,7 +369,13 @@ namespace Duet
             public void Ready(Dictionary<string, object> parameters)
             {
                 var result = NativeMedia.DuetAudioOpen(NativeMedia.Headless ? NativeMedia.AudioMuted : 0, out var opened);
-                if (result >= 0) lock (gate) player = opened;
+                if (result >= 0) lock (gate)
+                {
+                    player = opened;
+                    aac = parameters.Str("codec") == "aac";
+                    sampleRate = parameters.Int("sampleRate") ?? 48000;
+                    channels = parameters.Int("channels") ?? 2;
+                }
                 feature.Link.OnUi(() => feature.OnReady(this, result < 0 ? "Windows couldn't open audio playback (0x" + result.ToString("X8") + ")." : null));
             }
 
@@ -364,8 +385,20 @@ namespace Duet
                 lock (gate)
                 {
                     if (player == IntPtr.Zero) return;
-                    ApplyPlaybackVolume(payload, feature.playbackVolume);
-                    result = NativeMedia.DuetAudioPush(player, payload, (uint)payload.Length);
+                    if (!aac) result = Play(payload);
+                    else if (flags.HasFlag(PacketFlags.Config))
+                    {
+                        if (decoder != IntPtr.Zero) NativeMedia.DuetAacDecoderClose(decoder);
+                        decoder = IntPtr.Zero;
+                        result = NativeMedia.DuetAacDecoderOpen(sampleRate, channels, payload, payload.Length, out decoder);
+                    }
+                    else if (decoder == IntPtr.Zero) result = 0;
+                    else
+                    {
+                        played = 0;
+                        result = NativeMedia.DuetAacDecoderDecode(decoder, payload, payload.Length, pts, decoded);
+                        if (result >= 0) result = played;
+                    }
                 }
                 if (result >= 0 || Failure != null) return;
                 Log.Write("audio: the player refused a packet of " + payload.Length + " bytes (0x" + result.ToString("X8") + ")");
@@ -373,10 +406,18 @@ namespace Duet
                 Channel.Close("player-failed");
             }
 
+            int Play(byte[] pcm)
+            {
+                ApplyPlaybackVolume(pcm, feature.playbackVolume);
+                return NativeMedia.DuetAudioPush(player, pcm, (uint)pcm.Length);
+            }
+
             public void Ended(string reason)
             {
                 lock (gate)
                 {
+                    if (decoder != IntPtr.Zero) NativeMedia.DuetAacDecoderClose(decoder);
+                    decoder = IntPtr.Zero;
                     if (player != IntPtr.Zero) NativeMedia.DuetAudioClose(player);
                     player = IntPtr.Zero;
                 }

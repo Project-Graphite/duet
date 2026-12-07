@@ -13,7 +13,6 @@ namespace Duet
         public const uint VideoShowInactive = 1;
         public const uint VideoHidden = 2;
         public const uint AudioMuted = 1;
-        public const uint AudioCaptureAac = 1;
         public const uint AudioCaptureMuteLocal = 4;
         public const uint AudioCaptureSynthetic = 2;
 
@@ -186,5 +185,14 @@ namespace Duet
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern void DuetAacEncoderClose(IntPtr encoder);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAacDecoderOpen(int sampleRate, int channels, byte[] config, int configSize, out IntPtr decoder);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetAacDecoderDecode(IntPtr decoder, byte[] data, int size, long ptsMicroseconds, AudioPacketCallback pcm);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void DuetAacDecoderClose(IntPtr decoder);
     }
 }

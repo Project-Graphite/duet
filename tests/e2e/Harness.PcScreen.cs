@@ -72,6 +72,8 @@ namespace Duet.E2E
         {
             var screen = Of<PcScreenFeature>();
             Expect(!screen.Enabled && pcScreenHost.Capture == null, "PC screen permission defaults to off");
+            screen.Fps.Set("auto");
+            screen.Quality.Set("balanced");
             await RenderPages("pcscreen-off", "Screens");
             await RenderStates("pcscreen-off", "Screens");
             fakeSession.Write(Json.Message("setSetting", "id", "pcScreen.enabled", "value", true));

@@ -52,7 +52,7 @@ namespace Duet.E2E
             var blocked = false;
             try
             {
-                new WindowsPcAudioHost().Start(false, 0, (_, __, ___) => { }, _ => { });
+                new WindowsPcAudioHost().Start(PcAudioController.WiFiBitrate, (_, __, ___) => { }, _ => { });
             }
             catch (InvalidOperationException)
             {
@@ -138,13 +138,15 @@ namespace Duet.E2E
             {
                 using (var audio = await OpenPcAudio(3))
                 {
+                    var config = await ReadPcPacket(audio);
+                    Expect(config.Flags == PacketFlags.Config && config.Payload.SequenceEqual(new byte[] { 0x11, 0x90 }),
+                        "Wi-Fi AAC stream starts with the 2-byte AudioSpecificConfig packet");
                     var previousPts = 0L;
                     for (var i = 0; i < 5; i++)
                     {
                         var packet = await ReadPcPacket(audio);
-                        Expect(packet.Flags == PacketFlags.None && packet.Payload.Length == 1920 &&
-                            packet.Payload.Any(b => b != 0) && packet.Pts > previousPts,
-                            "Wi-Fi PC audio streams 10 ms 48 kHz stereo PCM with increasing QPC timestamps");
+                        Expect(packet.Flags == PacketFlags.None && packet.Payload.Length > 0 && packet.Pts > previousPts,
+                            "Wi-Fi PC audio streams AAC frames with increasing QPC timestamps");
                         previousPts = packet.Pts;
                     }
                     fakeSession.Write(PcAudioRequest(2, false));
@@ -442,7 +444,7 @@ namespace Duet.E2E
                     "Away pcAudio opening negotiates 48 kHz stereo AAC-LC at 96 kbit/s");
                 WritePcFrame(audioPipe, Line(Json.Message("streamReady")));
                 await PcAudioState(2, "on");
-                Expect(pcAudioHost.LastAac && pcAudioHost.LastBitrate == 96000 && screen.AudioState == StreamState.On,
+                Expect(pcAudioHost.LastBitrate == 96000 && screen.AudioState == StreamState.On,
                     "Away PC audio starts synthetic AAC capture at 96 kbit/s");
 
                 var config = await ReadPcPacket(audioPipe);
@@ -507,14 +509,14 @@ namespace Duet.E2E
                 stream.WriteTimeout = 5000;
                 var opening = await ReadPcOpening(stream);
                 Expect(opening.Str("t") == "pcAudio" && opening.Str("pcId") == link.PcId && opening.Str("token") == fake.Token &&
-                    opening.Long("request") == request && opening.Str("codec") == "pcm" &&
-                    opening.Int("sampleRate") == 48000 && opening.Int("channels") == 2 && !opening.ContainsKey("bitrate"),
-                    "Wi-Fi pcAudio opening negotiates 48 kHz stereo PCM without bitrate");
+                    opening.Long("request") == request && opening.Str("codec") == "aac" &&
+                    opening.Int("sampleRate") == 48000 && opening.Int("channels") == 2 && opening.Int("bitrate") == 128000,
+                    "Wi-Fi pcAudio opening negotiates 48 kHz stereo AAC-LC at 128 kbit/s");
                 Expect(pcAudioHost.StartCount == beforeStarts, "no audio capture starts before streamReady");
                 WritePcFrame(stream, Line(Json.Message("streamReady")));
                 await PcAudioState(request, "on");
-                Expect(pcAudioHost.StartCount == beforeStarts + 1 && !pcAudioHost.LastAac && pcAudioHost.Capture != null,
-                    "synthetic PCM capture starts on streamReady");
+                Expect(pcAudioHost.StartCount == beforeStarts + 1 && pcAudioHost.LastBitrate == 128000 && pcAudioHost.Capture != null,
+                    "synthetic AAC capture starts on streamReady at 128 kbit/s");
                 return stream;
             }
             catch
@@ -561,19 +563,17 @@ namespace Duet.E2E
         {
             readonly WindowsPcAudioHost synthetic = new WindowsPcAudioHost(synthetic: true);
             public int StartCount;
-            public bool LastAac;
             public int LastBitrate;
             public FakeAudioCapture Capture;
             public volatile DisposeGate Gate;
 
             public DisposeGate BlockDispose() => Gate = new DisposeGate();
 
-            public IDisposable Start(bool aac, int bitrate, Action<PacketFlags, long, byte[]> packet, Action<string> ended)
+            public IDisposable Start(int bitrate, Action<PacketFlags, long, byte[]> packet, Action<string> ended)
             {
                 Interlocked.Increment(ref StartCount);
-                LastAac = aac;
                 LastBitrate = bitrate;
-                var inner = synthetic.Start(aac, bitrate, packet, ended);
+                var inner = synthetic.Start(bitrate, packet, ended);
                 if (inner == null) return null;
                 return Capture = new FakeAudioCapture(inner, ended, () => Gate);
             }

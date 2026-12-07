@@ -1,4 +1,5 @@
 #include "Support.h"
+#include "../shared/AacDecoder.h"
 
 #include <audioclient.h>
 #include <audiopolicy.h>
@@ -397,4 +398,47 @@ extern "C" DUET_MEDIA_API void DuetAudioClose(DuetAudio* audio)
 {
     const std::unique_ptr<DuetAudio> owned(audio);
     owned->Close();
+}
+
+struct DuetAacDecoder {
+    duet::ComScope com;
+    duet::MediaFoundationScope media;
+    duet::AacDecoder decoder;
+    std::vector<uint8_t> pcm;
+};
+
+extern "C" DUET_MEDIA_API int32_t DuetAacDecoderOpen(int32_t sampleRate, int32_t channels, const uint8_t* config, int32_t configSize,
+    DuetAacDecoder** decoder)
+{
+    if (decoder == nullptr) return E_INVALIDARG;
+    *decoder = nullptr;
+    if ((sampleRate != 44100 && sampleRate != 48000) || (channels != 1 && channels != 2) || config == nullptr || configSize < 2 || configSize > 64) {
+        return E_INVALIDARG;
+    }
+    return duet::Guard([&]() -> HRESULT {
+        auto created = std::make_unique<DuetAacDecoder>();
+        const HRESULT comResult = created->com.Enter(COINIT_MULTITHREADED);
+        if (FAILED(comResult) && comResult != RPC_E_CHANGED_MODE) return comResult;
+        RETURN_IF_FAILED(created->media.Enter());
+        RETURN_IF_FAILED(created->decoder.Initialize(static_cast<UINT32>(sampleRate), static_cast<UINT32>(channels), config, static_cast<uint32_t>(configSize)));
+        *decoder = created.release();
+        return S_OK;
+    });
+}
+
+extern "C" DUET_MEDIA_API int32_t DuetAacDecoderDecode(DuetAacDecoder* decoder, const uint8_t* data, int32_t size, int64_t ptsMicroseconds,
+    DuetAudioPacketCallback pcm)
+{
+    if (decoder == nullptr || data == nullptr || pcm == nullptr || size <= 0) return E_INVALIDARG;
+    return duet::Guard([&]() -> HRESULT {
+        decoder->pcm.clear();
+        RETURN_IF_FAILED(decoder->decoder.Decode(data, static_cast<uint32_t>(size), ptsMicroseconds, decoder->pcm));
+        if (!decoder->pcm.empty()) pcm(0, ptsMicroseconds, decoder->pcm.data(), static_cast<int32_t>(decoder->pcm.size()));
+        return S_OK;
+    });
+}
+
+extern "C" DUET_MEDIA_API void DuetAacDecoderClose(DuetAacDecoder* decoder)
+{
+    delete decoder;
 }
