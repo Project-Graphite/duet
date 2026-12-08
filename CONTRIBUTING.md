@@ -65,8 +65,6 @@ The rules:
 - A setting both apps show is a shared setting with one owner. On Windows a feature declares it
   with `PhoneLink.Share` (owned by the PC) or `PhoneLink.SharePhone` (owned by the phone); on
   Android with `toggle` or `pick` in the feature's `settings`. Use the same id and label on both.
-- Everything the two apps say to each other is described in `docs\protocol.md`. A new message, a
-  new field or a shared setting is added there in the same change as the code on both sides.
 
 ## Code
 
