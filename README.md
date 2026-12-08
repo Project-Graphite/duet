@@ -66,5 +66,5 @@ More in [CONTRIBUTING.md](CONTRIBUTING.md). Changes: [CHANGELOG.md](CHANGELOG.md
 
 MIT, see [LICENSE](LICENSE). Third-party software: [NOTICE](NOTICE) and [legal/](legal). Terms: [TERMS.md](TERMS.md).
 
-Duet is an independent project, not affiliated with Google, Samsung, Microsoft or Genymobile.
+Duet is an independent project, not affiliated with Google, Samsung, Microsoft, Genymobile or Anthropic.
 Part of [Project Graphite](https://project-graphite.com).
