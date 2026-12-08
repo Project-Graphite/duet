@@ -3,117 +3,45 @@ name: Release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing release tag to build, such as v1.0.0
-        required: true
-
-permissions:
-  contents: read
-
-env:
-  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  windows:
-    name: windows
-    runs-on: windows-2025
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.TAG }}
-
-      - name: Install Inno Setup
-        shell: powershell
-        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
-
-      - name: Build
-        shell: powershell
-        run: |
-          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Tag $env:TAG is not a vX.Y.Z version" }
-          ./windows/build.ps1 -Version $Matches[1] -Setup
-
-      - name: Upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows
-          path: dist/
-
-  android:
-    name: android
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: android
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.TAG }}
-
-      - name: Set up Java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-
-      - name: Build signed APK
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "Tag $TAG is not a vX.Y.Z version"; exit 1; }
-          version="${BASH_REMATCH[1]}"
-          [ -n "$ANDROID_KEYSTORE_BASE64" ] || { echo "The ANDROID_KEYSTORE_BASE64 secret is missing"; exit 1; }
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease -PversionName="$version"
-          mkdir -p ../dist
-          cp app/build/outputs/apk/release/app-release.apk "../dist/Duet-$version.apk"
-          rm "$RUNNER_TEMP/release.jks"
-
-      - name: Upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android
-          path: dist/
-
-  publish:
-    name: publish
-    needs: [windows, android]
-    runs-on: ubuntu-24.04
+  release:
     permissions:
       contents: write
       id-token: write
       attestations: write
-    steps:
-      - name: Download builds
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: Attest provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: dist/*
-
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          version="${TAG#v}"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-          else
-            gh release create "$TAG" dist/* --title "Duet $version" --generate-notes
-          fi
+    uses: Project-Graphite/actions/.github/workflows/reusable-release.yml@main
+    secrets: inherit
+    with:
+      artifacts: >-
+        [
+        {
+        "name": "windows",
+        "runs-on": "windows-2025",
+        "build": "if (-not (Test-Path \"${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe\")) {\n
+        choco install innosetup --no-progress -y\n
+        if ($LASTEXITCODE) { throw \"Inno Setup installation failed.\" }\n
+        }\n
+        $version = ($env:VERSION -split \"-\", 2)[0]\n
+        ./windows/build.ps1 -Version $version -Setup\n
+        if ($version -ne $env:VERSION) {\n
+        Move-Item \"dist/Duet-Setup-$version.exe\" \"dist/Duet-Setup-$env:VERSION.exe\"\n
+        }",
+        "path": "dist/Duet-Setup-*.exe"
+        },
+        {
+        "name": "android",
+        "runs-on": "ubuntu-24.04",
+        "setup": "gradle",
+        "build": "cd android\n
+        [[ -n \"$ANDROID_KEYSTORE_BASE64\" ]] || { echo \"The ANDROID_KEYSTORE_BASE64 secret is missing\"; exit 1; }\n
+        export ANDROID_KEYSTORE_PATH=\"$RUNNER_TEMP/release.jks\"\n
+        trap 'rm -f \"$ANDROID_KEYSTORE_PATH\"' EXIT\n
+        printf %s \"$ANDROID_KEYSTORE_BASE64\" | base64 -d > \"$ANDROID_KEYSTORE_PATH\"\n
+        chmod +x gradlew\n
+        ./gradlew --no-daemon assembleRelease -PversionName=\"${VERSION%%-*}\"\n
+        mkdir -p ../dist\n
+        cp app/build/outputs/apk/release/app-release.apk \"../dist/Duet-$VERSION.apk\"",
+        "path": "dist/Duet-*.apk"
+        }
+        ]
