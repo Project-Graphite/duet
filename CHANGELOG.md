@@ -3,6 +3,44 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.15.0 - 2026-12-09
+
+### Added
+
+- **Calls:** an incoming call shows a card on the PC that stays until the call is answered,
+  declined or missed. It shows the caller's photo, name and number, with **Decline**, **Answer on
+  phone**, **Silence ringer** and **Reply with a message**. A missed call stays on the card with
+  **Call back** and **Message**. Silence needs Do Not Disturb access on the phone.
+- **Notifications:** **Quiet hours** and **Mute by keyword** on the phone's Notifications screen
+  keep matching notifications off the PC.
+- **Global shortcuts** under Settings → This PC: show the phone screen, play phone audio, play or
+  pause phone media, send the clipboard, ring the phone, take a screenshot and start or stop a
+  recording, from anywhere in Windows. Click a shortcut to change it.
+- **Screenshots and recordings** of the phone screen: F12 and Shift+F12 in the phone screen
+  window, the new **Capture** panel, or the tray menu. Screenshots go to `Pictures\Duet` and the
+  clipboard, recordings to `Videos\Duet`. With scrcpy, only recording works.
+- **Send to phone** from File Explorer's **Send to** menu. The installer can also add **Send to
+  phone with Duet** to the right-click menu.
+- **Android widgets:** PC media controls, quick actions and connection status.
+- **Quick Settings tiles:** PC screen, Send clipboard, Ring PC and PC connection.
+- **Direct Share:** each paired PC shows in Android's share sheet.
+- **Use Away on mobile data** in the phone's Settings. Turn it off to keep Away off mobile data.
+- **Arabic** on Android. Pick it in Android's per-app language settings; the layout mirrors.
+- **Copy diagnostics** on the Pair page and in Settings → About.
+- Home suggests **Set up hands-free** when the phone still needs USB setup, and the phone suggests
+  adding a tile or widget.
+
+### Changed
+
+- Duet for Windows animates page changes, the rail selection, menus, progress, loading
+  placeholders and buttons. It follows the Windows animation setting.
+- Icon-only buttons on Android are labelled for TalkBack.
+- Duet for Android starts faster.
+
+### Fixed
+
+- Duet for Windows no longer reports an error while it quits.
+
 ## 2.14.0 - 2026-12-09
 
 ### Changed
