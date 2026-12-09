@@ -1,11 +1,9 @@
-package com.projectgraphite.duet.feature.screen
+package com.projectgraphite.duet.core.media
 
-import com.projectgraphite.duet.core.media.VideoSize
-import com.projectgraphite.duet.core.media.fitVideo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class ScreenSizingTest {
+class VideoSizingTest {
     @Test
     fun aDisplayWithinMaxSizeKeepsItsSize() {
         assertEquals(VideoSize(1080, 2340), fitVideo(VideoSize(1080, 2340), 2400, 2))
