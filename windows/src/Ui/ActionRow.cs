@@ -17,6 +17,7 @@ namespace Duet
         readonly Button more;
         readonly Popup menu = new Popup { StaysOpen = false, Placement = PlacementMode.Bottom, AllowsTransparency = true };
         readonly StackPanel items = new StackPanel();
+        readonly Border frame;
         List<ButtonBase> hidden = new List<ButtonBase>();
         List<ButtonBase> shown = new List<ButtonBase>();
 
@@ -27,7 +28,7 @@ namespace Duet
             AutomationProperties.SetName(more, "More actions");
             more.Click += (s, e) => Open();
             menu.PlacementTarget = more;
-            var frame = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(8, 8, 8, 4), LayoutTransform = Design.Zoom, Child = items };
+            frame = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(8, 8, 8, 4), LayoutTransform = Design.Zoom, Child = items };
             frame.SetResourceReference(Border.BackgroundProperty, "SurfaceRaised");
             frame.SetResourceReference(Border.BorderBrushProperty, "OutlineStrong");
             menu.Child = frame;
@@ -52,6 +53,8 @@ namespace Duet
                 items.Children.Add(entry);
             }
             menu.IsOpen = true;
+            Design.Enter(frame);
+            Design.Pop(frame);
         }
 
         protected override Size MeasureOverride(Size available)

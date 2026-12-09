@@ -15,12 +15,16 @@ import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.serialization.json.JsonObject
 import java.io.ByteArrayOutputStream
+import java.time.LocalTime
 import java.util.concurrent.ConcurrentHashMap
 import android.content.Intent
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.Feature
+import com.projectgraphite.duet.core.SharedSetting
+import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
@@ -33,8 +37,11 @@ import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.toggle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 
 class NotificationsFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
@@ -43,13 +50,26 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
     private val iconsSent = ConcurrentHashMap.newKeySet<String>()
     private val filter = context.getSharedPreferences("notifications", Context.MODE_PRIVATE)
     @Volatile private var muted: Set<String> = filter.getStringSet(MUTED, emptySet()).orEmpty()
+    private val _keywords = MutableStateFlow(parseKeywords(filter.getString(KEYWORDS, "").orEmpty()))
+    val keywords: StateFlow<List<String>> = _keywords.asStateFlow()
     @Volatile var listener: NotificationListenerService? = null
 
     override val messageTypes = setOf("notificationAction", "notificationDismiss", "notificationApps")
 
-    override val module = Module("notifications", "Notifications")
+    override val module = Module("notifications", context.getString(R.string.notifications_title))
 
-    override val settings = listOf(toggle(MIRROR, "Show phone notifications on PC", Owner.Pc, true))
+    override val settings = listOf(
+        toggle(MIRROR, context.getString(R.string.notifications_mirror), Owner.Pc, true),
+        toggle(QUIET, context.getString(R.string.notifications_quiet), Owner.Phone, false, phoneOnly = true),
+        hours(QUIET_FROM, context.getString(R.string.notifications_quiet_start), 22),
+        hours(QUIET_TO, context.getString(R.string.notifications_quiet_end), 7),
+    )
+
+    fun setKeywords(raw: String) {
+        val parsed = parseKeywords(raw)
+        filter.edit { putString(KEYWORDS, parsed.joinToString(",")) }
+        _keywords.value = parsed
+    }
 
     override fun refresh() {
         access.value = hasAccess()
@@ -78,7 +98,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
         val extras = notification.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().take(MAX_TITLE)
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty().take(MAX_TEXT)
-        if (title.isBlank() && text.isBlank()) return
+        if (title.isBlank() && text.isBlank() || quietNow() || mentionsKeyword(_keywords.value, title, text)) return
         val app = context.packageManager.let { pm ->
             runCatching { pm.getApplicationLabel(pm.getApplicationInfo(notification.packageName, 0)).toString() }.getOrDefault(notification.packageName)
         }.take(MAX_APP)
@@ -100,12 +120,14 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = combine(host.settings.on(MIRROR), access) { mirroring, allowed ->
         FeatureHome(
             card = FeatureCard(
-                "Notifications",
-                when {
-                    !mirroring -> "Off"
-                    !allowed -> "Needs access"
-                    else -> "On"
-                },
+                context.getString(R.string.notifications_title),
+                context.getString(
+                    when {
+                        !mirroring -> R.string.notifications_off
+                        !allowed -> R.string.notifications_needs_access
+                        else -> R.string.notifications_on
+                    },
+                ),
                 when {
                     !mirroring -> Tone.Calm
                     !allowed -> Tone.Waiting
@@ -115,8 +137,8 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
             needs = if (mirroring) {
                 listOf(
                     Need(
-                        "Notification access",
-                        "Find Duet in the list and turn it on.",
+                        context.getString(R.string.notifications_need_title),
+                        context.getString(R.string.notifications_need_why),
                         granted = { NotificationManagerCompat.getEnabledListenerPackages(it).contains(it.packageName) },
                         open = { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
                     ),
@@ -125,6 +147,12 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
                 emptyList()
             },
         )
+    }
+
+    private fun quietNow(): Boolean {
+        if (!host.settings.isOn(QUIET)) return false
+        val now = LocalTime.now()
+        return inQuietHours(now.hour * 60 + now.minute, host.settings.value(QUIET_FROM).int, host.settings.value(QUIET_TO).int)
     }
 
     private fun act(request: NotificationAction) {
@@ -153,8 +181,14 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
     private fun hasAccess() = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
     private companion object {
+        fun hours(id: String, label: String, default: Int) = SharedSetting(id, label, Owner.Phone, JsonPrimitive(default), (0..23).map { choice(it, "%02d:00".format(it)) }, phoneOnly = true)
+
         const val MIRROR = "notifications.mirror"
         const val MUTED = "muted"
+        const val KEYWORDS = "keywords"
+        const val QUIET = "notifications.quiet"
+        const val QUIET_FROM = "notifications.quietFrom"
+        const val QUIET_TO = "notifications.quietTo"
         const val MAX_TITLE = 512
         const val MAX_TEXT = 4_096
         const val MAX_APP = 200

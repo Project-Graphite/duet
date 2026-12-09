@@ -90,11 +90,11 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val streamTypes = setOf("audio")
     override val messageTypes = setOf("audioState")
     override val actions = setOf(STOP_AUDIO, START_AUDIO, LOWER_PLAYBACK_VOLUME, RAISE_PLAYBACK_VOLUME)
-    override val module = Module("audio", "Phone audio")
-    override val quickActions = listOf(QuickAction("audio", "Play phone audio", STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
-    override val shortcuts = listOf(Shortcut("audio", "Play phone audio", START_AUDIO))
+    override val module = Module("audio", context.getString(R.string.audio_title))
+    override val quickActions = listOf(QuickAction("audio", context.getString(R.string.audio_play), STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
+    override val shortcuts = listOf(Shortcut("audio", context.getString(R.string.audio_play), START_AUDIO))
 
-    private val notificationControls = NotificationControls(FEATURE + module.id, listOf("Volume −" to LOWER_PLAYBACK_VOLUME, "Volume +" to RAISE_PLAYBACK_VOLUME))
+    private val notificationControls = NotificationControls(FEATURE + module.id, listOf(context.getString(R.string.audio_volume_down) to LOWER_PLAYBACK_VOLUME, context.getString(R.string.audio_volume_up) to RAISE_PLAYBACK_VOLUME))
 
     override val ongoing: Flow<Ongoing?> = combine(
         state,
@@ -105,11 +105,11 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         val controls = notificationControls.takeIf { audio.hasWifiPlayback && supported && volume != null }
         Ongoing({ pcName ->
             when {
-                controls != null -> "Playing phone audio on $pcName · Volume $volume%"
-                audio.via == "bluetooth" -> "Playing phone audio on $pcName over Bluetooth"
-                else -> "Playing phone audio on $pcName"
+                controls != null -> context.getString(R.string.audio_ongoing_volume, pcName, volume)
+                audio.via == "bluetooth" -> context.getString(R.string.audio_ongoing_bluetooth, pcName)
+                else -> context.getString(R.string.audio_ongoing, pcName)
             }
-        }, "Stop phone audio", STOP_AUDIO, controls)
+        }, context.getString(R.string.audio_stop), STOP_AUDIO, controls)
     }
 
     override fun start(scope: CoroutineScope) {
@@ -162,52 +162,63 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     }
 
     override val settings = listOf(
-        pick(AUDIO_OVER, "Play audio over", choice("auto", "Automatic"), choice("auto", "Automatic"), choice("bluetooth", "Bluetooth"), choice("wifi", "Wi-Fi capture"), choice(AUDIO_OVER_SCRCPY, "Wi-Fi (scrcpy)")),
-        SharedSetting(PLAYBACK_VOLUME, "Wi-Fi playback volume", Owner.Pc, JsonPrimitive(100), range = 0..100),
-        toggle(SILENCE_PHONE_AUDIO, "Silence the phone during Wi-Fi playback", Owner.Phone, true),
+        pick(
+            AUDIO_OVER, context.getString(R.string.audio_over), choice("auto", context.getString(R.string.audio_over_auto)),
+            choice("auto", context.getString(R.string.audio_over_auto)), choice("bluetooth", context.getString(R.string.audio_over_bluetooth)),
+            choice("wifi", context.getString(R.string.audio_over_wifi)), choice(AUDIO_OVER_SCRCPY, context.getString(R.string.audio_over_scrcpy)),
+        ),
+        SharedSetting(PLAYBACK_VOLUME, context.getString(R.string.audio_playback_volume), Owner.Pc, JsonPrimitive(100), range = 0..100),
+        toggle(SILENCE_PHONE_AUDIO, context.getString(R.string.audio_silence_phone), Owner.Phone, true),
     )
 
     override val home: Flow<FeatureHome> = combine(state, waitingForPermission, host.status) { audio, waiting, link ->
         FeatureHome(
             card = when {
-                audio.state == "on" -> FeatureCard("Phone audio", if (audio.via == "bluetooth") "Playing over Bluetooth" else "Playing", Tone.Live, listOf(HomeAction("Stop phone audio", done = "Stopped") { request(false) }))
-                audio.state == "connecting" -> FeatureCard("Phone audio", "Connecting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
+                audio.state == "on" -> FeatureCard(
+                    context.getString(R.string.audio_title),
+                    context.getString(if (audio.via == "bluetooth") R.string.audio_playing_bluetooth else R.string.audio_playing),
+                    Tone.Live,
+                    listOf(HomeAction(context.getString(R.string.audio_stop), done = context.getString(R.string.audio_stopped)) { request(false) }),
+                )
+                audio.state == "connecting" -> FeatureCard(context.getString(R.string.audio_title), context.getString(R.string.audio_connecting), Tone.Waiting, listOf(HomeAction(context.getString(R.string.audio_cancel)) { request(false) }))
                 else -> FeatureCard(
-                    "Phone audio",
-                    when {
-                        audio.error != null -> "Didn't start"
-                        link.state != LinkState.Connected -> "Not connected"
-                        else -> "Ready"
-                    },
+                    context.getString(R.string.audio_title),
+                    context.getString(
+                        when {
+                            audio.error != null -> R.string.audio_didnt_start
+                            link.state != LinkState.Connected -> R.string.audio_not_connected
+                            else -> R.string.audio_ready
+                        },
+                    ),
                     if (audio.error != null) Tone.Trouble else Tone.Calm,
-                    listOf(HomeAction("Play phone audio", link.unavailable, "Starting…") { request(true) }),
+                    listOf(HomeAction(context.getString(R.string.audio_play), link.unavailable?.resolve(context), context.getString(R.string.audio_starting)) { request(true) }),
                     when (audio.error) {
                         null -> null
-                        "bluetooth-unavailable" -> "Pair the phone with the PC in Bluetooth settings."
-                        "needs-wifi" -> "Needs Wi-Fi on both devices."
-                        "needs-extras" -> "Set up Hands-free extras over USB once to use scrcpy."
-                        "network-not-allowed" -> "Allow wireless debugging on this Wi-Fi in Developer options."
-                        "not-authorised" -> "Connect this phone to the PC over USB and allow USB debugging."
-                        "busy" -> "Stop the other scrcpy session before playing audio."
-                        "declined" -> "Not confirmed on the phone."
-                        "timeout" -> "Nobody confirmed in time."
-                        else -> "Something failed. Try again."
+                        "bluetooth-unavailable" -> context.getString(R.string.audio_error_bluetooth_unavailable)
+                        "needs-wifi" -> context.getString(R.string.audio_error_needs_wifi)
+                        "needs-extras" -> context.getString(R.string.audio_error_needs_extras)
+                        "network-not-allowed" -> context.getString(R.string.audio_error_network_not_allowed)
+                        "not-authorised" -> context.getString(R.string.audio_error_not_authorised)
+                        "busy" -> context.getString(R.string.audio_error_busy)
+                        "declined" -> context.getString(R.string.audio_error_declined)
+                        "timeout" -> context.getString(R.string.audio_error_timeout)
+                        else -> context.getString(R.string.audio_error_failed)
                     },
                 )
             },
             quick = listOf(
                 Quick(
-                    "Play phone audio", DuetIcons.speaker,
+                    context.getString(R.string.audio_play), DuetIcons.speaker,
                     when (audio.state) {
                         "on" -> QuickState.On
                         "connecting" -> QuickState.Busy
                         else -> QuickState.Off
                     },
-                    if (audio.state != "on") link.unavailable else null,
+                    if (audio.state != "on") link.unavailable?.resolve(context) else null,
                 ) { request(audio.state != "on" && audio.state != "connecting") },
             ),
             needs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                listOf(Need("Audio", "Lets your PC play this phone's sound.", listOf(Manifest.permission.RECORD_AUDIO), onFirstUse = true, wanted = waiting))
+                listOf(Need(context.getString(R.string.audio_need_title), context.getString(R.string.audio_need_why), listOf(Manifest.permission.RECORD_AUDIO), onFirstUse = true, wanted = waiting))
             } else {
                 emptyList()
             },
@@ -233,10 +244,10 @@ class AudioFeature(private val host: FeatureHost) : Feature {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                !connected -> link.label
-                audio == "on" -> "Playing"
-                audio == "connecting" -> "Connecting…"
-                else -> "Ready"
+                !connected -> link.label.resolve(context)
+                audio == "on" -> context.getString(R.string.audio_playing)
+                audio == "connecting" -> context.getString(R.string.audio_connecting)
+                else -> context.getString(R.string.audio_ready)
             }
         }
         tile.updateTile()
@@ -254,7 +265,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                     val granted = withTimeoutOrNull(START_TIMEOUT_MILLIS) {
                         host.disclosure.await(stream)
                         awaitPermission(stream)
-                        projection = host.capture.acquire(this@AudioFeature, "Allow phone audio playback", stream::pending) {
+                        projection = host.capture.acquire(this@AudioFeature, context.getString(R.string.audio_allow_playback), stream::pending) {
                             scope?.launch { stream.end("capture-lost", "Android stopped the audio capture") }
                         }
                         projection != null
@@ -312,8 +323,8 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                 REQUEST_ID,
                 NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
                     .setSmallIcon(R.drawable.ic_stat_duet)
-                    .setContentTitle("Allow audio for your PC")
-                    .setContentText("Tap to open Duet and allow audio recording")
+                    .setContentTitle(context.getString(R.string.audio_allow_title))
+                    .setContentText(context.getString(R.string.audio_allow_text))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_STATUS)
                     .setContentIntent(DuetNotifications.openApp(context))

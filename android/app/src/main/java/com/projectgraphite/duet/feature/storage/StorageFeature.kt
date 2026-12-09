@@ -6,6 +6,7 @@ import android.os.Environment
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.net.toUri
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.Connection
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureCard
@@ -40,7 +41,7 @@ class StorageFeature(private val host: FeatureHost) : Feature {
     private val asked = MutableStateFlow(false)
     @Volatile private var scope: CoroutineScope? = null
 
-    override val module = Module("storage", "Phone storage")
+    override val module = Module("storage", context.getString(R.string.storage_title))
     override val messageTypes = setOf("fsList", "fsRename", "fsDelete", "fsMkdir")
     override val connectionTypes = setOf("fsGet", "fsPut")
 
@@ -78,21 +79,23 @@ class StorageFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = combine(host.status, access, asked) { link, allowed, wanted ->
         FeatureHome(
             card = FeatureCard(
-                "Phone storage",
-                when {
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "Needs Android 11"
-                    !allowed -> "Needs access"
-                    link.state != LinkState.Connected -> "Not connected"
-                    else -> "Shared with your PC"
-                },
+                context.getString(R.string.storage_title),
+                context.getString(
+                    when {
+                        Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> R.string.storage_needs_android_11
+                        !allowed -> R.string.storage_needs_access
+                        link.state != LinkState.Connected -> R.string.storage_not_connected
+                        else -> R.string.storage_shared
+                    },
+                ),
                 if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
-                detail = "Your PC can browse this phone's shared storage, copy files both ways, rename, and delete. Deleted items go to the \"$RECYCLE\" folder. App-private folders stay hidden.",
+                detail = context.getString(R.string.storage_detail, RECYCLE),
             ),
             needs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 listOf(
                     Need(
-                        "All files access",
-                        "Lets your PC browse this phone's storage.",
+                        context.getString(R.string.storage_need_title),
+                        context.getString(R.string.storage_need_why),
                         onFirstUse = true,
                         wanted = wanted && !allowed,
                         granted = { Environment.isExternalStorageManager() },

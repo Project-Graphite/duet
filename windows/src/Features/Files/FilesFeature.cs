@@ -82,7 +82,11 @@ namespace Duet
             var phone = Link.Phone;
             var route = Link.Route;
             var files = paths.Where(File.Exists).ToList();
-            if (files.Count == 0) return;
+            if (files.Count == 0)
+            {
+                ReportError("Nothing to send", "Duet sends files, not folders.");
+                return;
+            }
             ReportDone(files.Count == 1 ? "Sending " + Path.GetFileName(files[0]) + " to " + phone.Name + "…" : "Sending " + files.Count + " files to " + phone.Name + "…",
                 route.Kind == RouteKind.Bluetooth ? "Files travel slowly over Bluetooth. Duet tells you when they're on your phone." : "Duet tells you when they're on your phone.");
             var open = Link.TransferOpener(phone, "filePut");

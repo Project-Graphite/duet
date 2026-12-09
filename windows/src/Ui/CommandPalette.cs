@@ -63,6 +63,7 @@ namespace Duet
         readonly FrameworkElement root;
         readonly Func<string, IEnumerable<Tuple<string, PaletteEntry>>> search;
         IInputElement previousFocus;
+        bool closing;
 
         public CommandPalette(Func<string, IEnumerable<Tuple<string, PaletteEntry>>> search)
         {
@@ -94,12 +95,13 @@ namespace Duet
 
         ListBox Results => (ListBox)root.FindName("Results");
 
-        public bool IsOpen => Visibility == Visibility.Visible;
+        public bool IsOpen => Visibility == Visibility.Visible && !closing;
 
         public void Open()
         {
             if (IsOpen) return;
             previousFocus = Keyboard.FocusedElement;
+            closing = false;
             Query.Text = "";
             Visibility = Visibility.Visible;
             Design.Enter((UIElement)root.FindName("Scrim"));
@@ -111,8 +113,14 @@ namespace Duet
         public void Close()
         {
             if (!IsOpen) return;
-            Visibility = Visibility.Collapsed;
+            closing = true;
             previousFocus?.Focus();
+            Design.Leave((UIElement)root.FindName("Scrim"), () =>
+            {
+                if (!closing) return;
+                closing = false;
+                Visibility = Visibility.Collapsed;
+            });
         }
 
         public bool Press(Key key)

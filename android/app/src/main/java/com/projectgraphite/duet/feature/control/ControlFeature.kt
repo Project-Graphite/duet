@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.feature.control
 
 import android.content.ClipData
+import com.projectgraphite.duet.R
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -66,23 +67,17 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
     private val switchesItself = MutableStateFlow(OneTimeGrants.secureSettings(context))
 
     override val control: Control get() = this
-    override val settings = listOf(bankingSafeSetting)
+    override val settings = listOf(bankingSafeSetting(context.getString(R.string.control_safe_for_banking)))
 
     override val home: Flow<FeatureHome> =
         combine(active, switchesItself, host.settings.on(BANKING_SAFE)) { running, setUp, safe ->
             FeatureHome(
                 extras = listOf(
                     Extra(
-                        "Control from your PC",
+                        context.getString(R.string.control_title),
                         if (running || setUp) ExtraState.On else ExtraState.Off,
-                        if (safe && !setUp) BANKING_CONTROL_HELP
-                        else "This uses an Android accessibility service, Duet control, which can see the screen and tap and type. " +
-                            "It acts only on what your PC sends and keeps nothing. " +
-                            if (safe) "Duet turns it on only while your PC is controlling the phone."
-                            else "While clipboard sync from phone to PC is on, it also notices when you copy and reads the clipboard only then. " +
-                                "Once set up, Duet turns it on only while your PC is controlling the phone or phone-to-PC clipboard sync is on. " +
-                                "If you turned it on yourself, turn it off in Accessibility settings.",
-                        if (safe) null else HomeAction("Accessibility settings") {
+                        context.getString(if (safe && !setUp) R.string.control_banking_help else if (safe) R.string.control_detail_safe else R.string.control_detail_unsafe),
+                        if (safe) null else HomeAction(context.getString(R.string.control_accessibility_settings)) {
                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                     ),
@@ -145,7 +140,7 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
         val safe = bankingSafe
         val granted = OneTimeGrants.secureSettings(context)
         switchesItself.value = granted
-        _unavailable.value = BANKING_CONTROL_HELP.takeIf { safe && !granted }
+        _unavailable.value = context.getString(R.string.control_banking_help).takeIf { safe && !granted }
         val enabled = enabledList()
         val listed = services.lists(enabled)
         val owned = enabledByDuet.state.value

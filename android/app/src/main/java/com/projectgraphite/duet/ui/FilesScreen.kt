@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.projectgraphite.duet.R
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,14 +40,14 @@ fun FilesScreen(link: Link, resumeCount: Int) {
     ListScaffold(null, null) {
         item("header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                LargeTitle("Files", Modifier.weight(1f))
-                DuetButton("Send files", ButtonStyle.Primary, status.unavailable == null, compact = true) { feature.sendFiles(context) }
+                LargeTitle(stringResource(R.string.ui_files_title), Modifier.weight(1f))
+                DuetButton(stringResource(R.string.ui_files_send), ButtonStyle.Primary, status.unavailable == null, compact = true) { feature.sendFiles(context) }
             }
         }
         item("note") {
             Column {
-                status.unavailable?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted) }
-                Text("Received files save to Downloads/Duet", style = TypeScale.small, color = Duet.colors.textMuted)
+                status.unavailable?.let { Text(it.asString(), style = TypeScale.small, color = Duet.colors.textMuted) }
+                Text(stringResource(R.string.ui_files_saved_to), style = TypeScale.small, color = Duet.colors.textMuted)
             }
         }
         if (missing.isNotEmpty()) {
@@ -54,14 +56,14 @@ fun FilesScreen(link: Link, resumeCount: Int) {
             }
         }
         if (history.isEmpty()) {
-            item("empty") { EmptyState(DuetIcons.folder, "No files yet", "Files you send or receive show up here.") }
+            item("empty") { EmptyState(DuetIcons.folder, stringResource(R.string.ui_files_empty_title), stringResource(R.string.ui_files_empty_detail)) }
         }
         items(history.size, key = { "${history[it].at}:${history[it].name}:${history[it].sent}" }) { index ->
             val transfer = history[index]
             ListRow(
                 if (transfer.sent) DuetIcons.upload else DuetIcons.download,
                 transfer.name,
-                "${if (transfer.sent) "Sent" else "Received"} · ${DateUtils.getRelativeTimeSpanString(transfer.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}",
+                stringResource(if (transfer.sent) R.string.ui_files_sent_at else R.string.ui_files_received_at, DateUtils.getRelativeTimeSpanString(transfer.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)),
                 Modifier.animateItem(),
                 onClick = transfer.uri?.let { { feature.openReceived(context, transfer) } },
             )

@@ -16,7 +16,8 @@ namespace Duet
       <TextBlock x:Name='VersionText' Style='{DynamicResource Headline}'/>
       <TextBlock x:Name='LicenceText' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
       <WrapPanel Margin='0,16,0,0'>
-        <Button x:Name='LogsButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Open the logs folder'/>
+        <Button x:Name='DiagnosticsButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Copy diagnostics'/>
+        <Button x:Name='LogsButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Open log folder'/>
         <Button x:Name='ReleasesButton' Style='{DynamicResource Button}' Content='Releases'/>
       </WrapPanel>
     </StackPanel>
@@ -35,11 +36,8 @@ namespace Duet
             foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section);
             Text("VersionText", "Duet " + AppInfo.Version);
             Text("LicenceText", "Project Graphite · " + (File.Exists(Path.Combine(Folder, "LICENSE")) ? File.ReadLines(Path.Combine(Folder, "LICENSE")).FirstOrDefault()?.Trim() : "MIT License"));
-            On("LogsButton", () =>
-            {
-                Directory.CreateDirectory(Log.LogsDir);
-                Process.Start("explorer.exe", "\"" + Log.LogsDir + "\"");
-            });
+            Diagnostics.Wire(Find<Button>("DiagnosticsButton"), link);
+            On("LogsButton", Diagnostics.OpenLogs);
             On("ReleasesButton", () => Process.Start(AppInfo.ReleasesUrl));
             var documents = Find<StackPanel>("Documents");
             var named = new[] { Tuple.Create("License", "LICENSE"), Tuple.Create("Privacy", "PRIVACY.md"), Tuple.Create("Terms", "TERMS.md"), Tuple.Create("Open-source licenses", "NOTICE") };

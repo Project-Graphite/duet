@@ -3,16 +3,18 @@ package com.projectgraphite.duet.core
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import androidx.annotation.StringRes
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.link
 
-enum class PopupKind(val id: String, val title: String, val quiet: Int = NotificationManager.IMPORTANCE_DEFAULT, val silent: Boolean = false) {
-    Requests("requests", "Screen, audio and camera requests"),
-    Pairing("pairing", "Pairing requests"),
-    Ringing("ringing", "This phone ringing", silent = true),
-    Agents("agents", "Agents"),
-    Files("files", "Received files"),
-    Photos("photos", "Photo requests"),
-    Updates("updates", "Updates", NotificationManager.IMPORTANCE_LOW),
+enum class PopupKind(val id: String, @StringRes val title: Int, val quiet: Int = NotificationManager.IMPORTANCE_DEFAULT, val silent: Boolean = false) {
+    Requests("requests", R.string.popup_requests),
+    Pairing("pairing", R.string.popup_pairing),
+    Ringing("ringing", R.string.popup_ringing, silent = true),
+    Agents("agents", R.string.popup_agents),
+    Files("files", R.string.popup_files),
+    Photos("photos", R.string.popup_photos),
+    Updates("updates", R.string.popup_updates, NotificationManager.IMPORTANCE_LOW),
 }
 
 fun popupChannel(kind: PopupKind, popup: Boolean) = kind.id + if (popup) ".popup" else ".quiet"
@@ -26,8 +28,8 @@ object Popups {
         manager.createNotificationChannels(
             PopupKind.entries.flatMap { kind ->
                 listOf(
-                    NotificationChannel(popupChannel(kind, false), kind.title, kind.quiet),
-                    NotificationChannel(popupChannel(kind, true), "${kind.title} (pop-up)", NotificationManager.IMPORTANCE_HIGH),
+                    NotificationChannel(popupChannel(kind, false), context.getString(kind.title), kind.quiet),
+                    NotificationChannel(popupChannel(kind, true), context.getString(R.string.popup_channel_popup, context.getString(kind.title)), NotificationManager.IMPORTANCE_HIGH),
                 ).onEach { if (kind.silent) it.setSound(null, null) }
             },
         )

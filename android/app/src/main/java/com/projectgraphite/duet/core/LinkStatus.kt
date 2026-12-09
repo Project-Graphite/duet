@@ -2,41 +2,46 @@ package com.projectgraphite.duet.core
 
 import android.Manifest
 import android.os.Build
+import androidx.annotation.StringRes
+import com.projectgraphite.duet.R
 
-const val NEEDS_LOCAL = "Needs the same network"
-const val AWAY_CAPPED_NOTE = "Away mode · Capped at 1280p, 30 fps · May use mobile data."
-
-private const val AWAY_DETAIL = "Directly over the internet. May use mobile data."
-
-enum class LinkState(val label: String) {
-    NotPaired("Not paired"),
-    Waiting("Waiting for your PC"),
-    Connecting("Connecting…"),
-    Pairing("Pairing…"),
-    Connected("Connected"),
-    Reconnecting("Reconnecting…"),
-    Disconnected("Disconnected"),
-    CouldNotConnect("Couldn't connect"),
-    Stopped("Stopped"),
+enum class LinkState(@StringRes val label: Int) {
+    NotPaired(R.string.link_not_paired),
+    Waiting(R.string.link_waiting),
+    Connecting(R.string.link_connecting),
+    Pairing(R.string.link_pairing),
+    Connected(R.string.link_connected),
+    Reconnecting(R.string.link_reconnecting),
+    Disconnected(R.string.link_disconnected),
+    CouldNotConnect(R.string.link_could_not_connect),
+    Stopped(R.string.link_stopped),
 }
 
-data class LinkStatus(val state: LinkState, val reason: String? = null) {
-    val label: String get() = when (state) {
-        LinkState.Connected, LinkState.Disconnected -> listOfNotNull(state.label, reason).joinToString(if (state == LinkState.Connected) " · " else " ")
-        else -> state.label
+enum class LinkReason(@StringRes val text: Int) {
+    OnThisPhone(R.string.link_disconnected_on_phone),
+    OnThePc(R.string.link_disconnected_on_pc),
+    ServiceStopped(R.string.link_reason_service_stopped),
+    NearbyOff(R.string.link_reason_nearby_off),
+    WifiOff(R.string.link_reason_wifi_off),
+}
+
+data class LinkStatus(val state: LinkState, val route: RouteKind? = null, val reason: LinkReason? = null) {
+    val label: UiText get() = when {
+        state == LinkState.Connected && route != null -> UiText(R.string.link_connected_route, listOf(UiText(route.label)))
+        state == LinkState.Disconnected && reason != null -> UiText(reason.text)
+        else -> UiText(state.label)
     }
 
-    val away: Boolean get() = state == LinkState.Connected && reason == RouteKind.Away.label
+    val away: Boolean get() = state == LinkState.Connected && route == RouteKind.Away
 
-    val detail: String? get() = when {
-        away -> AWAY_DETAIL
-        state == LinkState.CouldNotConnect -> reason
+    val detail: UiText? get() = when {
+        away -> UiText(R.string.link_away_detail)
+        state == LinkState.CouldNotConnect -> reason?.let { UiText(it.text) }
         else -> null
     }
 
-    val unavailable: String? get() = if (state == LinkState.Connected) null else listOfNotNull(label, detail).joinToString(": ")
+    val unavailable: UiText? get() = if (state == LinkState.Connected) null else detail?.let { UiText(R.string.link_unavailable_reason, listOf(label, it)) } ?: label
 }
-
 enum class DisconnectedOn { Phone, Pc }
 
 data class LinkFacts(
@@ -57,13 +62,13 @@ data class LinkFacts(
 fun linkStatus(facts: LinkFacts): LinkStatus = when {
     facts.pairing -> LinkStatus(LinkState.Pairing)
     !facts.paired -> LinkStatus(LinkState.NotPaired)
-    facts.route != null -> LinkStatus(LinkState.Connected, facts.route.label)
-    facts.disconnectedOn == DisconnectedOn.Phone -> LinkStatus(LinkState.Disconnected, "on this phone")
-    facts.disconnectedOn == DisconnectedOn.Pc -> LinkStatus(LinkState.Disconnected, "on the PC")
+    facts.route != null -> LinkStatus(LinkState.Connected, facts.route)
+    facts.disconnectedOn == DisconnectedOn.Phone -> LinkStatus(LinkState.Disconnected, reason = LinkReason.OnThisPhone)
+    facts.disconnectedOn == DisconnectedOn.Pc -> LinkStatus(LinkState.Disconnected, reason = LinkReason.OnThePc)
     !facts.running && !facts.stayAvailable -> LinkStatus(LinkState.Stopped)
-    !facts.running -> LinkStatus(LinkState.CouldNotConnect, "Duet's service stopped")
-    !facts.nearbyAllowed && !facts.awayEnabled -> LinkStatus(LinkState.CouldNotConnect, "Nearby devices is off")
-    !facts.localNetwork && !facts.bluetoothReady && !facts.awayEnabled -> LinkStatus(LinkState.CouldNotConnect, "Wi-Fi is off")
+    !facts.running -> LinkStatus(LinkState.CouldNotConnect, reason = LinkReason.ServiceStopped)
+    !facts.nearbyAllowed && !facts.awayEnabled -> LinkStatus(LinkState.CouldNotConnect, reason = LinkReason.NearbyOff)
+    !facts.localNetwork && !facts.bluetoothReady && !facts.awayEnabled -> LinkStatus(LinkState.CouldNotConnect, reason = LinkReason.WifiOff)
     facts.connecting -> LinkStatus(LinkState.Connecting)
     facts.reconnecting -> LinkStatus(LinkState.Reconnecting)
     else -> LinkStatus(LinkState.Waiting)

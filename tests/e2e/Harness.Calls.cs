@@ -65,19 +65,17 @@ namespace Duet.E2E
                 PopupsOn(PopupKind.Calls);
                 var toastsBefore = richToasts.Count;
                 fakeSession.Write(Json.Message("callState", "state", "ringing", "number", "+15550103", "name", "Grace Hopper"));
-                await Until("the incoming-call toast", () => richToasts.Count > toastsBefore, 5);
-                var toast = richToasts.Last();
-                Expect(toast.Title == "Grace Hopper" && toast.Text == "Incoming call" && toast.Buttons.Select(button => button.Label).SequenceEqual(new[] { "Answer", "Decline" }), "a rich toast with the caller and Answer and Decline");
-                fakeSession.Write(Json.Message("callState", "state", "ringing", "number", "+15550103", "name", "Grace Hopper"));
-                await Task.Delay(300);
-                Expect(richToasts.Count == toastsBefore + 1, "one toast per ringing call");
+                await Until("the incoming-call card", () => calls.CardWanted, 5);
+                Expect(richToasts.Count == toastsBefore, "the incoming call is a persistent card, not a toast");
                 Expect(OnPage<FrameworkElement>(window, "CurrentCall").Visibility == Visibility.Visible && OnPage<FrameworkElement>(window, "AnswerButton").Visibility == Visibility.Visible && OnPage<FrameworkElement>(window, "DeclineButton").Visibility == Visibility.Visible && OnPage<FrameworkElement>(window, "EndButton").Visibility == Visibility.Collapsed, "the view shows the ringing call with Answer and Decline");
                 SnapshotThemes(window, "calls-ringing");
                 Design.Use("light");
 
-                toast.Activated("answer", null);
+                calls.Answer();
                 await PcSent("callAnswer", message => message.Str("t") == "callAnswer");
-                toast.Activated("decline", null);
+                calls.Silence();
+                await PcSent("callSilence", message => message.Str("t") == "callSilence");
+                calls.End();
                 await PcSent("callEnd from Decline", message => message.Str("t") == "callEnd");
                 Click(OnPage<Button>(window, "AnswerButton"));
                 await PcSent("callAnswer from the view", message => message.Str("t") == "callAnswer");

@@ -59,6 +59,13 @@ class LinkTest {
     }
 
     @Test
+    fun awayOnlyUsesAMeteredNetworkWhenAllowed() {
+        assertTrue(awayAllowed(onMetered = true, metered = true))
+        assertTrue(awayAllowed(onMetered = false, metered = false))
+        assertFalse(awayAllowed(onMetered = false, metered = true))
+    }
+
+    @Test
     fun awayRetryDelayStopsGrowingAtFiveMinutes() {
         assertEquals(listOf(5_000L, 15_000L, 30_000L, 60_000L, 300_000L, 300_000L), (0..5).map(::awayRetryDelay))
     }

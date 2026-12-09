@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.files.FilesFeature
@@ -103,8 +106,10 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
     var message by remember { mutableStateOf<String?>(null) }
     val pairing by link.pairing.pendingPairing.collectAsState()
     val homes by link.homes.collectAsState(emptyList())
-    val tabs = remember(homes) {
-        listOf(Tab(HOME, "Home", DuetIcons.dashboard)) + homes.flatMap(FeatureHome::pages).map { Tab(it.id, it.title, it.icon, it.badge) } + Tab(SETTINGS, "Settings", DuetIcons.settings)
+    val homeTitle = stringResource(R.string.ui_tab_home)
+    val settingsTitle = stringResource(R.string.settings_title)
+    val tabs = remember(homes, homeTitle, settingsTitle) {
+        listOf(Tab(HOME, homeTitle, DuetIcons.dashboard)) + homes.flatMap(FeatureHome::pages).map { Tab(it.id, it.title, it.icon, it.badge) } + Tab(SETTINGS, settingsTitle, DuetIcons.settings)
     }
     val back: () -> Unit = { if (routes.size > 1) routes.removeAt(routes.lastIndex) }
     val select: (String) -> Unit = { tab ->
@@ -208,8 +213,8 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
         Dialog(onDismissRequest = { link.pairing.decide(false) }, properties = DialogProperties(dismissOnClickOutside = false)) {
             Surface(color = Duet.colors.surface, shape = Shapes.large) {
                 Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Text("Pair with ${request.pcName}?", style = TypeScale.title, modifier = Modifier.semantics { heading() })
-                    Text("Check that your PC shows this code.", style = TypeScale.body, color = Duet.colors.textMuted)
+                    Text(stringResource(R.string.ui_pair_with, request.pcName), style = TypeScale.title, modifier = Modifier.semantics { heading() })
+                    Text(stringResource(R.string.ui_pair_check_code), style = TypeScale.body, color = Duet.colors.textMuted)
                     Text(
                         request.formattedCode,
                         style = TypeScale.mono.copy(fontSize = 34.sp, lineHeight = 1.2.em, letterSpacing = 0.12.em),
@@ -217,8 +222,8 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                         modifier = Modifier.padding(vertical = Space.l),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        DuetButton("Decline", ButtonStyle.Secondary, true, Modifier.weight(1f)) { link.pairing.decide(false) }
-                        DuetButton("Pair", ButtonStyle.Primary, true, Modifier.weight(1f)) { link.pairing.decide(true) }
+                        DuetButton(stringResource(R.string.ui_decline), ButtonStyle.Secondary, true, Modifier.weight(1f)) { link.pairing.decide(false) }
+                        DuetButton(stringResource(R.string.ui_pair), ButtonStyle.Primary, true, Modifier.weight(1f)) { link.pairing.decide(true) }
                     }
                 }
             }
@@ -258,6 +263,7 @@ private fun NavRail(tabs: List<Tab>, selected: String, select: (String) -> Unit)
 
 @Composable
 private fun TabItem(tab: Tab, chosen: Boolean, select: (String) -> Unit, modifier: Modifier) {
+    val waiting = if (tab.badge > 0) pluralStringResource(R.plurals.ui_tab_waiting, tab.badge, tab.title, tab.badge) else ""
     val source = remember { MutableInteractionSource() }
     val pill by animateColorAsState(if (chosen) Duet.colors.accentSoft else Color.Transparent, motion(Motion.fast), label = "pill")
     val ink by animateColorAsState(if (chosen) Duet.colors.text else Duet.colors.textMuted, motion(Motion.fast), label = "ink")
@@ -266,7 +272,7 @@ private fun TabItem(tab: Tab, chosen: Boolean, select: (String) -> Unit, modifie
             .pressFeedback(source, null)
             .clip(Shapes.medium)
             .selectable(chosen, interactionSource = source, indication = null, role = Role.Tab) { select(tab.route) }
-            .semantics { if (tab.badge > 0) contentDescription = "${tab.title}, ${tab.badge} waiting" }
+            .semantics { if (tab.badge > 0) contentDescription = waiting }
             .padding(horizontal = Space.xs, vertical = Space.s),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.xs),
@@ -275,7 +281,7 @@ private fun TabItem(tab: Tab, chosen: Boolean, select: (String) -> Unit, modifie
             Modifier.clip(CircleShape).background(pill).padding(horizontal = Space.l, vertical = Space.xs),
             contentAlignment = Alignment.Center,
         ) {
-            DuetIcon(tab.icon, tint = ink)
+            DuetIcon(tab.icon, null, tint = ink)
             if (tab.badge > 0) Box(Modifier.align(Alignment.TopEnd).padding(end = Space.xs).size(8.dp).background(Duet.colors.warning, CircleShape))
         }
         BasicText(

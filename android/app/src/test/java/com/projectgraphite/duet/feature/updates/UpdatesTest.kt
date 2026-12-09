@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.updates
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,8 +34,8 @@ class UpdatesTest {
 
     @Test
     fun theSizeLineShowsMegabytesReceivedOfTotal() {
-        assertEquals("1.2 of 1.9 MB", sizeLine(1_300_000, 2_000_000))
-        assertEquals("0.0 of 13.2 MB", sizeLine(0, 13_841_203))
+        assertEquals(UiText(R.string.updates_size_line, listOf(1_300_000 / 1048576.0, 2_000_000 / 1048576.0)), sizeLine(1_300_000, 2_000_000))
+        assertEquals(UiText(R.string.updates_size_line, listOf(0.0, 13_841_203 / 1048576.0)), sizeLine(0, 13_841_203))
     }
 
     @Test

@@ -36,26 +36,32 @@ import com.projectgraphite.duet.feature.messages.MessagesFeature
 import com.projectgraphite.duet.feature.calls.CallsFeature
 import com.projectgraphite.duet.feature.storage.StorageFeature
 import com.projectgraphite.duet.link.AudioTileService
+import com.projectgraphite.duet.link.ClipboardTileService
+import com.projectgraphite.duet.link.PcScreenTileService
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.link.RingTileService
+import com.projectgraphite.duet.widget.PcMediaWidgetReceiver
+import com.projectgraphite.duet.widget.WidgetUpdates
 import com.projectgraphite.duet.ui.ShareActivity
 
 class DuetApp : Application() {
     val link: Link by lazy {
         Link(this) { host ->
-            val screen = FeatureChoice("screen", "Phone screen", listOf(ScreenTileService::class.java))
-            val pcScreen = FeatureChoice("pcScreen", "PC screen")
-            val audio = FeatureChoice("audio", "Phone audio", listOf(AudioTileService::class.java))
-            val media = FeatureChoice("media", "Phone media")
-            val camera = FeatureChoice("camera", "Camera")
-            val messages = FeatureChoice("messages", "Messages")
-            val calls = FeatureChoice("calls", "Calls")
-            val notifications = FeatureChoice("notifications", "Notifications")
-            val photos = FeatureChoice("photos", "Photos")
-            val files = FeatureChoice("files", "Files", listOf(ShareActivity::class.java))
-            val clipboard = FeatureChoice("clipboard", "Clipboard", listOf(ShareActivity::class.java, CopyToPcActivity::class.java))
-            val ring = FeatureChoice("ring", "Find & lock")
-            val dnd = FeatureChoice("dnd", "Status and Do Not Disturb")
-            val pcRemote = FeatureChoice("pcRemote", "PC media and Open on PC", listOf(OpenOnPcActivity::class.java))
-            val agents = FeatureChoice("agents", "Agents")
+            val screen = FeatureChoice("screen", R.string.choice_screen, listOf(ScreenTileService::class.java))
+            val pcScreen = FeatureChoice("pcScreen", R.string.choice_pc_screen, listOf(PcScreenTileService::class.java))
+            val audio = FeatureChoice("audio", R.string.choice_audio, listOf(AudioTileService::class.java))
+            val media = FeatureChoice("media", R.string.choice_media)
+            val camera = FeatureChoice("camera", R.string.choice_camera)
+            val messages = FeatureChoice("messages", R.string.choice_messages)
+            val calls = FeatureChoice("calls", R.string.choice_calls)
+            val notifications = FeatureChoice("notifications", R.string.choice_notifications)
+            val photos = FeatureChoice("photos", R.string.choice_photos)
+            val files = FeatureChoice("files", R.string.choice_files, listOf(ShareActivity::class.java))
+            val clipboard = FeatureChoice("clipboard", R.string.choice_clipboard, listOf(ShareActivity::class.java, CopyToPcActivity::class.java, ClipboardTileService::class.java))
+            val ring = FeatureChoice("ring", R.string.choice_ring, listOf(RingTileService::class.java))
+            val dnd = FeatureChoice("dnd", R.string.choice_dnd)
+            val pcRemote = FeatureChoice("pcRemote", R.string.choice_pc_remote, listOf(OpenOnPcActivity::class.java, PcMediaWidgetReceiver::class.java))
+            val agents = FeatureChoice("agents", R.string.choice_agents)
             val phoneAudio = audio.offer(host) { AudioFeature(it) }
             Composition(
                 listOf(screen, pcScreen, audio, media, camera, messages, calls, notifications, photos, files, clipboard, ring, dnd, pcRemote, agents),
@@ -83,7 +89,7 @@ class DuetApp : Application() {
                     files.offer(host) { StorageFeature(it) },
                 ),
             )
-        }
+        }.also { WidgetUpdates.watch(this, it) }
     }
 
     val lock = AppLock { link.preferences.appLock }

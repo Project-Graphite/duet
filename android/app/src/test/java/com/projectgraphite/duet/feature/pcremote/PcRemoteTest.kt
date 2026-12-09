@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.pcremote
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
@@ -49,12 +51,12 @@ class PcRemoteTest {
     fun resultsAreReadAndWorded() {
         val ok = result("""{"t":"openUrlResult","request":4,"ok":true}""")
         assertEquals(4L, ok.request)
-        assertEquals("Opened on Desk", ok.message("Desk"))
+        assertEquals(UiText(R.string.pcremote_opened_on, listOf("Desk")), ok.message("Desk"))
         val failure = { error: String -> result("""{"t":"openUrlResult","request":5,"ok":false,"error":"$error"}""").message("Desk") }
-        assertEquals("Your PC is locked.", failure("locked"))
-        assertEquals("Try again in a moment.", failure("busy"))
-        assertEquals("That link cannot be opened.", failure("invalid"))
-        assertEquals("Your PC could not open the link.", failure("failed"))
+        assertEquals(UiText(R.string.pcremote_locked), failure("locked"))
+        assertEquals(UiText(R.string.pcremote_busy), failure("busy"))
+        assertEquals(UiText(R.string.pcremote_invalid), failure("invalid"))
+        assertEquals(UiText(R.string.pcremote_failed), failure("failed"))
     }
 
     @Test

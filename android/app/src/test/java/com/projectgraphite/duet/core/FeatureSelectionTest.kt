@@ -3,6 +3,7 @@ package com.projectgraphite.duet.core
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
+import com.projectgraphite.duet.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -10,9 +11,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FeatureSelectionTest {
-    private val screen = FeatureChoice("screen", "Phone screen", listOf(String::class.java))
-    private val files = FeatureChoice("files", "Files", listOf(Int::class.java))
-    private val clipboard = FeatureChoice("clipboard", "Clipboard", listOf(Int::class.java, Long::class.java))
+    private val screen = FeatureChoice("screen", R.string.choice_screen, listOf(String::class.java))
+    private val files = FeatureChoice("files", R.string.choice_files, listOf(Int::class.java))
+    private val clipboard = FeatureChoice("clipboard", R.string.choice_clipboard, listOf(Int::class.java, Long::class.java))
     private val choices = listOf(screen, files, clipboard)
 
     @Test

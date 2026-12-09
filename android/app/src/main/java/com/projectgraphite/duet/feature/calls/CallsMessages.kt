@@ -24,7 +24,13 @@ data class CallLogList(val request: Int, val items: List<CallEntry>, val t: Stri
 data class PlaceCall(val number: String)
 
 @Serializable
-data class CallState(val state: String, val number: String, val name: String, val t: String = "callState")
+data class CallState(val state: String, val number: String, val name: String, val photo: String = "", val controls: Boolean = false, val silence: Boolean = false, val t: String = "callState")
+
+@Serializable
+data class CallMissed(val number: String, val name: String, val date: Long, val t: String = "callMissed")
+
+@Serializable
+data class CallResult(val action: String, val ok: Boolean, val error: String? = null, val t: String = "callResult")
 
 @Serializable
 data class CallError(val number: String, val error: String, val message: String? = null, val t: String = "callError")

@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.core.pcAppAtLeast
 import com.projectgraphite.duet.core.protocol.VIDEO_BITRATES
 import com.projectgraphite.duet.core.protocol.VIDEO_FPS
@@ -102,20 +104,22 @@ internal class PcCursorShape(val width: Int, val height: Int, val hotX: Int, val
 
 internal fun pcTooOldForScreen(pcApp: String?) = !pcAppAtLeast(pcApp, 2, 5)
 
-internal fun pcScreenReason(reason: String) = when (reason) {
-    "too-old" -> "Update Duet on your PC to use this."
-    "disabled" -> "Allow PC screen on your PC."
-    "needs-stream-route" -> "PC screen needs a connection that supports streaming."
-    "no-session" -> "Your phone is not connected to this PC."
-    "declined" -> "PC screen was declined."
-    "timeout" -> "PC screen timed out."
-    "locked" -> "Your PC is locked."
-    "secure-desktop" -> "Your PC opened a secure screen."
-    "monitor-lost" -> "The PC display is no longer available."
-    "connection-lost" -> "Connection to PC screen lost."
-    "stopped-on-pc" -> "PC screen stopped on your PC."
-    else -> "PC screen is unavailable."
-}
+internal fun pcScreenReason(reason: String) = UiText(
+    when (reason) {
+        "too-old" -> R.string.pcscreen_reason_too_old
+        "disabled" -> R.string.pcscreen_reason_disabled
+        "needs-stream-route" -> R.string.pcscreen_reason_needs_stream_route
+        "no-session" -> R.string.pcscreen_reason_no_session
+        "declined" -> R.string.pcscreen_reason_declined
+        "timeout" -> R.string.pcscreen_reason_timeout
+        "locked" -> R.string.pcscreen_reason_locked
+        "secure-desktop" -> R.string.pcscreen_reason_secure_desktop
+        "monitor-lost" -> R.string.pcscreen_reason_monitor_lost
+        "connection-lost" -> R.string.pcscreen_reason_connection_lost
+        "stopped-on-pc" -> R.string.pcscreen_reason_stopped_on_pc
+        else -> R.string.pcscreen_reason_unavailable
+    },
+)
 
 internal val AUDIO_BITRATES = 32_000..320_000
 
@@ -152,18 +156,22 @@ internal data class PcAudioOpen(
     }
 }
 
-internal const val PC_AUDIO_NOISY_NOTE = "Sound stopped when the headphones were unplugged."
+internal val PC_AUDIO_NOISY_NOTE = UiText(R.string.pcscreen_audio_noisy)
 
-internal const val PC_AUDIO_ECHO_NOTE = "Not while the phone's sound plays on the PC"
+internal val PC_AUDIO_ECHO_NOTE = UiText(R.string.pcscreen_audio_echo)
 
 internal fun pcAudioReason(reason: String) = when (reason) {
-    "disabled" -> "Allow PC screen on your PC."
-    "needs-stream-route" -> "PC sound needs a connection that supports streaming."
-    "no-session" -> "Your phone is not connected to this PC."
     "busy" -> PC_AUDIO_ECHO_NOTE
-    "timeout" -> "PC sound timed out."
-    "capture-lost" -> "PC sound stopped."
-    "connection-lost" -> "Connection to PC sound lost."
-    "stopped-on-pc" -> "PC sound stopped on your PC."
-    else -> "PC sound is unavailable."
+    else -> UiText(
+        when (reason) {
+            "disabled" -> R.string.pcscreen_reason_disabled
+            "needs-stream-route" -> R.string.pcscreen_audio_needs_stream_route
+            "no-session" -> R.string.pcscreen_reason_no_session
+            "timeout" -> R.string.pcscreen_audio_timeout
+            "capture-lost" -> R.string.pcscreen_audio_capture_lost
+            "connection-lost" -> R.string.pcscreen_audio_connection_lost
+            "stopped-on-pc" -> R.string.pcscreen_audio_stopped_on_pc
+            else -> R.string.pcscreen_audio_unavailable
+        },
+    )
 }

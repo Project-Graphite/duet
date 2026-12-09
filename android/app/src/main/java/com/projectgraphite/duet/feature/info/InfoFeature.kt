@@ -1,6 +1,8 @@
 package com.projectgraphite.duet.feature.info
 
 import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.core.UiText
+import com.projectgraphite.duet.R
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -26,7 +28,6 @@ import com.projectgraphite.duet.core.Page
 import com.projectgraphite.duet.core.link.DeviceInfo
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,7 +42,7 @@ import kotlin.math.roundToInt
 
 class InfoFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
-    private val pc = MutableStateFlow<List<Pair<String, String>>>(emptyList())
+    private val pc = MutableStateFlow<List<Pair<UiText, UiText>>>(emptyList())
     private val status = MutableStateFlow<PcStatus?>(null)
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var reporting: Job? = null
@@ -80,10 +81,10 @@ class InfoFeature(private val host: FeatureHost) : Feature {
     }
 
     override val home: Flow<FeatureHome> = combine(host.status, host.connectedPc, pc, status) { link, paired, rows, status ->
-        val details = if (status == null) rows else rows.filterNot { it.first == "Battery" } + status.rows()
+        val details = if (status == null) rows else rows.filterNot { it.first == BATTERY_LABEL } + status.rows()
         FeatureHome(
             pages = if (link.state != LinkState.NotPaired) {
-                listOf(Page(PC_PAGE, "PC", paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label, value) }))
+                listOf(Page(PC_PAGE, context.getString(R.string.info_pc), paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label.resolve(context), value.resolve(context)) }))
             } else {
                 emptyList()
             },
@@ -97,46 +98,55 @@ class InfoFeature(private val host: FeatureHost) : Feature {
 
 const val PC_PAGE = "pc"
 
-fun pcRows(body: JsonObject): List<Pair<String, String>> = listOfNotNull(
-    body.text("name")?.let { "Name" to it },
-    body.text("windows")?.let { "Windows" to it },
+private val BATTERY_LABEL = UiText(R.string.info_battery)
+
+private fun verbatim(text: String) = UiText(R.string.info_verbatim, listOf(text))
+
+fun pcRows(body: JsonObject): List<Pair<UiText, UiText>> = listOfNotNull(
+    body.text("name")?.let { UiText(R.string.info_name) to verbatim(it) },
+    body.text("windows")?.let { UiText(R.string.info_windows) to verbatim(it) },
     (body["battery"] as? JsonObject)?.let { battery ->
-        "Battery" to listOfNotNull(battery.text("level")?.let { "$it%" }, "charging".takeIf { battery.text("charging") == "true" }).joinToString(", ")
+        val level = battery.text("level")
+        val charging = battery.text("charging") == "true"
+        BATTERY_LABEL to when {
+            level != null && charging -> UiText(R.string.info_battery_level_charging, listOf(level))
+            level != null -> UiText(R.string.info_battery_level, listOf(level))
+            charging -> UiText(R.string.info_charging)
+            else -> verbatim("")
+        }
     },
-    body.text("uptimeSeconds")?.toLongOrNull()?.let { "Up for" to uptime(it) },
-    body.text("app")?.let { "Duet" to it },
+    body.text("uptimeSeconds")?.toLongOrNull()?.let { UiText(R.string.info_up_for) to uptime(it) },
+    body.text("app")?.let { UiText(R.string.info_duet) to verbatim(it) },
 )
 
 private fun PcStatus.rows() = listOfNotNull(
-    "State" to desktopState(),
-    "Idle time" to if (idleSeconds < 60) "$idleSeconds sec" else uptime(idleSeconds),
-    "CPU" to "$cpu%",
-    memoryPercent()?.let { "Memory" to "${gb(memoryUsed)} of ${gb(memoryTotal)} ($it%)" },
-    ("System drive" to "${gb(diskFree)} free of ${gb(diskTotal)}").takeIf { diskTotal > 0 },
-    battery?.let { "Battery" to ("${it.level}%" + if (it.charging) ", charging" else "") },
-    "Network" to when (network) {
-        "ethernet" -> "Ethernet"
-        "wifi" -> "Wi-Fi"
-        else -> "None"
-    },
+    UiText(R.string.info_state) to UiText(if (locked) R.string.info_locked else R.string.info_unlocked),
+    UiText(R.string.info_idle_time) to if (idleSeconds < 60) UiText(R.string.info_seconds, listOf(idleSeconds)) else uptime(idleSeconds),
+    UiText(R.string.info_cpu) to UiText(R.string.info_percent, listOf(cpu)),
+    memoryPercent()?.let { UiText(R.string.info_memory) to UiText(R.string.info_memory_value, listOf(gb(memoryUsed), gb(memoryTotal), it)) },
+    (UiText(R.string.info_system_drive) to UiText(R.string.info_system_drive_value, listOf(gb(diskFree), gb(diskTotal)))).takeIf { diskTotal > 0 },
+    battery?.let { BATTERY_LABEL to UiText(if (it.charging) R.string.info_battery_level_charging else R.string.info_battery_level, listOf(it.level)) },
+    UiText(R.string.info_network) to UiText(
+        when (network) {
+            "ethernet" -> R.string.info_network_ethernet
+            "wifi" -> R.string.route_wifi
+            else -> R.string.info_network_none
+        },
+    ),
 )
-
-private fun PcStatus.desktopState() = if (locked) "Locked" else "Unlocked"
-
 private fun PcStatus.memoryPercent() = if (memoryTotal > 0) (100.0 * memoryUsed / memoryTotal).roundToInt() else null
 
-private fun gb(bytes: Long) = String.format(Locale.getDefault(), "%.1f GB", bytes / BYTES_PER_GB)
+private fun gb(bytes: Long) = UiText(R.string.info_gb, listOf(bytes / BYTES_PER_GB))
 
 private const val BYTES_PER_GB = 1_073_741_824.0
 
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.content?.take(MAX_VALUE)?.filter { !it.isISOControl() }?.ifEmpty { null }
 
 private fun uptime(seconds: Long) = when {
-    seconds >= 86_400 -> "${seconds / 86_400} d ${seconds % 86_400 / 3_600} h"
-    seconds >= 3_600 -> "${seconds / 3_600} h ${seconds % 3_600 / 60} min"
-    else -> "${seconds / 60} min"
+    seconds >= 86_400 -> UiText(R.string.info_uptime_days, listOf(seconds / 86_400, seconds % 86_400 / 3_600))
+    seconds >= 3_600 -> UiText(R.string.info_uptime_hours, listOf(seconds / 3_600, seconds % 3_600 / 60))
+    else -> UiText(R.string.info_uptime_minutes, listOf(seconds / 60))
 }
-
 private const val MAX_VALUE = 120
 private fun phoneInfo(context: Context): PhoneInfo {
     val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

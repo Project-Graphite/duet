@@ -7,6 +7,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
+import androidx.annotation.StringRes
+import com.projectgraphite.duet.R
 
 internal fun pcTextInput(value: String, text: (String) -> Unit, key: (String) -> Unit) {
     val chunk = StringBuilder()
@@ -168,10 +170,10 @@ internal class PcModifiers {
     }
 }
 
-internal enum class PcTyping(val label: String, val hint: String) {
-    Live("Live", "Each key reaches the PC as you type."),
-    Preview("Preview", "Each key reaches the PC as you type, and a line shows what you typed."),
-    Compose("Compose", "Write on the phone, then send it all to the PC."),
+internal enum class PcTyping(@StringRes val label: Int, @StringRes val hint: Int) {
+    Live(R.string.pcscreen_typing_live, R.string.pcscreen_typing_live_hint),
+    Preview(R.string.pcscreen_typing_preview, R.string.pcscreen_typing_preview_hint),
+    Compose(R.string.pcscreen_typing_compose, R.string.pcscreen_typing_compose_hint),
 }
 
 internal fun pcTyping(preview: Boolean, compose: Boolean) = when {

@@ -1,8 +1,9 @@
 package com.projectgraphite.duet.core
 
+import androidx.annotation.StringRes
 import kotlinx.serialization.Serializable
 
-class FeatureChoice(val id: String, val title: String, val entryPoints: List<Class<*>> = emptyList())
+class FeatureChoice(val id: String, @StringRes val title: Int, val entryPoints: List<Class<*>> = emptyList())
 
 class Offered<out T : Feature>(val feature: T, val choice: FeatureChoice? = null)
 

@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "duet"
 include(":app")
+include(":baselineprofile")

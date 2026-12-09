@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,8 +34,8 @@ class PcScreenDrawerModelTest {
 
     @Test
     fun monitorsAreTaggedPortraitOnlyWhenTallerThanWide() {
-        assertEquals("Monitor 1", pcMonitorValue(landscapeMonitor))
-        assertEquals("Monitor 2 · Portrait", pcMonitorValue(portraitMonitor))
+        assertEquals(UiText(R.string.pcscreen_verbatim, listOf("Monitor 1")), pcMonitorValue(landscapeMonitor))
+        assertEquals(UiText(R.string.pcscreen_monitor_portrait, listOf("Monitor 2")), pcMonitorValue(portraitMonitor))
         assertEquals("1080 × 1920", pcMonitorResolution(portraitMonitor))
         assertFalse(pcMonitorPortrait(PcMonitor("c", "Square", 1000, 1000, false)))
     }
@@ -41,9 +43,9 @@ class PcScreenDrawerModelTest {
     @Test
     fun displayRowNamesWhatIsShown() {
         val monitors = listOf(landscapeMonitor, portraitMonitor, PcMonitor("c", "Monitor 3", 1920, 464, false))
-        assertEquals("Monitor 2 · Portrait", pcDisplaysValue(monitors, listOf("b")))
-        assertEquals("All displays", pcDisplaysValue(monitors, listOf("a", "b", "c")))
-        assertEquals("2 of 3", pcDisplaysValue(monitors, listOf("a", "c")))
+        assertEquals(UiText(R.string.pcscreen_monitor_portrait, listOf("Monitor 2")), pcDisplaysValue(monitors, listOf("b")))
+        assertEquals(UiText(R.string.pcscreen_all_displays), pcDisplaysValue(monitors, listOf("a", "b", "c")))
+        assertEquals(UiText(R.string.pcscreen_displays_of, listOf(2, 3)), pcDisplaysValue(monitors, listOf("a", "c")))
         assertNull(pcDisplaysValue(monitors, emptyList()))
     }
 
@@ -57,24 +59,24 @@ class PcScreenDrawerModelTest {
 
     @Test
     fun routeLabelNamesAwayOrWiFi() {
-        assertEquals("Away", pcRouteLabel(true))
-        assertEquals("Wi-Fi", pcRouteLabel(false))
+        assertEquals(R.string.route_away, pcRouteLabel(true))
+        assertEquals(R.string.route_wifi, pcRouteLabel(false))
     }
 
-    private fun card(requested: Boolean = false, reconnecting: Boolean = false, enabled: Boolean? = true, monitors: Boolean = true, line: String? = null) =
+    private fun card(requested: Boolean = false, reconnecting: Boolean = false, enabled: Boolean? = true, monitors: Boolean = true, line: UiText? = null) =
         pcPreSessionCard("Desk", requested, reconnecting, enabled, monitors, line)
 
     @Test
     fun preSessionCardNamesTheStateAndOffersRetryOnlyWhenItCanHelp() {
-        assertEquals("Connecting to Desk…", card(requested = true)!!.title)
+        assertEquals(UiText(R.string.pcscreen_connecting_to, listOf("Desk")), card(requested = true)!!.title)
         assertTrue(card(requested = true)!!.busy)
         assertNull(card(requested = true, reconnecting = true))
-        assertEquals("PC screen is off on Desk", card(enabled = false)!!.title)
+        assertEquals(UiText(R.string.pcscreen_off_on, listOf("Desk")), card(enabled = false)!!.title)
         assertFalse(card(enabled = false)!!.canRetry)
-        assertEquals("Desk is locked", card(line = pcScreenReason("locked"))!!.title)
-        assertEquals("PC screen stopped on your PC.", card(line = pcScreenReason("stopped-on-pc"))!!.title)
+        assertEquals(UiText(R.string.pcscreen_is_locked, listOf("Desk")), card(line = pcScreenReason("locked"))!!.title)
+        assertEquals(pcScreenReason("stopped-on-pc"), card(line = pcScreenReason("stopped-on-pc"))!!.title)
         assertFalse(card(line = pcScreenReason("timeout"), monitors = false)!!.canRetry)
-        assertEquals("Start", card()!!.retryLabel)
+        assertEquals(UiText(R.string.pcscreen_start), card()!!.retryLabel)
         assertNotNull(card(enabled = null, monitors = false))
     }
 

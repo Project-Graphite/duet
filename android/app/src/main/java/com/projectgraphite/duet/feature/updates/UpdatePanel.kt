@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.feature.updates
 
-import com.projectgraphite.duet.core.NEEDS_LOCAL
+import com.projectgraphite.duet.R
+import androidx.compose.ui.res.stringResource
 import com.projectgraphite.duet.ui.design.*
 
 import android.content.Intent
@@ -28,8 +29,8 @@ import com.projectgraphite.duet.core.LinkState
 
 @Composable
 fun UpdateRow(state: UpdateState, card: Boolean = false, onClick: () -> Unit) {
-    if (card) NavCard(if (state.phase == UpdatePhase.Offered) "Update available" else headline(state), null, onClick = onClick)
-    else NavRow(headline(state), state.version.takeIf { state.phase != UpdatePhase.Offered }, onClick = onClick)
+    if (card) NavCard(if (state.phase == UpdatePhase.Offered) stringResource(R.string.updates_available) else headline(state).asString(), null, onClick = onClick)
+    else NavRow(headline(state).asString(), state.version.takeIf { state.phase != UpdatePhase.Offered }, onClick = onClick)
 }
 
 @Composable
@@ -40,38 +41,38 @@ fun UpdateCard(feature: UpdatesFeature) {
     DisposableEffect(feature) { onDispose(feature::seen) }
     if (status.away) {
         Card {
-            Text("Updates", style = TypeScale.headline)
-            Text(NEEDS_LOCAL, style = TypeScale.small, color = Duet.colors.textMuted)
+            Text(stringResource(R.string.updates_title), style = TypeScale.headline)
+            Text(stringResource(R.string.needs_local), style = TypeScale.small, color = Duet.colors.textMuted)
         }
         return
     }
     val update = state ?: return
     val connected = status.state == LinkState.Connected
     Card {
-        Text(headline(update), style = TypeScale.headline, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
-        if (update.phase != UpdatePhase.Offered && update.phase != UpdatePhase.Updated) Text("Duet ${update.version}", style = TypeScale.small, color = Duet.colors.textMuted)
+        Text(headline(update).asString(), style = TypeScale.headline, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
+        if (update.phase != UpdatePhase.Offered && update.phase != UpdatePhase.Updated) Text(stringResource(R.string.updates_duet_version, update.version), style = TypeScale.small, color = Duet.colors.textMuted)
         if (update.phase == UpdatePhase.Downloading) {
             Box(Modifier.fillMaxWidth().height(4.dp).background(Duet.colors.surfaceRaised, CircleShape)) {
                 Box(Modifier.fillMaxWidth(update.percent / 100f).fillMaxHeight().background(Duet.colors.text, CircleShape))
             }
-            Text(sizeLine(update.received, update.size), style = TypeScale.small, color = Duet.colors.textMuted)
+            Text(sizeLine(update.received, update.size).asString(), style = TypeScale.small, color = Duet.colors.textMuted)
         }
         update.reason?.takeIf { update.phase == UpdatePhase.Failed }?.let { Text(it, style = TypeScale.small, color = Duet.colors.danger) }
         if (update.notes.isNotEmpty() && update.phase != UpdatePhase.Updated) {
-            Text("What's new", style = TypeScale.small, color = Duet.colors.textMuted)
+            Text(stringResource(R.string.updates_whats_new), style = TypeScale.small, color = Duet.colors.textMuted)
             Text(update.notes, style = TypeScale.small)
         }
         when {
             update.phase == UpdatePhase.Ready && !update.allowed -> {
-                Text("Allow Duet to install apps, then come back.", style = TypeScale.small)
-                DuetButton("Open settings", ButtonStyle.Primary, true) {
+                Text(stringResource(R.string.updates_allow_install), style = TypeScale.small)
+                DuetButton(stringResource(R.string.updates_open_settings), ButtonStyle.Primary, true) {
                     context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
                 }
             }
-            update.phase == UpdatePhase.Ready && update.confirm -> DuetButton("Install", ButtonStyle.Primary, true, onClick = feature::confirm)
+            update.phase == UpdatePhase.Ready && update.confirm -> DuetButton(stringResource(R.string.updates_install), ButtonStyle.Primary, true, onClick = feature::confirm)
             update.phase == UpdatePhase.Offered || update.phase == UpdatePhase.Failed -> {
-                DuetButton(if (update.phase == UpdatePhase.Offered) "Download and install" else "Try again", ButtonStyle.Primary, connected, onClick = feature::update)
-                if (!connected) Text("Connect to your PC to update.", style = TypeScale.small, color = Duet.colors.textMuted)
+                DuetButton(stringResource(if (update.phase == UpdatePhase.Offered) R.string.updates_download_install else R.string.updates_try_again), ButtonStyle.Primary, connected, onClick = feature::update)
+                if (!connected) Text(stringResource(R.string.updates_connect), style = TypeScale.small, color = Duet.colors.textMuted)
             }
         }
     }

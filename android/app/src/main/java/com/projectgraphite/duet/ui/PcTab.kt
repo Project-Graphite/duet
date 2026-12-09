@@ -12,7 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.Item
@@ -45,8 +47,6 @@ import com.projectgraphite.duet.ui.design.TypeScale
 import com.projectgraphite.duet.ui.design.WarningCallout
 import com.projectgraphite.duet.ui.design.toneColor
 
-private val DEVICE_ROWS = listOf("Name", "Windows", "Up for", "Duet")
-
 @Composable
 fun PcTab(link: Link) {
     val context = LocalContext.current
@@ -64,13 +64,17 @@ fun PcTab(link: Link) {
     val card = homes.getOrNull(link.features.indexOf(pcScreen))?.card
     val items = homes.flatMap(FeatureHome::pages).firstOrNull { it.id == PC_PAGE }?.blocks?.filterIsInstance<Item>().orEmpty()
     val connected = status.state == LinkState.Connected
-    PageScaffold("PC", null, wide = true) {
+    val deviceRows = listOf(stringResource(R.string.ui_pc_row_name), stringResource(R.string.ui_pc_row_windows), stringResource(R.string.ui_pc_row_up_for), stringResource(R.string.ui_pc_row_duet))
+    val ringPc = stringResource(R.string.ui_pc_ring_pc)
+    val stopRingingPc = stringResource(R.string.ui_pc_stop_ringing_pc)
+    val unavailable = status.unavailable?.asString()
+    PageScaffold(stringResource(R.string.ui_pc_page_title), null, wide = true) {
         if (!connected) {
             if (phoneRinging && ringOffered) RingingBanner(ring)
             Card {
-                Text(status.label, style = TypeScale.headline)
-                Text("This page fills in once your PC is connected.", style = TypeScale.small, color = Duet.colors.textMuted)
-                if (status.state != LinkState.NotPaired) DuetButton("Connect", ButtonStyle.Secondary, true) { link.connect() }
+                Text(status.label.asString(), style = TypeScale.headline)
+                Text(stringResource(R.string.ui_pc_fills_in), style = TypeScale.small, color = Duet.colors.textMuted)
+                if (status.state != LinkState.NotPaired) DuetButton(stringResource(R.string.home_connect), ButtonStyle.Secondary, true) { link.connect() }
             }
             return@PageScaffold
         }
@@ -79,11 +83,11 @@ fun PcTab(link: Link) {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
                     if (chosen.includes(link.choiceOf(pcScreen))) Card {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                            DuetIcon(DuetIcons.monitor, tint = card?.let { toneColor(it.tone) } ?: Duet.colors.textMuted)
-                            Text("PC screen", style = TypeScale.headline)
+                            DuetIcon(DuetIcons.monitor, null, tint = card?.let { toneColor(it.tone) } ?: Duet.colors.textMuted)
+                            Text(stringResource(R.string.ui_pc_screen), style = TypeScale.headline)
                         }
                         if (card == null) {
-                            Text("Waiting for your PC.", style = TypeScale.small, color = Duet.colors.textMuted)
+                            Text(stringResource(R.string.ui_pc_waiting), style = TypeScale.small, color = Duet.colors.textMuted)
                         } else {
                             val action = card.actions.first()
                             StatusText(action.unavailable ?: card.state, TypeScale.body, toneColor(card.tone))
@@ -91,7 +95,7 @@ fun PcTab(link: Link) {
                             ActionButton(action, ButtonStyle.Primary, showReason = false)
                             if (action.unavailable == null) {
                                 val (open, setOpen) = rememberExpanded("pcscreen.stream")
-                                Expandable("Stream settings", open, { setOpen(!open) }) {
+                                Expandable(stringResource(R.string.ui_pc_stream_settings), open, { setOpen(!open) }) {
                                     pcScreen.settings.forEach { setting -> SettingRow(setting, values[setting.id], setting.owner == Owner.Phone || connected) { link.settings.change(setting.id, it) } }
                                 }
                             }
@@ -99,8 +103,8 @@ fun PcTab(link: Link) {
                     }
                     if (phoneRinging && ringOffered) RingingBanner(ring)
                     if (ringOffered) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                        ActionButton(HomeAction(if (pcRinging) "Stop ringing PC" else "Ring PC", status.unavailable, if (pcRinging) null else "Ringing your PC") { ring.ringPc() }, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
-                        ActionButton(HomeAction("Lock PC", status.unavailable, "PC locked") { ring.lockPc() }, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
+                        ActionButton(HomeAction(if (pcRinging) stopRingingPc else ringPc, unavailable, if (pcRinging) null else stringResource(R.string.ui_pc_ringing_your_pc)) { ring.ringPc() }, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
+                        ActionButton(HomeAction(stringResource(R.string.ui_pc_lock_pc), unavailable, stringResource(R.string.ui_pc_locked)) { ring.lockPc() }, ButtonStyle.Secondary, Modifier.weight(1f), showReason = false)
                     }
                     if (pcUnderstandsRemote(pcApp) && chosen.includes(link.choiceOf(remote))) PcMediaWidget(remote)
                 }
@@ -110,8 +114,8 @@ fun PcTab(link: Link) {
                     if (items.isEmpty()) {
                         Card { Skeleton(listOf(0.5f, 1f, 0.8f, 1f, 0.6f)) }
                     } else {
-                        Section("Live", rows = items.filter { it.title !in DEVICE_ROWS }.map { itemRow(it) })
-                        Section("Device", rows = items.filter { it.title in DEVICE_ROWS }.map { itemRow(it) })
+                        Section(stringResource(R.string.ui_pc_live), rows = items.filter { it.title !in deviceRows }.map { itemRow(it) })
+                        Section(stringResource(R.string.ui_pc_device), rows = items.filter { it.title in deviceRows }.map { itemRow(it) })
                     }
                 }
             },
@@ -122,8 +126,8 @@ fun PcTab(link: Link) {
 @Composable
 private fun RingingBanner(ring: RingFeature) {
     WarningCallout {
-        Text("Your PC is ringing this phone", style = TypeScale.bodyStrong)
-        DuetButton("Stop ringing", ButtonStyle.Secondary, true) { ring.stopRinging() }
+        Text(stringResource(R.string.ui_pc_ringing_this_phone), style = TypeScale.bodyStrong)
+        DuetButton(stringResource(R.string.ui_pc_stop_ringing), ButtonStyle.Secondary, true) { ring.stopRinging() }
     }
 }
 

@@ -36,7 +36,12 @@ namespace Duet
             }
             else if (args.Contains("--remove-per-user-install")) RemovePerUserInstall();
             else if (args.Contains("--start-at-sign-in")) StartupShortcut.Create();
-            else RunApp(args.Contains("--background"), args.SkipWhile(arg => arg != "--quick").Skip(1).FirstOrDefault());
+            else if (args.Contains("--add-send-to")) SendToShortcut.Create();
+            else
+            {
+                var sent = args.SkipWhile(arg => arg != "--send").Skip(1).ToArray();
+                RunApp(args.Contains("--background") || sent.Length > 0, args.SkipWhile(arg => arg != "--quick").Skip(1).FirstOrDefault(), sent);
+            }
         }
 
         static void RemovePerUserInstall()
@@ -79,14 +84,15 @@ namespace Duet
 
         static void LogCrash(Exception error) => Log.Write("unhandled: " + (error == null ? "unknown" : Log.Describe(error) + " at " + (error.GetBaseException().StackTrace ?? "").Replace("\r", "").Replace("\n", " | ")));
 
-        static void RunApp(bool background, string quick)
+        static void RunApp(bool background, string quick, string[] sent)
         {
             using (var single = new Mutex(true, AppMutexName, out var first, ReachableByAdministrators(new MutexSecurity(), (int)MutexRights.Synchronize)))
             {
                 if (!first)
                 {
                     AllowSetForegroundWindow(-1);
-                    if (EventWaitHandle.TryOpenExisting(quick == null ? ShowEventName : QuickEventName + quick, out var signal)) using (signal) signal.Set();
+                    if (sent.Length > 0) SendInbox.Queue(sent);
+                    if (EventWaitHandle.TryOpenExisting(sent.Length > 0 ? SendInbox.SignalName : quick == null ? ShowEventName : QuickEventName + quick, out var signal)) using (signal) signal.Set();
                     return;
                 }
                 Toasts.Identify();
@@ -127,6 +133,10 @@ namespace Duet
                     WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName), () => app.Dispatcher.BeginInvoke(open));
                     WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName, out _,
                         ReachableByAdministrators(new EventWaitHandleSecurity(), (int)(EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize))), () => app.Dispatcher.BeginInvoke(quit));
+                    var sendToPhone = new SendToPhone(link, features, open);
+                    WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, SendInbox.SignalName), () => app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived)));
+                    if (sent.Length > 0) SendInbox.Queue(sent);
+                    app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived));
                     var quickFeatures = features.All.Where(feature => feature.Quick != null).ToArray();
                     foreach (var feature in quickFeatures)
                     {
@@ -154,6 +164,7 @@ namespace Duet
                         jumpList.Apply();
                     };
                     list();
+                    features.Hotkeys.Start();
                     link.Changed += list;
                     link.Start();
                     if (!background) app.Dispatcher.BeginInvoke(open);

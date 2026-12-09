@@ -29,7 +29,7 @@ class Need(
     val optional: Boolean = false,
     val onFirstUse: Boolean = false,
     val wanted: Boolean = false,
-    val label: String = "Open settings",
+    val label: String? = null,
     val granted: (Context) -> Boolean = { context -> permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
     val open: (Context) -> Intent = { context -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()) },
 )

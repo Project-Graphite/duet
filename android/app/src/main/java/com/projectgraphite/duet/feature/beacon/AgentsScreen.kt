@@ -1,6 +1,9 @@
 package com.projectgraphite.duet.feature.beacon
 
 import com.projectgraphite.duet.ui.design.*
+import com.projectgraphite.duet.R
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -105,7 +108,7 @@ fun AgentsScreen(feature: BeaconFeature, navigation: PageNavigation) {
             Box(Modifier.weight(1f).fillMaxHeight().consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))) {
                 if (selected == null) {
                     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-                        EmptyState(DuetIcons.sparkle, "Pick a session", "Its activity and your replies show here.")
+                        EmptyState(DuetIcons.sparkle, stringResource(R.string.beacon_pick_session), stringResource(R.string.beacon_pick_session_hint))
                     }
                 } else {
                     AgentSession(feature, selected, null)
@@ -124,23 +127,23 @@ private fun AgentList(feature: BeaconFeature, back: (() -> Unit)?, selected: Str
     val motion = !Duet.reducedMotion
     val sessions = remember(beacon) { beacon.sessions.associateBy { it.id } }
     val sections = remember(beacon) { beacon.sessionSections() }
-    ListScaffold("Agents", back) {
+    ListScaffold(stringResource(R.string.beacon_agents), back) {
         when {
-            link.state != LinkState.Connected -> item("offline") { EmptyState(DuetIcons.link, link.label, "Its agents show here once your PC is connected.") }
+            link.state != LinkState.Connected -> item("offline") { EmptyState(DuetIcons.link, link.label.asString(), stringResource(R.string.beacon_offline_hint)) }
             !beacon.available -> item("off") {
-                if (beacon.reason == "not-installed") EmptyState(DuetIcons.download, "Beacon isn't installed on your PC", "Install Beacon on your PC to see its agents here.")
-                else EmptyState(DuetIcons.power, "Beacon isn't running on your PC", "Start Beacon on your PC and its agents appear here.")
+                if (beacon.reason == "not-installed") EmptyState(DuetIcons.download, stringResource(R.string.beacon_not_installed), stringResource(R.string.beacon_not_installed_hint))
+                else EmptyState(DuetIcons.power, stringResource(R.string.beacon_not_running), stringResource(R.string.beacon_not_running_hint))
             }
-            beacon.visibleSessions.isEmpty() && beacon.pending.isEmpty() -> item("empty") { EmptyState(DuetIcons.sparkle, "No sessions", "Start an agent that Beacon tracks on your PC.") }
+            beacon.visibleSessions.isEmpty() && beacon.pending.isEmpty() -> item("empty") { EmptyState(DuetIcons.sparkle, stringResource(R.string.beacon_no_sessions), stringResource(R.string.beacon_no_sessions_hint)) }
             else -> {
-                if (beacon.pending.isNotEmpty()) item("needs") { SectionTitle("Needs you") }
+                if (beacon.pending.isNotEmpty()) item("needs") { SectionTitle(stringResource(R.string.beacon_needs_you)) }
                 items(beacon.pending, key = { "request" + it.id }) { request ->
                     RequestCard(feature, request, sessions[request.sessionId], outcomes[request.id], if (motion) Modifier.animateItem() else Modifier,
                         sessions[request.sessionId]?.let { session -> { open(session.id) } })
                 }
                 SessionSection.entries.forEach { section ->
                     sections[section]?.let { group ->
-                        item(section.name) { SectionTitle(section.title) }
+                        item(section.name) { SectionTitle(stringResource(section.title)) }
                         items(group, key = { "session" + it.id }) { session ->
                             SessionRow(session, now, session.id == selected, if (motion) Modifier.animateItem() else Modifier) { open(session.id) }
                         }
@@ -157,6 +160,7 @@ private fun AgentSession(feature: BeaconFeature, sessionId: String, back: (() ->
     val outcomes by feature.outcomes.collectAsState()
     val details by feature.details.collectAsState()
     val confirm = LocalConfirm.current
+    val acknowledged = stringResource(R.string.beacon_acknowledged)
     val session = beacon.sessions.firstOrNull { it.id == sessionId }
     val detail = details[sessionId]
     var earlier by rememberSaveable(sessionId) { mutableStateOf(false) }
@@ -166,17 +170,17 @@ private fun AgentSession(feature: BeaconFeature, sessionId: String, back: (() ->
         onDispose { feature.open(null) }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        TopBar(session?.name ?: "Session", back, { 1f }) {
+        TopBar(session?.name?.ifEmpty { null } ?: stringResource(R.string.beacon_session), back, { 1f }) {
             if (session != null && canAcknowledge(session.state)) {
-                DuetButton("Acknowledge", ButtonStyle.Quiet, true, compact = true) {
+                DuetButton(stringResource(R.string.beacon_acknowledge), ButtonStyle.Quiet, true, compact = true) {
                     feature.acknowledge(sessionId)
-                    confirm("Acknowledged")
+                    confirm(acknowledged)
                 }
             }
         }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
             if (session == null) {
-                item("gone") { EmptyState(DuetIcons.sparkle, "This session has ended", "It is no longer on your PC's list.") }
+                item("gone") { EmptyState(DuetIcons.sparkle, stringResource(R.string.beacon_session_ended), stringResource(R.string.beacon_session_ended_hint)) }
                 return@LazyColumn
             }
             item("facts") { Facts(session, Modifier) }
@@ -185,8 +189,8 @@ private fun AgentSession(feature: BeaconFeature, sessionId: String, back: (() ->
             }
             if (detail?.tasks?.isNotEmpty() == true) {
                 item("tasks") {
-                    Expandable("Tasks", showTasks, { showTasks = !showTasks }, badge = {
-                        session.taskProgress?.let { Text(it, style = TypeScale.caption, color = Duet.colors.textMuted) }
+                    Expandable(stringResource(R.string.beacon_tasks), showTasks, { showTasks = !showTasks }, badge = {
+                        session.taskProgress?.let { (done, total) -> Text(pluralStringResource(R.plurals.beacon_task_progress, total.toInt(), done, total), style = TypeScale.caption, color = Duet.colors.textMuted) }
                     }) {
                         detail.tasks.forEach { task ->
                             StepRow(AgentStep("task", task.subject, if (task.done) "done" else "waiting", null), Modifier)
@@ -198,16 +202,16 @@ private fun AgentSession(feature: BeaconFeature, sessionId: String, back: (() ->
             message?.let {
                 item("message") {
                     Column {
-                        SectionTitle("Last message")
+                        SectionTitle(stringResource(R.string.beacon_last_message))
                         SelectionContainer { Text(rememberMarkdown(it, links = true), style = TypeScale.body) }
                     }
                 }
             }
-            item("activity") { SectionTitle("Activity") }
+            item("activity") { SectionTitle(stringResource(R.string.beacon_activity)) }
             val steps = detail?.steps.orEmpty()
             when {
                 detail == null -> item("loading") { Skeleton(listOf(0.9f, 0.7f, 0.8f)) }
-                steps.isEmpty() -> item("quiet") { Text("No steps yet.", style = TypeScale.small, color = Duet.colors.textMuted) }
+                steps.isEmpty() -> item("quiet") { Text(stringResource(R.string.beacon_no_steps), style = TypeScale.small, color = Duet.colors.textMuted) }
                 else -> stepRows(steps, earlier) { earlier = true }
             }
         }
@@ -216,7 +220,7 @@ private fun AgentSession(feature: BeaconFeature, sessionId: String, back: (() ->
 }
 private fun LazyListScope.stepRows(steps: List<AgentStep>, earlier: Boolean, showEarlier: () -> Unit) {
     val hidden = if (earlier) 0 else (steps.size - RECENT_STEPS).coerceAtLeast(0)
-    if (hidden > 0) item("earlier") { DuetButton("Show earlier ($hidden)", ButtonStyle.Quiet, true, compact = true, onClick = showEarlier) }
+    if (hidden > 0) item("earlier") { DuetButton(stringResource(R.string.beacon_show_earlier, hidden), ButtonStyle.Quiet, true, compact = true, onClick = showEarlier) }
     items(steps.drop(hidden).withIndex().toList(), key = { "step" + (it.index + hidden) }) { (_, step) -> StepRow(step, if (Duet.reducedMotion) Modifier else Modifier.animateItem()) }
 }
 
@@ -235,13 +239,16 @@ private fun StepRow(step: AgentStep, modifier: Modifier) {
             style = TypeScale.small, color = if (step.status == "running") Duet.colors.text else Duet.colors.textMuted,
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
-        step.durationMs?.let { Text(duration(it), style = TypeScale.caption, color = Duet.colors.textFaint, modifier = Modifier.padding(start = Space.s)) }
+        step.durationMs?.let { Text(duration(it).asString(), style = TypeScale.caption, color = Duet.colors.textFaint, modifier = Modifier.padding(start = Space.s)) }
     }
 }
 
 @Composable
 private fun SessionRow(session: AgentSession, now: Long, selected: Boolean, modifier: Modifier, open: () -> Unit) {
     val tone = toneColour(stateTone(session.state))
+    val words = stateWords(session.state).asString()
+    val provider = session.provider()
+    val progress = session.taskProgress
     Row(
         modifier
             .fillMaxWidth()
@@ -249,7 +256,7 @@ private fun SessionRow(session: AgentSession, now: Long, selected: Boolean, modi
             .clip(Shapes.large)
             .background(if (selected) Duet.colors.surfaceRaised else Duet.colors.surface)
             .border(1.dp, if (selected) Duet.colors.outlineStrong else Duet.colors.surface, Shapes.large)
-            .clickable(role = Role.Button, onClickLabel = "Open", onClick = open)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.beacon_open), onClick = open)
             .padding(Space.l),
         verticalAlignment = Alignment.Top,
     ) {
@@ -257,18 +264,18 @@ private fun SessionRow(session: AgentSession, now: Long, selected: Boolean, modi
         Spacer(Modifier.width(Space.m))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(session.name, style = TypeScale.body, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                session.lastEventMs?.let { Text(ago(it, now), style = TypeScale.caption, color = Duet.colors.textFaint, modifier = Modifier.padding(start = Space.s)) }
+                Text(session.name.ifEmpty { stringResource(R.string.beacon_session) }, style = TypeScale.body, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                session.lastEventMs?.let { Text(ago(it, now).asString(), style = TypeScale.caption, color = Duet.colors.textFaint, modifier = Modifier.padding(start = Space.s)) }
             }
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(color = tone)) { append(stateWords(session.state)) }
-                    append(" · ${session.providerName}")
+                    withStyle(SpanStyle(color = tone)) { append(words) }
+                    append(" · $provider")
                     session.project.takeIf { session.title.isNotEmpty() && it.isNotEmpty() }?.let { append(" · $it") }
                 },
                 style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            session.taskProgress?.let { Text(it, style = TypeScale.caption, color = Duet.colors.textMuted) }
+            progress?.let { (done, total) -> Text(pluralStringResource(R.plurals.beacon_task_progress, total.toInt(), done, total), style = TypeScale.caption, color = Duet.colors.textMuted) }
             if (session.activity.isNotEmpty() || session.lastMessage.isNotEmpty()) {
                 val summary = session.activity.ifEmpty { rememberMarkdown(session.lastMessage).text }
                 Text(summary.replace('\n', ' '), style = TypeScale.small, color = Duet.colors.textFaint, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -283,12 +290,15 @@ private fun Facts(session: AgentSession, modifier: Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StateDot(stateTone(session.state))
             Spacer(Modifier.width(Space.s))
-            Text(stateWords(session.state), style = TypeScale.small, color = toneColour(stateTone(session.state)))
+            Text(stateWords(session.state).asString(), style = TypeScale.small, color = toneColour(stateTone(session.state)))
         }
-        Text(listOf(session.providerName, session.model, session.project, session.branch).filter { it.isNotEmpty() }.joinToString(" · "),
+        Text(listOf(session.provider(), session.model, session.project, session.branch).filter { it.isNotEmpty() }.joinToString(" · "),
             style = TypeScale.small, color = Duet.colors.textMuted)
     }
 }
+
+@Composable
+private fun AgentSession.provider() = providerName ?: stringResource(R.string.beacon_external_agent)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -296,30 +306,37 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
     val haptics = LocalHapticFeedback.current
     val settled = outcome?.busy == true || outcome?.done != null
     val title = when (request.kind) {
-        "question" -> "Question"
-        "plan" -> "Plan approval"
-        else -> request.tool.ifEmpty { "Tool" }
+        "question" -> stringResource(R.string.beacon_question)
+        "plan" -> stringResource(R.string.beacon_plan_approval)
+        else -> request.tool.ifEmpty { stringResource(R.string.beacon_tool) }
     }
-    val subject = (if (request.kind == "tool") gist(request) else "$title: ${gist(request)}").take(SUBJECT)
+    val subject = (if (request.kind == "tool") gist(request).asString() else stringResource(R.string.beacon_request_subject, title, gist(request).asString())).take(SUBJECT)
+    val askText = ask(request).asString()
+    val sessionLine = session?.let { stringResource(R.string.beacon_request_session, it.name.ifEmpty { stringResource(R.string.beacon_session) }, it.provider()) }
+    val plan = request.kind == "plan"
+    val denyAndStop = stringResource(R.string.beacon_deny_and_stop)
+    val denied = stringResource(R.string.beacon_done_denied)
+    val approved = stringResource(R.string.beacon_done_approved)
+    val rejected = stringResource(R.string.beacon_done_rejected)
     var menu by remember { mutableStateOf(false) }
     var stopping by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     Surface(color = Duet.colors.surface, shape = Shapes.large, border = BorderStroke(1.dp, Duet.colors.warning.copy(alpha = 0.6f)), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (openSession != null) Modifier.tapRow(Modifier.clickable(role = Role.Button, onClickLabel = "Open session", onClick = openSession)) else Modifier),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (openSession != null) Modifier.tapRow(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.beacon_open_session), onClick = openSession)) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StateDot(AgentTone.Attention)
                 Spacer(Modifier.width(Space.s))
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(color = Duet.colors.warning)) { append(ask(request)) }
-                        session?.let { append(" · ${it.name} · ${it.providerName}") }
+                        withStyle(SpanStyle(color = Duet.colors.warning)) { append(askText) }
+                        sessionLine?.let { append(" · $it") }
                     },
                     style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                request.createdMs?.let { Text(ago(it, rememberNow().value), style = TypeScale.caption, color = Duet.colors.textFaint) }
+                request.createdMs?.let { Text(ago(it, rememberNow().value).asString(), style = TypeScale.caption, color = Duet.colors.textFaint) }
             }
             Text(title, style = TypeScale.headline, modifier = Modifier.semantics { heading() })
             when (request.kind) {
@@ -328,7 +345,7 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
                     Surface(color = Duet.colors.background, shape = Shapes.small, modifier = Modifier.fillMaxWidth()) {
                         Text(rememberMarkdown(request.plan), style = TypeScale.body, maxLines = PLAN_LINES, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(Space.m))
                     }
-                    DuetButton("Read the whole plan", ButtonStyle.Quiet, true, compact = true) { reading = true }
+                    DuetButton(stringResource(R.string.beacon_read_plan), ButtonStyle.Quiet, true, compact = true) { reading = true }
                 }
                 else -> Preview(request.preview)
             }
@@ -338,15 +355,17 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
             outcome?.error?.let { Text(it, style = TypeScale.small, color = Duet.colors.danger) }
             if (request.kind != "question" && outcome?.done == null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
-                    DuetButton(if (request.kind == "plan") "Approve plan" else "Allow", ButtonStyle.Primary, !settled, Modifier.weight(1f), description = "${if (request.kind == "plan") "Approve" else "Allow"} $subject") {
+                    val allowDone = stringResource(if (plan) R.string.beacon_done_approved else R.string.beacon_done_allowed)
+                    val denyDone = stringResource(if (plan) R.string.beacon_done_rejected else R.string.beacon_done_denied)
+                    DuetButton(stringResource(if (plan) R.string.beacon_approve_plan else R.string.beacon_action_allow), ButtonStyle.Primary, !settled, Modifier.weight(1f), description = stringResource(if (plan) R.string.beacon_approve_description else R.string.beacon_allow_description, subject)) {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        feature.decide(request.id, "allow", if (request.kind == "plan") "Approved" else "Allowed")
+                        feature.decide(request.id, "allow", allowDone)
                     }
-                    DuetButton(if (request.kind == "plan") "Reject" else "Deny", ButtonStyle.Secondary, !settled, Modifier.weight(1f), description = "${if (request.kind == "plan") "Reject" else "Deny"} $subject") {
+                    DuetButton(stringResource(if (plan) R.string.beacon_reject else R.string.beacon_action_deny), ButtonStyle.Secondary, !settled, Modifier.weight(1f), description = stringResource(if (plan) R.string.beacon_reject_description else R.string.beacon_deny_description, subject)) {
                         haptics.performHapticFeedback(HapticFeedbackType.Reject)
-                        feature.decide(request.id, "deny", if (request.kind == "plan") "Rejected" else "Denied")
+                        feature.decide(request.id, "deny", denyDone)
                     }
-                    IconAction(DuetIcons.more, "More actions for $subject", enabled = !settled, tint = Duet.colors.textMuted) { menu = true }
+                    IconAction(DuetIcons.more, stringResource(R.string.beacon_more_actions, subject), enabled = !settled, tint = Duet.colors.textMuted) { menu = true }
                 }
             }
         }
@@ -359,14 +378,14 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
                     stopping = true
                 }),
                 verticalAlignment = Alignment.CenterVertically,
-            ) { Text("Deny and stop Claude", style = TypeScale.body, fontWeight = FontWeight.Medium, color = Duet.colors.danger) }
+            ) { Text(denyAndStop, style = TypeScale.body, fontWeight = FontWeight.Medium, color = Duet.colors.danger) }
         }
     }
     if (stopping) {
-        ConfirmDialog("Deny and stop Claude?", "Claude gets a no and stops its current turn.", "Deny and stop", { stopping = false }) {
+        ConfirmDialog(stringResource(R.string.beacon_deny_and_stop_title), stringResource(R.string.beacon_deny_and_stop_body), stringResource(R.string.beacon_deny_and_stop_confirm), { stopping = false }) {
             stopping = false
             haptics.performHapticFeedback(HapticFeedbackType.Reject)
-            feature.decide(request.id, "denyAndStop", "Denied")
+            feature.decide(request.id, "denyAndStop", denied)
         }
     }
     if (reading) {
@@ -376,12 +395,12 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
             {
                 reading = false
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                feature.decide(request.id, "allow", "Approved")
+                feature.decide(request.id, "allow", approved)
             },
             {
                 reading = false
                 haptics.performHapticFeedback(HapticFeedbackType.Reject)
-                feature.decide(request.id, "deny", "Rejected")
+                feature.decide(request.id, "deny", rejected)
             },
         ) { reading = false }
     }
@@ -401,7 +420,7 @@ private fun Preview(preview: String) {
             modifier = Modifier.padding(Space.m),
         )
     }
-    if (long) DuetButton(if (expanded) "Show less" else "Show all", ButtonStyle.Quiet, true, compact = true) { expanded = !expanded }
+    if (long) DuetButton(stringResource(if (expanded) R.string.beacon_show_less else R.string.beacon_show_all), ButtonStyle.Quiet, true, compact = true) { expanded = !expanded }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -410,9 +429,12 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
     val haptics = LocalHapticFeedback.current
     val picks = remember(request.id) { mutableStateMapOf<Int, Set<String>>() }
     val chosen = answers(request.questions, picks)
+    val chosenText = stringResource(R.string.beacon_chosen)
+    val notChosenText = stringResource(R.string.beacon_not_chosen)
+    val dismissed = stringResource(R.string.beacon_done_dismissed)
     request.questions.forEachIndexed { index, question ->
         Text(rememberMarkdown(question.question), style = TypeScale.body)
-        if (question.multi) Text("Choose any", style = TypeScale.caption, color = Duet.colors.textFaint)
+        if (question.multi) Text(stringResource(R.string.beacon_choose_any), style = TypeScale.caption, color = Duet.colors.textFaint)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             question.options.forEach { option ->
                 val picked = option in picks[index].orEmpty()
@@ -429,7 +451,7 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
                                 else -> picks[index].orEmpty() - option
                             }
                         }
-                        .semantics { stateDescription = if (picked) "Chosen" else "Not chosen" }
+                        .semantics { stateDescription = if (picked) chosenText else notChosenText }
                         .padding(horizontal = Space.l, vertical = Space.m),
                     contentAlignment = Alignment.Center,
                 ) { Text(rememberMarkdown(option, blocks = false), style = TypeScale.small, fontWeight = FontWeight.Medium, color = if (picked) Duet.colors.background else Duet.colors.text) }
@@ -437,13 +459,13 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
         }
     }
     if (open) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        DuetButton("Send answer", ButtonStyle.Primary, !settled && chosen != null, Modifier.weight(1f), description = "Send answer to $subject") {
+        DuetButton(stringResource(R.string.beacon_send_answer), ButtonStyle.Primary, !settled && chosen != null, Modifier.weight(1f), description = stringResource(R.string.beacon_send_answer_description, subject)) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             chosen?.let { feature.answer(request.id, it) }
         }
-        DuetButton("Dismiss", ButtonStyle.Secondary, !settled, Modifier.weight(1f), description = "Dismiss $subject") {
+        DuetButton(stringResource(R.string.beacon_dismiss), ButtonStyle.Secondary, !settled, Modifier.weight(1f), description = stringResource(R.string.beacon_dismiss_description, subject)) {
             haptics.performHapticFeedback(HapticFeedbackType.Reject)
-            feature.decide(request.id, "deny", "Dismissed")
+            feature.decide(request.id, "deny", dismissed)
         }
     }
 }
@@ -453,14 +475,14 @@ private fun PlanDialog(plan: String, open: Boolean, approve: () -> Unit, reject:
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = Duet.colors.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
-                TopBar("Plan", close, { 1f })
+                TopBar(stringResource(R.string.beacon_plan), close, { 1f })
                 SelectionContainer(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.m)) {
                     Text(rememberMarkdown(plan, links = true), style = TypeScale.body, modifier = Modifier.padding(bottom = Space.xl))
                 }
                 if (open) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        DuetButton("Approve plan", ButtonStyle.Primary, true, Modifier.weight(1f), onClick = approve)
-                        DuetButton("Reject", ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = reject)
+                        DuetButton(stringResource(R.string.beacon_approve_plan), ButtonStyle.Primary, true, Modifier.weight(1f), onClick = approve)
+                        DuetButton(stringResource(R.string.beacon_reject), ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = reject)
                     }
                 }
             }
@@ -479,6 +501,8 @@ private fun Composer(feature: BeaconFeature, session: AgentSession, outcome: Out
     LaunchedEffect(text) { snapshotFlow { text.text.toString() }.collect { feature.keep(session.id, it) } }
     LaunchedEffect(outcome?.done) { if (outcome?.done != null) text.clearText() }
     val length = text.text.length
+    val replyTo = stringResource(R.string.beacon_reply_to, session.name.ifEmpty { stringResource(R.string.beacon_session) })
+    val sending = stringResource(R.string.beacon_sending)
     HorizontalDivider(color = Duet.colors.surfaceRaised, thickness = 1.dp)
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -491,21 +515,21 @@ private fun Composer(feature: BeaconFeature, session: AgentSession, outcome: Out
                     cursorBrush = SolidColor(Duet.colors.text),
                     decorator = { field ->
                         Box {
-                            if (length == 0) Text("Reply to ${session.name}", style = TypeScale.body, color = Duet.colors.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (length == 0) Text(replyTo, style = TypeScale.body, color = Duet.colors.textFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             field()
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.m, vertical = Space.m).semantics { contentDescription = "Reply to ${session.name}" },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.m, vertical = Space.m).semantics { contentDescription = replyTo },
                 )
             }
             Spacer(Modifier.width(Space.s))
-            DuetButton("Send", ButtonStyle.Primary, text.text.isNotBlank() && outcome?.busy != true, description = "Send reply to ${session.name}") {
+            DuetButton(stringResource(R.string.beacon_send), ButtonStyle.Primary, text.text.isNotBlank() && outcome?.busy != true, description = stringResource(R.string.beacon_send_description, session.name.ifEmpty { stringResource(R.string.beacon_session) })) {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 feature.prompt(session.id, text.text.toString())
             }
         }
         val status = when {
-            outcome?.busy == true -> "Sending…" to Duet.colors.textMuted
+            outcome?.busy == true -> sending to Duet.colors.textMuted
             outcome?.error != null -> outcome.error to Duet.colors.danger
             outcome?.done != null -> outcome.done to Duet.colors.positive
             length > MAX_PROMPT - COUNTER_FROM -> "%,d / %,d".format(length, MAX_PROMPT) to if (length >= MAX_PROMPT) Duet.colors.danger else Duet.colors.textMuted
@@ -556,17 +580,16 @@ private const val PLAN_LINES = 6
 fun AgentsWidget(feature: BeaconFeature, open: (String) -> Unit) {
     val beacon by feature.view.collectAsState()
     val first = beacon.pending.firstOrNull()
-    WidgetFrame("Agents", DuetIcons.sparkle, onOpen = { open(first?.sessionId?.takeIf { id -> beacon.sessions.any { it.id == id } }?.let { "$AGENTS/$it" } ?: AGENTS) }) {
+    WidgetFrame(stringResource(R.string.beacon_agents), DuetIcons.sparkle, onOpen = { open(first?.sessionId?.takeIf { id -> beacon.sessions.any { it.id == id } }?.let { "$AGENTS/$it" } ?: AGENTS) }) {
         Text(
             when {
-                !beacon.available -> "Beacon isn't running"
-                beacon.pending.isNotEmpty() -> "${beacon.pending.size} need you"
-                beacon.visibleSessions.size == 1 -> "1 session"
-                else -> "${beacon.visibleSessions.size} sessions"
+                !beacon.available -> stringResource(R.string.beacon_widget_not_running)
+                beacon.pending.isNotEmpty() -> pluralStringResource(R.plurals.beacon_need_you, beacon.pending.size, beacon.pending.size)
+                else -> pluralStringResource(R.plurals.beacon_sessions, beacon.visibleSessions.size, beacon.visibleSessions.size)
             },
             style = TypeScale.headline,
             color = if (beacon.pending.isNotEmpty()) Duet.colors.warning else Duet.colors.text,
         )
-        first?.let { Text("${ask(it)} · ${gist(it)}", style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        first?.let { Text(stringResource(R.string.beacon_widget_request, ask(it).asString(), gist(it).asString()), style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
 }

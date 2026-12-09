@@ -43,10 +43,12 @@ import com.projectgraphite.duet.core.TlsIdentity
 import com.projectgraphite.duet.core.TrustStore
 import com.projectgraphite.duet.core.linkStatus
 import com.projectgraphite.duet.core.toggle
+import com.projectgraphite.duet.ui.ShareActivity
 import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.contentOrNull
 import com.projectgraphite.duet.core.capture.ScreenCapture
@@ -118,6 +120,8 @@ const val NOTIFICATION_BUTTON = "notification.quickAction"
 
 internal const val AWAY_MODE = "link.away"
 private val AWAY_RETRY_MILLIS = listOf(5_000L, 15_000L, 30_000L, 60_000L, 300_000L)
+
+internal fun awayAllowed(onMetered: Boolean, metered: Boolean) = onMetered || !metered
 
 internal fun awayRetryDelay(attempt: Int) = AWAY_RETRY_MILLIS[attempt.coerceAtMost(AWAY_RETRY_MILLIS.lastIndex)]
 
@@ -198,6 +202,7 @@ class Link(
     private val disconnectedOnPc = preferences.flag("disconnectedOnPc", false)
     private val settingStore = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val statusScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val awayPermitted = combine(preferences.awayOnMetered.state, localNetworks.defaultMetered, ::awayAllowed).stateIn(statusScope, SharingStarted.Eagerly, true)
     private var reconnectWindow: Job? = null
     @Volatile private var tearingDown: Job? = null
 
@@ -254,8 +259,9 @@ class Link(
 
     init {
         check(composition.features.mapNotNull { it.choice }.toSet() == choices.toSet()) { "The choices and the features they cover differ" }
-        settings.declare(LINK_SETTINGS + features.flatMap { it.settings })
+        settings.declare(linkSettings() + features.flatMap { it.settings })
         applyEntryPoints()
+        statusScope.launch { trust.pcs.drop(1).collect { applyShortcuts() } }
     }
 
     private fun <T> Flow<T>.shared() = shareIn(statusScope, SharingStarted.WhileSubscribed(5_000), 1)
@@ -320,16 +326,26 @@ class Link(
             val state = if (wanted) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             if (packages.getComponentEnabledSetting(component) != state) packages.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
         }
-        val launcher = packages.getLaunchIntentForPackage(context.packageName)!!.component
+        applyShortcuts()
+    }
+
+    private fun applyShortcuts() {
+        val launcher = context.packageManager.getLaunchIntentForPackage(context.packageName)!!.component
         val shortcuts = context.getSystemService(ShortcutManager::class.java)
-        val wanted = features.filter(::included).flatMap { it.shortcuts }.map { shortcut ->
+        val own = features.filter(::included).flatMap { it.shortcuts }.map { shortcut ->
             ShortcutInfo.Builder(context, shortcut.id)
                 .setShortLabel(shortcut.label)
                 .setIcon(Icon.createWithResource(context, R.drawable.ic_stat_duet))
                 .setIntent(Intent(shortcut.action).setComponent(launcher))
                 .build()
         }
-        if (shortcuts.dynamicShortcuts.map { it.id to it.shortLabel.toString() } != wanted.map { it.id to it.shortLabel.toString() }) shortcuts.dynamicShortcuts = wanted
+        val shares = if (entryPoints(choices, _selection.value)[ShareActivity::class.java] == true) {
+            ShareTargets.shortcuts(context, trust.pcs.value, launcher).take((shortcuts.maxShortcutCountPerActivity - own.size).coerceAtLeast(0))
+        } else {
+            emptyList()
+        }
+        val wanted = own + shares
+        if (shortcuts.dynamicShortcuts.map { it.id to it.shortLabel.toString() }.toSet() != wanted.map { it.id to it.shortLabel.toString() }.toSet()) shortcuts.dynamicShortcuts = wanted
     }
 
     fun start(foreground: (types: Int) -> Unit) {
@@ -377,6 +393,11 @@ class Link(
             }
         }
         linkScope.launch { watchAway(server.localPort) }
+        linkScope.launch {
+            awayPermitted.collect { permitted ->
+                if (!permitted) session.value?.takeIf { it.route == RouteKind.Away }?.close("Away is off on mobile data")
+            }
+        }
     }
 
     fun stop() {
@@ -796,7 +817,7 @@ class Link(
         }
         val pc = trust.find(active.pcId) ?: return
         val endpoints = away.of(pc.id).dialEndpoints()
-        val network = localNetworks.defaultNetwork.value
+        val network = localNetworks.defaultNetwork.value?.takeIf { awayPermitted.value }
         val port = serverSocket?.localPort
         if (endpoints.isEmpty() || network == null || port == null) {
             active.post(AwayPipeRefused(request.id, "unavailable"))
@@ -817,8 +838,8 @@ class Link(
 
     private suspend fun watchAway(port: Int) = coroutineScope {
         val attempts = mutableMapOf<String, Pair<AwayTarget, Job>>()
-        val targets = combine(trust.pcs, away.all, localNetworks.defaultNetwork, localNetworks.available) { pcs, choices, network, onWifi ->
-            pcs.mapNotNull { pc -> choices[pc.id]?.takeIf { it.dials }?.let { AwayTarget(pc, it.dialEndpoints(), network, onWifi) } }
+        val targets = combine(trust.pcs, away.all, localNetworks.defaultNetwork, localNetworks.available, awayPermitted) { pcs, choices, network, onWifi, permitted ->
+            pcs.mapNotNull { pc -> choices[pc.id]?.takeIf { it.dials }?.let { AwayTarget(pc, it.dialEndpoints(), network.takeIf { permitted }, onWifi) } }
         }
         combine(targets, session, preferences.disconnected.state, disconnectedOnPc.state) { available, active, disconnected, byPc ->
             when (active?.route) {
@@ -878,6 +899,15 @@ class Link(
     private fun sessionTimeout(route: RouteKind) =
         if (route == RouteKind.Away) AWAY_SESSION_TIMEOUT_MILLIS else SESSION_TIMEOUT_MILLIS
 
+    private fun linkSettings() = listOf(
+        toggle("link.stopOnLock", context.getString(R.string.link_setting_stop_on_lock), Owner.Pc, false),
+        pick(
+            NOTIFICATION_BUTTON, context.getString(R.string.link_setting_notification_button), choice("audio", context.getString(R.string.action_play_phone_audio)),
+            choice("audio", context.getString(R.string.action_play_phone_audio)), choice("screen", context.getString(R.string.action_show_phone_screen)), choice("clipboard", context.getString(R.string.action_send_clipboard)), choice("ring", context.getString(R.string.action_ring_pc)), choice("none", context.getString(R.string.link_choice_none)),
+            owner = Owner.Phone,
+        ),
+    )
+
     private fun nearbyGranted() = NEARBY_PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     private companion object {
@@ -887,14 +917,6 @@ class Link(
         const val AWAY_SESSION_TIMEOUT_MILLIS = 105_000
         const val AWAY_WIFI_DELAY_MILLIS = 20_000L
         const val RECONNECT_MILLIS = 45_000L
-        val LINK_SETTINGS = listOf(
-            toggle("link.stopOnLock", "Stop when the PC locks or sleeps", Owner.Pc, false),
-            pick(
-                NOTIFICATION_BUTTON, "Notification button", choice("audio", "Play phone audio"),
-                choice("audio", "Play phone audio"), choice("screen", "Show phone screen"), choice("clipboard", "Send clipboard"), choice("ring", "Ring PC"), choice("none", "None"),
-                owner = Owner.Phone,
-            ),
-        )
         const val MAX_UNIDENTIFIED = 8
         const val MAX_UNIDENTIFIED_PER_PEER = 2
         const val RETRY_MILLIS = 1_000L

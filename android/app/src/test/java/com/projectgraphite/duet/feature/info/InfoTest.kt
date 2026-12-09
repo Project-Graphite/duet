@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.info
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
@@ -33,10 +35,16 @@ class InfoTest {
     fun pcDetailsBecomeShortLabelledRows() {
         val rows = pcRows(parseMessage("""{"t":"pcInfo","name":"Scratch PC","windows":"Windows 11 24H2","battery":{"level":80,"charging":true},"uptimeSeconds":11100,"app":"1.3.0","note":"ignored"}""")!!.second)
         assertEquals(
-            listOf("Name" to "Scratch PC", "Windows" to "Windows 11 24H2", "Battery" to "80%, charging", "Up for" to "3 h 5 min", "Duet" to "1.3.0"),
+            listOf(
+                UiText(R.string.info_name) to UiText(R.string.info_verbatim, listOf("Scratch PC")),
+                UiText(R.string.info_windows) to UiText(R.string.info_verbatim, listOf("Windows 11 24H2")),
+                UiText(R.string.info_battery) to UiText(R.string.info_battery_level_charging, listOf("80")),
+                UiText(R.string.info_up_for) to UiText(R.string.info_uptime_hours, listOf(3L, 5L)),
+                UiText(R.string.info_duet) to UiText(R.string.info_verbatim, listOf("1.3.0")),
+            ),
             rows,
         )
-        assertEquals(listOf("Name" to "x".repeat(120)), pcRows(parseMessage("""{"t":"pcInfo","name":"${"x".repeat(500)}"}""")!!.second))
+        assertEquals(listOf(UiText(R.string.info_name) to UiText(R.string.info_verbatim, listOf("x".repeat(120)))), pcRows(parseMessage("""{"t":"pcInfo","name":"${"x".repeat(500)}"}""")!!.second))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.screen
 
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.RouteKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -604,8 +605,8 @@ class WirelessDebuggingTest {
     @Test
     fun unavailableReasonNamesWhichRequirementIsMissing() {
         assertNull(scrcpyUnavailableReason(onWifi = true, hasExtras = true))
-        assertEquals("Needs Hands-free extras.", scrcpyUnavailableReason(onWifi = true, hasExtras = false))
-        assertEquals("Needs Wi-Fi.", scrcpyUnavailableReason(onWifi = false, hasExtras = true))
-        assertEquals("Needs Hands-free extras and Wi-Fi.", scrcpyUnavailableReason(onWifi = false, hasExtras = false))
+        assertEquals(R.string.screen_scrcpy_needs_extras, scrcpyUnavailableReason(onWifi = true, hasExtras = false))
+        assertEquals(R.string.screen_scrcpy_needs_wifi, scrcpyUnavailableReason(onWifi = false, hasExtras = true))
+        assertEquals(R.string.screen_scrcpy_needs_both, scrcpyUnavailableReason(onWifi = false, hasExtras = false))
     }
 }

@@ -19,13 +19,17 @@ class LocalNetworks(context: Context) {
     private val _defaultNetwork = MutableStateFlow<Network?>(null)
     val defaultNetwork: StateFlow<Network?> = _defaultNetwork.asStateFlow()
 
+    private val _defaultMetered = MutableStateFlow(false)
+    val defaultMetered: StateFlow<Boolean> = _defaultMetered.asStateFlow()
+
     private val defaultCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            _defaultMetered.value = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
             _defaultNetwork.value = network
         }
 
         override fun onLost(network: Network) {
-            _defaultNetwork.compareAndSet(network, null)
+            if (_defaultNetwork.compareAndSet(network, null)) _defaultMetered.value = false
         }
     }
 
@@ -50,6 +54,7 @@ class LocalNetworks(context: Context) {
     fun release() {
         connectivity.unregisterNetworkCallback(defaultCallback)
         _defaultNetwork.value = null
+        _defaultMetered.value = false
         callbacks.forEach(connectivity::unregisterNetworkCallback)
         callbacks = emptyList()
         up.clear()

@@ -49,6 +49,7 @@ namespace Duet
         const string Layout = @"
 <Grid x:Name='Shell' Background='{DynamicResource Backdrop}'>
   <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <Grid x:Name='RailArea'>
   <DockPanel x:Name='Rail' Margin='12,16,8,16' MinWidth='60'>
     <StackPanel DockPanel.Dock='Top' Orientation='Horizontal' Margin='4,0,0,18'>
       <ToggleButton x:Name='RailToggle' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Menu}' ToolTip='Collapse or expand the menu' AutomationProperties.Name='Menu'/>
@@ -59,6 +60,8 @@ namespace Duet
     <Border DockPanel.Dock='Bottom' Height='1' Margin='4,8,12,8' Background='{DynamicResource Outline}'/>
     <ScrollViewer Style='{DynamicResource Scroller}' Padding='0,0,8,0'><StackPanel x:Name='Nav' AutomationProperties.Name='Pages'/></ScrollViewer>
   </DockPanel>
+  <Border x:Name='RailMark' Width='3' Height='18' CornerRadius='2' Background='{DynamicResource Accent}' HorizontalAlignment='Left' VerticalAlignment='Top' Margin='5,0,0,0' IsHitTestVisible='False' Visibility='Hidden'><Border.RenderTransform><TranslateTransform/></Border.RenderTransform></Border>
+  </Grid>
   <Border Grid.Column='1' Background='{DynamicResource Background}' CornerRadius='16,0,0,0'>
     <DockPanel>
       <DockPanel x:Name='Header' DockPanel.Dock='Top' Margin='32,14,28,0'>
@@ -154,6 +157,13 @@ namespace Duet
                 ShowRailLabels(root.ActualWidth > 0 ? root.ActualWidth : Width / Design.Zoom.ScaleX);
             };
             root.SizeChanged += (s, e) => ShowRailLabels(e.NewSize.Width);
+            Find<Grid>("RailArea").SizeChanged += (s, e) => PlaceMark(false);
+            Find<StackPanel>("Nav").SizeChanged += (s, e) => PlaceMark(false);
+            Loaded += (s, e) =>
+            {
+                Design.Cascade(RailItems());
+                current.Arrive();
+            };
             ShowRailLabels(Width / Design.Zoom.ScaleX);
             Find<RadioButton>("SettingsNav").ToolTip = Design.Tip("Settings", "Ctrl+,");
             PreviewKeyDown += Shortcut;
@@ -286,7 +296,7 @@ namespace Duet
             var noticeButton = Find<Button>("NoticeButton");
             noticeButton.Content = compact ? null : notice;
             noticeButton.ToolTip = compact ? notice : null;
-            noticeButton.Visibility = notice == null ? Visibility.Collapsed : Visibility.Visible;
+            Design.Reveal(noticeButton, notice != null);
         }
 
         List<RadioButton> RailItems() => Find<StackPanel>("Nav").Children.OfType<RadioButton>().Where(item => item.Visibility == Visibility.Visible).ToList();
@@ -342,10 +352,28 @@ namespace Duet
             current?.Detach();
             current = page;
             Find<ContentControl>("PageHost").Content = page;
-            Design.Settle(Find<ContentControl>("PageHost"));
             Find<ScrollViewer>("Scroller").ScrollToTop();
             page.Attach();
             Render();
+            if (IsLoaded)
+            {
+                page.Arrive();
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => PlaceMark(true)));
+            }
+        }
+
+        void PlaceMark(bool animate)
+        {
+            var mark = Find<Border>("RailMark");
+            var chosen = navigation.Values.FirstOrDefault(item => item.IsChecked == true && item.IsVisible && item.ActualHeight > 0);
+            if (chosen == null)
+            {
+                mark.Visibility = Visibility.Hidden;
+                return;
+            }
+            var settled = mark.Visibility == Visibility.Visible;
+            mark.Visibility = Visibility.Visible;
+            Design.Glide((TranslateTransform)mark.RenderTransform, TranslateTransform.YProperty, chosen.TranslatePoint(new Point(), Find<Grid>("RailArea")).Y + (chosen.ActualHeight - mark.Height) / 2, animate && settled);
         }
 
         Page Built(RailPage rail)
@@ -379,10 +407,12 @@ namespace Duet
                     : phone == null || (entry.Key is RailPage rail && !Offered(rail)) ? Visibility.Collapsed : Visibility.Visible;
             foreach (var gap in navGaps) gap.Key.Visibility = phone == null || !gap.Value.Any(Offered) ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
-            Find<TextBlock>("PhoneName").Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
+            Design.Reveal(Find<TextBlock>("PhoneName"), phone != null);
             var badge = Find<ContentControl>("StatusBadge");
             var state = link.State;
-            if (!Equals(badge.Content, LinkText.State(link))) Design.Settle(badge);
+            var busy = LinkText.Tone(link) == "Warning";
+            Design.Breathe(badge, busy);
+            if (!busy && !Equals(badge.Content, LinkText.State(link))) Design.Settle(badge);
             badge.Content = LinkText.State(link);
             badge.SetResourceReference(ForegroundProperty, LinkText.Tone(link));
             Find<TextBlock>("Facts").Text = phone == null ? "" : string.Join(" · ", new[] { phone.Model == phone.Name ? null : phone.Model, link.AndroidVersion == null ? null : "Android " + link.AndroidVersion }
@@ -396,14 +426,14 @@ namespace Duet
                 Design.SetBadge(navigation[rail], attention == 0 ? null : attention > 99 ? "99+" : attention.ToString());
             }
             var shown = Shown().FirstOrDefault(feature => feature.ResultLine != null);
-            Find<Border>("ResultBand").Visibility = shown?.ResultLine == null ? Visibility.Collapsed : Visibility.Visible;
+            Design.Reveal(Find<Border>("ResultBand"), shown?.ResultLine != null);
             Find<TextBlock>("ResultText").Text = shown?.ResultLine;
             Find<TextBlock>("ResultText").SetResourceReference(TextBlock.ForegroundProperty, shown?.ResultFailed == true ? "Danger" : "Text");
             notice = features.Included.Select(feature => feature.Notice).FirstOrDefault(text => text != null);
             ShowNotice();
             var button = Find<Button>("LinkButton");
             var offeredOnHome = current == overview && !link.IsConnected && (state == LinkState.Disconnected || link.PhoneReinstalled);
-            button.Visibility = phone == null || state == LinkState.Pairing || current == pair || offeredOnHome ? Visibility.Collapsed : Visibility.Visible;
+            Design.Reveal(button, !(phone == null || state == LinkState.Pairing || current == pair || offeredOnHome));
             button.Content = state == LinkState.Disconnected ? "Connect" : state == LinkState.Connected ? "Disconnect" : "Cancel";
         }
     }

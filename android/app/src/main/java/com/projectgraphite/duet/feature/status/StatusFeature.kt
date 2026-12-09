@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.feature.status
 
 import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.R
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
@@ -49,10 +50,14 @@ class StatusFeature(private val host: FeatureHost) : Feature {
     private val policyAccess = MutableStateFlow(notifications.isNotificationPolicyAccessGranted)
     @Volatile private var signalListener: Any? = null
 
-    override val module = Module("dnd", "Do Not Disturb")
+    override val module = Module("dnd", context.getString(R.string.status_dnd))
 
     override val settings = listOf(
-        pick(DND, "Mode", choice(OFF, "Off"), choice(OFF, "Off"), choice("priority", "Priority"), choice("alarms", "Alarms"), choice("silent", "Silent"), owner = Owner.Phone),
+        pick(
+            DND, context.getString(R.string.status_mode), choice(OFF, context.getString(R.string.status_off)), choice(OFF, context.getString(R.string.status_off)),
+            choice("priority", context.getString(R.string.status_priority)), choice("alarms", context.getString(R.string.status_alarms)), choice("silent", context.getString(R.string.status_silent)),
+            owner = Owner.Phone,
+        ),
     )
 
     private val receiver = object : BroadcastReceiver() {
@@ -124,11 +129,11 @@ class StatusFeature(private val host: FeatureHost) : Feature {
 
     override val home: Flow<FeatureHome> = combine(host.settings.values.map { it[DND]?.contentOrNull ?: OFF }.distinctUntilChanged(), policyAccess) { dnd, allowed ->
         FeatureHome(
-            card = FeatureCard("Do Not Disturb", dndLabel(dnd), if (dnd == OFF) Tone.Calm else Tone.Live),
+            card = FeatureCard(context.getString(R.string.status_dnd), dndLabel(dnd), if (dnd == OFF) Tone.Calm else Tone.Live),
             needs = listOf(
                 Need(
-                    "Do Not Disturb access",
-                    "Lets Duet turn Do Not Disturb on and off, from this phone or from your PC.",
+                    context.getString(R.string.status_access_title),
+                    context.getString(R.string.status_access_why),
                     granted = { it.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted },
                     open = { Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
                     wanted = !allowed && dnd != OFF,
@@ -137,7 +142,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
         )
     }
 
-    private fun dndLabel(dnd: String) = settings.first().choices.firstOrNull { it.value.contentOrNull == dnd }?.label ?: "Off"
+    private fun dndLabel(dnd: String) = settings.first().choices.firstOrNull { it.value.contentOrNull == dnd }?.label ?: context.getString(R.string.status_off)
 
     private fun currentDnd() = FILTERS.entries.firstOrNull { it.value == notifications.currentInterruptionFilter }?.key ?: OFF
 

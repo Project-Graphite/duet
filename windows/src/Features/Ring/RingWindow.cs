@@ -20,6 +20,7 @@ namespace Duet
             var root = Design.Parse(Layout);
             root.LayoutTransform = Design.Zoom;
             Content = root;
+            root.Loaded += (s, e) => Design.Rise(root);
             Title = "Duet";
             SizeToContent = SizeToContent.WidthAndHeight;
             MinWidth = 280;

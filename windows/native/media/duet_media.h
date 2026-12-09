@@ -52,7 +52,10 @@ enum {
     DUET_VIDEO_CLOSE = 8,
     DUET_VIDEO_KEY_FRAME_NEEDED = 9,
     DUET_VIDEO_HORIZONTAL_WHEEL = 10,
-    DUET_VIDEO_POINTER_CANCEL = 11
+    DUET_VIDEO_POINTER_CANCEL = 11,
+    DUET_VIDEO_SNAPSHOT_REQUESTED = 12,
+    DUET_VIDEO_RECORD_REQUESTED = 13,
+    DUET_VIDEO_RECORDING_ENDED = 14
 };
 
 enum {
@@ -125,6 +128,8 @@ DUET_MEDIA_API int32_t DuetVideoCreate(const wchar_t* title, int32_t width, int3
     DuetVideo** video);
 DUET_MEDIA_API int32_t DuetVideoPush(DuetVideo* video, uint8_t flags, int64_t ptsMicroseconds, const uint8_t* data, uint32_t size);
 DUET_MEDIA_API int32_t DuetVideoSetTitle(DuetVideo* video, const wchar_t* title);
+DUET_MEDIA_API int32_t DuetVideoSnapshot(DuetVideo* video, uint32_t* width, uint32_t* height, uint8_t** pixels);
+DUET_MEDIA_API int32_t DuetVideoRecord(DuetVideo* video, const wchar_t* path);
 DUET_MEDIA_API void* DuetVideoGetWindow(DuetVideo* video);
 DUET_MEDIA_API int32_t DuetVideoGetLatency(DuetVideo* video, DuetLatency* latency);
 DUET_MEDIA_API void DuetVideoDestroy(DuetVideo* video);

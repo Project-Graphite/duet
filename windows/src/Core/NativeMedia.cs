@@ -26,6 +26,9 @@ namespace Duet
         public const int VideoKeyFrameNeeded = 9;
         public const int VideoHorizontalWheel = 10;
         public const int VideoPointerCancel = 11;
+        public const int VideoSnapshotRequested = 12;
+        public const int VideoRecordRequested = 13;
+        public const int VideoRecordingEnded = 14;
 
         public const int PointerLeft = 0;
         public const int PointerRight = 1;
@@ -140,6 +143,12 @@ namespace Duet
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
         public static extern int DuetVideoSetTitle(IntPtr video, string title);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int DuetVideoSnapshot(IntPtr video, out uint width, out uint height, out IntPtr pixels);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int DuetVideoRecord(IntPtr video, string path);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern IntPtr DuetVideoGetWindow(IntPtr video);

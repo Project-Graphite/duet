@@ -64,6 +64,8 @@ ClickFinish=Click Finish to close Setup.
 Name: "startup"; Description: "Start Duet when I sign in"; Check: not IsUpgrade
 Name: "desktopicon"; Description: "Add a shortcut to the desktop"; Flags: unchecked
 Name: "camera"; Description: "Offer the phone as a camera on this PC"; MinVersion: 10.0.22000
+Name: "sendto"; Description: "Add Duet phone to the Send to menu in File Explorer"
+Name: "shellverb"; Description: "Add Send to phone with Duet to the right-click menu of files"; Flags: unchecked
 
 [Files]
 Source: "{#SourceDir}\Duet.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -80,6 +82,12 @@ Type: filesandordirs; Name: "{localappdata}\Duet\engine"
 Type: filesandordirs; Name: "{app}\engine"
 Type: filesandordirs; Name: "{app}\legal"
 Type: files; Name: "{autodesktop}\Duet.lnk"; Tasks: not desktopicon
+Type: files; Name: "{sendto}\Duet phone.lnk"; Tasks: not sendto
+
+[Registry]
+Root: HKLM; Subkey: "Software\Classes\*\shell\Duet.SendToPhone"; ValueType: string; ValueData: "Send to phone with Duet"; Flags: uninsdeletekey; Tasks: shellverb
+Root: HKLM; Subkey: "Software\Classes\*\shell\Duet.SendToPhone"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Duet.exe"""; Tasks: shellverb
+Root: HKLM; Subkey: "Software\Classes\*\shell\Duet.SendToPhone\command"; ValueType: string; ValueData: """{app}\Duet.exe"" --send ""%1"""; Tasks: shellverb
 
 [Icons]
 Name: "{autoprograms}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android phone's audio, screen and notifications on this PC"; AppUserModelID: "ProjectGraphite.Duet"
@@ -89,6 +97,7 @@ Name: "{autodesktop}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android p
 Filename: "{app}\Duet.exe"; Parameters: "--remove-per-user-install"; Flags: runasoriginaluser
 Filename: "{app}\DuetService.exe"; Parameters: "--install"; Flags: runhidden
 Filename: "{app}\Duet.exe"; Parameters: "--start-at-sign-in"; Tasks: startup; Flags: runasoriginaluser
+Filename: "{app}\Duet.exe"; Parameters: "--add-send-to"; Tasks: sendto; Flags: runasoriginaluser runhidden
 Filename: "{app}\Duet.exe"; Description: "Open Duet"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Duet.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
@@ -97,6 +106,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 
 [UninstallDelete]
 Type: files; Name: "{userstartup}\Duet.lnk"
+Type: files; Name: "{sendto}\Duet phone.lnk"
 
 [UninstallRun]
 Filename: "{app}\DuetService.exe"; Parameters: "--uninstall"; RunOnceId: "DuetServiceUninstall"; Flags: runhidden
@@ -232,6 +242,8 @@ begin
       Log('Setup could not start netsh to add the Duet Away firewall rule: ' + SysErrorMessage(ExitCode))
     else if ExitCode <> 0 then
       Log('Setup could not add the Duet Away firewall rule (netsh exit code ' + IntToStr(ExitCode) + ').');
+    if not WizardIsTaskSelected('shellverb') then
+      RegDeleteKeyIncludingSubkeys(HKLM, 'Software\Classes\*\shell\Duet.SendToPhone');
     Installed := True;
   end;
   Camera := ExpandConstant('{app}\camera\DuetCamera.dll');

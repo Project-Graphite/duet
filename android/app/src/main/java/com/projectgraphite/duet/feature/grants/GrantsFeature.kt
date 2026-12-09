@@ -1,7 +1,7 @@
 package com.projectgraphite.duet.feature.grants
 
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.R
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.os.Build
@@ -92,11 +92,11 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
         combine(grants, host.connectedRoute) { granted, route ->
             FeatureHome(
                 extras = listOf(
-                    Extra("No prompt on the phone", extraState(granted.projectMedia, granted.secureSettings), if (route == RouteKind.Away) NEEDS_LOCAL else "Your PC starts the screen and audio without Android asking each time."),
+                    Extra(context.getString(R.string.grants_no_prompt_title), extraState(granted.projectMedia, granted.secureSettings), context.getString(if (route == RouteKind.Away) R.string.needs_local else R.string.grants_no_prompt_detail)),
                     Extra(
-                        "Start from your PC anytime",
+                        context.getString(R.string.grants_anytime_title),
                         extraState(granted.overlay, granted.secureSettings),
-                        if (route == RouteKind.Away) NEEDS_LOCAL else "Your PC starts the screen, audio or camera while the phone is locked or in your pocket.", if (granted.overlay || route == RouteKind.Away) null else HomeAction("Allow in settings") {
+                        context.getString(if (route == RouteKind.Away) R.string.needs_local else R.string.grants_anytime_detail), if (granted.overlay || route == RouteKind.Away) null else HomeAction(context.getString(R.string.grants_allow_in_settings)) {
                             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         },
                     ),

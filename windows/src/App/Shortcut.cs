@@ -10,21 +10,33 @@ namespace Duet
 
         public static bool Exists => File.Exists(ShortcutPath);
 
-        public static void Create()
-        {
-            var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            var link = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { ShortcutPath });
-            var type = link.GetType();
-            type.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { AppInfo.ExePath });
-            type.InvokeMember("Arguments", BindingFlags.SetProperty, null, link, new object[] { "--background" });
-            type.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { Path.GetDirectoryName(AppInfo.ExePath) });
-            type.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { "Duet, your phone on this PC" });
-            type.InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
-        }
+        public static void Create() => ShortcutFile.Save(ShortcutPath, "--background", "Duet, your phone on this PC");
 
         public static void Remove()
         {
             if (File.Exists(ShortcutPath)) File.Delete(ShortcutPath);
+        }
+    }
+
+    static class SendToShortcut
+    {
+        static readonly string ShortcutPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), "Duet phone.lnk");
+
+        public static void Create() => ShortcutFile.Save(ShortcutPath, "--send", "Send the selected files to your phone with Duet");
+    }
+
+    static class ShortcutFile
+    {
+        public static void Save(string path, string arguments, string description)
+        {
+            var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+            var link = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path });
+            var type = link.GetType();
+            type.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { AppInfo.ExePath });
+            type.InvokeMember("Arguments", BindingFlags.SetProperty, null, link, new object[] { arguments });
+            type.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { Path.GetDirectoryName(AppInfo.ExePath) });
+            type.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { description });
+            type.InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
@@ -22,7 +23,10 @@ namespace Duet
 
         public static void SetGlyph(DependencyObject element, Geometry value) => element.SetValue(GlyphProperty, value);
 
-        public static readonly DependencyProperty BadgeProperty = DependencyProperty.RegisterAttached("Badge", typeof(string), typeof(Design), new FrameworkPropertyMetadata(null));
+        public static readonly DependencyProperty BadgeProperty = DependencyProperty.RegisterAttached("Badge", typeof(string), typeof(Design), new FrameworkPropertyMetadata(null, (element, change) =>
+        {
+            if (change.NewValue != null && (element as Control)?.Template?.FindName("count", (Control)element) is UIElement count && ((Control)element).IsLoaded) Pop(count);
+        }));
 
         public static string GetBadge(DependencyObject element) => (string)element.GetValue(BadgeProperty);
 
@@ -36,6 +40,28 @@ namespace Duet
         public static bool GetSlides(DependencyObject element) => (bool)element.GetValue(SlidesProperty);
 
         public static void SetSlides(DependencyObject element, bool value) => element.SetValue(SlidesProperty, value);
+
+        public static readonly DependencyProperty EasesProperty = DependencyProperty.RegisterAttached("Eases", typeof(bool), typeof(Design), new FrameworkPropertyMetadata(false, (element, change) =>
+        {
+            var bar = (ProgressBar)element;
+            bar.Loaded += (s, e) => Fill(bar, false);
+            bar.ValueChanged += (s, e) => Fill(bar, bar.IsLoaded);
+        }));
+
+        public static bool GetEases(DependencyObject element) => (bool)element.GetValue(EasesProperty);
+
+        public static void SetEases(DependencyObject element, bool value) => element.SetValue(EasesProperty, value);
+
+        public static readonly DependencyProperty ArrivesProperty = DependencyProperty.RegisterAttached("Arrives", typeof(bool), typeof(Design), new FrameworkPropertyMetadata(false, (element, change) =>
+        {
+            if ((bool)change.NewValue) ((FrameworkElement)element).Loaded += (s, e) => Arrive((UIElement)s);
+        }));
+
+        public static bool GetArrives(DependencyObject element) => (bool)element.GetValue(ArrivesProperty);
+
+        public static void SetArrives(DependencyObject element, bool value) => element.SetValue(ArrivesProperty, value);
+
+        static readonly DependencyProperty BreathingProperty = DependencyProperty.RegisterAttached("Breathing", typeof(bool), typeof(Design), new FrameworkPropertyMetadata(false));
 
         public static object Tip(string label, string shortcut)
         {
@@ -60,6 +86,23 @@ namespace Duet
             InterfaceSizeChanged?.Invoke();
         }
 
+        static readonly KeySpline Curve = Frozen(new KeySpline(DesignTokens.Motion.Easing[0], DesignTokens.Motion.Easing[1], DesignTokens.Motion.Easing[2], DesignTokens.Motion.Easing[3]));
+
+        static readonly Dictionary<Tuple<double, double, int, int>, DoubleAnimationUsingKeyFrames> Tweens = new Dictionary<Tuple<double, double, int, int>, DoubleAnimationUsingKeyFrames>();
+
+        static readonly DoubleAnimation Pulse = Frozen(new DoubleAnimation(1, 0.45, TimeSpan.FromMilliseconds(900)) { AutoReverse = true, RepeatBehavior = new RepeatBehavior(3), EasingFunction = new SineEase() });
+
+        const double Lift = 8;
+        const double Squeezed = 0.97;
+        const int Stagger = 35;
+        const int Staggered = 8;
+
+        static T Frozen<T>(T freezable) where T : Freezable
+        {
+            freezable.Freeze();
+            return freezable;
+        }
+
         static readonly string Namespaces = "xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' xmlns:duet='clr-namespace:Duet;assembly=" + typeof(Design).Assembly.GetName().Name + "'";
 
         public static readonly ResourceDictionary Shared = Build();
@@ -72,16 +115,18 @@ namespace Duet
 
         static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
 
-        static bool Animates => SystemParameters.ClientAreaAnimation;
+        public static bool Animates => SystemParameters.ClientAreaAnimation;
 
-        static KeySpline Spline => new KeySpline(DesignTokens.Motion.Easing[0], DesignTokens.Motion.Easing[1], DesignTokens.Motion.Easing[2], DesignTokens.Motion.Easing[3]);
-
-        static DoubleAnimationUsingKeyFrames Tween(double from, double to, int milliseconds) => new DoubleAnimationUsingKeyFrames
+        static DoubleAnimationUsingKeyFrames Tween(double from, double to, int milliseconds, int delay = 0)
         {
-            Duration = TimeSpan.FromMilliseconds(milliseconds),
-            FillBehavior = FillBehavior.Stop,
-            KeyFrames = { new DiscreteDoubleKeyFrame(from, KeyTime.FromPercent(0)), new SplineDoubleKeyFrame(to, KeyTime.FromPercent(1), Spline) }
-        };
+            var key = Tuple.Create(from, to, milliseconds, delay);
+            if (Tweens.TryGetValue(key, out var found)) return found;
+            var tween = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(delay + milliseconds), FillBehavior = FillBehavior.Stop };
+            tween.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            if (delay > 0) tween.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delay))));
+            tween.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delay + milliseconds)), Curve));
+            return Tweens[key] = Frozen(tween);
+        }
 
         static string Span(int milliseconds) => TimeSpan.FromMilliseconds(milliseconds).ToString("c", CultureInfo.InvariantCulture);
 
@@ -89,12 +134,22 @@ namespace Duet
             + "' FillBehavior='" + fill + "' Duration='" + Span(milliseconds) + "'><DiscreteDoubleKeyFrame KeyTime='0%' Value='" + Number(from)
             + "'/><SplineDoubleKeyFrame KeyTime='100%' KeySpline='" + string.Join(",", DesignTokens.Motion.Easing.Select(Number)) + "' Value='" + Number(to) + "'/></DoubleAnimationUsingKeyFrames></Storyboard></BeginStoryboard>";
 
-        static string Transition(string trigger, string target, string property, double rest, double active, int milliseconds = DesignTokens.Motion.Fast, string fill = "Stop") => !Animates ? "" :
-            "<" + trigger + ".EnterActions>" + Tween(target, property, rest, active, milliseconds, fill) + "</" + trigger + ".EnterActions><" + trigger + ".ExitActions>" + Tween(target, property, active, rest, milliseconds, fill) + "</" + trigger + ".ExitActions>";
+        static string Transition(string trigger, string target, string property, double rest, double active, int milliseconds = DesignTokens.Motion.Fast, string fill = "Stop") => Transition(trigger, milliseconds, fill, Tuple.Create(target, property, rest, active));
+
+        static string Transition(string trigger, int milliseconds, string fill, params Tuple<string, string, double, double>[] moves) => !Animates ? "" :
+            "<" + trigger + ".EnterActions>" + string.Concat(moves.Select(move => Tween(move.Item1, move.Item2, move.Item3, move.Item4, milliseconds, fill))) + "</" + trigger + ".EnterActions><" + trigger + ".ExitActions>"
+            + string.Concat(moves.Select(move => Tween(move.Item1, move.Item2, move.Item4, move.Item3, milliseconds, fill))) + "</" + trigger + ".ExitActions>";
 
         static string Hover(string target = "h", string setters = "") => "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='" + target + "' Property='Opacity' Value='1'/>" + setters + Transition("Trigger", target, "Opacity", 0, 1) + "</Trigger>";
 
-        static string Press(string target = "r") => "<Trigger Property='IsPressed' Value='True'><Setter TargetName='" + target + "' Property='Opacity' Value='0.75'/>" + Transition("Trigger", target, "Opacity", 1, 0.75) + "</Trigger>";
+        static string Press(string target = "r", bool squeeze = false) => "<Trigger Property='IsPressed' Value='True'><Setter TargetName='" + target + "' Property='Opacity' Value='0.75'/>"
+            + (squeeze ? Transition("Trigger", DesignTokens.Motion.Fast, "Stop", Tuple.Create(target, "Opacity", 1.0, 0.75), Tuple.Create("press", "ScaleX", 1.0, Squeezed), Tuple.Create("press", "ScaleY", 1.0, Squeezed)) : Transition("Trigger", target, "Opacity", 1, 0.75)) + "</Trigger>";
+
+        static string Turn() => !Animates ? "<Trigger Property='IsChecked' Value='True'><Setter TargetName='chevron' Property='RenderTransform'><Setter.Value><RotateTransform Angle='180'/></Setter.Value></Setter></Trigger>"
+            : "<Trigger Property='IsChecked' Value='True'>" + Transition("Trigger", "turn", "Angle", 0, 180, DesignTokens.Motion.Normal, "HoldEnd") + "</Trigger>";
+
+        static string Shimmer() => !Animates ? "" : "<Style.Triggers><Trigger Property='IsVisible' Value='True'><Trigger.EnterActions><BeginStoryboard x:Name='shimmer'><Storyboard><DoubleAnimation Storyboard.TargetProperty='Opacity' From='1' To='0.45' Duration='0:0:0.9' AutoReverse='True' RepeatBehavior='8x'><DoubleAnimation.EasingFunction><SineEase/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><StopStoryboard BeginStoryboardName='shimmer'/></Trigger.ExitActions></Trigger></Style.Triggers>";
+
 
         static string Appear() => !Animates ? "" : "<EventTrigger RoutedEvent='FrameworkElement.Loaded'>" + Tween(null, "Opacity", 0, 1, DesignTokens.Motion.Fast) + "</EventTrigger>";
 
@@ -103,14 +158,19 @@ namespace Duet
             + "<BeginStoryboard><Storyboard><ObjectAnimationUsingKeyFrames Storyboard.TargetName='body' Storyboard.TargetProperty='Visibility' FillBehavior='Stop' Duration='" + Span(DesignTokens.Motion.Normal)
             + "'><DiscreteObjectKeyFrame KeyTime='0%' Value='{x:Static Visibility.Visible}'/></ObjectAnimationUsingKeyFrames></Storyboard></BeginStoryboard></Trigger.ExitActions>";
 
-        static void Glide(IAnimatable target, DependencyProperty property, double to, bool animate)
+        public static void Glide(IAnimatable target, DependencyProperty property, double to, bool animate)
         {
-            if (animate && Animates) target.BeginAnimation(property, new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(DesignTokens.Motion.Normal), KeyFrames = { new SplineDoubleKeyFrame(to, KeyTime.FromPercent(1), Spline) } });
+            if (animate && Animates) target.BeginAnimation(property, new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(DesignTokens.Motion.Normal), KeyFrames = { new SplineDoubleKeyFrame(to, KeyTime.FromPercent(1), Curve) } });
             else
             {
                 target.BeginAnimation(property, null);
                 ((DependencyObject)target).SetValue(property, to);
             }
+        }
+
+        static void Fill(ProgressBar bar, bool animate)
+        {
+            if (bar.Template?.FindName("fill", bar) is ScaleTransform fill) Glide(fill, ScaleTransform.ScaleXProperty, Math.Max(0.001, bar.Value), animate);
         }
 
         static void Slide(object sender, SizeChangedEventArgs e)
@@ -161,6 +221,57 @@ namespace Duet
             if (Animates) element.BeginAnimation(UIElement.OpacityProperty, Tween(0.4, 1, DesignTokens.Motion.Fast));
         }
 
+        public static void Rise(UIElement element, int delay = 0)
+        {
+            if (!Animates) return;
+            element.BeginAnimation(UIElement.OpacityProperty, Tween(0, 1, DesignTokens.Motion.Normal, delay));
+            if (element.RenderTransform != Transform.Identity && !(element.RenderTransform is TranslateTransform)) return;
+            var shift = element.RenderTransform as TranslateTransform;
+            if (shift == null || shift.IsFrozen) element.RenderTransform = shift = new TranslateTransform();
+            shift.BeginAnimation(TranslateTransform.YProperty, Tween(Lift, 0, DesignTokens.Motion.Normal, delay));
+        }
+
+        public static void Cascade(IEnumerable<UIElement> elements)
+        {
+            var index = 0;
+            foreach (var element in elements.Where(element => element.Visibility == Visibility.Visible).Take(Staggered)) Rise(element, index++ * Stagger);
+        }
+
+        public static void Arrive(UIElement element)
+        {
+            var siblings = VisualTreeHelper.GetParent(element) is Panel panel ? panel.Children.Cast<UIElement>().TakeWhile(sibling => sibling != element).Count(sibling => sibling.Visibility == Visibility.Visible) : 0;
+            Rise(element, siblings < Staggered ? siblings * Stagger : 0);
+        }
+
+        public static void Reveal(UIElement element, bool visible)
+        {
+            var hidden = element.Visibility != Visibility.Visible;
+            element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (visible && hidden && element is FrameworkElement shown && shown.IsLoaded) Rise(element);
+        }
+
+        public static void Leave(UIElement element, Action done)
+        {
+            if (!Animates)
+            {
+                done();
+                return;
+            }
+            var fade = Tween(1, 0, DesignTokens.Motion.Fast).Clone();
+            fade.FillBehavior = FillBehavior.HoldEnd;
+            fade.Completed += (s, e) => done();
+            element.BeginAnimation(UIElement.OpacityProperty, fade);
+        }
+
+
+        public static void Breathe(UIElement element, bool on)
+        {
+            if ((bool)element.GetValue(BreathingProperty) == on) return;
+            element.SetValue(BreathingProperty, on);
+            element.BeginAnimation(UIElement.OpacityProperty, on && Animates ? Pulse : null);
+        }
+
+
         static string Type(string key, double size, double line, int weight, string font = "{x:Null}") => @"
     <Style x:Key='" + key + @"' TargetType='TextBlock'>
       <Setter Property='FontSize' Value='" + Number(size) + @"'/><Setter Property='LineHeight' Value='" + Number(line) + @"'/><Setter Property='FontWeight' Value='" + Weight(weight) + @"'/>
@@ -168,7 +279,7 @@ namespace Duet
     </Style>";
 
         static string ButtonTemplate(string hover) => @"<ControlTemplate TargetType='ButtonBase'>
-        <Grid x:Name='r'>
+        <Grid x:Name='r' RenderTransformOrigin='0.5,0.5'><Grid.RenderTransform><ScaleTransform x:Name='press'/></Grid.RenderTransform>
           <Border Background='{TemplateBinding Background}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"'/>
           <Border x:Name='h' Background='{DynamicResource " + hover + @"}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
           <Border BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Padding='{TemplateBinding Padding}'>
@@ -179,7 +290,7 @@ namespace Duet
           </Border>
         </Grid>
         <ControlTemplate.Triggers>"
-            + Hover() + Press() + @"
+            + Hover() + Press("r", true) + @"
           <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
           <Trigger Property='duet:Design.Glyph' Value='{x:Null}'><Setter TargetName='glyph' Property='Visibility' Value='Collapsed'/></Trigger>
         </ControlTemplate.Triggers>
@@ -245,14 +356,14 @@ namespace Duet
       <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
       <Setter Property='Width' Value='36'/><Setter Property='Height' Value='36'/><Setter Property='VerticalAlignment' Value='Center'/><Setter Property='Background' Value='Transparent'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ButtonBase'>
-        <Grid x:Name='r' Background='Transparent'>
+        <Grid x:Name='r' Background='Transparent' RenderTransformOrigin='0.5,0.5'><Grid.RenderTransform><ScaleTransform x:Name='press'/></Grid.RenderTransform>
           <Border Background='{TemplateBinding Background}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"'/>
           <Border x:Name='h' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
           <Border x:Name='sel' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
           <Path Data='{Binding (duet:Design.Glyph), RelativeSource={RelativeSource TemplatedParent}}' Style='{StaticResource Icon}' Stroke='{TemplateBinding Foreground}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
         </Grid>
         <ControlTemplate.Triggers>"
-            + Hover("h", "<Setter Property='Foreground' Value='{DynamicResource Text}'/>") + Press() + @"
+            + Hover("h", "<Setter Property='Foreground' Value='{DynamicResource Text}'/>") + Press("r", true) + @"
           <Trigger Property='ToggleButton.IsChecked' Value='True'><Setter TargetName='sel' Property='Opacity' Value='1'/><Setter Property='Foreground' Value='{DynamicResource Text}'/>" + Transition("Trigger", "sel", "Opacity", 0, 1) + @"</Trigger>
           <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
         </ControlTemplate.Triggers>
@@ -263,7 +374,7 @@ namespace Duet
     <Style x:Key='Chip' TargetType='ButtonBase'>
       <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/><Setter Property='Margin' Value='0,0,8,8'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ButtonBase'>
-        <Grid x:Name='r'>
+        <Grid x:Name='r' RenderTransformOrigin='0.5,0.5'><Grid.RenderTransform><ScaleTransform x:Name='press'/></Grid.RenderTransform>
           <Border Background='{DynamicResource SurfaceRaised}' BorderBrush='{DynamicResource OutlineStrong}' BorderThickness='1' CornerRadius='" + Number(DesignTokens.Radius.S) + @"'/>
           <Border x:Name='h' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
           <StackPanel Orientation='Horizontal' HorizontalAlignment='Center' Margin='10,6,14,6'>
@@ -272,7 +383,7 @@ namespace Duet
           </StackPanel>
         </Grid>
         <ControlTemplate.Triggers>"
-            + Hover() + Press() + @"
+            + Hover() + Press("r", true) + @"
           <Trigger Property='duet:Design.Glyph' Value='{x:Null}'><Setter TargetName='glyph' Property='Visibility' Value='Collapsed'/></Trigger>
           <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
         </ControlTemplate.Triggers>
@@ -379,12 +490,12 @@ namespace Duet
                         AutomationProperties.Name='{Binding Header, RelativeSource={RelativeSource TemplatedParent}}' HorizontalAlignment='Stretch'>
             <ToggleButton.Template><ControlTemplate TargetType='ToggleButton'>
               <DockPanel Background='Transparent'>
-                <Path x:Name='chevron' DockPanel.Dock='Right' Data='{DynamicResource Icon.Chevron}' Style='{StaticResource Icon}' Margin='8,0,0,0' RenderTransformOrigin='0.5,0.5'><Path.RenderTransform><RotateTransform Angle='0'/></Path.RenderTransform></Path>
+                <Path x:Name='chevron' DockPanel.Dock='Right' Data='{DynamicResource Icon.Chevron}' Style='{StaticResource Icon}' Margin='8,0,0,0' RenderTransformOrigin='0.5,0.5'><Path.RenderTransform><RotateTransform x:Name='turn' Angle='0'/></Path.RenderTransform></Path>
                 <TextBlock DockPanel.Dock='Right' Style='{StaticResource Muted}' Text='{Binding Tag, RelativeSource={RelativeSource AncestorType=Expander}}' VerticalAlignment='Center' Margin='12,0,0,0'/>
                 <ContentPresenter VerticalAlignment='Center' TextElement.FontSize='15' TextElement.FontWeight='SemiBold' TextElement.Foreground='{DynamicResource Text}'/>
               </DockPanel>
               <ControlTemplate.Triggers>
-                <Trigger Property='IsChecked' Value='True'><Setter TargetName='chevron' Property='RenderTransform'><Setter.Value><RotateTransform Angle='180'/></Setter.Value></Setter></Trigger>
+                " + Turn() + @"
                 <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='chevron' Property='Stroke' Value='{DynamicResource Text}'/></Trigger>
                 <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.75'/></Trigger>
               </ControlTemplate.Triggers>
@@ -413,7 +524,7 @@ namespace Duet
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key='Skeleton' TargetType='Border'>
-      <Setter Property='Background' Value='{DynamicResource SurfaceOverlay}'/><Setter Property='CornerRadius' Value='6'/><Setter Property='Height' Value='14'/><Setter Property='Margin' Value='0,0,0,10'/><Setter Property='HorizontalAlignment' Value='Stretch'/>
+      <Setter Property='Background' Value='{DynamicResource SurfaceOverlay}'/><Setter Property='CornerRadius' Value='6'/><Setter Property='Height' Value='14'/><Setter Property='Margin' Value='0,0,0,10'/><Setter Property='HorizontalAlignment' Value='Stretch'/>" + Shimmer() + @"
     </Style>
     <Style x:Key='SettingsSheet' TargetType='Border'>
       <Setter Property='Background' Value='{DynamicResource Surface}'/><Setter Property='CornerRadius' Value='" + Number(DesignTokens.Radius.L) + @"'/>
@@ -429,6 +540,7 @@ namespace Duet
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='TextBox'>
         <Border x:Name='b' Background='{DynamicResource SurfaceRaised}' BorderBrush='Transparent' BorderThickness='1.5' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Padding='10,7'>
           <Grid>
+            <Border x:Name='ring' Margin='-11.5,-8.5' BorderBrush='{DynamicResource Accent}' BorderThickness='1.5' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
             <TextBlock x:Name='hint' Text='{TemplateBinding Tag}' Foreground='{DynamicResource TextFaint}' FontSize='14' Margin='2,0' Visibility='Collapsed' IsHitTestVisible='False'/>
             <ScrollViewer x:Name='PART_ContentHost' Focusable='False' VerticalScrollBarVisibility='Hidden' HorizontalScrollBarVisibility='Hidden'/>
           </Grid>
@@ -436,7 +548,7 @@ namespace Duet
         <ControlTemplate.Triggers>
           <Trigger Property='Text' Value=''><Setter TargetName='hint' Property='Visibility' Value='Visible'/></Trigger>
           <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='{DynamicResource Outline}'/></Trigger>
-          <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='{DynamicResource Accent}'/></Trigger>
+          <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='ring' Property='Opacity' Value='1'/>" + Transition("Trigger", "ring", "Opacity", 0, 1) + @"</Trigger>
           <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -461,11 +573,11 @@ namespace Duet
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key='Progress' TargetType='ProgressBar'>
-      <Setter Property='Height' Value='6'/><Setter Property='Maximum' Value='1'/><Setter Property='Focusable' Value='False'/>
+      <Setter Property='Height' Value='6'/><Setter Property='Maximum' Value='1'/><Setter Property='Focusable' Value='False'/><Setter Property='duet:Design.Eases' Value='True'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ProgressBar'>
         <Grid>
-          <Border x:Name='PART_Track' CornerRadius='3' Background='{DynamicResource SurfaceOverlay}'/>
-          <Border x:Name='PART_Indicator' CornerRadius='3' Background='{DynamicResource Accent}' HorizontalAlignment='Left'/>
+          <Border CornerRadius='3' Background='{DynamicResource SurfaceOverlay}'/>
+          <Border CornerRadius='3' Background='{DynamicResource Accent}' IsHitTestVisible='False' RenderTransformOrigin='0,0.5'><Border.RenderTransform><ScaleTransform x:Name='fill' ScaleX='0.001'/></Border.RenderTransform></Border>
         </Grid>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -495,7 +607,7 @@ namespace Duet
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key='ListRow' TargetType='ListBoxItem' BasedOn='{StaticResource Row}'><Style.Triggers>" + Appear() + @"</Style.Triggers></Style>
+    <Style x:Key='ListRow' TargetType='ListBoxItem' BasedOn='{StaticResource Row}'><Setter Property='duet:Design.Arrives' Value='True'/></Style>
     <Style x:Key='RowButton' TargetType='Button'>
       <Setter Property='Cursor' Value='Hand'/><Setter Property='HorizontalContentAlignment' Value='Stretch'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
@@ -533,13 +645,13 @@ namespace Duet
       <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='FontSize' Value='12'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ToolTip'>
         <Border Background='{DynamicResource SurfaceOverlay}' CornerRadius='6' Padding='8,4'><Border.LayoutTransform><ScaleTransform ScaleX='{Binding ScaleX, Source={x:Static duet:Design.Zoom}}' ScaleY='{Binding ScaleY, Source={x:Static duet:Design.Zoom}}'/></Border.LayoutTransform><ContentPresenter/></Border>
-      </ControlTemplate></Setter.Value></Setter>
+      </ControlTemplate></Setter.Value></Setter><Style.Triggers>" + Appear() + @"</Style.Triggers>
     </Style>
     <Style TargetType='ContextMenu'>
       <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='FontSize' Value='14'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContextMenu'>
         <Border Background='{DynamicResource SurfaceRaised}' BorderBrush='{DynamicResource Outline}' BorderThickness='1' CornerRadius='" + Number(DesignTokens.Radius.M) + @"' Padding='4'><Border.LayoutTransform><ScaleTransform ScaleX='{Binding ScaleX, Source={x:Static duet:Design.Zoom}}' ScaleY='{Binding ScaleY, Source={x:Static duet:Design.Zoom}}'/></Border.LayoutTransform><StackPanel IsItemsHost='True'/></Border>
-      </ControlTemplate></Setter.Value></Setter>
+      </ControlTemplate></Setter.Value></Setter><Style.Triggers>" + Appear() + @"</Style.Triggers>
     </Style>
     <Style TargetType='MenuItem'>
       <Setter Property='Foreground' Value='{DynamicResource Text}'/>

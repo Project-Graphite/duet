@@ -84,8 +84,8 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         val clip = intent.clipData
         val uris = if (clip == null) emptyList() else (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
         host.feedback(when {
-            offerFiles(uris) -> "Sending to your PC"
-            else -> LinkService.NOT_CONNECTED
+            offerFiles(uris) -> context.getString(R.string.files_sending)
+            else -> context.getString(R.string.not_connected_to_pc)
         })
     }
 
@@ -97,7 +97,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         }.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
         if (uris.isEmpty()) return false
         if (host.connectedPc.value == null) {
-            host.feedback(host.status.value.unavailable ?: LinkService.NOT_CONNECTED)
+            host.feedback(host.status.value.unavailable?.resolve(context) ?: context.getString(R.string.not_connected_to_pc))
             return true
         }
         try {
@@ -105,18 +105,18 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             offer.clipData = uris.drop(1).fold(ClipData.newRawUri("files", uris.first())) { clip, uri -> clip.apply { addItem(ClipData.Item(uri)) } }
             context.startService(offer)
         } catch (denied: SecurityException) {
-            host.feedback("Duet can't read that file")
+            host.feedback(context.getString(R.string.files_cant_read))
         }
         return true
     }
 
     override val home: Flow<FeatureHome> = host.status.map { link ->
         FeatureHome(
-            quick = listOf(Quick("Send files", DuetIcons.upload, unavailable = link.unavailable) { sendFiles(context) }),
-            widgets = listOf(DashWidget("files", "Recent files") { RecentFilesWidget(this, it) }),
-            pages = listOf(Page(FILES, "Files", "", DuetIcons.folder)),
+            quick = listOf(Quick(context.getString(R.string.files_send), DuetIcons.upload, unavailable = link.unavailable?.resolve(context)) { sendFiles(context) }),
+            widgets = listOf(DashWidget("files", context.getString(R.string.files_recent)) { RecentFilesWidget(this, it) }),
+            pages = listOf(Page(FILES, context.getString(R.string.files_title), "", DuetIcons.folder)),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                listOf(Need("Storage", "Saves files from your PC to Downloads/Duet.", listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))
+                listOf(Need(context.getString(R.string.files_need_title), context.getString(R.string.files_need_why), listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))
             } else {
                 emptyList()
             },
@@ -211,8 +211,8 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         FILE_ID,
         NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Files))
             .setSmallIcon(R.drawable.ic_stat_duet)
-            .setContentTitle("Received ${file.name}")
-            .setContentText("Saved to Downloads/Duet")
+            .setContentTitle(context.getString(R.string.files_received, file.name))
+            .setContentText(context.getString(R.string.files_saved))
             .setAutoCancel(true)
             .apply { file.uri?.let { setContentIntent(view(it)) } }
             .build(),
