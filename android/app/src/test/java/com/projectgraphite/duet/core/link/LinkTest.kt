@@ -10,7 +10,7 @@ import java.net.InetAddress
 class LinkTest {
     @Test
     fun pairingCodeIsShownInTwoGroups() {
-        assertEquals("093 705", PendingPairing("7f3c", "DESKTOP-AMR", "093705").formattedCode)
+        assertEquals("093 705", PendingPairing("7f3c", "DESKTOP-EXAMPLE", "093705").formattedCode)
     }
 
     @Test

@@ -46,14 +46,14 @@ class ProtocolTest {
 
     @Test
     fun announceEncodesWithType() {
-        val json = DuetJson.encodeToString(Announce("b41e", "Galaxy S24", "SM-S921B", "samsung", 47821))
-        assertEquals("""{"id":"b41e","name":"Galaxy S24","model":"SM-S921B","manufacturer":"samsung","port":47821,"v":1,"t":"announce"}""", json)
+        val json = DuetJson.encodeToString(Announce("b41e", "Example Phone", "EX-1000", "samsung", 47821))
+        assertEquals("""{"id":"b41e","name":"Example Phone","model":"EX-1000","manufacturer":"samsung","port":47821,"v":1,"t":"announce"}""", json)
     }
 
     @Test
     fun announceCarriesFlagsOnlyWhenSet() {
-        val json = DuetJson.encodeToString(Announce("b41e", "Galaxy S24", "SM-S921B", "samsung", 47821, disconnected = true, resume = true))
-        assertEquals("""{"id":"b41e","name":"Galaxy S24","model":"SM-S921B","manufacturer":"samsung","port":47821,"disconnected":true,"resume":true,"v":1,"t":"announce"}""", json)
+        val json = DuetJson.encodeToString(Announce("b41e", "Example Phone", "EX-1000", "samsung", 47821, disconnected = true, resume = true))
+        assertEquals("""{"id":"b41e","name":"Example Phone","model":"EX-1000","manufacturer":"samsung","port":47821,"disconnected":true,"resume":true,"v":1,"t":"announce"}""", json)
     }
 
     @Test
@@ -90,22 +90,22 @@ class ProtocolTest {
         assertEquals("""{"id":"c2","name":"a.jpg","size":3,"mime":"image/jpeg","t":"fileOffer"}""", DuetJson.encodeToString(FileOffer("c2", "a.jpg", 3, "image/jpeg")))
         assertEquals("""{"name":"a.pdf","t":"fileSaved"}""", DuetJson.encodeToString(FileSaved("a.pdf")))
         assertEquals(
-            """{"id":"b41e","name":"Galaxy S24","model":"SM-S921B","manufacturer":"samsung","android":"16","sdk":36,"app":"1.1.0","v":1,"t":"welcome"}""",
-            DuetJson.encodeToString(Welcome("b41e", "Galaxy S24", "SM-S921B", "samsung", "16", 36, "1.1.0")),
+            """{"id":"b41e","name":"Example Phone","model":"EX-1000","manufacturer":"samsung","android":"16","sdk":36,"app":"1.1.0","v":1,"t":"welcome"}""",
+            DuetJson.encodeToString(Welcome("b41e", "Example Phone", "EX-1000", "samsung", "16", 36, "1.1.0")),
         )
     }
 
     @Test
     fun helloDecodesIgnoringUnknownFields() {
-        val (type, body) = parseMessage("""{"t":"hello","v":1,"pcId":"7f3c","pcName":"DESKTOP-AMR","token":"AAAA","app":"1.0.0","extra":true}""")!!
+        val (type, body) = parseMessage("""{"t":"hello","v":1,"pcId":"7f3c","pcName":"DESKTOP-EXAMPLE","token":"AAAA","app":"1.0.0","extra":true}""")!!
         assertEquals("hello", type)
-        assertEquals(Hello(1, "7f3c", "DESKTOP-AMR", "AAAA", "1.0.0"), body.decode<Hello>())
+        assertEquals(Hello(1, "7f3c", "DESKTOP-EXAMPLE", "AAAA", "1.0.0"), body.decode<Hello>())
     }
 
     @Test
     fun pairCarriesCommitAndRevealCarriesNonce() {
-        val (_, pair) = parseMessage("""{"t":"pair","v":1,"pcId":"7f3c","pcName":"DESKTOP-AMR","commit":"nHRO"}""")!!
-        assertEquals(PairRequest(1, "7f3c", "DESKTOP-AMR", "nHRO"), pair.decode<PairRequest>())
+        val (_, pair) = parseMessage("""{"t":"pair","v":1,"pcId":"7f3c","pcName":"DESKTOP-EXAMPLE","commit":"nHRO"}""")!!
+        assertEquals(PairRequest(1, "7f3c", "DESKTOP-EXAMPLE", "nHRO"), pair.decode<PairRequest>())
         val (type, reveal) = parseMessage("""{"t":"pairReveal","nonce":"EBAQ"}""")!!
         assertEquals("pairReveal", type)
         assertEquals("EBAQ", reveal.decode<PairReveal>().nonce)
@@ -113,13 +113,13 @@ class ProtocolTest {
 
     @Test
     fun pairFromAnOlderPcHasNoCommit() {
-        val (_, body) = parseMessage("""{"t":"pair","v":1,"pcId":"7f3c","pcName":"DESKTOP-AMR","nonce":"EBAQ"}""")!!
+        val (_, body) = parseMessage("""{"t":"pair","v":1,"pcId":"7f3c","pcName":"DESKTOP-EXAMPLE","nonce":"EBAQ"}""")!!
         assertNull(body.decode<PairRequest>().commit)
     }
 
     @Test
     fun pairWithoutPcIdIsMalformed() {
-        val (_, body) = parseMessage("""{"t":"pair","v":1,"pcName":"DESKTOP-AMR","commit":"nHRO"}""")!!
+        val (_, body) = parseMessage("""{"t":"pair","v":1,"pcName":"DESKTOP-EXAMPLE","commit":"nHRO"}""")!!
         assertThrows(SerializationException::class.java) { body.decode<PairRequest>() }
     }
 
