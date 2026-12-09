@@ -4,8 +4,6 @@ internal const val AUDIO_SAMPLE_RATE = 48_000
 internal const val AUDIO_CHANNELS = 2
 internal const val AUDIO_FRAME_BYTES = 4
 
-internal data class AudioPull(val frames: Int, val silent: Boolean)
-
 internal class AudioJitterBuffer(
     private val minTargetMs: Int,
     private val sampleRate: Int = AUDIO_SAMPLE_RATE,
@@ -55,7 +53,7 @@ internal class AudioJitterBuffer(
         bufferedFrames += frames
     }
 
-    fun pull(output: ShortArray, frameCount: Int, nowMs: Long): AudioPull {
+    fun pull(output: ShortArray, frameCount: Int, nowMs: Long) {
         if (lastTargetChangeMs == Long.MIN_VALUE) lastTargetChangeMs = nowMs
         if (!refilling && targetMs > minTargetMs && nowMs - lastTargetChangeMs >= DECAY_INTERVAL_MS) {
             targetMs = (targetMs - DECAY_STEP_MS).coerceAtLeast(minTargetMs)
@@ -67,7 +65,6 @@ internal class AudioJitterBuffer(
         if (!refilling && !dropping && bufferedFrames > (targetMs + OVERFLOW_MS) * framesPerMs) {
             dropping = true
         }
-        var consumedReal = false
         for (frame in 0 until frameCount) {
             if (!refilling && bufferedFrames == 0) {
                 refilling = true
@@ -87,7 +84,6 @@ internal class AudioJitterBuffer(
                 lastRight = ring[slot + 1].toInt()
                 head = (head + 1) % ringFrames
                 bufferedFrames--
-                consumedReal = true
             }
             if (dropping && gainStep == 0) {
                 val excess = (bufferedFrames - targetMs * framesPerMs).coerceIn(0, bufferedFrames)
@@ -98,7 +94,6 @@ internal class AudioJitterBuffer(
             output[frame * AUDIO_CHANNELS] = (lastLeft * gain).toInt().toShort()
             output[frame * AUDIO_CHANNELS + 1] = (lastRight * gain).toInt().toShort()
         }
-        return AudioPull(frameCount, !consumedReal)
     }
 
     fun clear() {

@@ -340,8 +340,8 @@ internal class AudioPlayer(
     fun renderStep(nowMs: Long = nowNs() / 1_000_000L): Boolean {
         val active = lock.withLock { playState == PlayState.Playing && !closed.get() }
         if (!active) return true
-        val pull = lock.withLock { jitter.pull(renderBuffer, renderFrames, nowMs) }
-        return sink.write(renderBuffer, 0, pull.frames * channels) >= 0
+        lock.withLock { jitter.pull(renderBuffer, renderFrames, nowMs) }
+        return sink.write(renderBuffer, 0, renderFrames * channels) >= 0
     }
 
     private fun renderLoop() {
