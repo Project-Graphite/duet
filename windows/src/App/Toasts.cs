@@ -48,7 +48,7 @@ namespace Duet
                 notifier.Show(notification);
                 return true;
             }
-            catch (Exception error) when (error is COMException || error is ArgumentException || error is UnauthorizedAccessException)
+            catch (Exception error) when (error is COMException || error is ArgumentException || error is UnauthorizedAccessException || error.HResult == unchecked((int)0x80070490))
             {
                 Log.Write("toast: " + Log.Describe(error));
                 return false;

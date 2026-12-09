@@ -3,6 +3,15 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.15.1 - 2026-12-09
+
+### Fixed
+
+- Duet for Windows no longer closes when GitHub refuses an update check, for example after too
+  many checks in an hour. **About and updates** shows the reason and Duet tries again later.
+- Duet for Windows no longer closes when Windows can't say whether Duet may show notifications.
+  The notification shows inside Duet instead.
+
 ## 2.15.0 - 2026-12-09
 
 ### Added
