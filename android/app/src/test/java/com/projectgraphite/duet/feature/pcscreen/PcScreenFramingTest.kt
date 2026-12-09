@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,13 +48,13 @@ class PcScreenFramingTest {
     @Test
     fun fitRowOffersFitWhenZoomedAndFillWhenFitAndHidesWhenThereIsNothingToFill() {
         pcFitRow(PcFramingInfo(1.8f, 2.2f))!!.let {
-            assertEquals("Fit to screen", it.title)
-            assertEquals("180%", it.value)
+            assertEquals(UiText(R.string.pcscreen_fit_to_screen), it.title)
+            assertEquals(UiText(R.string.pcscreen_percent, listOf(180)), it.value)
             assertEquals(1f, it.target, 0f)
         }
         pcFitRow(PcFramingInfo(1f, 2.2f))!!.let {
-            assertEquals("Fill view", it.title)
-            assertEquals("Fit", it.value)
+            assertEquals(UiText(R.string.pcscreen_fill_view), it.title)
+            assertEquals(UiText(R.string.pcscreen_fit), it.value)
             assertEquals(2.2f, it.target, 0f)
         }
         assertNull(pcFitRow(PcFramingInfo(1f, 1f)))

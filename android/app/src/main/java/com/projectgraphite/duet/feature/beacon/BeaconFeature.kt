@@ -113,7 +113,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     override fun perform(intent: Intent) {
         val id = intent.getStringExtra(EXTRA_ID) ?: return
         val decision = intent.getStringExtra(EXTRA_DECISION) ?: return
-        decide(id, decision, if (decision == "allow") "Allowed" else "Denied")
+        decide(id, decision, context.getString(if (decision == "allow") R.string.beacon_done_allowed else R.string.beacon_done_denied))
         notifications.cancel(id.hashCode())
     }
 
@@ -121,16 +121,16 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         FeatureHome(
             extension = if (beacon.offered) {
                 Extension(
-                    "Agents (Beacon)",
-                    "See agent activity and respond to requests or send prompts where Beacon supports it.",
-                    listOf(LocalToggle("Show the Agents page", showPage), LocalToggle("Notify me when an agent needs me", notify)),
+                    context.getString(R.string.beacon_extension_title),
+                    context.getString(R.string.beacon_extension_warning),
+                    listOf(LocalToggle(context.getString(R.string.beacon_toggle_page), showPage), LocalToggle(context.getString(R.string.beacon_toggle_notify), notify)),
                 )
             } else {
                 null
             },
-            widgets = if (beacon.offered && page) listOf(DashWidget("agents", "Agents") { AgentsWidget(this, it) }) else emptyList(),
+            widgets = if (beacon.offered && page) listOf(DashWidget("agents", context.getString(R.string.beacon_agents)) { AgentsWidget(this, it) }) else emptyList(),
             pages = if (beacon.offered && page) {
-                listOf(Page(PAGE, "Agents", entry(beacon), DuetIcons.sparkle, badge = beacon.pending.size, screen = { AgentsScreen(this, it) }) { pageOpen.value = it })
+                listOf(Page(PAGE, context.getString(R.string.beacon_agents), entry(beacon), DuetIcons.sparkle, badge = beacon.pending.size, screen = { AgentsScreen(this, it) }) { pageOpen.value = it })
             } else {
                 emptyList()
             },
@@ -141,7 +141,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         put("decision", decision)
     }
 
-    fun answer(id: String, chosen: Map<String, String>) = act(id, "Answered") {
+    fun answer(id: String, chosen: Map<String, String>) = act(id, context.getString(R.string.beacon_done_answered)) {
         put("decision", "answer")
         put("answers", buildJsonObject { chosen.forEach { (question, option) -> put(question, option) } })
     }
@@ -150,7 +150,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         _outcomes.update { it + (PROMPT + sessionId to Outcome(true)) }
         call("beaconPrompt", { result ->
             if (result.ok) drafts.remove(sessionId)
-            _outcomes.update { it + (PROMPT + sessionId to if (result.ok) Outcome(false, "Sent") else Outcome(false, error = failure(result.error))) }
+            _outcomes.update { it + (PROMPT + sessionId to if (result.ok) Outcome(false, context.getString(R.string.beacon_done_sent)) else Outcome(false, error = failure(result.error).resolve(context))) }
         }) {
             put("sessionId", DuetJson.parseToJsonElement(sessionId))
             put("text", text.take(MAX_PROMPT))
@@ -179,17 +179,16 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     fun promptOutcome(outcomes: Map<String, Outcome>, sessionId: String) = outcomes[PROMPT + sessionId]
 
     private fun entry(beacon: BeaconView) = when {
-        !beacon.available -> "Not running"
-        beacon.pending.isNotEmpty() -> "${beacon.pending.size} need you"
-        beacon.visibleSessions.isEmpty() -> "No agents"
-        beacon.visibleSessions.size == 1 -> "1 session"
-        else -> "${beacon.visibleSessions.size} sessions"
+        !beacon.available -> context.getString(R.string.beacon_entry_not_running)
+        beacon.pending.isNotEmpty() -> context.resources.getQuantityString(R.plurals.beacon_need_you, beacon.pending.size, beacon.pending.size)
+        beacon.visibleSessions.isEmpty() -> context.getString(R.string.beacon_entry_none)
+        else -> context.resources.getQuantityString(R.plurals.beacon_sessions, beacon.visibleSessions.size, beacon.visibleSessions.size)
     }
 
     private fun act(id: String, done: String, fields: JsonObjectBuilder.() -> Unit) {
         _outcomes.update { it + (id to Outcome(true)) }
         call("beaconDecide", { result ->
-            _outcomes.update { it + (id to if (result.ok) Outcome(false, done) else Outcome(false, error = failure(result.error))) }
+            _outcomes.update { it + (id to if (result.ok) Outcome(false, done) else Outcome(false, error = failure(result.error).resolve(context))) }
         }) {
             put("id", DuetJson.parseToJsonElement(id))
             fields()
@@ -237,8 +236,8 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
                 request.id.hashCode(),
                 NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Agents))
                     .setSmallIcon(R.drawable.ic_stat_duet)
-                    .setContentTitle("${session?.name ?: "An agent"}: ${ask(request).lowercase()}")
-                    .setContentText(gist(request))
+                    .setContentTitle(context.getString(R.string.beacon_notification_title, session?.name?.ifEmpty { null } ?: context.getString(R.string.beacon_an_agent), ask(request).resolve(context).lowercase()))
+                    .setContentText(gist(request).resolve(context))
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setGroup(CHANNEL)
@@ -246,8 +245,8 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
                     .setAutoCancel(true)
                     .apply {
                         if (request.kind == "tool" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            addAction(NotificationCompat.Action.Builder(0, "Allow", decision(context, request.id, "allow")).setAuthenticationRequired(true).build())
-                            addAction(NotificationCompat.Action.Builder(0, "Deny", decision(context, request.id, "deny")).setAuthenticationRequired(true).build())
+                            addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.beacon_action_allow), decision(context, request.id, "allow")).setAuthenticationRequired(true).build())
+                            addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.beacon_action_deny), decision(context, request.id, "deny")).setAuthenticationRequired(true).build())
                         }
                     }
                     .build(),
@@ -261,7 +260,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
                 SUMMARY_ID,
                 NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Agents))
                     .setSmallIcon(R.drawable.ic_stat_duet)
-                    .setContentTitle("${current.size} need you")
+                    .setContentTitle(context.resources.getQuantityString(R.plurals.beacon_need_you, current.size, current.size))
                     .setGroup(CHANNEL)
                     .setGroupSummary(true)
                     .setSilent(true)

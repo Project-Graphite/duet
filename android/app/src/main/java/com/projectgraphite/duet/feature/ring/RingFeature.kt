@@ -41,7 +41,7 @@ class RingFeature(private val host: FeatureHost) : Feature {
 
     override val messageTypes = setOf("ring", "stopRing", "pcRingState")
     override val actions = setOf(STOP_RING, RING_PC)
-    override val quickActions = listOf(QuickAction("ring", "Ring PC") { ActionReceiver.intent(it, RING_PC) })
+    override val quickActions = listOf(QuickAction("ring", context.getString(R.string.ring_pc)) { ActionReceiver.intent(it, RING_PC) })
 
     override fun stop() = ringer.stop()
 
@@ -62,7 +62,7 @@ class RingFeature(private val host: FeatureHost) : Feature {
     }
 
     override val home: Flow<FeatureHome> = host.status.map { link ->
-        FeatureHome(quick = listOf(Quick("Lock PC", DuetIcons.lock, unavailable = link.unavailable, run = ::lockPc)))
+        FeatureHome(quick = listOf(Quick(context.getString(R.string.ring_lock_pc), DuetIcons.lock, unavailable = link.unavailable?.resolve(context), run = ::lockPc)))
     }
 
     fun ringPc() {
@@ -83,14 +83,14 @@ class RingFeature(private val host: FeatureHost) : Feature {
         RING_ID,
         NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Ringing))
             .setSmallIcon(R.drawable.ic_stat_duet)
-            .setContentTitle("Your PC is ringing this phone")
+            .setContentTitle(context.getString(R.string.ring_notification_title))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setGroup(RING_CHANNEL)
             .setOngoing(true)
             .setContentIntent(ActionReceiver.intent(context, STOP_RING))
             .setDeleteIntent(ActionReceiver.intent(context, STOP_RING))
-            .addAction(0, "Stop", ActionReceiver.intent(context, STOP_RING))
+            .addAction(0, context.getString(R.string.ring_stop), ActionReceiver.intent(context, STOP_RING))
             .build()
     )
 

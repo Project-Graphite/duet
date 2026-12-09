@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.core.content.edit
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.link.DeviceInfo
@@ -56,10 +58,11 @@ sealed class WirelessResult {
     data class Failed(val error: String) : WirelessResult()
 }
 
-fun scrcpyUnavailableReason(onWifi: Boolean, hasExtras: Boolean): String? = when {
-    !onWifi && !hasExtras -> "Needs Hands-free extras and Wi-Fi."
-    !hasExtras -> "Needs Hands-free extras."
-    !onWifi -> "Needs Wi-Fi."
+@StringRes
+fun scrcpyUnavailableReason(onWifi: Boolean, hasExtras: Boolean): Int? = when {
+    !onWifi && !hasExtras -> R.string.screen_scrcpy_needs_both
+    !hasExtras -> R.string.screen_scrcpy_needs_extras
+    !onWifi -> R.string.screen_scrcpy_needs_wifi
     else -> null
 }
 

@@ -40,6 +40,12 @@ namespace Duet
             Refresh();
         }
 
+        public void Arrive()
+        {
+            var top = (root as Border)?.Child as Panel;
+            if (top != null) Design.Cascade(top.Children.Cast<UIElement>().SelectMany(child => child is SectionFlow || child is DashboardPanel ? ((Panel)child).Children.Cast<UIElement>() : new[] { child }));
+        }
+
         public void Detach()
         {
             Link.Changed -= Refresh;
@@ -115,7 +121,7 @@ namespace Duet
 
         protected void Text(string name, string text) => Find<TextBlock>(name).Text = text;
 
-        protected void Show(string name, bool visible) => Find<UIElement>(name).Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        protected void Show(string name, bool visible) => Design.Reveal(Find<UIElement>(name), visible);
 
         protected void ShowEmpty(string title, string hint = null, string glyph = null)
         {
@@ -123,7 +129,7 @@ namespace Duet
             empty.Content = title;
             empty.Tag = hint;
             Design.SetGlyph(empty, glyph == null ? null : (Geometry)Design.Shared["Icon." + glyph]);
-            empty.Visibility = title == null ? Visibility.Collapsed : Visibility.Visible;
+            Design.Reveal(empty, title != null);
             Show("Body", title == null);
         }
 

@@ -22,6 +22,7 @@ import com.projectgraphite.duet.core.dialable
 import com.projectgraphite.duet.core.isEmergency
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Module
@@ -48,7 +49,7 @@ class MessagesFeature(private val host: FeatureHost) : Feature {
     @Volatile private var scope: CoroutineScope? = null
     private val limit = RateLimit(MESSAGES_PER_MINUTE, 60_000)
 
-    override val module = Module("messages", "Messages")
+    override val module = Module("messages", context.getString(R.string.messages_title))
     override val messageTypes = setOf("smsThreads", "smsThread", "smsSend")
 
     private val sent = object : BroadcastReceiver() {
@@ -115,18 +116,20 @@ class MessagesFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = combine(host.status, access, asked) { link, allowed, wanted ->
         FeatureHome(
             card = FeatureCard(
-                "Messages",
-                when {
-                    !allowed -> "Needs access"
-                    link.state != LinkState.Connected -> "Not connected"
-                    else -> "Shared with your PC"
-                },
+                context.getString(R.string.messages_title),
+                context.getString(
+                    when {
+                        !allowed -> R.string.messages_needs_access
+                        link.state != LinkState.Connected -> R.string.messages_not_connected
+                        else -> R.string.messages_shared
+                    },
+                ),
                 if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
-                detail = "Your PC shows your text messages and sends replies through this phone. Duet keeps no copy. Sending pictures and RCS chats isn't possible; reply to those from their notifications.",
+                detail = context.getString(R.string.messages_detail),
             ),
             needs = listOf(
-                Need("Messages", "Lets your PC read and send your text messages through this phone.", MESSAGE_PERMISSIONS, onFirstUse = true, wanted = wanted && !allowed),
-                Need("Contacts", "Shows names instead of numbers.", listOf(Manifest.permission.READ_CONTACTS), optional = true, onFirstUse = true),
+                Need(context.getString(R.string.messages_title), context.getString(R.string.messages_need_why), MESSAGE_PERMISSIONS, onFirstUse = true, wanted = wanted && !allowed),
+                Need(context.getString(R.string.messages_contacts_title), context.getString(R.string.messages_contacts_why), listOf(Manifest.permission.READ_CONTACTS), optional = true, onFirstUse = true),
             ),
         )
     }

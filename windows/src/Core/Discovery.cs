@@ -202,6 +202,7 @@ namespace Duet
         {
             NetworkChange.NetworkAddressChanged -= ForgetBroadcasts;
             timer?.Dispose();
+            timer = null;
             udp.Dispose();
         }
     }

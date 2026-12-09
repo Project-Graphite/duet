@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,8 +42,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -51,12 +54,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetIcon
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.ui.design.IconAction
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Size
 import com.projectgraphite.duet.ui.design.Space
@@ -65,6 +70,7 @@ import com.projectgraphite.duet.ui.design.TypeScale
 @Composable
 internal fun PcTypingBar(typing: PcTyping, preview: String, draft: String, editable: Boolean, onDraft: (String) -> Unit, onSend: () -> Unit, onClear: () -> Unit) {
     val colors = Duet.colors
+    val textToSend = stringResource(R.string.pcscreen_text_to_send)
     Column(Modifier.background(colors.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineStrong))
         Row(Modifier.fillMaxWidth().padding(start = Space.m), verticalAlignment = Alignment.CenterVertically) {
@@ -77,7 +83,7 @@ internal fun PcTypingBar(typing: PcTyping, preview: String, draft: String, edita
                 }
                 BasicTextField(
                     draft, onDraft,
-                    Modifier.weight(1f).padding(vertical = Space.s).focusRequester(focus).semantics { contentDescription = "Text to send" },
+                    Modifier.weight(1f).padding(vertical = Space.s).focusRequester(focus).semantics { contentDescription = textToSend },
                     readOnly = !editable,
                     textStyle = TypeScale.body.copy(color = colors.text),
                     cursorBrush = SolidColor(colors.accent),
@@ -86,20 +92,20 @@ internal fun PcTypingBar(typing: PcTyping, preview: String, draft: String, edita
                     maxLines = 4,
                     decorationBox = { field ->
                         Box {
-                            if (draft.isEmpty()) Text("Write, then send to the PC", style = TypeScale.body, color = colors.textFaint)
+                            if (draft.isEmpty()) Text(stringResource(R.string.pcscreen_write_then_send), style = TypeScale.body, color = colors.textFaint)
                             field()
                         }
                     },
                 )
-                if (draft.isNotEmpty()) IconAction(DuetIcons.close, "Clear text", tint = colors.textMuted, onClick = onClear)
-                IconAction(DuetIcons.send, "Send to PC", enabled = draft.isNotEmpty(), tint = colors.accent, onClick = onSend)
+                if (draft.isNotEmpty()) IconAction(DuetIcons.close, stringResource(R.string.pcscreen_clear_text), tint = colors.textMuted, onClick = onClear)
+                IconAction(DuetIcons.send, stringResource(R.string.pcscreen_send_to_pc), enabled = draft.isNotEmpty(), tint = colors.accent, mirrorInRtl = true, onClick = onSend)
             } else {
                 Text(
-                    preview.ifEmpty { "What you type shows here" }, Modifier.weight(1f).padding(vertical = Space.s),
+                    preview.ifEmpty { stringResource(R.string.pcscreen_preview_placeholder) }, Modifier.weight(1f).padding(vertical = Space.s),
                     style = TypeScale.body, color = if (preview.isEmpty()) colors.textFaint else colors.text,
                     maxLines = 1, overflow = TextOverflow.StartEllipsis,
                 )
-                IconAction(DuetIcons.close, "Clear preview", enabled = preview.isNotEmpty(), tint = colors.textMuted, onClick = onClear)
+                IconAction(DuetIcons.close, stringResource(R.string.pcscreen_clear_preview), enabled = preview.isNotEmpty(), tint = colors.textMuted, onClick = onClear)
             }
         }
     }
@@ -126,18 +132,20 @@ internal fun PcFullKeyboard(
         Row(Modifier.fillMaxWidth().height(44.dp).padding(start = Space.s), verticalAlignment = Alignment.CenterVertically) {
             if (elevated) PcKey(Modifier.padding(end = Space.xs).height(32.dp), "Ctrl+Alt+Del", null, false, false, onSas)
             Box(Modifier.weight(1f))
-            PcBarButton(DuetIcons.phone, "Phone keyboard", onSwap)
-            PcBarButton(DuetIcons.chevron, "Hide keyboard", onDismiss)
+            PcBarButton(DuetIcons.phone, stringResource(R.string.pcscreen_phone_keyboard), onSwap)
+            PcBarButton(DuetIcons.chevron, stringResource(R.string.pcscreen_hide_keyboard), onDismiss)
         }
-        Column(Modifier.padding(start = 3.dp, end = 3.dp, bottom = 3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            for (row in PC_KEYBOARD) {
-                Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (key in row) {
-                        val on = if (key.name == "capslock") capsLock else null
-                        PcKey(
-                            Modifier.weight(key.width).fillMaxHeight(), pcKeyLabel(key, shift, capsLock), states[key.name] ?: on?.takeIf { it }?.let { PcModifierState.Locked },
-                            key.name in PC_MODIFIER_KEYS || key.name == "capslock", key.name !in PC_MODIFIER_KEYS && key.name != "capslock",
-                        ) { onKey(key) }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(Modifier.padding(start = 3.dp, end = 3.dp, bottom = 3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                for (row in PC_KEYBOARD) {
+                    Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        for (key in row) {
+                            val on = if (key.name == "capslock") capsLock else null
+                            PcKey(
+                                Modifier.weight(key.width).fillMaxHeight(), pcKeyLabel(key, shift, capsLock), states[key.name] ?: on?.takeIf { it }?.let { PcModifierState.Locked },
+                                key.name in PC_MODIFIER_KEYS || key.name == "capslock", key.name !in PC_MODIFIER_KEYS && key.name != "capslock",
+                            ) { onKey(key) }
+                        }
                     }
                 }
             }
@@ -154,6 +162,8 @@ private fun PcKey(modifier: Modifier, label: String, state: PcModifierState?, to
     val locked = state == PcModifierState.Locked
     val armed = state == PcModifierState.Armed
     val ink = if (locked) colors.onAccent else colors.text
+    val keyLabel = ARROW_KEYS[label]?.second?.let { stringResource(it) } ?: label
+    val keyState = if (toggles) stringResource(if (locked) R.string.pcscreen_key_locked else if (armed) R.string.pcscreen_key_armed else R.string.pcscreen_key_off) else null
     Box(
         modifier
             .clip(Shapes.small)
@@ -187,15 +197,15 @@ private fun PcKey(modifier: Modifier, label: String, state: PcModifierState?, to
             }
             .semantics {
                 role = Role.Button
-                contentDescription = ARROW_KEYS[label]?.second ?: label
-                if (toggles) stateDescription = if (locked) "Locked" else if (armed) "Armed" else "Off"
+                contentDescription = keyLabel
+                keyState?.let { stateDescription = it }
                 onClick { press(); true }
             }
             .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         val arrow = ARROW_KEYS[label]
-        if (arrow != null) DuetIcon(DuetIcons.arrowUp, Modifier.rotate(arrow.first), ink, Size.iconSmall)
+        if (arrow != null) DuetIcon(DuetIcons.arrowUp, null, Modifier.rotate(arrow.first), ink, Size.iconSmall)
         else if (label != "Space") BasicText(
             label, style = TypeScale.label.copy(color = ink), maxLines = 1,
             autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),

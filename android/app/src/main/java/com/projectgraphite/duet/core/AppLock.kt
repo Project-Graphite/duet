@@ -13,6 +13,7 @@ import android.os.CancellationSignal
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import com.projectgraphite.duet.R
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 
@@ -55,7 +56,7 @@ class AppLock(private val enabled: () -> BooleanPreference) : Application.Activi
         asking = activity
         if (Build.VERSION.SDK_INT >= 30) {
             BiometricPrompt.Builder(activity)
-                .setTitle("Unlock Duet")
+                .setTitle(activity.getString(R.string.app_lock_title))
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
                 .build()
                 .authenticate(CancellationSignal(), activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
@@ -64,7 +65,7 @@ class AppLock(private val enabled: () -> BooleanPreference) : Application.Activi
                 })
             return
         }
-        val intent = activity.getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent("Unlock Duet", null)
+        val intent = activity.getSystemService(KeyguardManager::class.java).createConfirmDeviceCredentialIntent(activity.getString(R.string.app_lock_title), null)
             ?: return answer(activity, true)
         var launcher: ActivityResultLauncher<Intent>? = null
         launcher = activity.activityResultRegistry.register("duet.unlock", ActivityResultContracts.StartActivityForResult()) {

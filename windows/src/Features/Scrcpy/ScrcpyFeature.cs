@@ -31,6 +31,8 @@ namespace Duet
 
         public bool Starting { get; private set; }
         public bool Running => engine.Running;
+        public string RecordPath { get; set; }
+        public System.Action<string> RecordingFinished { get; set; }
 
         public bool Available => Link.Phone != null && !Link.OverAway;
         public bool Chosen => Link.Settings.ScreenUsb && Available;
@@ -77,7 +79,7 @@ namespace Duet
                 {
                     Notify();
                     if (failed) ReportError("Showing the screen stopped", reason);
-                });
+                }, RecordPath, RecordingFinished);
             }
             catch (Win32Exception error)
             {

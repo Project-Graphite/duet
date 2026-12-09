@@ -6,7 +6,9 @@ import android.provider.Settings
 import com.projectgraphite.duet.DuetApp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import com.projectgraphite.duet.core.NEEDS_LOCAL
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.projectgraphite.duet.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -30,7 +32,6 @@ import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
 import com.projectgraphite.duet.feature.clipboard.ClipboardFeature
-import com.projectgraphite.duet.feature.clipboard.MANUAL_CLIPBOARD_NOTE
 import com.projectgraphite.duet.feature.clipboard.phoneToPcIsManual
 import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import com.projectgraphite.duet.feature.control.ControlFeature
@@ -66,10 +67,13 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     val needs = rememberNeeds(link, resumeCount, homes)
     val connected = status.state == LinkState.Connected
     val awayChoices by link.away.all.collectAsState()
+    val awayOnMetered by link.preferences.awayOnMetered.state.collectAsState()
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
     val chosen by link.selection.collectAsState()
 
-    PageScaffold("Settings", null, wide = true) {
+    val usbFailed = stringResource(R.string.settings_usb_failed)
+    val appearanceLabels = listOf(stringResource(R.string.settings_appearance_system), stringResource(R.string.settings_appearance_light), stringResource(R.string.settings_appearance_dark))
+    PageScaffold(stringResource(R.string.settings_title), null, wide = true) {
         val missing = needs.all.filter { it in needs.missing }
         val allowed = needs.all - missing.toSet()
         val resolver = context.contentResolver
@@ -78,54 +82,63 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
         val extras = homes.flatMap(FeatureHome::extras)
         TwoColumns(listOfNotNull<@Composable () -> Unit>(
         {
-        Section("General", rows = listOfNotNull<@Composable () -> Unit>(
-            { ChoiceRow("Appearance", Appearance.entries.map(Appearance::label), appearance.ordinal, true) { link.preferences.appearance.set(Appearance.entries[it]) } },
+        Section(stringResource(R.string.settings_general), rows = listOfNotNull<@Composable () -> Unit>(
+            { ChoiceRow(stringResource(R.string.settings_appearance), appearanceLabels, appearance.ordinal, true) { link.preferences.appearance.set(Appearance.entries[it]) } },
             link.settings.declared(NOTIFICATION_BUTTON)
                 ?.let { button -> SharedSetting(button.id, button.label, button.owner, button.default, button.choices.filter { option -> link.choices.none { it.id == option.value.content && !chosen.includes(it) } }) }
                 ?.takeIf { it.choices.size > 1 }
-                ?.let { { SettingRow(it, values[it.id], true, "Shown in Duet's notification.") { value -> link.settings.change(it.id, value) } } },
+                ?.let { { SettingRow(it, values[it.id], true, stringResource(R.string.settings_shown_in_notification)) { value -> link.settings.change(it.id, value) } } },
         ))
         },
         {
-        Section("Connection", rows = buildList<@Composable () -> Unit> {
+        Section(stringResource(R.string.settings_connection), rows = buildList<@Composable () -> Unit> {
             pcs.forEach { paired ->
                 add {
                     Column {
                         Text(paired.name, style = TypeScale.bodyStrong)
-                        Text("Paired PC", style = TypeScale.small, color = Duet.colors.textMuted)
+                        Text(stringResource(R.string.settings_paired_pc), style = TypeScale.small, color = Duet.colors.textMuted)
                     }
                 }
             }
-            if (pcs.isEmpty()) add { Text("No paired PC yet.", style = TypeScale.small, color = Duet.colors.textMuted) }
-            add { ToggleRow("Stay available", "Keeps Duet reachable in the background.", stayAvailable) { link.preferences.stayAvailable.set(it) } }
-            link.settings.declared("link.stopOnLock")?.let { add { SettingRow(it, values[it.id], connected, "Connect to your PC to change this.".takeIf { !connected }) { value -> link.settings.change(it.id, value) } } }
+            if (pcs.isEmpty()) add { Text(stringResource(R.string.settings_no_paired_pc), style = TypeScale.small, color = Duet.colors.textMuted) }
+            add { ToggleRow(stringResource(R.string.settings_stay_available), stringResource(R.string.settings_stay_available_detail), stayAvailable) { link.preferences.stayAvailable.set(it) } }
+            link.settings.declared("link.stopOnLock")?.let { add { SettingRow(it, values[it.id], connected, stringResource(R.string.settings_connect_to_change).takeIf { !connected }) { value -> link.settings.change(it.id, value) } } }
             pcs.forEach { paired ->
                 val choice = awayChoices[paired.id] ?: AwayChoice()
                 add {
                     ToggleRow(
-                        if (pcs.size == 1) "Away mode" else "Away mode for ${paired.name}",
-                        if (choice.on) "Stay connected when the phone and PC are on different networks. Opens one port on your router."
-                        else "Turn Away mode on in Duet on your PC.",
+                        if (pcs.size == 1) stringResource(R.string.settings_away_mode) else stringResource(R.string.settings_away_mode_for, paired.name),
+                        stringResource(if (choice.on) R.string.settings_away_on_detail else R.string.settings_away_off_detail),
                         choice.dials,
                         choice.on,
                     ) { link.setAway(paired.id, it) }
                 }
             }
-            pcs.forEach { paired -> add { ActionRow("Forget ${paired.name}", danger = true) { forgetting = paired } } }
+            if (pcs.isNotEmpty()) {
+                add {
+                    ToggleRow(
+                        stringResource(R.string.settings_away_mobile),
+                        stringResource(R.string.settings_away_mobile_detail),
+                        awayOnMetered,
+                        pcs.any { awayChoices[it.id]?.on == true },
+                    ) { link.preferences.awayOnMetered.set(it) }
+                }
+            }
+            pcs.forEach { paired -> add { ActionRow(stringResource(R.string.settings_forget, paired.name), danger = true) { forgetting = paired } } }
         })
         },
         {
-        Section("Security and permissions", rows = buildList<@Composable () -> Unit> {
+        Section(stringResource(R.string.settings_security), rows = buildList<@Composable () -> Unit> {
             add {
                 ToggleRow(
-                    "Lock Duet",
-                    if (secure) "Asks for your fingerprint or screen lock each time you open Duet." else "Set a screen lock on this phone to use this.",
+                    stringResource(R.string.settings_lock_duet),
+                    stringResource(if (secure) R.string.settings_lock_detail else R.string.settings_lock_needs_screen_lock),
                     appLock && secure, secure,
                 ) { (context.applicationContext as DuetApp).lock.set(it) }
             }
             link.settings.declared(BANKING_SAFE)?.let { setting ->
                 add {
-                    SettingRow(setting, values[BANKING_SAFE], true, "Keeps Duet's accessibility service off unless your PC is controlling this phone. For apps like InstaPay.") {
+                    SettingRow(setting, values[BANKING_SAFE], true, stringResource(R.string.settings_banking_detail)) {
                         link.settings.change(BANKING_SAFE, it)
                         context.feature<ControlFeature>().refresh()
                     }
@@ -134,47 +147,47 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
             if (usbDebugging) {
                 val granted = OneTimeGrants.secureSettings(context)
                 add {
-                    NeedRow("USB debugging is on", "Some banking apps refuse it.", false, false, if (granted) "Turn off" else "Developer options") {
+                    NeedRow(stringResource(R.string.settings_usb_on), stringResource(R.string.settings_usb_why), false, false, stringResource(if (granted) R.string.settings_turn_off else R.string.settings_developer_options)) {
                         if (OneTimeGrants.secureSettings(context)) {
                             Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
                             usbDebugging = Settings.Global.getInt(resolver, Settings.Global.ADB_ENABLED, 0) != 0
-                            if (usbDebugging) link.feedback("Couldn't turn off USB debugging.")
+                            if (usbDebugging) link.feedback(usbFailed)
                         } else {
                             context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
                         }
                     }
                 }
             }
-            if (values.phoneToPcIsManual() && link.included(context.feature<ClipboardFeature>())) add { Text(MANUAL_CLIPBOARD_NOTE, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(vertical = Space.xs)) }
-            add { ValueRow("Permissions", if (missing.isEmpty()) "All allowed" else "${missing.size} need access · ${allowed.size} allowed") { open(PERMISSIONS) } }
-            if (extras.isNotEmpty()) add { ValueRow("Hands-free extras", if (extras.all { it.state == ExtraState.On }) "All on" else "${extras.count { it.state == ExtraState.On }} of ${extras.size} on") { open(HANDS_FREE) } }
+            if (values.phoneToPcIsManual() && link.included(context.feature<ClipboardFeature>())) add { Text(stringResource(R.string.clipboard_manual_note), style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(vertical = Space.xs)) }
+            add { ValueRow(stringResource(R.string.settings_permissions), if (missing.isEmpty()) stringResource(R.string.settings_all_allowed) else pluralStringResource(R.plurals.settings_permissions_summary, missing.size, missing.size, allowed.size)) { open(PERMISSIONS) } }
+            if (extras.isNotEmpty()) add { ValueRow(stringResource(R.string.settings_hands_free), if (extras.all { it.state == ExtraState.On }) stringResource(R.string.settings_all_on) else stringResource(R.string.settings_n_of_m_on, extras.count { it.state == ExtraState.On }, extras.size)) { open(HANDS_FREE) } }
         })
         },
         {
-        Section("Features", rows = buildList<@Composable () -> Unit> {
-            add { ToggleRow("Only selected features", "Everything else is switched off and removed from Duet on this phone and on your PC.", chosen.only) { link.limit(it) } }
-            if (chosen.only) link.choices.forEach { choice -> add { ToggleRow(choice.title, null, choice.id in chosen.selected) { link.select(choice, it) } } }
+        Section(stringResource(R.string.home_features), rows = buildList<@Composable () -> Unit> {
+            add { ToggleRow(stringResource(R.string.settings_only_selected), stringResource(R.string.settings_only_selected_detail), chosen.only) { link.limit(it) } }
+            if (chosen.only) link.choices.forEach { choice -> add { ToggleRow(stringResource(choice.title), null, choice.id in chosen.selected) { link.select(choice, it) } } }
         })
         },
         ) + homes.mapNotNull(FeatureHome::extension).map { extension ->
-            { Section("Extensions", extension.warning, listOf<@Composable () -> Unit>({ Text(extension.title, style = TypeScale.bodyStrong) }) + extension.toggles.map { { LocalToggleRow(it) } }) }
+            { Section(stringResource(R.string.settings_extensions), extension.warning, listOf<@Composable () -> Unit>({ Text(extension.title, style = TypeScale.bodyStrong) }) + extension.toggles.map { { LocalToggleRow(it) } }) }
         } + listOf<@Composable () -> Unit>({
-        Section("About", rows = listOfNotNull<@Composable () -> Unit>(
+        Section(stringResource(R.string.about_title), rows = listOfNotNull<@Composable () -> Unit>(
             if (status.away) {
                 {
                     Column {
-                        Text("Updates", style = TypeScale.bodyStrong)
-                        Text(NEEDS_LOCAL, style = TypeScale.small, color = Duet.colors.textMuted)
+                        Text(stringResource(R.string.settings_updates), style = TypeScale.bodyStrong)
+                        Text(stringResource(R.string.needs_local), style = TypeScale.small, color = Duet.colors.textMuted)
                     }
                 }
             } else update?.let { { UpdateRow(it) { open(ABOUT) } } },
-            { NavRow("About Duet", null) { open(ABOUT) } },
+            { NavRow(stringResource(R.string.settings_about_duet), null) { open(ABOUT) } },
         ))
         }))
     }
 
     forgetting?.let { paired ->
-        ConfirmDialog("Forget ${paired.name}?", "Pair again to use it.", "Forget", { forgetting = null }) {
+        ConfirmDialog(stringResource(R.string.settings_forget_title, paired.name), stringResource(R.string.settings_forget_detail), stringResource(R.string.settings_forget_confirm), { forgetting = null }) {
             link.forget(paired.id)
             forgetting = null
         }

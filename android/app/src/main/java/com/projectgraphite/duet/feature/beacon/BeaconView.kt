@@ -1,6 +1,9 @@
 package com.projectgraphite.duet.feature.beacon
 
 import com.projectgraphite.duet.ui.design.markdown
+import com.projectgraphite.duet.core.UiText
+import com.projectgraphite.duet.R
+import androidx.annotation.StringRes
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -24,14 +27,14 @@ class AgentSession(
     val tasksCreated: Long?,
     val tasksCompleted: Long?,
 ) {
-    val name: String get() = title.ifEmpty { project.ifEmpty { "Session" } }
-    val taskProgress: String? get() = tasksCreated?.let { total -> tasksCompleted?.let { "${it.coerceAtMost(total)} of $total tasks" } }
-    val providerName: String get() = when (provider) {
+    val name: String get() = title.ifEmpty { project }
+    val taskProgress: Pair<Long, Long>? get() = tasksCreated?.let { total -> tasksCompleted?.let { it.coerceAtMost(total) to total } }
+    val providerName: String? get() = when (provider) {
         "claude" -> "Claude Code"
         "codex" -> "Codex"
         "antigravity" -> "Antigravity"
         "copilot" -> "GitHub Copilot"
-        "external" -> id.takeIf { it.startsWith("\"agent:") }?.removePrefix("\"agent:")?.substringBefore(':')?.ifEmpty { null } ?: "External agent"
+        "external" -> id.takeIf { it.startsWith("\"agent:") }?.removePrefix("\"agent:")?.substringBefore(':')?.ifEmpty { null }
         else -> provider
     }
 }
@@ -61,8 +64,8 @@ class BeaconResult(val request: Int?, val ok: Boolean, val error: String?, val l
 
 enum class AgentTone { Attention, Working, Calm, Done, Error }
 
-internal enum class SessionSection(val title: String) {
-    Attention("Needs attention"), Working("Working"), Idle("Idle"), Finished("Finished")
+internal enum class SessionSection(@StringRes val title: Int) {
+    Attention(R.string.beacon_section_attention), Working(R.string.beacon_section_working), Idle(R.string.beacon_section_idle), Finished(R.string.beacon_section_finished)
 }
 
 internal fun BeaconView.sessionSections(): Map<SessionSection, List<AgentSession>> {
@@ -134,21 +137,20 @@ fun parseResult(body: JsonObject): BeaconResult = BeaconResult(
     },
 )
 
-fun stateWords(state: String): String = when (state) {
-    "needs_permission" -> "Needs permission"
-    "needs_answer" -> "Has a question"
-    "needs_plan_approval" -> "Plan to approve"
-    "needs_mcp_input" -> "Needs input"
-    "working" -> "Working"
-    "starting" -> "Starting"
-    "idle" -> "Idle"
-    "done" -> "Done"
-    "error" -> "Error"
-    "stalled" -> "Stalled"
-    "ended" -> "Ended"
-    else -> state.replace('_', ' ').replaceFirstChar { it.uppercase() }
+fun stateWords(state: String): UiText = when (state) {
+    "needs_permission" -> UiText(R.string.beacon_ask_permission)
+    "needs_answer" -> UiText(R.string.beacon_ask_question)
+    "needs_plan_approval" -> UiText(R.string.beacon_ask_plan)
+    "needs_mcp_input" -> UiText(R.string.beacon_state_needs_input)
+    "working" -> UiText(R.string.beacon_state_working)
+    "starting" -> UiText(R.string.beacon_state_starting)
+    "idle" -> UiText(R.string.beacon_state_idle)
+    "done" -> UiText(R.string.beacon_state_done)
+    "error" -> UiText(R.string.beacon_state_error)
+    "stalled" -> UiText(R.string.beacon_state_stalled)
+    "ended" -> UiText(R.string.beacon_state_ended)
+    else -> UiText(R.string.beacon_verbatim, listOf(state.replace('_', ' ').replaceFirstChar { it.uppercase() }))
 }
-
 fun stateTone(state: String): AgentTone = when {
     state.startsWith("needs_") || state == "stalled" -> AgentTone.Attention
     state == "working" || state == "starting" -> AgentTone.Working
@@ -159,49 +161,51 @@ fun stateTone(state: String): AgentTone = when {
 
 fun canAcknowledge(state: String) = state == "done" || state == "error" || state == "stalled"
 
-fun ask(request: AgentRequest): String = when (request.kind) {
-    "question" -> "Has a question"
-    "plan" -> "Plan to approve"
-    else -> "Needs permission"
+fun ask(request: AgentRequest): UiText = when (request.kind) {
+    "question" -> UiText(R.string.beacon_ask_question)
+    "plan" -> UiText(R.string.beacon_ask_plan)
+    else -> UiText(R.string.beacon_ask_permission)
 }
 
-fun gist(request: AgentRequest): String = when (request.kind) {
-    "question" -> markdown(request.questions.firstOrNull()?.question.orEmpty()).text
-    "plan" -> markdown(request.plan).text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
-    else -> "${request.tool.ifEmpty { "Tool" }}: ${request.preview.lineSequence().firstOrNull().orEmpty()}"
-}.trim().take(GIST)
-
-fun duration(millis: Long): String = when {
-    millis < 10_000 -> "%.1fs".format(millis / 1000.0)
-    millis < 60_000 -> "${millis / 1000}s"
-    millis < 3_600_000 -> "%dm%02ds".format(millis / 60_000, millis / 1000 % 60)
-    else -> "%dh%02dm".format(millis / 3_600_000, millis / 60_000 % 60)
-}
-
-fun ago(eventMs: Long, nowMs: Long): String {
-    val seconds = ((nowMs - eventMs) / 1000).coerceAtLeast(0)
-    return when {
-        seconds < 60 -> "now"
-        seconds < 3_600 -> "${seconds / 60} min"
-        seconds < 86_400 -> "${seconds / 3_600} h"
-        else -> "${seconds / 86_400} d"
+fun gist(request: AgentRequest): UiText = when (request.kind) {
+    "question" -> UiText(R.string.beacon_verbatim, listOf(markdown(request.questions.firstOrNull()?.question.orEmpty()).text.trim().take(GIST)))
+    "plan" -> UiText(R.string.beacon_verbatim, listOf(markdown(request.plan).text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(GIST)))
+    else -> {
+        val preview = request.preview.lineSequence().firstOrNull().orEmpty().take(GIST)
+        if (request.tool.isEmpty()) UiText(R.string.beacon_gist_unnamed_tool, listOf(preview)) else UiText(R.string.beacon_gist_tool, listOf(request.tool, preview))
     }
 }
 
-fun failure(error: String?): String = when (error) {
-    "off" -> "Beacon sharing is off on your PC."
-    "not-installed" -> "Beacon isn't installed on your PC."
-    "not-running" -> "Beacon isn't running on your PC."
-    "unknown" -> "That request or session is gone."
-    "invalid" -> "Your PC couldn't accept that."
-    "not-allowed" -> "Beacon didn't allow that."
-    "prompt-unavailable" -> "Send the prompt from the session's own app."
-    "offline" -> "Not connected to your PC."
-    "timeout" -> "No answer from your PC."
-    null -> "That didn't go through."
-    else -> error
+fun duration(millis: Long): UiText = when {
+    millis < 10_000 -> UiText(R.string.beacon_duration_seconds_tenths, listOf(millis / 1000.0))
+    millis < 60_000 -> UiText(R.string.beacon_duration_seconds, listOf(millis / 1000))
+    millis < 3_600_000 -> UiText(R.string.beacon_duration_minutes, listOf(millis / 60_000, millis / 1000 % 60))
+    else -> UiText(R.string.beacon_duration_hours, listOf(millis / 3_600_000, millis / 60_000 % 60))
 }
 
+fun ago(eventMs: Long, nowMs: Long): UiText {
+    val seconds = ((nowMs - eventMs) / 1000).coerceAtLeast(0)
+    return when {
+        seconds < 60 -> UiText(R.string.beacon_ago_now)
+        seconds < 3_600 -> UiText(R.string.beacon_ago_minutes, listOf(seconds / 60))
+        seconds < 86_400 -> UiText(R.string.beacon_ago_hours, listOf(seconds / 3_600))
+        else -> UiText(R.string.beacon_ago_days, listOf(seconds / 86_400))
+    }
+}
+
+fun failure(error: String?): UiText = when (error) {
+    "off" -> UiText(R.string.beacon_failure_off)
+    "not-installed" -> UiText(R.string.beacon_failure_not_installed)
+    "not-running" -> UiText(R.string.beacon_failure_not_running)
+    "unknown" -> UiText(R.string.beacon_failure_unknown)
+    "invalid" -> UiText(R.string.beacon_failure_invalid)
+    "not-allowed" -> UiText(R.string.beacon_failure_not_allowed)
+    "prompt-unavailable" -> UiText(R.string.beacon_failure_prompt_unavailable)
+    "offline" -> UiText(R.string.beacon_failure_offline)
+    "timeout" -> UiText(R.string.beacon_failure_timeout)
+    null -> UiText(R.string.beacon_failure_generic)
+    else -> UiText(R.string.beacon_verbatim, listOf(error))
+}
 fun answers(questions: List<AgentQuestion>, picks: Map<Int, Set<String>>): Map<String, String>? =
     questions.withIndex().associate { (index, question) ->
         question.question to question.options.filter { it in picks[index].orEmpty() }.joinToString(", ")

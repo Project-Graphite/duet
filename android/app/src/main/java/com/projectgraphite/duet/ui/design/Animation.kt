@@ -34,10 +34,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 
 @Composable
 fun <T> motion(millis: Int = Motion.normal): FiniteAnimationSpec<T> = tween(if (Duet.reducedMotion) 0 else millis, easing = Motion.easing)
@@ -88,11 +90,12 @@ fun Appear(visible: Boolean, modifier: Modifier = Modifier, content: @Composable
 
 @Composable
 fun SlideFromStart(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val flip = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     AnimatedVisibility(
         visible,
         modifier,
-        enter = fadeIn(motion(Motion.normal)) + slideInHorizontally(motion(Motion.normal)) { -it },
-        exit = fadeOut(motion(Motion.fast)) + slideOutHorizontally(motion(Motion.fast)) { -it },
+        enter = fadeIn(motion(Motion.normal)) + slideInHorizontally(motion(Motion.normal)) { -it * flip },
+        exit = fadeOut(motion(Motion.fast)) + slideOutHorizontally(motion(Motion.fast)) { -it * flip },
     ) { content() }
 }
 
@@ -104,6 +107,7 @@ fun StatusText(text: String, style: TextStyle, color: Color, modifier: Modifier 
 @Composable
 fun <S> AxisTransition(target: S, modifier: Modifier = Modifier, forward: (initial: S, target: S) -> Boolean, content: @Composable (S) -> Unit) {
     val reduced = Duet.reducedMotion
+    val flip = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val fadeInSpec = motion<Float>(Motion.normal)
     val fadeOutSpec = motion<Float>(Motion.fast)
     val slideInSpec = motion<IntOffset>(Motion.normal)
@@ -112,7 +116,7 @@ fun <S> AxisTransition(target: S, modifier: Modifier = Modifier, forward: (initi
         if (reduced) {
             EnterTransition.None togetherWith ExitTransition.None
         } else {
-            val direction = if (forward(initialState, targetState)) 1 else -1
+            val direction = (if (forward(initialState, targetState)) 1 else -1) * flip
             (fadeIn(fadeInSpec) + slideInHorizontally(slideInSpec) { it / SHIFT * direction }) togetherWith (fadeOut(fadeOutSpec) + slideOutHorizontally(slideOutSpec) { -it / SHIFT * direction })
         }
     }

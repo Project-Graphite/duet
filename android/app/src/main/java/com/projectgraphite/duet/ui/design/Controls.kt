@@ -61,6 +61,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
+import com.projectgraphite.duet.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -140,7 +144,7 @@ fun DuetButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let {
-            DuetIcon(it, tint = content, size = Size.iconSmall)
+            DuetIcon(it, null, tint = content, size = Size.iconSmall)
             Spacer(Modifier.width(Space.s))
         }
         StatusText(label, (if (compact) TypeScale.label else TypeScale.bodyStrong).copy(textAlign = TextAlign.Center), content)
@@ -148,7 +152,7 @@ fun DuetButton(
 }
 
 @Composable
-fun IconAction(icon: ImageVector, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = Duet.colors.text, filled: Boolean = false, onClick: () -> Unit) {
+fun IconAction(icon: ImageVector, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = Duet.colors.text, filled: Boolean = false, mirrorInRtl: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier
             .size(Size.touch)
@@ -157,7 +161,7 @@ fun IconAction(icon: ImageVector, description: String, modifier: Modifier = Modi
             .background(if (filled) Duet.colors.surfaceRaised else Color.Transparent)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { DuetIcon(icon, tint = if (enabled) tint else Duet.colors.textFaint) }
+    ) { DuetIcon(icon, null, tint = if (enabled) tint else Duet.colors.textFaint, mirrorInRtl = mirrorInRtl) }
 }
 
 val LocalConfirm = staticCompositionLocalOf<(String) -> Unit> { { } }
@@ -191,9 +195,12 @@ fun toneColor(tone: Tone) = when (tone) {
 }
 
 @Composable
+fun forwardChevronDegrees() = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f
+
+@Composable
 fun Chevron(degrees: Float, modifier: Modifier = Modifier, size: Dp = Size.iconSmall, color: Color = Duet.colors.textMuted) {
     val angle by animateFloatAsState(degrees, motion(), label = "chevron")
-    DuetIcon(DuetIcons.chevron, modifier.graphicsLayer { rotationZ = angle }, color, size)
+    DuetIcon(DuetIcons.chevron, null, modifier.graphicsLayer { rotationZ = angle }, color, size)
 }
 
 @Composable
@@ -203,7 +210,7 @@ fun NavRow(title: String, value: String?, badge: (@Composable () -> Unit)? = nul
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let {
-            DuetIcon(it, tint = Duet.colors.textMuted)
+            DuetIcon(it, null, tint = Duet.colors.textMuted)
             Spacer(Modifier.width(Space.m))
         }
         Text(title, style = TypeScale.bodyStrong, modifier = Modifier.weight(1f))
@@ -212,7 +219,7 @@ fun NavRow(title: String, value: String?, badge: (@Composable () -> Unit)? = nul
             it()
             Spacer(Modifier.width(Space.s))
         }
-        Chevron(-90f)
+        Chevron(forwardChevronDegrees())
     }
 }
 
@@ -224,7 +231,7 @@ fun ActionRow(title: String, icon: ImageVector? = null, danger: Boolean = false,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let {
-            DuetIcon(it, tint = if (danger || !enabled) tint else Duet.colors.textMuted)
+            DuetIcon(it, null, tint = if (danger || !enabled) tint else Duet.colors.textMuted)
             Spacer(Modifier.width(Space.m))
         }
         Text(title, style = TypeScale.bodyStrong, color = tint)
@@ -261,6 +268,7 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
     val colors = Duet.colors
     val slot = (width - TRACK_INSET * (options.size + 1)) / options.size
     val position by animateFloatAsState(selected.toFloat(), motion(), label = "segment")
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Column {
             Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
@@ -269,7 +277,7 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
         Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(Shapes.small).background(colors.surfaceRaised).padding(TRACK_INSET)) {
             if (selected >= 0) Box(
                 Modifier
-                    .offset { IntOffset(((slot + TRACK_INSET).toPx() * position).roundToInt(), 0) }
+                    .offset { IntOffset(((slot + TRACK_INSET).toPx() * position).roundToInt() * if (rtl) -1 else 1, 0) }
                     .width(slot)
                     .fillMaxHeight()
                     .graphicsLayer { alpha = if (enabled) 1f else DISABLED_FILL }
@@ -303,7 +311,7 @@ private fun PickerRow(title: String, detail: String?, options: List<String>, sel
     var open by remember { mutableStateOf(false) }
     val colors = Duet.colors
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = "Choose") { open = true }), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.ui_choose)) { open = true }), contentAlignment = Alignment.CenterStart) {
             Beside(Modifier.fillMaxWidth(), gap = Space.s, start = { Text(title, style = TypeScale.bodyStrong, color = if (enabled) Color.Unspecified else colors.textFaint) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     options.getOrNull(selected)?.let { Text(it, style = TypeScale.small, color = colors.textMuted) }
@@ -434,12 +442,14 @@ fun Section(title: String, note: String? = null, rows: List<@Composable () -> Un
 
 @Composable
 fun ToggleRow(title: String, detail: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val on = stringResource(R.string.ui_on)
+    val off = stringResource(R.string.ui_off)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = Size.touch)
             .tapRow(Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange))
-            .semantics { stateDescription = if (checked) "On" else "Off" },
+            .semantics { stateDescription = if (checked) on else off },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(vertical = Space.xs).animatedSize()) {
@@ -459,6 +469,7 @@ private fun DuetSwitch(checked: Boolean, enabled: Boolean) {
     val rim by animateColorAsState(if (lit) colors.accent else colors.textFaint, motion(Motion.fast), label = "rim")
     val thumb by animateColorAsState(if (lit) colors.onAccent else colors.textMuted, motion(Motion.fast), label = "thumb")
     val position by animateDpAsState(if (checked) 22.dp else 4.dp, motion(), label = "position")
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     Box(
         Modifier
             .size(width = 44.dp, height = 26.dp)
@@ -467,19 +478,21 @@ private fun DuetSwitch(checked: Boolean, enabled: Boolean) {
             .background(track)
             .border(2.dp, rim, CircleShape),
     ) {
-        Box(Modifier.offset { IntOffset(position.roundToPx(), 4.dp.roundToPx()) }.size(18.dp).background(thumb, CircleShape))
+        Box(Modifier.offset { IntOffset(position.roundToPx() * direction, 4.dp.roundToPx()) }.size(18.dp).background(thumb, CircleShape))
     }
 }
 
 @Composable
 fun Expandable(title: String, expanded: Boolean, onToggle: () -> Unit, style: TextStyle = TypeScale.bodyStrong, badge: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val expandedText = stringResource(R.string.ui_expanded)
+    val collapsedText = stringResource(R.string.ui_collapsed)
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = Size.touch)
                 .tapRow(Modifier.clickable(role = Role.Button, onClick = onToggle))
-                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+                .semantics { stateDescription = if (expanded) expandedText else collapsedText },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, style = style, modifier = Modifier.weight(1f).semantics { heading() })
@@ -501,10 +514,10 @@ fun NeedRow(title: String, why: String?, granted: Boolean, optional: Boolean, la
     Beside(Modifier.fillMaxWidth(), start = {
         Column(Modifier.semantics(mergeDescendants = true) { }) {
             Text(title, style = TypeScale.bodyStrong)
-            if (!granted && why != null) Text(if (optional) "Optional · $why" else why, style = TypeScale.small, color = Duet.colors.textMuted)
+            if (!granted && why != null) Text(if (optional) stringResource(R.string.ui_optional_why, why) else why, style = TypeScale.small, color = Duet.colors.textMuted)
         }
     }) {
-        if (granted) StatusLine("On", Duet.colors.positive) else DuetButton(label, ButtonStyle.Secondary, true, compact = true, description = "$label: $title", onClick = onClick)
+        if (granted) StatusLine(stringResource(R.string.ui_on), Duet.colors.positive) else DuetButton(label, ButtonStyle.Secondary, true, compact = true, description = stringResource(R.string.ui_label_title, label, title), onClick = onClick)
     }
 }
 
@@ -513,10 +526,10 @@ fun WidgetFrame(title: String, icon: ImageVector, modifier: Modifier = Modifier,
     Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = modifier.fillMaxSize().then(if (onOpen == null) Modifier else Modifier.pressable(Shapes.large, onClick = onOpen)).animatedSize()) {
         Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DuetIcon(icon, tint = Duet.colors.textMuted, size = Size.iconSmall)
+                DuetIcon(icon, null, tint = Duet.colors.textMuted, size = Size.iconSmall)
                 Spacer(Modifier.width(Space.s))
                 Text(title, style = TypeScale.label, color = Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
-                if (onOpen != null) Chevron(-90f, size = 18.dp)
+                if (onOpen != null) Chevron(forwardChevronDegrees(), size = 18.dp)
             }
             content()
         }
@@ -531,7 +544,7 @@ fun ConfirmDialog(title: String, detail: String, confirm: String, dismiss: () ->
                 Text(title, style = TypeScale.headline)
                 Text(detail, style = TypeScale.small, color = Duet.colors.textMuted)
                 Row(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                    DuetButton("Cancel", ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = dismiss)
+                    DuetButton(stringResource(R.string.ui_cancel), ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = dismiss)
                     DuetButton(confirm, ButtonStyle.Danger, true, Modifier.weight(1f), onClick = accept)
                 }
             }

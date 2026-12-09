@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.scale
@@ -19,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.provider.Settings
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.Quick
@@ -51,13 +53,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
-enum class ClipboardSend(val message: String?) {
-    Sent("Sent to your PC"),
+enum class ClipboardSend(@StringRes val message: Int?) {
+    Sent(R.string.clipboard_sent),
     Unchanged(null),
-    Empty("Clipboard is empty"),
-    Off("Clipboard sync is off"),
-    NotConnected("Not connected to your PC"),
-    TooLarge("Too long to send. Share it as a file."),
+    Empty(R.string.clipboard_empty),
+    Off(R.string.clipboard_sync_off),
+    NotConnected(R.string.clipboard_not_connected_to_pc),
+    TooLarge(R.string.clipboard_too_large),
 }
 
 class ClipboardFeature(private val host: FeatureHost) : Feature {
@@ -69,19 +71,19 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
 
     override val messageTypes = setOf("clipboard", "clipboardImage")
     override val actions = setOf(SEND_CLIPBOARD)
-    override val module = Module("clipboard", "Clipboard")
+    override val module = Module("clipboard", context.getString(R.string.clipboard_title))
 
-    override val settings = ClipboardMode.entries.map { choice(it.value, it.label) }.let { choices ->
-        listOf(pick(CLIPBOARD_MODE, "Clipboard sync", choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing(SYNC, ClipboardMode::fromSync))
+    override val settings = ClipboardMode.entries.map { choice(it.value, context.getString(it.label)) }.let { choices ->
+        listOf(pick(CLIPBOARD_MODE, context.getString(R.string.clipboard_sync), choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing(SYNC, ClipboardMode::fromSync))
     }
 
     override val quickActions = listOf(
-        QuickAction("clipboard", "Send clipboard") {
+        QuickAction("clipboard", context.getString(R.string.clipboard_send), activity = ClipboardSendActivity::class.java) {
             PendingIntent.getActivity(it, 0, Intent(it, ClipboardSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         },
     )
 
-    override val shortcuts = listOf(Shortcut("clipboard", "Send clipboard", SEND_CLIPBOARD))
+    override val shortcuts = listOf(Shortcut("clipboard", context.getString(R.string.clipboard_send), SEND_CLIPBOARD))
 
     override fun receive(type: String, body: JsonObject) {
         if (type == "clipboardImage") {
@@ -113,7 +115,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     override fun perform(intent: Intent) {
-        sendClipboard(context, onlyIfChanged = false, manual = true).message?.let(host::feedback)
+        sendClipboard(context, onlyIfChanged = false, manual = true).message?.let(::say)
     }
 
     override fun focused(context: Context) {
@@ -181,7 +183,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     fun copyToPc(text: String, isPrivate: Boolean) {
-        send(text, manual = true, isPrivate = isPrivate).takeIf { it != ClipboardSend.Sent }?.message?.let(host::feedback)
+        send(text, manual = true, isPrivate = isPrivate).takeIf { it != ClipboardSend.Sent }?.message?.let(::say)
     }
 
     override fun share(context: Context, intent: Intent): Boolean {
@@ -191,13 +193,13 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
         ) {
             val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                 ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-            (uri?.let { sendImage(it, onlyIfChanged = false, manual = true, isPrivate = true) } ?: ClipboardSend.Empty).message?.let(host::feedback)
+            (uri?.let { sendImage(it, onlyIfChanged = false, manual = true, isPrivate = true) } ?: ClipboardSend.Empty).message?.let(::say)
             return true
         }
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             ?: intent.clipData?.takeIf { isPrivate && it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
             ?: return false
-        send(text, manual = true, isPrivate = isPrivate).message?.let(host::feedback)
+        send(text, manual = true, isPrivate = isPrivate).message?.let(::say)
         return true
     }
 
@@ -206,22 +208,24 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
             val needsControl = mode.toPc && !safe && !watching
             FeatureHome(
                 card = FeatureCard(
-                    "Clipboard",
-                    if (link.state == LinkState.Connected) mode.label else "Not connected",
+                    context.getString(R.string.clipboard_title),
+                    context.getString(if (link.state == LinkState.Connected) mode.label else R.string.clipboard_not_connected),
                     if (mode != ClipboardMode.Off && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
                     listOfNotNull(
-                        HomeAction("Send clipboard", link.unavailable, run = ::sendNow),
-                        if (needsControl) HomeAction("Accessibility settings") { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else null,
+                        HomeAction(context.getString(R.string.clipboard_send), link.unavailable?.resolve(context), run = ::sendNow),
+                        if (needsControl) HomeAction(context.getString(R.string.clipboard_accessibility_settings)) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } else null,
                     ),
-                    "Automatic phone to PC needs Duet control turned on in Accessibility settings.".takeIf { needsControl },
+                    context.getString(R.string.clipboard_needs_control).takeIf { needsControl },
                 ),
-                quick = listOf(Quick("Send clipboard", DuetIcons.clipboard, unavailable = link.unavailable, run = ::sendNow)),
+                quick = listOf(Quick(context.getString(R.string.clipboard_send), DuetIcons.clipboard, unavailable = link.unavailable?.resolve(context), run = ::sendNow)),
             )
         }
 
     private fun sendNow() {
-        sendClipboard(context, onlyIfChanged = false, manual = true).message?.let(host::feedback)
+        sendClipboard(context, onlyIfChanged = false, manual = true).message?.let(::say)
     }
+
+    private fun say(@StringRes message: Int) = host.feedback(context.getString(message))
 
     private fun mode() = ClipboardMode.of(host.settings.value(CLIPBOARD_MODE))
 

@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Media.Imaging;
 
 namespace Duet
 {
@@ -90,10 +93,12 @@ namespace Duet
             Tuple.Create("Ctrl+C", "Copy"),
             Tuple.Create("Ctrl+X", "Cut"),
             Tuple.Create("Ctrl+V", "Paste"),
-            Tuple.Create("F11", "Full screen")
+            Tuple.Create("F11", "Full screen"),
+            Tuple.Create("F12", "Screenshot"),
+            Tuple.Create("Shift+F12", "Start or stop recording")
         };
 
-        public static readonly string Shortcuts = "Right-click: back · Middle-click: home · F11: full screen";
+        public static readonly string Shortcuts = "Right-click: back · Middle-click: home · F11: full screen · F12: screenshot";
 
         static readonly Dictionary<int, string> EditingKeys = new Dictionary<int, string>
         {
@@ -112,6 +117,7 @@ namespace Duet
         ScreenStream stream;
         bool phoneAsked;
         string toasted;
+        string scrcpyRecordPath;
 
         public ScreenFeature(PhoneLink link, WirelessScrcpy wireless) : base(link)
         {
@@ -172,6 +178,7 @@ namespace Duet
             {
                 usb = value;
                 usb.Changed += Notify;
+                usb.RecordingFinished = ScrcpyRecordingSaved;
             }
         }
         public bool UsingUsb => Usb.Chosen;
@@ -264,6 +271,76 @@ namespace Duet
             if (State != StreamState.Idle) yield return new FeatureAction(State == StreamState.On ? "Stop phone screen" : "Cancel", StopAll);
             else if (Usb.Running || Usb.Starting) yield return new FeatureAction(Usb.Running ? "Stop phone screen" : "Cancel", StopAll);
             else if (UsingUsb ? Usb.Available : Link.IsConnected && !Link.OverBluetooth) yield return new FeatureAction("Show phone screen", Start);
+            if (CanScreenshot) yield return new FeatureAction("Take screenshot", Screenshot);
+            if (CanRecord) yield return new FeatureAction(Recording ? "Stop recording" : "Record phone screen", ToggleRecording);
+        }
+
+        bool ScrcpyShowing => (State == StreamState.On && Via == "scrcpy") || (UsingUsb && Usb.Running);
+        public bool CanScreenshot => State == StreamState.On && stream != null;
+        public bool CanRecord => CanScreenshot || ScrcpyShowing;
+        public bool Recording => stream?.RecordingPath != null || scrcpyRecordPath != null;
+
+        public void Screenshot()
+        {
+            if (CanScreenshot) stream.Snapshot();
+            else if (ScrcpyShowing) ReportError("Screenshots need the Duet method", "scrcpy shows the phone in its own window. Choose Duet as the method to take screenshots.");
+            else ReportError("No phone screen to capture", "Show the phone screen first.");
+        }
+
+        public void ToggleRecording()
+        {
+            if (CanScreenshot) stream.ToggleRecording();
+            else if (ScrcpyShowing) ToggleScrcpyRecording();
+            else ReportError("No phone screen to record", "Show the phone screen first.");
+        }
+
+        void ToggleScrcpyRecording()
+        {
+            try
+            {
+                scrcpyRecordPath = scrcpyRecordPath == null ? ScreenCapture.NewPath(ScreenCapture.VideosFolder, "recording", ".mp4") : null;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Log.Write("recording folder: " + Log.Describe(error));
+                ReportError("Could not start recording", "Duet can't write to " + ScreenCapture.VideosFolder + ".");
+                return;
+            }
+            Notify();
+            if (UsingUsb)
+            {
+                Usb.RecordPath = scrcpyRecordPath;
+                Usb.Stop();
+                Usb.Start();
+            }
+            else
+            {
+                Stop();
+                Start();
+            }
+        }
+
+        void ScrcpyRecordingSaved(string path)
+        {
+            if (scrcpyRecordPath == path)
+            {
+                scrcpyRecordPath = null;
+                Usb.RecordPath = null;
+            }
+            RecordingSaved(path, null);
+        }
+
+        void RecordingSaved(string path, string note)
+        {
+            Notify();
+            if (File.Exists(path)) CaptureToast.Show(null, "Recording saved", note ?? Path.GetFileName(path), path);
+            else ReportError("Nothing was recorded", "No picture arrived from the phone before the recording stopped.");
+        }
+
+        void ScreenshotSaved(BitmapSource image, BitmapSource thumbnail, byte[] png, string path)
+        {
+            var copied = ClipboardImage.TrySet(new ClipImage { Png = png, Image = image });
+            CaptureToast.Show(thumbnail, "Screenshot saved", (copied ? "Copied to the clipboard · " : "") + Path.GetFileName(path), path);
         }
 
         public override System.Windows.FrameworkElement CreateView() => new ScreenView(Link, this);
@@ -338,7 +415,9 @@ namespace Duet
                     MaxFps = RequestedFps,
                     MaxSize = Link.Settings.ScreenSize == "native" ? 0 : int.Parse(Link.Settings.ScreenSize),
                     AudioDelayMs = Link.Settings.AudioDelayMs,
-                    TurnScreenOff = Link.Settings.TurnScreenOff
+                    TurnScreenOff = Link.Settings.TurnScreenOff,
+                    RecordPath = scrcpyRecordPath,
+                    RecordingFinished = ScrcpyRecordingSaved
                 }, OnWirelessScrcpyExited))
                     Set(StreamState.On, "scrcpy", null);
             }
@@ -437,6 +516,7 @@ namespace Duet
             readonly bool inactive;
             readonly object gate = new object();
             readonly NativeMedia.VideoCallback callback;
+            bool recordingBusy;
             IntPtr video;
             MirrorDrop drop;
             bool pointerDown;
@@ -445,6 +525,7 @@ namespace Duet
             volatile bool control;
             public StreamChannel Channel;
             public volatile string Failure;
+            public volatile string RecordingPath;
 
             public ScreenStream(ScreenFeature feature, string phoneName, bool inactive)
             {
@@ -464,15 +545,102 @@ namespace Duet
                 }
             }
 
-            string Title => control ? phoneName + " · " + Shortcuts : phoneName + " · Control is off";
+            string Title => (control ? phoneName + " · " + Shortcuts : phoneName + " · Control is off") + (RecordingPath != null ? " · Recording" : "");
 
             public void SetControl(bool enabled)
             {
                 control = enabled;
+                Retitle();
+            }
+
+            void Retitle()
+            {
                 lock (gate)
                 {
                     if (video != IntPtr.Zero) NativeMedia.DuetVideoSetTitle(video, Title);
                 }
+            }
+
+            public void Snapshot() => Task.Run(() =>
+            {
+                uint width = 0;
+                uint height = 0;
+                var pixels = IntPtr.Zero;
+                int result;
+                lock (gate) result = video == IntPtr.Zero ? NativeMedia.NotSupported : NativeMedia.DuetVideoSnapshot(video, out width, out height, out pixels);
+                if (result < 0)
+                {
+                    feature.Link.OnUi(() => feature.ReportError("Could not take the screenshot", result == unchecked((int)0x800700E8) ? phoneName + " hasn't sent a picture yet." : "Windows couldn't read the picture (0x" + result.ToString("X8") + ")."));
+                    return;
+                }
+                BitmapSource image;
+                try
+                {
+                    image = ScreenCapture.Frame(width, height, pixels);
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(pixels);
+                }
+                try
+                {
+                    var png = ScreenCapture.Png(image);
+                    var path = ScreenCapture.NewPath(ScreenCapture.PicturesFolder, "screenshot", ".png");
+                    File.WriteAllBytes(path, png);
+                    var thumbnail = ScreenCapture.Thumbnail(image);
+                    feature.Link.OnUi(() => feature.ScreenshotSaved(image, thumbnail, png, path));
+                }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                {
+                    Log.Write("screenshot: " + Log.Describe(error));
+                    feature.Link.OnUi(() => feature.ReportError("Could not save the screenshot", "Duet can't write to " + ScreenCapture.PicturesFolder + "."));
+                }
+            });
+
+            public void ToggleRecording()
+            {
+                if (recordingBusy) return;
+                string path;
+                try
+                {
+                    path = RecordingPath == null ? ScreenCapture.NewPath(ScreenCapture.VideosFolder, "recording", ".mp4") : null;
+                }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                {
+                    Log.Write("recording folder: " + Log.Describe(error));
+                    feature.ReportError("Could not start recording", "Duet can't write to " + ScreenCapture.VideosFolder + ".");
+                    return;
+                }
+                recordingBusy = true;
+                var recorded = RecordingPath;
+                Task.Run(() =>
+                {
+                    int result;
+                    lock (gate) result = video == IntPtr.Zero ? NativeMedia.NotSupported : NativeMedia.DuetVideoRecord(video, path);
+                    feature.Link.OnUi(() =>
+                    {
+                        recordingBusy = false;
+                        if (result < 0)
+                        {
+                            feature.ReportError(path == null ? "Could not finish the recording" : "Could not start recording", "Windows couldn't write the video (0x" + result.ToString("X8") + ").");
+                            return;
+                        }
+                        RecordingPath = path;
+                        Retitle();
+                        if (path == null) feature.RecordingSaved(recorded, null);
+                        else feature.Notify();
+                    });
+                });
+            }
+
+            void RecordingEnded(int code)
+            {
+                var path = RecordingPath;
+                if (path == null) return;
+                RecordingPath = null;
+                Retitle();
+                feature.RecordingSaved(path, code == 0 ? "The phone's screen changed size, so the recording stopped." : null);
+                if (code != 0) feature.ReportError("Recording stopped", "Windows couldn't keep writing the video (0x" + code.ToString("X8") + ").");
             }
 
             public void Pending(string reason) => feature.Link.OnUi(() => feature.OnPending(this, reason));
@@ -525,7 +693,13 @@ namespace Duet
                     drop = null;
                 }
                 if (closing != IntPtr.Zero) NativeMedia.DuetVideoDestroy(closing);
-                feature.Link.OnUi(() => feature.OnEnded(this, reason));
+                feature.Link.OnUi(() =>
+                {
+                    var recorded = RecordingPath;
+                    RecordingPath = null;
+                    if (recorded != null) feature.RecordingSaved(recorded, null);
+                    feature.OnEnded(this, reason);
+                });
             }
 
             void OnWindow(IntPtr context, ref NativeMedia.VideoEvent videoEvent)
@@ -538,6 +712,23 @@ namespace Duet
                 if (videoEvent.Kind == NativeMedia.VideoKeyFrameNeeded)
                 {
                     Channel?.Send(Json.Message("keyframe"));
+                    return;
+                }
+                if (videoEvent.Kind == NativeMedia.VideoSnapshotRequested || videoEvent.Kind == NativeMedia.VideoRecordRequested)
+                {
+                    var snapshot = videoEvent.Kind == NativeMedia.VideoSnapshotRequested;
+                    feature.Link.OnUi(() =>
+                    {
+                        if (feature.stream != this) return;
+                        if (snapshot) feature.Screenshot();
+                        else feature.ToggleRecording();
+                    });
+                    return;
+                }
+                if (videoEvent.Kind == NativeMedia.VideoRecordingEnded)
+                {
+                    var code = videoEvent.Code;
+                    feature.Link.OnUi(() => RecordingEnded(code));
                     return;
                 }
                 if (videoEvent.Kind == NativeMedia.VideoPointerCancel)

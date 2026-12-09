@@ -1,10 +1,11 @@
 package com.projectgraphite.duet.feature.updates
 
 import java.io.IOException
+import com.projectgraphite.duet.core.UiText
+import com.projectgraphite.duet.R
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
-import java.util.Locale
 
 class UpdateOffer(val version: String, val size: Long, val sha256: String, val notes: String)
 
@@ -22,17 +23,16 @@ data class UpdateState(
     val confirm: Boolean = false,
 )
 
-fun headline(state: UpdateState): String = when (state.phase) {
-    UpdatePhase.Offered -> "Update to ${state.version}"
-    UpdatePhase.Downloading -> "Downloading… ${state.percent}%"
-    UpdatePhase.Ready -> "Ready to install"
-    UpdatePhase.Installing -> "Installing…"
-    UpdatePhase.Updated -> "Updated"
-    UpdatePhase.Failed -> "Couldn't update"
+fun headline(state: UpdateState): UiText = when (state.phase) {
+    UpdatePhase.Offered -> UiText(R.string.updates_update_to, listOf(state.version))
+    UpdatePhase.Downloading -> UiText(R.string.updates_downloading, listOf(state.percent))
+    UpdatePhase.Ready -> UiText(R.string.updates_ready)
+    UpdatePhase.Installing -> UiText(R.string.updates_installing)
+    UpdatePhase.Updated -> UiText(R.string.updates_updated)
+    UpdatePhase.Failed -> UiText(R.string.updates_failed)
 }
 
-fun sizeLine(received: Long, size: Long): String = String.format(Locale.ROOT, "%.1f of %.1f MB", received / MEBIBYTE, size / MEBIBYTE)
-
+fun sizeLine(received: Long, size: Long): UiText = UiText(R.string.updates_size_line, listOf(received / MEBIBYTE, size / MEBIBYTE))
 fun version(text: String): List<Int>? =
     text.split('.').takeIf { parts -> parts.size == 3 && parts.all { it.length in 1..6 && it.all(Char::isDigit) } }?.map(String::toInt)
 

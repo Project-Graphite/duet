@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -58,10 +60,10 @@ internal fun pcStreamSide(preset: Int?, layout: PcLayout, monitors: List<PcMonit
 
 internal const val PC_MOST_DISPLAYS = 8
 
-internal class PcFitRow(val title: String, val value: String, val target: Float)
+internal class PcFitRow(val title: UiText, val value: UiText, val target: Float)
 
 internal fun pcFitRow(info: PcFramingInfo): PcFitRow? = when {
-    info.zoom > 1.01f -> PcFitRow("Fit to screen", "${(info.zoom * 100).roundToInt()}%", 1f)
-    info.fillZoom > 1.02f -> PcFitRow("Fill view", "Fit", info.fillZoom)
+    info.zoom > 1.01f -> PcFitRow(UiText(R.string.pcscreen_fit_to_screen), UiText(R.string.pcscreen_percent, listOf((info.zoom * 100).roundToInt())), 1f)
+    info.fillZoom > 1.02f -> PcFitRow(UiText(R.string.pcscreen_fill_view), UiText(R.string.pcscreen_fit), info.fillZoom)
     else -> null
 }

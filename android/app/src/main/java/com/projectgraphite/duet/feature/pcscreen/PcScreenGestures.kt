@@ -1,9 +1,11 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import androidx.annotation.StringRes
+import com.projectgraphite.duet.R
 import kotlin.math.abs
 import kotlin.math.hypot
 
-internal enum class PcInputMode(val label: String) { Trackpad("Trackpad"), Touch("Touch") }
+internal enum class PcInputMode(@StringRes val label: Int) { Trackpad(R.string.pcscreen_trackpad), Touch(R.string.pcscreen_touch) }
 
 internal class PcRegion(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width get() = right - left

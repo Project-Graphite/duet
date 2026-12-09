@@ -26,6 +26,8 @@ class AppPreferences(context: Context) {
 
     val appLock = flag("appLock", false)
 
+    val awayOnMetered = flag("awayOnMetered", true)
+
     val appearance = AppearancePreference(prefs)
 
     var features: FeatureSelection
@@ -55,7 +57,7 @@ class BooleanPreference(private val prefs: SharedPreferences, private val key: S
     }
 }
 
-enum class Appearance(val label: String) { System("System"), Light("Light"), Dark("Dark") }
+enum class Appearance { System, Light, Dark }
 
 class AppearancePreference(private val prefs: SharedPreferences) {
     private val _state = MutableStateFlow(Appearance.entries.firstOrNull { it.name == prefs.getString(KEY, null) } ?: Appearance.System)

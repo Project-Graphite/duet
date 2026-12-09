@@ -1,6 +1,8 @@
 package com.projectgraphite.duet.feature.updates
 
 import androidx.compose.foundation.lazy.items
+import com.projectgraphite.duet.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,13 +44,13 @@ internal fun ChangelogScreen(version: String?, open: (String) -> Unit, back: () 
     val releases = remember(assets) { assets.open("CHANGELOG.md").bufferedReader().use { changelog(it.readText()) } }
     val release = releases.firstOrNull { it.version == version }
     if (release == null) {
-        ListScaffold("Changelog", back) {
+        ListScaffold(stringResource(R.string.updates_changelog), back) {
             items(releases, key = { it.version }) { entry ->
-                NavRow("Duet ${entry.version}", entry.date) { open("$CHANGELOG/${entry.version}") }
+                NavRow(stringResource(R.string.updates_duet_version, entry.version), entry.date) { open("$CHANGELOG/${entry.version}") }
             }
         }
     } else {
-        PageScaffold("Duet ${release.version}", back) {
+        PageScaffold(stringResource(R.string.updates_duet_version, release.version), back) {
             Text(release.date, style = TypeScale.small, color = Duet.colors.textMuted)
             val notes = remember(release.notes) { markdown(release.notes, links = true) }
             SelectionContainer { Text(notes, style = TypeScale.body) }

@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,16 +10,18 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import androidx.core.content.edit
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureCard
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
-import com.projectgraphite.duet.core.AWAY_CAPPED_NOTE
 import com.projectgraphite.duet.core.Quick
+import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.QuickState
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.Tone
+import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_BITRATE
 import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_FPS
 import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_SIDE
@@ -63,10 +66,10 @@ internal data class PcScreenStatus(
     val showing: Boolean = false,
     val reconnecting: Boolean = false,
     val cursor: PcCursorShape? = null,
-    val line: String? = null,
+    val line: UiText? = null,
     val away: Boolean = false,
     val audioBlocked: Boolean = false,
-    val audioLine: String? = null,
+    val audioLine: UiText? = null,
     val audioActive: Boolean = false,
     val displays: List<PcMonitor> = emptyList(),
 ) {
@@ -113,40 +116,46 @@ internal class PcScreenFeature(
 
     override val messageTypes = setOf("pcScreenState", "pcAudioState")
     override val streamTypes = setOf("pcScreen", "pcAudio")
-    override val settings = screenQualitySettings("pcScreen")
+    override val settings = screenQualitySettings(host.context, "pcScreen")
+    override val quickActions = listOf(
+        QuickAction("pcScreen", host.context.getString(R.string.pcscreen_show_pc_screen), activity = PcScreenActivity::class.java) {
+            PendingIntent.getActivity(it, 0, Intent(it, PcScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
+        },
+    )
 
     override val home = combine(state, host.status, host.connectedPcApp) { view, link, pcApp ->
+        val context = host.context
         val quick = { unavailable: String? ->
-            Quick("PC screen", DuetIcons.monitor, when {
+            Quick(context.getString(R.string.pcscreen_pc_screen), DuetIcons.monitor, when {
                 view.showing -> QuickState.On
                 view.requested -> QuickState.Busy
                 else -> QuickState.Off
             }, unavailable, ::open)
         }
         if (pcTooOldForScreen(pcApp)) {
-            val reason = pcScreenReason("too-old")
-            return@combine FeatureHome(card = FeatureCard("PC screen", reason, Tone.Calm, listOf(HomeAction("Open PC screen", reason, run = ::open))), quick = listOf(quick(reason)))
+            val reason = pcScreenReason("too-old").resolve(context)
+            return@combine FeatureHome(card = FeatureCard(context.getString(R.string.pcscreen_pc_screen), reason, Tone.Calm, listOf(HomeAction(context.getString(R.string.pcscreen_open_pc_screen), reason, run = ::open))), quick = listOf(quick(reason)))
         }
-        val pc = view.advertisement ?: return@combine FeatureHome(quick = listOf(quick(link.unavailable ?: pcScreenReason("unavailable"))))
+        val pc = view.advertisement ?: return@combine FeatureHome(quick = listOf(quick((link.unavailable ?: pcScreenReason("unavailable")).resolve(context))))
         val unavailable = when {
-            !pc.enabled -> pcScreenReason("disabled")
-            pc.monitors.isEmpty() -> pcScreenReason("unavailable")
+            !pc.enabled -> pcScreenReason("disabled").resolve(context)
+            pc.monitors.isEmpty() -> pcScreenReason("unavailable").resolve(context)
             else -> null
         }
         FeatureHome(
             card = FeatureCard(
-                "PC screen",
-                view.line ?: when {
-                    view.showing -> "On"
-                    view.reconnecting -> "Reconnecting…"
-                    view.requested -> "Connecting…"
+                context.getString(R.string.pcscreen_pc_screen),
+                (view.line ?: when {
+                    view.showing -> UiText(R.string.pcscreen_on)
+                    view.reconnecting -> UiText(R.string.pcscreen_reconnecting)
+                    view.requested -> UiText(R.string.pcscreen_connecting)
                     !pc.enabled -> pcScreenReason("disabled")
                     pc.monitors.isEmpty() -> pcScreenReason("unavailable")
-                    else -> "Ready"
-                },
+                    else -> UiText(R.string.pcscreen_ready)
+                }).resolve(context),
                 if (view.showing) Tone.Live else if (view.requested) Tone.Waiting else Tone.Calm,
-                listOf(HomeAction("Open PC screen", unavailable, run = ::open)),
-                detail = AWAY_CAPPED_NOTE.takeIf { view.away },
+                listOf(HomeAction(context.getString(R.string.pcscreen_open_pc_screen), unavailable, run = ::open)),
+                detail = context.getString(R.string.away_capped_note).takeIf { view.away },
             ),
             quick = listOf(quick(unavailable)),
         )
@@ -262,10 +271,10 @@ internal class PcScreenFeature(
         })
         val previous = status.value
         status.value = previous.copy(requested = true, showing = false, cursor = null, displays = authorization.monitors, line = when {
-            recovery != null -> "Reconnecting…"
-            previous.video == null -> "Connecting…"
-            previous.video.shown != authorization.shown -> "Switching display…"
-            else -> "Updating stream…"
+            recovery != null -> UiText(R.string.pcscreen_reconnecting)
+            previous.video == null -> UiText(R.string.pcscreen_connecting)
+            previous.video.shown != authorization.shown -> UiText(R.string.pcscreen_switching_display)
+            else -> UiText(R.string.pcscreen_updating_stream)
         })
         return null
     }
@@ -474,7 +483,7 @@ internal class PcScreenFeature(
             return
         }
         detach(notifyPc)
-        status.value = status.value.copy(showing = false, requested = true, reconnecting = true, cursor = null, line = "Reconnecting…")
+        status.value = status.value.copy(showing = false, requested = true, reconnecting = true, cursor = null, line = UiText(R.string.pcscreen_reconnecting))
         if (recovery != null) return
         val retry = PcScreenRetry(SystemClock::elapsedRealtime)
         recovery = Recovery(viewing, active.launch {
@@ -667,7 +676,7 @@ internal class PcScreenFeature(
         }
     }
 
-    private fun detachAudio(notifyPc: Boolean, line: String?) {
+    private fun detachAudio(notifyPc: Boolean, line: UiText?) {
         val active = audio
         audio = null
         status.value = status.value.copy(audioLine = line, audioActive = false)

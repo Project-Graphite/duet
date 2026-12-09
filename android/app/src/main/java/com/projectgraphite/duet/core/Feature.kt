@@ -1,9 +1,12 @@
 package com.projectgraphite.duet.core
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.StringRes
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.capture.ScreenCapture
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.protocol.DuetJson
@@ -18,7 +21,7 @@ import javax.net.ssl.SSLSocket
 
 const val LOG_TAG = "Duet"
 
-enum class RouteKind(val label: String) { WiFi("Wi-Fi"), Bluetooth("Bluetooth"), Away("Away") }
+enum class RouteKind(@StringRes val label: Int) { WiFi(R.string.route_wifi), Bluetooth(R.string.route_bluetooth), Away(R.string.route_away) }
 
 interface FeatureHost {
     val context: Context
@@ -51,7 +54,7 @@ class Ongoing(val describe: (pcName: String) -> String?, val stopLabel: String, 
 
 class Shortcut(val id: String, val label: String, val action: String)
 
-class QuickAction(val id: String, val label: String, val shownBy: String? = null, val open: (Context) -> PendingIntent)
+class QuickAction(val id: String, val label: String, val shownBy: String? = null, val activity: Class<out Activity>? = null, val open: (Context) -> PendingIntent)
 
 class Copied(val manual: Boolean)
 

@@ -1,4 +1,5 @@
 #include "Support.h"
+#include "Mp4Recorder.h"
 #include "..\shared\H264Decoder.h"
 
 #include <d3d11_4.h>
@@ -9,6 +10,7 @@
 #include <wrl/client.h>
 
 #include <array>
+#include <cstring>
 #include <deque>
 #include <mutex>
 #include <optional>
@@ -24,7 +26,10 @@ constexpr wchar_t WindowClass[] = L"ProjectGraphite.Duet.Video";
 constexpr UINT DestroyMessage = WM_APP + 1;
 constexpr UINT KeyFrameMessage = WM_APP + 2;
 constexpr UINT TitleMessage = WM_APP + 3;
+constexpr UINT CommandMessage = WM_APP + 4;
 constexpr UINT_PTR SizingTimer = 1;
+constexpr UINT_PTR FlashTimer = 2;
+constexpr ULONGLONG FlashMilliseconds = 260;
 constexpr size_t MaxQueuedPackets = 60;
 constexpr size_t MaxQueuedBytes = 16 * 1024 * 1024;
 constexpr DWORD WindowStyle = WS_OVERLAPPEDWINDOW;
@@ -40,6 +45,17 @@ struct Packet {
 struct Presented {
     UINT count;
     LONGLONG pushed;
+};
+
+enum class CommandKind { Snapshot, StartRecording, StopRecording };
+
+struct Command {
+    CommandKind kind;
+    const wchar_t* path;
+    uint32_t* width;
+    uint32_t* height;
+    uint8_t** pixels;
+    HRESULT result;
 };
 
 struct Graphics {
@@ -187,6 +203,21 @@ struct DuetVideo {
         return latency_.Snapshot();
     }
 
+    HRESULT Snapshot(uint32_t* width, uint32_t* height, uint8_t** pixels)
+    {
+        Command command{CommandKind::Snapshot, nullptr, width, height, pixels, HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE)};
+        SendMessageW(window_, CommandMessage, 0, reinterpret_cast<LPARAM>(&command));
+        return command.result;
+    }
+
+    HRESULT Record(const wchar_t* path)
+    {
+        Command command{path != nullptr ? CommandKind::StartRecording : CommandKind::StopRecording, path, nullptr, nullptr, nullptr,
+            HRESULT_FROM_WIN32(ERROR_INVALID_WINDOW_HANDLE)};
+        SendMessageW(window_, CommandMessage, 0, reinterpret_cast<LPARAM>(&command));
+        return command.result;
+    }
+
     void Destroy()
     {
         PostMessageW(window_, DestroyMessage, 0, 0);
@@ -223,6 +254,7 @@ private:
                 DispatchMessageW(&message);
             }
         }
+        FinishRecording();
         graphics_.reset();
     }
 
@@ -423,6 +455,7 @@ private:
                 latest = frame;
                 pushed = packet.pushed;
             }
+            RecordPacket(packet);
         }
         if (!latest) {
             return S_OK;
@@ -476,6 +509,38 @@ private:
     HRESULT Render()
     {
         const duet::VideoGeometry& geometry = graphics_->decoder.Geometry();
+        ComPtr<ID3D11Texture2D> target;
+        RETURN_IF_FAILED(graphics_->swapChain->GetBuffer(0, IID_PPV_ARGS(&target)));
+        D3D11_TEXTURE2D_DESC targetDescription{};
+        target->GetDesc(&targetDescription);
+        videoRect_ = Fit(static_cast<LONG>(targetDescription.Width), static_cast<LONG>(targetDescription.Height), static_cast<LONG>(geometry.width), static_cast<LONG>(geometry.height));
+        RETURN_IF_FAILED(Blt(target.Get(), videoRect_, FlashStrength()));
+        return graphics_->swapChain->Present(0, 0);
+    }
+
+    float FlashStrength() const
+    {
+        const ULONGLONG elapsed = GetTickCount64() - flashStart_;
+        if (flashStart_ == 0 || elapsed >= FlashMilliseconds) {
+            return 0.0f;
+        }
+        const float remaining = 1.0f - static_cast<float>(elapsed) / FlashMilliseconds;
+        return 0.6f * remaining * remaining;
+    }
+
+    void Flash()
+    {
+        BOOL animated = TRUE;
+        if (!SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animated, 0) || !animated) {
+            return;
+        }
+        flashStart_ = GetTickCount64();
+        SetTimer(window_, FlashTimer, USER_TIMER_MINIMUM, nullptr);
+    }
+
+    HRESULT Blt(ID3D11Texture2D* target, const RECT& destination, float whiten = 0.0f)
+    {
+        const duet::VideoGeometry& geometry = graphics_->decoder.Geometry();
         ComPtr<IMFMediaBuffer> buffer;
         RETURN_IF_FAILED(graphics_->lastFrame->GetBufferByIndex(0, &buffer));
         ComPtr<IMFDXGIBuffer> surface;
@@ -491,11 +556,12 @@ private:
             RETURN_IF_FAILED(graphics_->videoDevice->CreateVideoProcessor(graphics_->enumerator.Get(), 0, &graphics_->processor));
             graphics_->videoContext->VideoProcessorSetStreamAutoProcessingMode(graphics_->processor.Get(), 0, FALSE);
             graphics_->videoContext->VideoProcessorSetStreamFrameFormat(graphics_->processor.Get(), 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
-            const D3D11_VIDEO_COLOR backdrop{{Backdrop[0], Backdrop[1], Backdrop[2], Backdrop[3]}};
-            graphics_->videoContext->VideoProcessorSetOutputBackgroundColor(graphics_->processor.Get(), FALSE, &backdrop);
             graphics_->processorWidth = geometry.width;
             graphics_->processorHeight = geometry.height;
         }
+        const D3D11_VIDEO_COLOR background = whiten > 0 ? D3D11_VIDEO_COLOR{{1.0f, 1.0f, 1.0f, 1.0f}} : D3D11_VIDEO_COLOR{{Backdrop[0], Backdrop[1], Backdrop[2], Backdrop[3]}};
+        graphics_->videoContext->VideoProcessorSetOutputBackgroundColor(graphics_->processor.Get(), FALSE, &background);
+        graphics_->videoContext->VideoProcessorSetStreamAlpha(graphics_->processor.Get(), 0, TRUE, 1.0f - whiten);
         D3D11_VIDEO_PROCESSOR_COLOR_SPACE input{};
         input.YCbCr_Matrix = geometry.matrix == MFVideoTransferMatrix_BT601 ? 0 : 1;
         input.Nominal_Range = geometry.fullRange ? D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255 : D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235;
@@ -509,23 +575,111 @@ private:
         inputDescription.Texture2D.ArraySlice = slice;
         ComPtr<ID3D11VideoProcessorInputView> inputView;
         RETURN_IF_FAILED(graphics_->videoDevice->CreateVideoProcessorInputView(texture.Get(), graphics_->enumerator.Get(), &inputDescription, &inputView));
-        ComPtr<ID3D11Texture2D> target;
-        RETURN_IF_FAILED(graphics_->swapChain->GetBuffer(0, IID_PPV_ARGS(&target)));
         D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC outputDescription{D3D11_VPOV_DIMENSION_TEXTURE2D};
         ComPtr<ID3D11VideoProcessorOutputView> outputView;
-        RETURN_IF_FAILED(graphics_->videoDevice->CreateVideoProcessorOutputView(target.Get(), graphics_->enumerator.Get(), &outputDescription, &outputView));
-        D3D11_TEXTURE2D_DESC targetDescription{};
-        target->GetDesc(&targetDescription);
+        RETURN_IF_FAILED(graphics_->videoDevice->CreateVideoProcessorOutputView(target, graphics_->enumerator.Get(), &outputDescription, &outputView));
 
         const RECT source{0, 0, static_cast<LONG>(geometry.width), static_cast<LONG>(geometry.height)};
-        videoRect_ = Fit(static_cast<LONG>(targetDescription.Width), static_cast<LONG>(targetDescription.Height), source.right, source.bottom);
         graphics_->videoContext->VideoProcessorSetStreamSourceRect(graphics_->processor.Get(), 0, TRUE, &source);
-        graphics_->videoContext->VideoProcessorSetStreamDestRect(graphics_->processor.Get(), 0, TRUE, &videoRect_);
+        graphics_->videoContext->VideoProcessorSetStreamDestRect(graphics_->processor.Get(), 0, TRUE, &destination);
         D3D11_VIDEO_PROCESSOR_STREAM stream{};
         stream.Enable = TRUE;
         stream.pInputSurface = inputView.Get();
-        RETURN_IF_FAILED(graphics_->videoContext->VideoProcessorBlt(graphics_->processor.Get(), outputView.Get(), 0, 1, &stream));
-        return graphics_->swapChain->Present(0, 0);
+        return graphics_->videoContext->VideoProcessorBlt(graphics_->processor.Get(), outputView.Get(), 0, 1, &stream);
+    }
+
+    HRESULT TakeSnapshot(const Command& command)
+    {
+        if (!graphics_ || !graphics_->lastFrame) {
+            return HRESULT_FROM_WIN32(ERROR_NO_DATA);
+        }
+        const duet::VideoGeometry geometry = graphics_->decoder.Geometry();
+        D3D11_TEXTURE2D_DESC description{};
+        description.Width = geometry.width;
+        description.Height = geometry.height;
+        description.MipLevels = 1;
+        description.ArraySize = 1;
+        description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        description.SampleDesc.Count = 1;
+        description.Usage = D3D11_USAGE_DEFAULT;
+        description.BindFlags = D3D11_BIND_RENDER_TARGET;
+        ComPtr<ID3D11Texture2D> target;
+        RETURN_IF_FAILED(graphics_->device->CreateTexture2D(&description, nullptr, &target));
+        const RECT whole{0, 0, static_cast<LONG>(geometry.width), static_cast<LONG>(geometry.height)};
+        RETURN_IF_FAILED(Blt(target.Get(), whole));
+        description.Usage = D3D11_USAGE_STAGING;
+        description.BindFlags = 0;
+        description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ComPtr<ID3D11Texture2D> staging;
+        RETURN_IF_FAILED(graphics_->device->CreateTexture2D(&description, nullptr, &staging));
+        graphics_->deviceContext->CopyResource(staging.Get(), target.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        RETURN_IF_FAILED(graphics_->deviceContext->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped));
+        const size_t rowBytes = size_t{geometry.width} * 4;
+        auto* pixels = static_cast<uint8_t*>(CoTaskMemAlloc(rowBytes * geometry.height));
+        if (pixels != nullptr) {
+            for (UINT row = 0; row < geometry.height; ++row) {
+                memcpy(pixels + row * rowBytes, static_cast<const uint8_t*>(mapped.pData) + size_t{row} * mapped.RowPitch, rowBytes);
+            }
+        }
+        graphics_->deviceContext->Unmap(staging.Get(), 0);
+        if (pixels == nullptr) {
+            return E_OUTOFMEMORY;
+        }
+        *command.width = geometry.width;
+        *command.height = geometry.height;
+        *command.pixels = pixels;
+        Flash();
+        return S_OK;
+    }
+
+    HRESULT StartRecording(const wchar_t* path)
+    {
+        if (recording_) {
+            return HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS);
+        }
+        recordPath_ = path;
+        recording_ = true;
+        lastKeyFrameRequest_ = 0;
+        RequestKeyFrame();
+        return S_OK;
+    }
+
+    HRESULT FinishRecording()
+    {
+        recording_ = false;
+        const std::unique_ptr<duet::Mp4Recorder> finished = std::move(recorder_);
+        return finished ? finished->Close() : S_FALSE;
+    }
+
+    void RecordPacket(const Packet& packet)
+    {
+        if (!recording_) {
+            return;
+        }
+        if (packet.flags & duet::PacketCodecConfig) {
+            if (recorder_ && recorder_->CodecConfig() != packet.payload) {
+                FinishRecording();
+                Raise(DUET_VIDEO_RECORDING_ENDED, 0, 0, 0);
+            }
+            return;
+        }
+        HRESULT result = S_OK;
+        if (!recorder_) {
+            const duet::VideoGeometry& geometry = graphics_->decoder.Geometry();
+            if ((packet.flags & duet::PacketKeyFrame) == 0 || codecConfig_.empty() || geometry.width == 0) {
+                return;
+            }
+            recorder_ = std::make_unique<duet::Mp4Recorder>();
+            result = recorder_->Open(recordPath_.c_str(), geometry.width, geometry.height, codecConfig_);
+        }
+        if (SUCCEEDED(result)) {
+            result = recorder_->Write((packet.flags & duet::PacketKeyFrame) != 0, packet.pts, packet.payload.data(), static_cast<uint32_t>(packet.payload.size()));
+        }
+        if (FAILED(result)) {
+            FinishRecording();
+            Raise(DUET_VIDEO_RECORDING_ENDED, result, 0, 0);
+        }
     }
 
     void Raise(int32_t kind, int32_t code, float x, float y, uint32_t modifiers = Modifiers())
@@ -644,11 +798,17 @@ private:
                 }
                 return 0;
             }
+            if (wParam == VK_F12) {
+                if ((lParam & (1 << 30)) == 0) {
+                    Raise(GetKeyState(VK_SHIFT) < 0 ? DUET_VIDEO_RECORD_REQUESTED : DUET_VIDEO_SNAPSHOT_REQUESTED, 0, 0, 0);
+                }
+                return 0;
+            }
             Raise(DUET_VIDEO_KEY_DOWN, static_cast<int32_t>(wParam), 0, 0);
             break;
         case WM_KEYUP:
         case WM_SYSKEYUP:
-            if (wParam == VK_F11) {
+            if (wParam == VK_F11 || wParam == VK_F12) {
                 return 0;
             }
             Raise(DUET_VIDEO_KEY_UP, static_cast<int32_t>(wParam), 0, 0);
@@ -700,6 +860,16 @@ private:
             KillTimer(window_, SizingTimer);
             return 0;
         case WM_TIMER:
+            if (wParam == FlashTimer) {
+                if (graphics_ && graphics_->swapChain) {
+                    Recover(Paint());
+                }
+                if (FlashStrength() == 0.0f) {
+                    flashStart_ = 0;
+                    KillTimer(window_, FlashTimer);
+                }
+                return 0;
+            }
             Recover(duet::Guard([&] { return Drain(); }));
             return 0;
         case KeyFrameMessage:
@@ -714,6 +884,20 @@ private:
             if (title) {
                 SetWindowTextW(window_, title->c_str());
             }
+            return 0;
+        }
+        case CommandMessage: {
+            auto* command = reinterpret_cast<Command*>(lParam);
+            command->result = duet::Guard([&]() -> HRESULT {
+                switch (command->kind) {
+                case CommandKind::Snapshot:
+                    return TakeSnapshot(*command);
+                case CommandKind::StartRecording:
+                    return StartRecording(command->path);
+                default:
+                    return FinishRecording();
+                }
+            });
             return 0;
         }
         case DestroyMessage:
@@ -749,7 +933,11 @@ private:
     SIZE picture_{};
     ULONGLONG lastKeyFrameRequest_ = 0;
     ULONGLONG lastRebuild_ = 0;
+    ULONGLONG flashStart_ = 0;
     std::vector<uint8_t> codecConfig_;
+    std::unique_ptr<duet::Mp4Recorder> recorder_;
+    std::wstring recordPath_;
+    bool recording_ = false;
     bool pressed_ = false;
     bool fullScreen_ = false;
     WINDOWPLACEMENT placement_{};
@@ -776,6 +964,16 @@ extern "C" DUET_MEDIA_API int32_t DuetVideoPush(DuetVideo* video, uint8_t flags,
 extern "C" DUET_MEDIA_API int32_t DuetVideoSetTitle(DuetVideo* video, const wchar_t* title)
 {
     return duet::Guard([&] { return video->SetTitle(title); });
+}
+
+extern "C" DUET_MEDIA_API int32_t DuetVideoSnapshot(DuetVideo* video, uint32_t* width, uint32_t* height, uint8_t** pixels)
+{
+    return duet::Guard([&] { return video->Snapshot(width, height, pixels); });
+}
+
+extern "C" DUET_MEDIA_API int32_t DuetVideoRecord(DuetVideo* video, const wchar_t* path)
+{
+    return duet::Guard([&] { return video->Record(path); });
 }
 
 extern "C" DUET_MEDIA_API void* DuetVideoGetWindow(DuetVideo* video)

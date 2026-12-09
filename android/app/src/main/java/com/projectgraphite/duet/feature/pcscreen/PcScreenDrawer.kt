@@ -57,13 +57,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
-import com.projectgraphite.duet.core.AWAY_CAPPED_NOTE
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.Choice
+import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.ui.design.Chevron
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetIcon
@@ -78,6 +80,7 @@ import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.StatusLine
 import com.projectgraphite.duet.ui.design.ToggleRow
 import com.projectgraphite.duet.ui.design.TypeScale
+import com.projectgraphite.duet.ui.design.forwardChevronDegrees
 import com.projectgraphite.duet.ui.design.motion
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonPrimitive
@@ -111,7 +114,7 @@ internal class PcDrawerData(
     val quality: JsonPrimitive?,
     val soundOn: Boolean,
     val busy: Boolean,
-    val problem: String?,
+    val problem: UiText?,
 )
 
 @Composable
@@ -142,35 +145,36 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
     var typingOpen by remember { mutableStateOf(false) }
     var gesturesOpen by remember { mutableStateOf(false) }
     val shown = data.state.displays.map { it.id }
+    val inputModeLabel = stringResource(R.string.pcscreen_input_mode)
     Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs)) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = Space.s), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(data.pcName ?: "PC", style = TypeScale.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    StatusLine(pcRouteLabel(data.away), if (data.away) colors.warning else colors.positive)
+                    Text(data.pcName ?: stringResource(R.string.pcscreen_pc), style = TypeScale.bodyStrong, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    StatusLine(stringResource(pcRouteLabel(data.away)), if (data.away) colors.warning else colors.positive)
                 }
-                IconAction(DuetIcons.close, "Close session menu", tint = colors.textMuted, onClick = actions.close)
+                IconAction(DuetIcons.close, stringResource(R.string.pcscreen_close_menu), tint = colors.textMuted, onClick = actions.close)
             }
             Divider()
             Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Box(Modifier.weight(1f).semantics { contentDescription = "Input mode" }) {
-                        Segments(listOf(DuetIcons.cursor to "Trackpad", DuetIcons.touch to "Touch"), PcInputMode.entries.indexOf(data.mode), iconsOnly = true) { actions.setMode(PcInputMode.entries[it]) }
+                    Box(Modifier.weight(1f).semantics { contentDescription = inputModeLabel }) {
+                        Segments(listOf(DuetIcons.cursor to stringResource(PcInputMode.Trackpad.label), DuetIcons.touch to stringResource(PcInputMode.Touch.label)), PcInputMode.entries.indexOf(data.mode), iconsOnly = true) { actions.setMode(PcInputMode.entries[it]) }
                     }
-                    IconAction(DuetIcons.keyboard, "Keyboard", enabled = data.state.showing, onClick = actions.keyboard)
+                    IconAction(DuetIcons.keyboard, stringResource(R.string.pcscreen_keyboard), enabled = data.state.showing, onClick = actions.keyboard)
                     pcFitRow(data.framing)?.let { row ->
-                        IconAction(if (row.target == 1f) DuetIcons.fit else DuetIcons.resize, row.title, enabled = data.state.video != null) { actions.frame(row.target) }
+                        IconAction(if (row.target == 1f) DuetIcons.fit else DuetIcons.resize, row.title.asString(), enabled = data.state.video != null) { actions.frame(row.target) }
                     }
                 }
-                Text(pcModeHint(data.mode) + if (rows.keyboardShortcut) " · 3-finger ↑ keyboard" else "", style = TypeScale.caption, color = colors.textMuted)
+                Text(stringResource(pcModeHint(data.mode)).let { hint -> if (rows.keyboardShortcut) stringResource(R.string.pcscreen_with_keyboard_shortcut, hint) else hint }, style = TypeScale.caption, color = colors.textMuted)
             }
             Divider()
             if (rows.display) {
-                DrawerRow(DuetIcons.monitor, "Display", pcDisplaysValue(data.state.monitors, shown), enabled = !data.busy, chevron = if (displayOpen) 180f else 0f) { displayOpen = !displayOpen }
+                DrawerRow(DuetIcons.monitor, stringResource(R.string.pcscreen_display), pcDisplaysValue(data.state.monitors, shown)?.asString(), enabled = !data.busy, chevron = if (displayOpen) 180f else 0f) { displayOpen = !displayOpen }
                 Reveal(displayOpen) {
                     if (data.state.together) {
                         Column(Modifier.padding(start = Space.xxl)) {
-                            if (shown.size > 1) DrawerRow(DuetIcons.fit, "Fit all displays", null, enabled = data.state.video != null, onClick = actions.allDisplays)
+                            if (shown.size > 1) DrawerRow(DuetIcons.fit, stringResource(R.string.pcscreen_fit_all_displays), null, enabled = data.state.video != null, onClick = actions.allDisplays)
                             for (item in data.state.monitors) {
                                 DisplayRow(item, item.id in shown, shown.size > 1, !data.busy, { actions.display(item.id) }) { actions.showDisplay(item.id, it) }
                             }
@@ -185,58 +189,58 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
                 }
             }
             Reveal(data.problem != null) {
-                Text(data.problem.orEmpty(), Modifier.padding(horizontal = Space.s, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
+                Text(data.problem?.asString().orEmpty(), Modifier.padding(horizontal = Space.s, vertical = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
                     style = TypeScale.small, color = colors.warning)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DuetIcon(DuetIcons.speaker, Modifier.padding(start = Space.s), colors.textMuted, Size.iconSmall)
+                DuetIcon(DuetIcons.speaker, null, Modifier.padding(start = Space.s), colors.textMuted, Size.iconSmall)
                 Box(Modifier.weight(1f).padding(start = Space.m, end = Space.s)) {
                     ToggleRow(
-                        title = "PC sound",
-                        detail = if (data.state.audioBlocked) PC_AUDIO_ECHO_NOTE else data.state.audioLine,
+                        title = stringResource(R.string.pcscreen_pc_sound),
+                        detail = (if (data.state.audioBlocked) PC_AUDIO_ECHO_NOTE else data.state.audioLine)?.asString(),
                         checked = pcSoundSwitchOn(data.soundOn, data.state.audioBlocked, data.state.audioActive, data.state.showing),
                         enabled = !data.state.audioBlocked,
                         onChange = actions.sound,
                     )
                 }
             }
-            DrawerRow(DuetIcons.settings, "Quality", data.qualityChoices.firstOrNull { it.value == data.quality }?.label, enabled = data.state.showing && !data.busy, chevron = if (qualityOpen) 180f else 0f) { qualityOpen = !qualityOpen }
+            DrawerRow(DuetIcons.settings, stringResource(R.string.pcscreen_quality), data.qualityChoices.firstOrNull { it.value == data.quality }?.label, enabled = data.state.showing && !data.busy, chevron = if (qualityOpen) 180f else 0f) { qualityOpen = !qualityOpen }
             Reveal(qualityOpen) {
                 Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Segments(data.qualityChoices.map { null to it.label }, data.qualityChoices.indexOfFirst { it.value == data.quality }, enabled = data.state.showing && !data.busy) {
                         actions.quality(data.qualityChoices[it].value)
                     }
-                    if (rows.awayLine) Text(AWAY_CAPPED_NOTE, style = TypeScale.caption, color = colors.textMuted)
+                    if (rows.awayLine) Text(stringResource(R.string.away_capped_note), style = TypeScale.caption, color = colors.textMuted)
                 }
             }
-            DrawerRow(DuetIcons.edit, "Typing", pcTypingValue(data.fullKeyboard, data.typing), chevron = if (typingOpen) 180f else 0f) { typingOpen = !typingOpen }
+            DrawerRow(DuetIcons.edit, stringResource(R.string.pcscreen_typing), pcTypingValue(data.fullKeyboard, data.typing).asString(), chevron = if (typingOpen) 180f else 0f) { typingOpen = !typingOpen }
             Reveal(typingOpen) {
                 Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Segments(listOf(DuetIcons.phone to "Phone", DuetIcons.keyboard to "Full"), if (data.fullKeyboard) 1 else 0) { actions.fullKeyboard(it == 1) }
-                    Segments(PcTyping.entries.map { null to it.label }, data.typing.ordinal) { actions.typing(PcTyping.entries[it]) }
-                    Text(data.typing.hint, style = TypeScale.caption, color = colors.textMuted)
+                    Segments(listOf(DuetIcons.phone to stringResource(R.string.pcscreen_typing_phone), DuetIcons.keyboard to stringResource(R.string.pcscreen_typing_full)), if (data.fullKeyboard) 1 else 0) { actions.fullKeyboard(it == 1) }
+                    Segments(PcTyping.entries.map { null to stringResource(it.label) }, data.typing.ordinal) { actions.typing(PcTyping.entries[it]) }
+                    Text(stringResource(data.typing.hint), style = TypeScale.caption, color = colors.textMuted)
                 }
             }
             Divider()
-            if (rows.ctrlAltDel) DrawerRow(DuetIcons.shield, "Send Ctrl+Alt+Del", null, enabled = data.state.showing, onClick = actions.sas)
-            DrawerRow(DuetIcons.info, "Gestures", null, chevron = if (gesturesOpen) 180f else 0f) { gesturesOpen = !gesturesOpen }
+            if (rows.ctrlAltDel) DrawerRow(DuetIcons.shield, stringResource(R.string.pcscreen_send_sas), null, enabled = data.state.showing, onClick = actions.sas)
+            DrawerRow(DuetIcons.info, stringResource(R.string.pcscreen_gestures), null, chevron = if (gesturesOpen) 180f else 0f) { gesturesOpen = !gesturesOpen }
             Reveal(gesturesOpen) {
                 Column(Modifier.padding(horizontal = Space.s, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    GestureList("Trackpad", PC_GESTURES_TRACKPAD)
-                    GestureList("Touch", PC_GESTURES_TOUCH)
+                    GestureList(stringResource(PcInputMode.Trackpad.label), PC_GESTURES_TRACKPAD)
+                    GestureList(stringResource(PcInputMode.Touch.label), PC_GESTURES_TOUCH)
                 }
             }
         }
         Divider()
-        DrawerRow(DuetIcons.power, "Disconnect", null, danger = true, onClick = actions.disconnect)
+        DrawerRow(DuetIcons.power, stringResource(R.string.pcscreen_disconnect), null, danger = true, onClick = actions.disconnect)
     }
 }
 
 @Composable
-private fun GestureList(title: String, gestures: List<Pair<String, String>>) {
+private fun GestureList(title: String, gestures: List<Pair<Int, Int>>) {
     Text(title, style = TypeScale.label, color = Duet.colors.text)
     for ((gesture, result) in gestures) {
-        Text("$gesture · $result", style = TypeScale.caption, color = Duet.colors.textMuted)
+        Text(stringResource(R.string.pcscreen_gesture_result, stringResource(gesture), stringResource(result)), style = TypeScale.caption, color = Duet.colors.textMuted)
     }
 }
 
@@ -254,7 +258,7 @@ private fun DrawerRow(icon: ImageVector, title: String, value: String?, enabled:
         Modifier.fillMaxWidth().heightIn(min = Size.touch).clip(Shapes.small).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = Space.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DuetIcon(icon, tint = if (danger || !enabled) ink else colors.textMuted, size = Size.iconSmall)
+        DuetIcon(icon, null, tint = if (danger || !enabled) ink else colors.textMuted, size = Size.iconSmall)
         Spacer(Modifier.width(Space.m))
         if (stacked) {
             Column(Modifier.weight(1f).padding(vertical = Space.xs)) {
@@ -282,10 +286,15 @@ private fun MonitorRow(monitor: PcMonitor, current: Boolean, enabled: Boolean, o
     ) {
         Column(Modifier.weight(1f)) {
             Text(monitor.name, style = TypeScale.body, color = if (enabled) colors.text else colors.textFaint)
-            Text(pcMonitorResolution(monitor) + if (pcMonitorPortrait(monitor)) " · Portrait" else "", style = TypeScale.caption, color = colors.textMuted)
+            Text(pcMonitorDetail(monitor), style = TypeScale.caption, color = colors.textMuted)
         }
-        if (current) DuetIcon(DuetIcons.check, tint = colors.text, size = Size.iconSmall)
+        if (current) DuetIcon(DuetIcons.check, null, tint = colors.text, size = Size.iconSmall)
     }
+}
+
+@Composable
+private fun pcMonitorDetail(monitor: PcMonitor) = pcMonitorResolution(monitor).let { size ->
+    if (pcMonitorPortrait(monitor)) stringResource(R.string.pcscreen_monitor_portrait, size) else size
 }
 
 @Composable
@@ -297,10 +306,10 @@ private fun DisplayRow(monitor: PcMonitor, shown: Boolean, canHide: Boolean, ena
                 .padding(horizontal = Space.s, vertical = Space.xs),
         ) {
             Text(monitor.name, style = TypeScale.body, color = if (enabled && shown) colors.text else colors.textFaint)
-            Text(pcMonitorResolution(monitor) + if (pcMonitorPortrait(monitor)) " · Portrait" else "", style = TypeScale.caption, color = colors.textMuted)
+            Text(pcMonitorDetail(monitor), style = TypeScale.caption, color = colors.textMuted)
         }
         IconAction(
-            if (shown) DuetIcons.eye else DuetIcons.eyeOff, (if (shown) "Hide " else "Show ") + monitor.name,
+            if (shown) DuetIcons.eye else DuetIcons.eyeOff, stringResource(if (shown) R.string.pcscreen_hide_display else R.string.pcscreen_show_display, monitor.name),
             enabled = enabled && (!shown || canHide), tint = colors.textMuted,
         ) { onShow(!shown) }
     }
@@ -330,11 +339,11 @@ private fun Segments(options: List<Pair<ImageVector?, String>>, selected: Int, e
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (iconsOnly && icon != null) {
-                    DuetIcon(icon, tint = ink, size = Size.iconSmall)
+                    DuetIcon(icon, null, tint = ink, size = Size.iconSmall)
                     return@Row
                 }
                 icon?.takeIf { LocalDensity.current.fontScale <= 1.3f }?.let {
-                    DuetIcon(it, tint = ink, size = 16.dp)
+                    DuetIcon(it, null, tint = ink, size = 16.dp)
                     Spacer(Modifier.width(Space.xs))
                 }
                 Text(label, style = TypeScale.label, color = if (enabled) ink else colors.textFaint, maxLines = 1)
@@ -357,6 +366,7 @@ internal fun PcDrawerHandle(visible: Boolean, activity: Int, modifier: Modifier 
     val alpha by animateFloatAsState(if (dimmed) 0.35f else 1f, motion(Motion.slow), label = "handle")
     val colors = Duet.colors
     val view = LocalView.current
+    val openMenuLabel = stringResource(R.string.pcscreen_open_menu)
     DisposableEffect(view) { onDispose { ViewCompat.setSystemGestureExclusionRects(view, emptyList()) } }
     if (!visible) {
         LaunchedEffect(Unit) { ViewCompat.setSystemGestureExclusionRects(view, emptyList()) }
@@ -383,7 +393,7 @@ internal fun PcDrawerHandle(visible: Boolean, activity: Int, modifier: Modifier 
                     }
                 }
                 .graphicsLayer { this.alpha = alpha }
-                .semantics { contentDescription = "Open session menu" },
+                .semantics { contentDescription = openMenuLabel },
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
@@ -393,7 +403,7 @@ internal fun PcDrawerHandle(visible: Boolean, activity: Int, modifier: Modifier 
                     .background(colors.surfaceOverlay.copy(alpha = 0.78f), shape)
                     .border(1.dp, colors.outlineStrong, shape),
                 contentAlignment = Alignment.Center,
-            ) { Chevron(-90f, Modifier.padding(start = Space.xs), size = 18.dp) }
+            ) { Chevron(forwardChevronDegrees(), Modifier.padding(start = Space.xs), size = 18.dp) }
         }
     }
 }

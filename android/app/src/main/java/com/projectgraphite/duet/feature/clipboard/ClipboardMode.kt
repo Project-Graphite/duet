@@ -1,20 +1,21 @@
 package com.projectgraphite.duet.feature.clipboard
 
+import androidx.annotation.StringRes
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 const val CLIPBOARD_MODE = "clipboard.mode"
-const val MANUAL_CLIPBOARD_NOTE = "Phone to PC is manual while Safe for banking apps is on: select text and choose Copy to PC, or use Send clipboard."
 
 fun Map<String, JsonPrimitive>.phoneToPcIsManual() = this[BANKING_SAFE]?.booleanOrNull == true && this[CLIPBOARD_MODE]?.let(ClipboardMode::of)?.toPc == true
 
-enum class ClipboardMode(val value: String, val label: String) {
-    Off("off", "Off"),
-    PcToPhone("pcToPhone", "PC to phone"),
-    PhoneToPc("phoneToPc", "Phone to PC"),
-    Both("both", "Both ways");
+enum class ClipboardMode(val value: String, @StringRes val label: Int) {
+    Off("off", R.string.clipboard_mode_off),
+    PcToPhone("pcToPhone", R.string.clipboard_mode_pc_to_phone),
+    PhoneToPc("phoneToPc", R.string.clipboard_mode_phone_to_pc),
+    Both("both", R.string.clipboard_mode_both);
 
     val toPhone: Boolean get() = this == PcToPhone || this == Both
     val toPc: Boolean get() = this == PhoneToPc || this == Both

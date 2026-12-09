@@ -25,10 +25,6 @@ namespace Duet
             Margin = new Thickness(0);
             Padding = new Thickness(20, 16, 20, 20);
             AllowDrop = true;
-            IsVisibleChanged += (s, e) =>
-            {
-                if ((bool)e.NewValue) Design.Enter(this);
-            };
             ClipToBounds = true;
             badge.Style = (Style)Design.Shared["Pill"];
             emptyNote.Style = (Style)Design.Shared["Muted"];
@@ -75,7 +71,7 @@ namespace Duet
             emptyNote.Visibility = collapsed && !arranging ? Visibility.Visible : Visibility.Collapsed;
             header.Margin = new Thickness(0, 0, 0, collapsed ? 0 : 12);
             skeleton.Visibility = loading && !collapsed ? Visibility.Visible : Visibility.Collapsed;
-            body.Visibility = loading || collapsed ? Visibility.Collapsed : Visibility.Visible;
+            Design.Reveal(body, !(loading || collapsed));
         }
 
         public void Badge(string text, string tone)

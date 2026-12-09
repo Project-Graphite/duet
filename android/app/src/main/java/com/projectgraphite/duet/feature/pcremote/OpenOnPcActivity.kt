@@ -1,6 +1,8 @@
 package com.projectgraphite.duet.feature.pcremote
 
 import android.net.Uri
+import com.projectgraphite.duet.R
+import androidx.compose.ui.res.stringResource
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -52,12 +54,12 @@ class OpenOnPcActivity : ComponentActivity() {
                 Dialog(onDismissRequest = ::finish) {
                     Surface(color = Duet.colors.surface, shape = Shapes.large) {
                         Column(Modifier.verticalScroll(rememberScrollState()).padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                            Text("Open on ${request.pcName}?", style = TypeScale.headline, modifier = Modifier.semantics { heading() })
+                            Text(stringResource(R.string.pcremote_open_on_pc, request.pcName), style = TypeScale.headline, modifier = Modifier.semantics { heading() })
                             Text(Uri.parse(request.url).host ?: request.url, style = TypeScale.bodyStrong)
                             Text(request.url, style = TypeScale.caption, color = Duet.colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Row(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                                DuetButton("Cancel", ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = ::finish)
-                                DuetButton("Open", ButtonStyle.Primary, true, Modifier.weight(1f)) {
+                                DuetButton(stringResource(R.string.pcremote_cancel), ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = ::finish)
+                                DuetButton(stringResource(R.string.pcremote_open), ButtonStyle.Primary, true, Modifier.weight(1f)) {
                                     remote.openOnPc(request.url)
                                     finish()
                                 }

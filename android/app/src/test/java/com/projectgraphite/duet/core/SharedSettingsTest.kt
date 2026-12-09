@@ -95,7 +95,7 @@ class SharedSettingsTest {
 
     @Test
     fun thePhoneAloneCanChangeBankingSafeAndReportsItToThePc() {
-        settings.declare(listOf(bankingSafeSetting))
+        settings.declare(listOf(bankingSafeSetting("Safe for banking apps")))
         assertTrue(settings.isOn(BANKING_SAFE))
         receive("""{"t":"setSetting","id":"phone.bankingSafe","value":false}""")
         receive("""{"t":"settings","values":{"phone.bankingSafe":false}}""")

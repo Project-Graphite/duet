@@ -1,6 +1,8 @@
 package com.projectgraphite.duet.feature.pcremote
 
 import com.projectgraphite.duet.core.pcAppAtLeast
+import com.projectgraphite.duet.core.UiText
+import com.projectgraphite.duet.R
 import kotlinx.serialization.Serializable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -43,12 +45,12 @@ class PendingLinks {
     fun clear(): Boolean = pending.isNotEmpty().also { pending.clear() }
 }
 
-fun OpenUrlResult.message(pcName: String): String = when {
-    ok -> "Opened on $pcName"
-    error == "locked" -> "Your PC is locked."
-    error == "busy" -> "Try again in a moment."
-    error == "failed" -> "Your PC could not open the link."
-    else -> "That link cannot be opened."
+fun OpenUrlResult.message(pcName: String): UiText = when {
+    ok -> UiText(R.string.pcremote_opened_on, listOf(pcName))
+    error == "locked" -> UiText(R.string.pcremote_locked)
+    error == "busy" -> UiText(R.string.pcremote_busy)
+    error == "failed" -> UiText(R.string.pcremote_failed)
+    else -> UiText(R.string.pcremote_invalid)
 }
 
 fun pcUnderstandsRemote(pcApp: String?) = pcAppAtLeast(pcApp, 2, 7)

@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import com.projectgraphite.duet.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -105,7 +106,7 @@ internal class PcScreenSurface(
 
     init {
         isFocusableInTouchMode = true
-        contentDescription = "Remote desktop"
+        contentDescription = context.getString(R.string.pcscreen_remote_desktop)
         setBackgroundColor(Color.BLACK)
         video.pivotX = 0f
         video.pivotY = 0f

@@ -53,7 +53,7 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var newest = 0L
 
-    override val module = Module("photos", "Photos")
+    override val module = Module("photos", context.getString(R.string.photos_title))
     override val messageTypes = setOf("photos", "photoDelete")
     override val connectionTypes = setOf("mediaGet")
 
@@ -111,20 +111,22 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = combine(host.status, access, asked) { link, state, wanted ->
         FeatureHome(
             card = FeatureCard(
-                "Photos",
-                when {
-                    !state.allowed -> "Needs access"
-                    state.partial -> "Selected photos and videos only"
-                    link.state != LinkState.Connected -> "Not connected"
-                    else -> "Shared with your PC"
-                },
+                context.getString(R.string.photos_title),
+                context.getString(
+                    when {
+                        !state.allowed -> R.string.photos_needs_access
+                        state.partial -> R.string.photos_partial
+                        link.state != LinkState.Connected -> R.string.photos_not_connected
+                        else -> R.string.photos_shared
+                    },
+                ),
                 if (state.allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
-                detail = "Your PC shows recent photos, videos and screenshots and can save or delete them. They stay on this phone until your PC asks for one.",
+                detail = context.getString(R.string.photos_detail),
             ),
             needs = listOf(
                 Need(
-                    "Photos",
-                    "Lets your PC show this phone's recent photos, videos and screenshots.",
+                    context.getString(R.string.photos_title),
+                    context.getString(R.string.photos_need_why),
                     PERMISSIONS,
                     onFirstUse = true,
                     wanted = wanted && !state.allowed,
@@ -217,8 +219,8 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
             id.toInt(),
             NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Photos))
                 .setSmallIcon(R.drawable.ic_stat_duet)
-                .setContentTitle(if (target.video) "Your PC wants to delete a video" else "Your PC wants to delete a photo")
-                .setContentText("Tap to review it.")
+                .setContentTitle(context.getString(if (target.video) R.string.photos_delete_video else R.string.photos_delete_photo))
+                .setContentText(context.getString(R.string.photos_delete_text))
                 .setContentIntent(MediaStore.createDeleteRequest(resolver, listOf(target.uri)))
                 .setAutoCancel(true)
                 .build(),

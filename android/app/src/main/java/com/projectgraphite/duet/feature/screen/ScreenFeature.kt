@@ -8,6 +8,7 @@ import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.Waiting
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -78,12 +79,12 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     override val streamTypes = setOf("screen")
     override val messageTypes = setOf("screenState", "wirelessDebugging")
     override val actions = setOf(STOP_SCREEN, START_SCREEN)
-    override val module = Module("screen", "Phone screen")
-    override val quickActions = listOf(QuickAction("screen", "Show phone screen", STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
-    override val shortcuts = listOf(Shortcut("screen", "Show phone screen", START_SCREEN))
+    override val module = Module("screen", context.getString(R.string.screen_title))
+    override val quickActions = listOf(QuickAction("screen", context.getString(R.string.screen_show), STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
+    override val shortcuts = listOf(Shortcut("screen", context.getString(R.string.screen_show), START_SCREEN))
 
     override val ongoing: Flow<Ongoing?> = state.map {
-        if (it.state == "on") Ongoing({ pcName -> if (it.via == SCREEN_METHOD_SCRCPY) "Showing phone screen on $pcName with scrcpy" else "Showing phone screen on $pcName" }, "Stop phone screen", STOP_SCREEN) else null
+        if (it.state == "on") Ongoing({ pcName -> context.getString(if (it.via == SCREEN_METHOD_SCRCPY) R.string.screen_ongoing_scrcpy else R.string.screen_ongoing, pcName) }, context.getString(R.string.screen_stop), STOP_SCREEN) else null
     }
 
     override fun start(scope: CoroutineScope) {
@@ -110,10 +111,10 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                !connected -> link.label
-                screen == "on" -> if (state.value.via == SCREEN_METHOD_SCRCPY) "Showing with scrcpy" else "On"
-                screen == "connecting" -> "Starting…"
-                else -> "Ready"
+                !connected -> link.label.resolve(context)
+                screen == "on" -> context.getString(if (state.value.via == SCREEN_METHOD_SCRCPY) R.string.screen_showing_scrcpy else R.string.screen_on)
+                screen == "connecting" -> context.getString(R.string.screen_starting)
+                else -> context.getString(R.string.screen_ready)
             }
         }
         tile.updateTile()
@@ -195,8 +196,8 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
             NETWORK_ALLOW_ID,
             NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
                 .setSmallIcon(R.drawable.ic_stat_duet)
-                .setContentTitle("Allow wireless debugging on this Wi-Fi")
-                .setContentText("Turn on Wireless debugging in Developer options once to allow this network")
+                .setContentTitle(context.getString(R.string.screen_allow_title))
+                .setContentText(context.getString(R.string.screen_allow_text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
                 .setContentIntent(DuetNotifications.openPage(context, "feature:screen"))
@@ -213,8 +214,11 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     }
 
     override val settings = listOf(
-        pick(SCREEN_METHOD, "Show screen with", choice(SCREEN_METHOD_DUET, "Duet"), choice(SCREEN_METHOD_DUET, "Duet"), choice(SCREEN_METHOD_SCRCPY, "scrcpy (Wi-Fi)")),
-    ) + screenQualitySettings("screen")
+        pick(
+            SCREEN_METHOD, context.getString(R.string.screen_method), choice(SCREEN_METHOD_DUET, context.getString(R.string.screen_method_duet)),
+            choice(SCREEN_METHOD_DUET, context.getString(R.string.screen_method_duet)), choice(SCREEN_METHOD_SCRCPY, context.getString(R.string.screen_method_scrcpy)),
+        ),
+    ) + screenQualitySettings(context, "screen")
 
     private data class ScreenInputs(val screen: ScreenState, val link: LinkStatus, val route: RouteKind?, val asked: Boolean)
 
@@ -234,39 +238,41 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         FeatureHome(
             card = when {
                 screen.state == "on" -> FeatureCard(
-                    "Phone screen",
-                    if (screen.via == SCREEN_METHOD_SCRCPY) "Showing with scrcpy" else if (asked && !controlling) "On · control off" else "On",
+                    context.getString(R.string.screen_title),
+                    context.getString(if (screen.via == SCREEN_METHOD_SCRCPY) R.string.screen_showing_scrcpy else if (asked && !controlling) R.string.screen_on_control_off else R.string.screen_on),
                     Tone.Live,
-                    listOf(HomeAction("Stop phone screen", done = "Stopped") { request(false) }),
+                    listOf(HomeAction(context.getString(R.string.screen_stop), done = context.getString(R.string.screen_stopped)) { request(false) }),
                     if (screen.via == SCREEN_METHOD_SCRCPY) null else unavailable?.takeIf { asked },
                 )
-                screen.state == "connecting" -> FeatureCard("Phone screen", "Starting…", Tone.Waiting, listOf(HomeAction("Cancel") { request(false) }))
+                screen.state == "connecting" -> FeatureCard(context.getString(R.string.screen_title), context.getString(R.string.screen_starting), Tone.Waiting, listOf(HomeAction(context.getString(R.string.screen_cancel)) { request(false) }))
                 else -> FeatureCard(
-                    "Phone screen",
-                    when {
-                        screen.error != null -> "Didn't start"
-                        link.state != LinkState.Connected -> "Not connected"
-                        route == RouteKind.Bluetooth -> "Needs Wi-Fi"
-                        else -> "Ready"
-                    },
+                    context.getString(R.string.screen_title),
+                    context.getString(
+                        when {
+                            screen.error != null -> R.string.screen_didnt_start
+                            link.state != LinkState.Connected -> R.string.screen_not_connected
+                            route == RouteKind.Bluetooth -> R.string.screen_needs_wifi
+                            else -> R.string.screen_ready
+                        },
+                    ),
                     if (screen.error != null) Tone.Trouble else Tone.Calm,
-                    listOf(HomeAction("Show phone screen", link.unavailable ?: if (route == RouteKind.Bluetooth) "Needs Wi-Fi" else null, "Starting…") { request(true) }),
+                    listOf(HomeAction(context.getString(R.string.screen_show), link.unavailable?.resolve(context) ?: if (route == RouteKind.Bluetooth) context.getString(R.string.screen_needs_wifi) else null, context.getString(R.string.screen_starting)) { request(true) }),
                     when (screen.error) {
                         null -> if (usingScrcpy) null else unavailable?.takeIf { link.state == LinkState.Connected && route != RouteKind.Bluetooth }
-                        "needs-wifi" -> "Needs Wi-Fi on both devices."
-                        "needs-extras" -> "Set up Hands-free extras on your PC first."
-                        "network-not-allowed" -> "Turn on Wireless debugging in Developer options once to allow this Wi-Fi network."
-                        "not-authorised" -> "Connect the USB cable once to allow this PC."
-                        "declined" -> "Not confirmed on the phone."
-                        "timeout" -> "Nobody confirmed in time."
-                        else -> "Something failed. Try again."
+                        "needs-wifi" -> context.getString(R.string.screen_error_needs_wifi)
+                        "needs-extras" -> context.getString(R.string.screen_error_needs_extras)
+                        "network-not-allowed" -> context.getString(R.string.screen_error_network_not_allowed)
+                        "not-authorised" -> context.getString(R.string.screen_error_not_authorised)
+                        "declined" -> context.getString(R.string.screen_error_declined)
+                        "timeout" -> context.getString(R.string.screen_error_timeout)
+                        else -> context.getString(R.string.screen_error_failed)
                     },
                 )
             },
             waiting = if (networkAllow) {
                 Waiting(
-                    "Allow wireless debugging on this Wi-Fi network once",
-                    HomeAction("Developer options") {
+                    context.getString(R.string.screen_allow_network_once),
+                    HomeAction(context.getString(R.string.screen_developer_options)) {
                         needsNetworkAllow.value = false
                         notifications.cancel(NETWORK_ALLOW_ID)
                         scope?.let { wireless.approveNetwork(it) }
@@ -278,7 +284,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
             } else null,
             quick = listOf(
                 Quick(
-                    "Show phone screen", DuetIcons.screen,
+                    context.getString(R.string.screen_show), DuetIcons.screen,
                     when (screen.state) {
                         "on" -> QuickState.On
                         "connecting" -> QuickState.Busy
@@ -286,8 +292,8 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                     },
                     when {
                         screen.state == "on" -> null
-                        route == RouteKind.Bluetooth -> "Needs Wi-Fi"
-                        else -> link.unavailable
+                        route == RouteKind.Bluetooth -> context.getString(R.string.screen_needs_wifi)
+                        else -> link.unavailable?.resolve(context)
                     },
                 ) { request(screen.state != "on" && screen.state != "connecting") },
             ),
@@ -310,7 +316,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                 launch {
                     val granted = withTimeoutOrNull(START_TIMEOUT_MILLIS) {
                         host.disclosure.await(stream)
-                        host.capture.acquire(this@ScreenFeature, "Your PC wants to show your screen", stream::pending) { session.lost("Android stopped the screen capture") } != null
+                        host.capture.acquire(this@ScreenFeature, context.getString(R.string.screen_capture_request), stream::pending) { session.lost("Android stopped the screen capture") } != null
                     }
                     when (granted) {
                         null -> stream.reject("timeout")
@@ -343,8 +349,17 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
     }
 }
 
-internal fun screenQualitySettings(prefix: String) = listOf(
-    pick("$prefix.fps", "Smoothness", choice("auto", "Auto"), choice("auto", "Auto"), choice(30, "30"), choice(60, "60"), choice(90, "90"), choice(120, "120")),
-    pick("$prefix.size", "Sharpness", choice(1920, "1920"), choice(1280, "1280"), choice(1920, "1920"), choice(2560, "2560"), choice("native", "Native")),
-    pick("$prefix.quality", "Quality", choice("balanced", "Balanced"), choice("saver", "Saver"), choice("balanced", "Balanced"), choice("high", "High")),
+internal fun screenQualitySettings(context: Context, prefix: String) = listOf(
+    pick(
+        "$prefix.fps", context.getString(R.string.screen_smoothness), choice("auto", context.getString(R.string.screen_auto)),
+        choice("auto", context.getString(R.string.screen_auto)), choice(30, "30"), choice(60, "60"), choice(90, "90"), choice(120, "120"),
+    ),
+    pick(
+        "$prefix.size", context.getString(R.string.screen_sharpness), choice(1920, "1920"),
+        choice(1280, "1280"), choice(1920, "1920"), choice(2560, "2560"), choice("native", context.getString(R.string.screen_native)),
+    ),
+    pick(
+        "$prefix.quality", context.getString(R.string.screen_quality), choice("balanced", context.getString(R.string.screen_quality_balanced)),
+        choice("saver", context.getString(R.string.screen_quality_saver)), choice("balanced", context.getString(R.string.screen_quality_balanced)), choice("high", context.getString(R.string.screen_quality_high)),
+    ),
 )

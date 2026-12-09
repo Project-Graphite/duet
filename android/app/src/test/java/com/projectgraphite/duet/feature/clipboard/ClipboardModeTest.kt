@@ -15,7 +15,7 @@ import org.junit.Test
 
 class ClipboardModeTest {
     private fun settings(stored: Map<String, String>) = SharedSettings({ stored[it] }, { _, _ -> }, { true }).apply {
-        val choices = ClipboardMode.entries.map { choice(it.value, it.label) }
+        val choices = ClipboardMode.entries.map { choice(it.value, it.name) }
         declare(listOf(pick("clipboard.mode", "Clipboard sync", choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing("clipboard.sync", ClipboardMode::fromSync)))
     }
 

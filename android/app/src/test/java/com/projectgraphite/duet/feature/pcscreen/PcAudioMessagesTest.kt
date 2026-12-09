@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
@@ -85,7 +87,7 @@ class PcAudioMessagesTest {
 
     @Test
     fun busyReasonUsesTheEchoMessage() {
-        assertEquals("Not while the phone's sound plays on the PC", PC_AUDIO_ECHO_NOTE)
+        assertEquals(UiText(R.string.pcscreen_audio_echo), PC_AUDIO_ECHO_NOTE)
         assertEquals(PC_AUDIO_ECHO_NOTE, pcAudioReason("busy"))
     }
 }

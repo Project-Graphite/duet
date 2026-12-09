@@ -1,7 +1,6 @@
 package com.projectgraphite.duet.feature.updates
 
 import com.projectgraphite.duet.core.RouteKind
-import com.projectgraphite.duet.core.NEEDS_LOCAL
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -22,7 +21,6 @@ import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
-import com.projectgraphite.duet.core.LinkService
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.ui.ABOUT
@@ -77,10 +75,10 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     override fun connected(route: RouteKind) {
-        if (route == RouteKind.Away) stalled(NEEDS_LOCAL)
+        if (route == RouteKind.Away) stalled(context.getString(R.string.needs_local))
     }
 
-    override fun disconnected() = stalled(LinkService.NOT_CONNECTED)
+    override fun disconnected() = stalled(context.getString(R.string.not_connected_to_pc))
 
     override fun receive(type: String, body: JsonObject) {
         if (host.connectedRoute.value == RouteKind.Away) return
@@ -94,8 +92,8 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
             NOTIFICATION_ID,
             NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Updates))
                 .setSmallIcon(R.drawable.ic_stat_duet)
-                .setContentTitle("Update to ${next.version}")
-                .setContentText("Your PC has a new Duet.")
+                .setContentTitle(context.getString(R.string.updates_update_to, next.version))
+                .setContentText(context.getString(R.string.updates_new_duet))
                 .setContentIntent(DuetNotifications.openPage(context, ABOUT))
                 .setAutoCancel(true)
                 .build(),
@@ -123,21 +121,21 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     }
 
     fun update() {
-        if (host.connectedRoute.value == RouteKind.Away) return host.feedback(NEEDS_LOCAL)
+        if (host.connectedRoute.value == RouteKind.Away) return host.feedback(context.getString(R.string.needs_local))
         val next = offered ?: return
         val linkScope = scope ?: return
         waiting?.cancel()
         confirmation = null
         _state.value = UpdateState(next.version, next.notes, UpdatePhase.Downloading, size = next.size)
-        if (!host.post(AppUpdateFetch(next.version))) return fail(LinkService.NOT_CONNECTED)
+        if (!host.post(AppUpdateFetch(next.version))) return fail(context.getString(R.string.not_connected_to_pc))
         waiting = linkScope.launch {
             delay(ANSWER_MILLIS)
-            stalled("No answer from your PC.")
+            stalled(context.getString(R.string.updates_no_answer))
         }
     }
 
     fun confirm() {
-        if (host.connectedRoute.value == RouteKind.Away) return host.feedback(NEEDS_LOCAL)
+        if (host.connectedRoute.value == RouteKind.Away) return host.feedback(context.getString(R.string.needs_local))
         confirmation?.let(context::startActivity)
     }
 
@@ -162,9 +160,9 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
                     if (percent != _state.value?.percent) _state.update { it?.copy(percent = percent, received = received) }
                 }
             }
-            if (matches) null else "The file didn't match. Nothing was installed."
+            if (matches) null else context.getString(R.string.updates_mismatch)
         } catch (failed: IOException) {
-            "The download stopped."
+            context.getString(R.string.updates_download_stopped)
         } finally {
             receiving.set(false)
         }
@@ -208,7 +206,7 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
             }
         } catch (failed: IOException) {
             prefs.edit { remove(INSTALLING) }
-            fail("Android couldn't take the file.")
+            fail(context.getString(R.string.updates_android_refused_file))
         } finally {
             file.delete()
         }
@@ -221,13 +219,13 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
     private fun fail(reason: String) = _state.update { it?.copy(phase = UpdatePhase.Failed, percent = 0, reason = reason, confirm = false) }
 
     private fun installFailure(status: Int) = when (status) {
-        PackageInstaller.STATUS_FAILURE_ABORTED -> "Cancelled."
-        PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked it."
-        PackageInstaller.STATUS_FAILURE_CONFLICT -> "It doesn't match the installed Duet."
-        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "It isn't for this phone."
-        PackageInstaller.STATUS_FAILURE_INVALID -> "The file is damaged."
-        PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough space."
-        else -> "Android refused it."
+        PackageInstaller.STATUS_FAILURE_ABORTED -> context.getString(R.string.updates_failure_cancelled)
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> context.getString(R.string.updates_failure_blocked)
+        PackageInstaller.STATUS_FAILURE_CONFLICT -> context.getString(R.string.updates_failure_conflict)
+        PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> context.getString(R.string.updates_failure_incompatible)
+        PackageInstaller.STATUS_FAILURE_INVALID -> context.getString(R.string.updates_failure_invalid)
+        PackageInstaller.STATUS_FAILURE_STORAGE -> context.getString(R.string.updates_failure_storage)
+        else -> context.getString(R.string.updates_failure_refused)
     }
 
     private companion object {

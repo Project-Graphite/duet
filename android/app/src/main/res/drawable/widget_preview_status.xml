@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="250dp"
+    android:height="110dp"
+    android:viewportWidth="250"
+    android:viewportHeight="110">
+    <path android:fillColor="#FF131316" android:pathData="M24,0 H226 A24,24 0 0 1 250,24 V86 A24,24 0 0 1 226,110 H24 A24,24 0 0 1 0,86 V24 A24,24 0 0 1 24,0 Z" />
+    <group android:translateX="24.0" android:translateY="20.0" android:scaleX="1.0" android:scaleY="1.0">
+        <path android:pathData="M15.438,12 L12,17.954 L5.125,17.954 L1.688,12 L5.125,6.046 L12,6.046 Z M22.313,12 L18.875,17.954 L12,17.954 L8.563,12 L12,6.046 L18.875,6.046 Z" android:strokeWidth="1.75" android:strokeColor="#FFE8E8EA" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <path android:fillColor="#FFE8E8EA" android:fillAlpha="0.9" android:pathData="M67.5,20 H146.5 A5.5,5.5 0 0 1 152,25.5 V25.5 A5.5,5.5 0 0 1 146.5,31 H67.5 A5.5,5.5 0 0 1 62,25.5 V25.5 A5.5,5.5 0 0 1 67.5,20 Z" />
+    <path android:fillColor="#FF46B97A" android:pathData="M62,42 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z" />
+    <path android:fillColor="#FF8B8B95" android:fillAlpha="0.55" android:pathData="M82,38 H144 A4,4 0 0 1 148,42 V42 A4,4 0 0 1 144,46 H82 A4,4 0 0 1 78,42 V42 A4,4 0 0 1 82,38 Z" />
+    <group android:translateX="204.0" android:translateY="22.0" android:scaleX="0.8333333333333334" android:scaleY="0.8333333333333334">
+        <path android:pathData="M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 19.5h.01" android:strokeWidth="1.75" android:strokeColor="#FF8B8B95" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <path android:fillColor="#FF18181C" android:pathData="M34,68 H216 A14,14 0 0 1 230,82 V82 A14,14 0 0 1 216,96 H34 A14,14 0 0 1 20,82 V82 A14,14 0 0 1 34,68 Z" />
+    <path android:fillColor="#FFE8E8EA" android:fillAlpha="0.8" android:pathData="M99,78 H151 A4,4 0 0 1 155,82 V82 A4,4 0 0 1 151,86 H99 A4,4 0 0 1 95,82 V82 A4,4 0 0 1 99,78 Z" />
+</vector>

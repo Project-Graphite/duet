@@ -16,6 +16,8 @@ namespace Duet
         public int AudioDelayMs;
         public bool TurnScreenOff;
         public bool AudioOnly;
+        public string RecordPath;
+        public Action<string> RecordingFinished;
     }
 
     sealed class ScrcpyProcess
@@ -68,6 +70,7 @@ namespace Duet
 
         readonly Action<Action> onUi;
         Process engine;
+        bool recording;
 
         public ScrcpyProcess(Action<Action> onUi)
         {
@@ -79,14 +82,16 @@ namespace Duet
 
         public Task Stopped { get; private set; } = Task.FromResult(true);
 
-        public void Launch(string serial, Settings settings, string phoneName, Action<bool, string> exited) =>
+        public void Launch(string serial, Settings settings, string phoneName, Action<bool, string> exited, string recordPath = null, Action<string> recordingFinished = null) =>
             Launch(serial, new ScrcpyOptions
             {
                 VideoBitrate = settings.VideoBitrateMbps + "M",
                 MaxFps = settings.FrameRateLimit,
                 MaxSize = settings.MaxSize,
                 AudioDelayMs = settings.AudioDelayMs,
-                TurnScreenOff = settings.TurnScreenOff
+                TurnScreenOff = settings.TurnScreenOff,
+                RecordPath = recordPath,
+                RecordingFinished = recordingFinished
             }, phoneName, exited);
 
         public void Launch(string serial, ScrcpyOptions options, string phoneName, Action<bool, string> exited)
@@ -115,12 +120,14 @@ namespace Duet
                 {
                     var exitCode = process.ExitCode;
                     process.Dispose();
+                    if (options.RecordPath != null) options.RecordingFinished?.Invoke(options.RecordPath);
                     if (engine != process) return;
                     engine = null;
                     exited(exitCode != 0, lastError.Length > 0 ? lastError : "scrcpy exited with code " + exitCode + ".");
                 });
             };
             process.Start();
+            recording = options.RecordPath != null;
             if (!AssignProcessToJobObject(Job, process.Handle)) Log.Write("scrcpy could not be tied to Duet's lifetime: " + Log.Describe(new Win32Exception()));
             Stopped = done.Task;
             process.BeginOutputReadLine();
@@ -136,6 +143,7 @@ namespace Duet
                 + " --audio-codec=raw --audio-buffer=" + options.AudioDelayMs + " --audio-output-buffer=20"
                 + " --screen-off-timeout=86400"
                 + (options.TurnScreenOff ? " --turn-screen-off" : "")
+                + (options.RecordPath != null ? " --record=\"" + Regex.Replace(options.RecordPath, @"(\\+)$", "$1$1") + "\"" : "")
                 + " --window-title=\"" + Regex.Replace(phoneName.Replace("\"", "'"), @"(\\+)$", "$1$1") + "\"";
 
         public void Kill()
@@ -145,7 +153,23 @@ namespace Duet
             if (process == null) return;
             try
             {
-                process.Kill();
+                if (!recording) process.Kill();
+                else
+                {
+                    process.Refresh();
+                    process.CloseMainWindow();
+                    Task.Delay(5000).ContinueWith(waited =>
+                    {
+                        try
+                        {
+                            process.Kill();
+                        }
+                        catch (Exception error) when (error is InvalidOperationException || error is Win32Exception)
+                        {
+                            Log.Write("scrcpy had already finished the recording: " + Log.Describe(error));
+                        }
+                    });
+                }
             }
             catch (Exception error) when (error is InvalidOperationException || error is Win32Exception)
             {

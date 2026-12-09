@@ -84,7 +84,7 @@ namespace Duet.E2E
                 PopupsOn(PopupKind.Calls);
                 count = richToasts.Count;
                 fakeSession.Write(Json.Message("callState", "state", "ringing", "number", "+15550192", "name", "Pop Caller"));
-                await Until("the call pop-up once its switch is on", () => richToasts.Count == count + 1 && richToasts.Last().Kind == PopupKind.Calls, 5);
+                await Until("the call card once its switch is on", () => calls.CardWanted, 5);
                 fakeSession.Write(Json.Message("callState", "state", "idle"));
                 await Until("the call to end again", () => calls.State == "idle", 5);
 

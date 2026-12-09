@@ -1,5 +1,7 @@
 package com.projectgraphite.duet.feature.beacon
 
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.core.protocol.parseMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,11 +37,11 @@ class BeaconViewTest {
 
     @Test
     fun statesReadAsWordsWithATone() {
-        assertEquals("Needs permission", stateWords("needs_permission"))
-        assertEquals("Has a question", stateWords("needs_answer"))
-        assertEquals("Plan to approve", stateWords("needs_plan_approval"))
-        assertEquals("Stalled", stateWords("stalled"))
-        assertEquals("Something new", stateWords("something_new"))
+        assertEquals(UiText(R.string.beacon_ask_permission), stateWords("needs_permission"))
+        assertEquals(UiText(R.string.beacon_ask_question), stateWords("needs_answer"))
+        assertEquals(UiText(R.string.beacon_ask_plan), stateWords("needs_plan_approval"))
+        assertEquals(UiText(R.string.beacon_state_stalled), stateWords("stalled"))
+        assertEquals(UiText(R.string.beacon_verbatim, listOf("Something new")), stateWords("something_new"))
         assertEquals(AgentTone.Attention, stateTone("needs_answer"))
         assertEquals(AgentTone.Attention, stateTone("stalled"))
         assertEquals(AgentTone.Working, stateTone("working"))
@@ -59,18 +61,18 @@ class BeaconViewTest {
 
     @Test
     fun timesAndGistsAreShort() {
-        assertEquals("1.2s", duration(1_234))
-        assertEquals("45s", duration(45_000))
-        assertEquals("3m07s", duration(187_000))
-        assertEquals("2h05m", duration(7_500_000))
-        assertEquals("now", ago(1_000, 30_000))
-        assertEquals("5 min", ago(0, 300_000))
-        assertEquals("2 h", ago(0, 7_200_000))
-        assertEquals("3 d", ago(0, 259_200_000))
+        assertEquals(UiText(R.string.beacon_duration_seconds_tenths, listOf(1.234)), duration(1_234))
+        assertEquals(UiText(R.string.beacon_duration_seconds, listOf(45L)), duration(45_000))
+        assertEquals(UiText(R.string.beacon_duration_minutes, listOf(3L, 7L)), duration(187_000))
+        assertEquals(UiText(R.string.beacon_duration_hours, listOf(2L, 5L)), duration(7_500_000))
+        assertEquals(UiText(R.string.beacon_ago_now), ago(1_000, 30_000))
+        assertEquals(UiText(R.string.beacon_ago_minutes, listOf(5L)), ago(0, 300_000))
+        assertEquals(UiText(R.string.beacon_ago_hours, listOf(2L)), ago(0, 7_200_000))
+        assertEquals(UiText(R.string.beacon_ago_days, listOf(3L)), ago(0, 259_200_000))
         val tool = parse("""{"t":"beacon","available":true,"pending":[{"id":1,"kind":"tool","tool":"Bash","preview":"python -m pytest tests
 second line"}]}""").pending.single()
-        assertEquals("Bash: python -m pytest tests", gist(tool))
-        assertEquals("Needs permission", ask(tool))
+        assertEquals(UiText(R.string.beacon_gist_tool, listOf("Bash", "python -m pytest tests")), gist(tool))
+        assertEquals(UiText(R.string.beacon_ask_permission), ask(tool))
     }
 
     @Test
@@ -83,8 +85,8 @@ second line"}]}""").pending.single()
         assertEquals(1_500L, detail.steps.single().durationMs)
         val refused = parseResult(parseMessage("""{"t":"beaconResult","request":10,"ok":false,"error":"not-running"}""")!!.second)
         assertFalse(refused.ok)
-        assertEquals("Beacon isn't running on your PC.", failure(refused.error))
-        assertEquals("Something odd", failure("Something odd"))
+        assertEquals(UiText(R.string.beacon_failure_not_running), failure(refused.error))
+        assertEquals(UiText(R.string.beacon_verbatim, listOf("Something odd")), failure("Something odd"))
     }
 
     @Test
@@ -113,7 +115,7 @@ second line"}]}""").pending.single()
         assertEquals(listOf("Codex", "Claude Code"), working.map { it.providerName })
         assertFalse(working.first().canPrompt)
         assertTrue(working.last().canPrompt)
-        assertEquals("1 of 3 tasks", working.first().taskProgress)
+        assertEquals(1L to 3L, working.first().taskProgress)
         assertEquals("cursor", groups.getValue(SessionSection.Finished).single().providerName)
         assertEquals(null, groups.getValue(SessionSection.Finished).single().lastEventMs)
         assertEquals(null, view.pending.single().createdMs)

@@ -68,10 +68,10 @@ class CameraFeature(private val host: FeatureHost) : Feature {
 
     override val streamTypes = setOf("camera")
     override val actions = setOf(STOP_CAMERA)
-    override val module = Module("camera", "Camera")
+    override val module = Module("camera", context.getString(R.string.camera_title))
 
     override val ongoing: Flow<Ongoing?> = state.map {
-        if (it == CameraState.Streaming) Ongoing({ pcName -> "Camera on $pcName" }, "Stop camera", STOP_CAMERA) else null
+        if (it == CameraState.Streaming) Ongoing({ pcName -> context.getString(R.string.camera_ongoing, pcName) }, context.getString(R.string.camera_stop), STOP_CAMERA) else null
     }
 
 
@@ -100,11 +100,20 @@ class CameraFeature(private val host: FeatureHost) : Feature {
     }
 
     override val settings = listOf(
-        toggle(ENABLED, "Offer phone as webcam", Owner.Pc, true),
-        pick(FACING, "Which camera", choice("back", "Back"), choice("back", "Back"), choice("front", "Front")),
-        pick("camera.orientation", "Orientation", choice("auto", "Auto"), choice("auto", "Auto"), choice("landscape", "Landscape"), choice("portrait", "Portrait")),
-        pick("camera.quality", "Quality", choice("balanced", "Balanced"), choice("saver", "Saver"), choice("balanced", "Balanced"), choice("high", "High")),
-        pick("camera.fps", "Frame rate", choice(30, "30"), choice(30, "30"), choice(60, "60")),
+        toggle(ENABLED, context.getString(R.string.camera_offer), Owner.Pc, true),
+        pick(
+            FACING, context.getString(R.string.camera_which), choice("back", context.getString(R.string.camera_back)),
+            choice("back", context.getString(R.string.camera_back)), choice("front", context.getString(R.string.camera_front)),
+        ),
+        pick(
+            "camera.orientation", context.getString(R.string.camera_orientation), choice("auto", context.getString(R.string.camera_orientation_auto)),
+            choice("auto", context.getString(R.string.camera_orientation_auto)), choice("landscape", context.getString(R.string.camera_landscape)), choice("portrait", context.getString(R.string.camera_portrait)),
+        ),
+        pick(
+            "camera.quality", context.getString(R.string.camera_quality), choice("balanced", context.getString(R.string.camera_quality_balanced)),
+            choice("saver", context.getString(R.string.camera_quality_saver)), choice("balanced", context.getString(R.string.camera_quality_balanced)), choice("high", context.getString(R.string.camera_quality_high)),
+        ),
+        pick("camera.fps", context.getString(R.string.camera_fps), choice(30, "30"), choice(30, "30"), choice(60, "60")),
     )
 
     override val home: Flow<FeatureHome> = combine(state, host.status, host.connectedRoute, host.settings.values) { camera, link, route, values ->
@@ -112,20 +121,22 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         val offered = values[ENABLED]?.booleanOrNull != false
         FeatureHome(
             card = when {
-                camera == CameraState.Streaming -> FeatureCard("Camera", if (front) "In use · front camera" else "In use · back camera", Tone.Live, listOf(HomeAction("Stop", done = "Stopped") { endStream() }))
-                camera != CameraState.Idle -> FeatureCard("Camera", "Starting…", Tone.Waiting)
-                !offered -> FeatureCard("Camera", "Off")
+                camera == CameraState.Streaming -> FeatureCard(
+                    context.getString(R.string.camera_title),
+                    context.getString(if (front) R.string.camera_in_use_front else R.string.camera_in_use_back),
+                    Tone.Live,
+                    listOf(HomeAction(context.getString(R.string.camera_stop_short), done = context.getString(R.string.camera_stopped)) { endStream() }),
+                )
+                camera != CameraState.Idle -> FeatureCard(context.getString(R.string.camera_title), context.getString(R.string.camera_starting), Tone.Waiting)
+                !offered -> FeatureCard(context.getString(R.string.camera_title), context.getString(R.string.camera_off))
                 else -> FeatureCard(
-                    "Camera",
-                    when {
-                        link.state != LinkState.Connected -> "Not connected"
-                        else -> "Ready"
-                    },
-                    detail = if (route == RouteKind.Bluetooth) "Needs Wi-Fi to stream." else null,
+                    context.getString(R.string.camera_title),
+                    context.getString(if (link.state != LinkState.Connected) R.string.camera_not_connected else R.string.camera_ready),
+                    detail = if (route == RouteKind.Bluetooth) context.getString(R.string.camera_needs_wifi) else null,
                 )
             },
-            waiting = if (camera == CameraState.Tap) Waiting("Your PC wants to use the camera", HomeAction("Start camera") { context.startActivity(startCamera) }) else null,
-            needs = listOf(Need("Camera", "Lets your PC use this phone as a webcam.", listOf(Manifest.permission.CAMERA), onFirstUse = true, wanted = camera == CameraState.Permission)),
+            waiting = if (camera == CameraState.Tap) Waiting(context.getString(R.string.camera_pc_wants), HomeAction(context.getString(R.string.camera_start)) { context.startActivity(startCamera) }) else null,
+            needs = listOf(Need(context.getString(R.string.camera_title), context.getString(R.string.camera_need_why), listOf(Manifest.permission.CAMERA), onFirstUse = true, wanted = camera == CameraState.Permission)),
         )
     }
     private suspend fun serve(stream: Stream, request: CameraRequest) {
@@ -171,7 +182,7 @@ class CameraFeature(private val host: FeatureHost) : Feature {
         var trampolined = false
         while (true) {
             if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                waitForPerson(stream, CameraState.Permission, "permission", "Allow the camera for your PC", "Tap to open Duet and allow the camera", DuetNotifications.openApp(context))
+                waitForPerson(stream, CameraState.Permission, "permission", context.getString(R.string.camera_allow_title), context.getString(R.string.camera_allow_text), DuetNotifications.openApp(context))
                 continue
             }
             val opening = if (foregroundAllowed()) session.open() else Opening.Refused
@@ -183,7 +194,7 @@ class CameraFeature(private val host: FeatureHost) : Feature {
                 withTimeoutOrNull(TRAMPOLINE_MILLIS) { wake.receive() }
             } else {
                 waitForPerson(
-                    stream, CameraState.Tap, "tap", "Your PC wants to use the camera", "Tap to start the camera",
+                    stream, CameraState.Tap, "tap", context.getString(R.string.camera_pc_wants), context.getString(R.string.camera_tap_text),
                     PendingIntent.getActivity(context, 0, startCamera, PendingIntent.FLAG_IMMUTABLE),
                 )
             }

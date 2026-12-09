@@ -57,6 +57,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -66,6 +68,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.HomeAction
@@ -133,7 +136,7 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     var finishing by rememberSaveable { mutableStateOf(false) }
     var feature by rememberSaveable { mutableStateOf<String?>(null) }
     val paired = pcs.isNotEmpty()
-    val name = pc?.name ?: pcs.singleOrNull()?.name ?: "Your PC"
+    val name = pc?.name ?: pcs.singleOrNull()?.name ?: stringResource(R.string.ui_your_pc_title)
     val running = ongoing.mapNotNull { item -> item.describe(name)?.let { it to item } }
     val quick = remember(homes, needs.missing) {
         homes.flatMap { home ->
@@ -143,13 +146,14 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     }
     val featureWidgets = homes.flatMap(FeatureHome::widgets).associateBy(DashWidget::id)
     val setup = needs.wanted + needs.pending(needs.all).filter { !it.optional && !it.wanted }
-    val titles = mapOf(QUICK to "Quick actions", RUNNING to "Running now", FEATURES_BLOCK to "Features", SETUP to "Finish setting up") + featureWidgets.mapValues { it.value.title }
-    val available = listOf(RUNNING, QUICK) + featureWidgets.keys + listOf(FEATURES_BLOCK, SETUP)
+    val titles = mapOf(QUICK to stringResource(R.string.home_quick_actions), RUNNING to stringResource(R.string.home_running_now), FEATURES_BLOCK to stringResource(R.string.home_features), SETUP to stringResource(R.string.home_finish_setting_up), SHORTCUTS to stringResource(R.string.home_shortcuts)) + featureWidgets.mapValues { it.value.title }
+    val available = listOf(RUNNING, QUICK) + featureWidgets.keys + listOf(SHORTCUTS, FEATURES_BLOCK, SETUP)
     val shown = arranged(available, order, hidden).filter { id ->
         when (id) {
             RUNNING -> running.isNotEmpty()
             SETUP -> setup.isNotEmpty()
             QUICK -> quick.isNotEmpty()
+            SHORTCUTS -> context.canOfferShortcuts()
             FEATURES_BLOCK -> FEATURES.any(link::offers)
             else -> true
         }
@@ -170,8 +174,8 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
                 arrangeRows(arranged(available, order, emptySet()), hidden, titles, layout)
                 return@LazyVerticalGrid
             }
-            captureRequest?.let { request -> wide("capture") { WaitingCard(Waiting(request, HomeAction("Allow") { link.capture.allow() })) } }
-            if (disclosureWaiting > 0) wide("disclosure") { WaitingCard(Waiting("Your PC is asking to share", HomeAction("Read and agree") { open(DISCLOSURE) })) }
+            captureRequest?.let { request -> wide("capture") { WaitingCard(Waiting(request, HomeAction(stringResource(R.string.ui_allow)) { link.capture.allow() })) } }
+            if (disclosureWaiting > 0) wide("disclosure") { WaitingCard(Waiting(stringResource(R.string.home_pc_asking_to_share), HomeAction(stringResource(R.string.home_read_and_agree)) { open(DISCLOSURE) })) }
             homes.mapNotNull(FeatureHome::waiting).forEach { waiting -> wide("waiting:${waiting.title}") { WaitingCard(waiting) } }
             update?.takeUnless { status.away }?.let { state -> wide("update") { UpdateRow(state, card = true) { open(ABOUT) } } }
             if (!paired) {
@@ -199,8 +203,9 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
                         }
                     }
                     RUNNING -> wide(id) { RunningNow(link, running, itemMotion()) }
+                    SHORTCUTS -> wide(id) { ShortcutsCard({ layout.show(SHORTCUTS, false) }, itemMotion()) }
                     SETUP -> wide(id) {
-                        ListRow(DuetIcons.shield, if (setup.size == 1) "1 thing to finish" else "${setup.size} things to finish", setup.joinToString(", ") { it.title }, itemMotion()) { finishing = true }
+                        ListRow(DuetIcons.shield, pluralStringResource(R.plurals.home_things_to_finish, setup.size, setup.size), setup.joinToString(", ") { it.title }, itemMotion()) { finishing = true }
                     }
                     else -> widget?.let { shownWidget -> wide(id) { Box(itemMotion()) { shownWidget.content(open) } } }
                 }
@@ -213,10 +218,10 @@ fun HomeScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
         }
     }
     FEATURES.firstOrNull { it.id == feature }?.let { entry ->
-        Sheet(entry.title, { feature = null }) { FeatureBody(link, homes, needs, entry, plain = true) }
+        Sheet(stringResource(entry.title), { feature = null }) { FeatureBody(link, homes, needs, entry, plain = true) }
     }
     if (finishing && setup.isNotEmpty()) {
-        Sheet("Finish setting up", { finishing = false }) {
+        Sheet(stringResource(R.string.home_finish_setting_up), { finishing = false }) {
             CardRows(setup.map { need -> { NeedRow(need.title, need.why, false, false, needs.label(need)) { needs.answer(need) } } }, plain = true)
             needs.hint(setup)?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, modifier = Modifier.padding(top = Space.s)) }
         }
@@ -237,7 +242,7 @@ private fun LazyGridItemScope.itemMotion(): Modifier = if (Duet.reducedMotion) M
 private fun LazyGridScope.wide(key: String, content: @Composable LazyGridItemScope.() -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }, content = content)
 
 private fun LazyGridScope.arrangeRows(all: List<String>, hidden: Set<String>, titles: Map<String, String>, layout: DashboardLayout) {
-    wide("arrange-title") { Text("Show, hide and order the blocks on your home screen.", style = TypeScale.small, color = Duet.colors.textMuted) }
+    wide("arrange-title") { Text(stringResource(R.string.home_arrange_hint), style = TypeScale.small, color = Duet.colors.textMuted) }
     all.forEachIndexed { index, id ->
         val title = titles[id] ?: return@forEachIndexed
         val shown = id !in hidden
@@ -246,11 +251,11 @@ private fun LazyGridScope.arrangeRows(all: List<String>, hidden: Set<String>, ti
                 Row(Modifier.fillMaxWidth().padding(start = Space.l, end = Space.xs, top = Space.xs, bottom = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(title, style = TypeScale.bodyStrong, color = if (shown) Duet.colors.text else Duet.colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (!shown) Text("Hidden", style = TypeScale.caption, color = Duet.colors.textMuted)
+                        if (!shown) Text(stringResource(R.string.home_hidden), style = TypeScale.caption, color = Duet.colors.textMuted)
                     }
-                    IconAction(DuetIcons.arrowUp, "Move $title up", enabled = index > 0) { layout.reorder(moved(all, id, -1)) }
-                    IconAction(DuetIcons.arrowDown, "Move $title down", enabled = index < all.lastIndex) { layout.reorder(moved(all, id, 1)) }
-                    IconAction(if (shown) DuetIcons.eye else DuetIcons.eyeOff, if (shown) "Hide $title" else "Show $title") { layout.show(id, !shown) }
+                    IconAction(DuetIcons.arrowUp, stringResource(R.string.home_move_up, title), enabled = index > 0) { layout.reorder(moved(all, id, -1)) }
+                    IconAction(DuetIcons.arrowDown, stringResource(R.string.home_move_down, title), enabled = index < all.lastIndex) { layout.reorder(moved(all, id, 1)) }
+                    IconAction(if (shown) DuetIcons.eye else DuetIcons.eyeOff, stringResource(if (shown) R.string.home_hide else R.string.home_show, title)) { layout.show(id, !shown) }
                 }
             }
         }
@@ -265,39 +270,39 @@ private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, 
             BrandMark()
             Spacer(Modifier.width(Space.m))
             when {
-                editing -> Text("Arrange home", style = TypeScale.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
+                editing -> Text(stringResource(R.string.home_arrange_home), style = TypeScale.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
                 paired -> Column(Modifier.weight(1f)) {
                     Text(name, style = TypeScale.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                    StatusLine(status.label, toneColor(statusTone(status.state)))
+                    StatusLine(status.label.asString(), toneColor(statusTone(status.state)))
                 }
                 else -> Text("Duet", style = TypeScale.title, modifier = Modifier.weight(1f))
             }
             when {
                 !paired -> Unit
-                editing -> DuetButton("Done", ButtonStyle.Quiet, true, compact = true) { setEditing(false) }
-                else -> IconAction(DuetIcons.more, "More", onClick = { more = true })
+                editing -> DuetButton(stringResource(R.string.home_done), ButtonStyle.Quiet, true, compact = true) { setEditing(false) }
+                else -> IconAction(DuetIcons.more, stringResource(R.string.home_more), onClick = { more = true })
             }
         }
         if (editing || !paired) return@Column
-        Reveal(status.detail != null) { StatusText(status.detail.orEmpty(), TypeScale.small, Duet.colors.textMuted) }
+        Reveal(status.detail != null) { StatusText(status.detail?.asString().orEmpty(), TypeScale.small, Duet.colors.textMuted) }
         when {
             status.state == LinkState.CouldNotConnect && needs.nearbyMissing -> DuetButton(needs.longLabel(needs.nearby), ButtonStyle.Primary, true) { needs.answer(needs.nearby) }
-            status.state == LinkState.Disconnected -> DuetButton("Connect", ButtonStyle.Primary, true) { link.connect() }
+            status.state == LinkState.Disconnected -> DuetButton(stringResource(R.string.home_connect), ButtonStyle.Primary, true) { link.connect() }
         }
     }
     if (more) {
-        Sheet("More", { more = false }) { close ->
-            ActionRow("Arrange home", DuetIcons.edit) {
+        Sheet(stringResource(R.string.home_more), { more = false }) { close ->
+            ActionRow(stringResource(R.string.home_arrange_home), DuetIcons.edit) {
                 setEditing(true)
                 close()
             }
             if (status.state != LinkState.Disconnected) {
-                ActionRow("Disconnect", DuetIcons.power) {
+                ActionRow(stringResource(R.string.home_disconnect), DuetIcons.power) {
                     link.disconnect()
                     close()
                 }
             } else {
-                ActionRow("Connect", DuetIcons.link) {
+                ActionRow(stringResource(R.string.home_connect), DuetIcons.link) {
                     link.connect()
                     close()
                 }
@@ -310,16 +315,16 @@ private fun Hero(link: Link, status: LinkStatus, name: String, paired: Boolean, 
 private fun PairPrompt(needs: Needs) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-        Text("Pair with a PC", style = TypeScale.display, modifier = Modifier.semantics { heading() })
+        Text(stringResource(R.string.home_pair_with_pc), style = TypeScale.display, modifier = Modifier.semantics { heading() })
         if (needs.nearbyMissing) {
             Card(accent = Duet.colors.warning) {
-                Text("Allow nearby devices first", style = TypeScale.headline)
+                Text(stringResource(R.string.home_allow_nearby_first), style = TypeScale.headline)
                 Text(needs.nearby.why, style = TypeScale.small, color = Duet.colors.textMuted)
                 DuetButton(needs.longLabel(needs.nearby), ButtonStyle.Primary, true) { needs.answer(needs.nearby) }
             }
         }
         Card {
-            listOf("Open Duet on your PC.", "Choose \u201c${DeviceInfo.name(context)}\u201d in the list.", "Check that the code matches.").forEachIndexed { index, text ->
+            listOf(stringResource(R.string.home_pair_step_open), stringResource(R.string.home_pair_step_choose, DeviceInfo.name(context)), stringResource(R.string.home_pair_step_check)).forEachIndexed { index, text ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(28.dp).background(Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) { Text("${index + 1}", style = TypeScale.label) }
                     Spacer(Modifier.width(Space.m))
@@ -351,7 +356,7 @@ private fun QuickActions(buttons: List<QuickButton>, connected: Boolean, modifie
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-                if (!connected) Text("Greyed-out actions work once your PC is connected.", style = TypeScale.small, color = Duet.colors.textMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s))
+                if (!connected) Text(stringResource(R.string.home_greyed_out), style = TypeScale.small, color = Duet.colors.textMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = Space.s))
             }
         }
     }
@@ -366,6 +371,10 @@ private fun QuickAction(button: QuickButton, modifier: Modifier, confirm: (Strin
     val source = remember { MutableInteractionSource() }
     val on = quick.state == QuickState.On
     val busy = quick.state == QuickState.Busy
+    val needsAccessText = stringResource(R.string.home_needs_access)
+    val onText = stringResource(R.string.ui_on)
+    val offText = stringResource(R.string.ui_off)
+    val startingText = stringResource(R.string.home_starting)
     val fill by animateColorAsState(if (on) colors.accent else if (busy) colors.accentSoft else colors.surfaceRaised, motion(Motion.fast), label = "fill")
     Column(
         modifier
@@ -387,11 +396,11 @@ private fun QuickAction(button: QuickButton, modifier: Modifier, confirm: (Strin
             .semantics {
                 contentDescription = quick.label
                 stateDescription = when {
-                    button.needsAccess -> "Needs access"
-                    on -> "On"
-                    busy -> "Starting"
+                    button.needsAccess -> needsAccessText
+                    on -> onText
+                    busy -> startingText
                     !enabled -> quick.unavailable.orEmpty()
-                    else -> "Off"
+                    else -> offText
                 }
             }
             .padding(horizontal = Space.xs, vertical = Space.xs),
@@ -405,7 +414,7 @@ private fun QuickAction(button: QuickButton, modifier: Modifier, confirm: (Strin
                 .background(fill, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            DuetIcon(quick.icon, tint = if (on) colors.onAccent else if (busy) colors.textMuted else colors.text)
+            DuetIcon(quick.icon, null, tint = if (on) colors.onAccent else if (busy) colors.textMuted else colors.text)
             if (button.needsAccess) Box(Modifier.align(Alignment.TopEnd).size(12.dp).border(2.dp, colors.surface, CircleShape).padding(2.dp).background(colors.warning, CircleShape))
         }
         Text(quick.label, style = TypeScale.caption, color = if (enabled || on) colors.text else colors.textMuted, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -414,13 +423,13 @@ private fun QuickAction(button: QuickButton, modifier: Modifier, confirm: (Strin
 
 @Composable
 private fun RunningNow(link: Link, running: List<Pair<String, Ongoing>>, modifier: Modifier) {
-    WidgetFrame("Running now", DuetIcons.power, modifier, onOpen = null) {
+    WidgetFrame(stringResource(R.string.home_running_now), DuetIcons.power, modifier, onOpen = null) {
         running.forEach { (text, ongoing) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(Duet.colors.positive, CircleShape))
                 Spacer(Modifier.width(Space.m))
                 Text(text, style = TypeScale.body, modifier = Modifier.weight(1f))
-                DuetButton("Stop", ButtonStyle.Secondary, true, compact = true, description = ongoing.stopLabel) { link.perform(Intent(ongoing.stopAction)) }
+                DuetButton(stringResource(R.string.home_stop), ButtonStyle.Secondary, true, compact = true, description = ongoing.stopLabel) { link.perform(Intent(ongoing.stopAction)) }
             }
         }
     }
@@ -429,7 +438,7 @@ private fun RunningNow(link: Link, running: List<Pair<String, Ongoing>>, modifie
 @Composable
 private fun WaitingCard(waiting: Waiting) {
     Card(accent = Duet.colors.warning) {
-        StatusLine("Waiting for you", Duet.colors.warning)
+        StatusLine(stringResource(R.string.home_waiting_for_you), Duet.colors.warning)
         Text(waiting.title, style = TypeScale.headline, modifier = Modifier.semantics { heading() })
         ActionButton(waiting.action, ButtonStyle.Primary)
     }
@@ -446,6 +455,7 @@ private const val QUICK = "quick"
 private const val FEATURES_BLOCK = "features"
 private const val RUNNING = "running"
 private const val SETUP = "setup"
+private const val SHORTCUTS = "shortcuts"
 private const val MAX_QUICK_COLUMNS = 8
 private const val MAX_WIDGET_COLUMNS = 3
 private const val MAX_LAYOUT_SCALE = 1.6f

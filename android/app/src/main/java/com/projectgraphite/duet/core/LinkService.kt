@@ -60,7 +60,6 @@ class LinkService : Service() {
     )
 
     companion object {
-        const val NOT_CONNECTED = "Not connected to your PC"
         private val visibleUi = mutableSetOf<Activity>()
 
         fun showUi(activity: Activity) {

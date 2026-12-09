@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.projectgraphite.duet.R
 
 @Composable
 fun BrandMark(size: Dp = 28.dp) {
@@ -76,7 +78,7 @@ fun TopBar(title: String?, back: (() -> Unit)?, progress: () -> Float, actions: 
     val collapsed by remember { derivedStateOf { progress() >= 1f } }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            if (back != null) IconAction(DuetIcons.back, "Back", onClick = back) else Spacer(Modifier.width(Space.m))
+            if (back != null) IconAction(DuetIcons.back, stringResource(R.string.ui_back), mirrorInRtl = true, onClick = back) else Spacer(Modifier.width(Space.m))
             Box(Modifier.weight(1f).padding(horizontal = Space.xs)) {
                 title?.let {
                     Text(
@@ -149,7 +151,7 @@ fun ListRow(icon: ImageVector?, title: String, detail: String?, modifier: Modifi
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
-            icon?.let { Box(Modifier.size(40.dp).background(Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) { DuetIcon(it, tint = Duet.colors.text, size = 20.dp) } }
+            icon?.let { Box(Modifier.size(40.dp).background(Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) { DuetIcon(it, null, tint = Duet.colors.text, size = 20.dp) } }
             Column(Modifier.weight(1f)) {
                 Text(title, style = TypeScale.bodyStrong, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 detail?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -166,7 +168,7 @@ fun EmptyState(icon: ImageVector, title: String, detail: String? = null, modifie
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
-            Box(Modifier.size(44.dp).background(Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) { DuetIcon(icon, tint = Duet.colors.textMuted, size = Size.iconSmall) }
+            Box(Modifier.size(44.dp).background(Duet.colors.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) { DuetIcon(icon, null, tint = Duet.colors.textMuted, size = Size.iconSmall) }
             Spacer(Modifier.height(Space.xs))
             Text(title, style = TypeScale.bodyStrong, textAlign = TextAlign.Center)
             detail?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted, textAlign = TextAlign.Center) }

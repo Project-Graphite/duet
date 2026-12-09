@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.feature.media
 
 import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.R
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.media.MediaMetadata
@@ -74,7 +75,7 @@ class MediaFeature(private val host: FeatureHost) : Feature {
     }
 
     override val home: Flow<FeatureHome> = playing.map { now ->
-        FeatureHome(widgets = if (now == null) emptyList() else listOf(DashWidget("media", "Phone media") { NowPlayingWidget(this) }))
+        FeatureHome(widgets = if (now == null) emptyList() else listOf(DashWidget("media", context.getString(R.string.media_phone_media)) { NowPlayingWidget(this) }))
     }
 
     private fun choose(controllers: List<MediaController>) {

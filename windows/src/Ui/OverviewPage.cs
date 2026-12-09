@@ -15,6 +15,7 @@ namespace Duet
         public List<string> DashboardOrder = new List<string>();
         public List<string> DashboardHidden = new List<string>();
         public Dictionary<string, string> DashboardSizes = new Dictionary<string, string>();
+        public List<string> HandsFreeCardDismissed = new List<string>();
     }
 
     sealed class OverviewPage : Page
@@ -34,6 +35,18 @@ namespace Duet
       <StackPanel VerticalAlignment='Center'>
         <TextBlock x:Name='LinkTitle' Style='{DynamicResource Headline}'/>
         <TextBlock x:Name='LinkText' Style='{DynamicResource Muted}' Margin='0,2,0,0'/>
+      </StackPanel>
+    </DockPanel>
+  </Border>
+  <Border x:Name='HandsFreeCard' Style='{DynamicResource Panel}' Visibility='Collapsed'>
+    <DockPanel>
+      <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center' Margin='16,0,0,0'>
+        <Button x:Name='HandsFreeSetUp' Style='{DynamicResource AccentButton}' Content='Set up'/>
+        <Button x:Name='HandsFreeDismiss' Style='{DynamicResource SubtleButton}' Margin='8,0,0,0' Content='Dismiss'/>
+      </StackPanel>
+      <StackPanel VerticalAlignment='Center'>
+        <TextBlock Style='{DynamicResource Headline}' Text='Set up hands-free'/>
+        <TextBlock Style='{DynamicResource Muted}' Margin='0,2,0,0' Text='Your phone is on a USB cable. One setup lets Duet share the screen and take control without a tap on the phone.'/>
       </StackPanel>
     </DockPanel>
   </Border>
@@ -61,7 +74,10 @@ namespace Duet
         readonly List<Widget> widgets = new List<Widget>();
         readonly Settings settings;
         readonly List<Tuple<Feature, Button>> quick = new List<Tuple<Feature, Button>>();
+        readonly SetupFeature setup;
+        readonly Action openSetup;
         bool arranging;
+        bool watchingUsb;
 
         public OverviewPage(PhoneLink link, Feature[] features, Func<Feature, bool> hasPage, Action<Feature> open) : base(link, features, Layout)
         {
@@ -69,6 +85,16 @@ namespace Duet
             if (settings.DashboardOrder == null) settings.DashboardOrder = new List<string>();
             if (settings.DashboardHidden == null) settings.DashboardHidden = new List<string>();
             if (settings.DashboardSizes == null) settings.DashboardSizes = new Dictionary<string, string>();
+            if (settings.HandsFreeCardDismissed == null) settings.HandsFreeCardDismissed = new List<string>();
+            setup = features.OfType<SetupFeature>().FirstOrDefault();
+            if (setup != null && hasPage(setup)) openSetup = () => open(setup);
+            On("HandsFreeSetUp", () => openSetup());
+            On("HandsFreeDismiss", () =>
+            {
+                settings.HandsFreeCardDismissed.Add(link.Phone.Id);
+                settings.Save();
+                Refresh();
+            });
             On("ConnectButton", link.Reconnect);
             On("PairAgainButton", link.PairAgain);
             var arrange = Find<ToggleButton>("ArrangeButton");
@@ -178,8 +204,16 @@ namespace Duet
             foreach (var widget in widgets) widget.Body.Attach();
         }
 
+        void WatchUsb(bool watching)
+        {
+            if (watchingUsb == watching) return;
+            watchingUsb = watching;
+            setup.WatchUsb(watching);
+        }
+
         protected override void Hidden()
         {
+            if (setup != null) WatchUsb(false);
             foreach (var widget in widgets) widget.Body.Detach();
         }
 
@@ -191,6 +225,9 @@ namespace Duet
             Show("ConnectButton", Link.State == LinkState.Disconnected && !reinstalled);
             Show("PairAgainButton", reinstalled);
             Show("ActionBar", connected);
+            var handsFree = openSetup != null && setup.Included && connected && !Link.OverAway && Link.Grants?.Complete == false && !settings.HandsFreeCardDismissed.Contains(Link.Phone.Id);
+            if (openSetup != null) WatchUsb(handsFree);
+            Show("HandsFreeCard", handsFree && (setup.Usb == UsbState.NeedsAllow || setup.Usb == UsbState.Ready));
             Show("ArrangeHint", arranging);
             var accented = false;
             foreach (var item in quick)
@@ -207,7 +244,7 @@ namespace Duet
             foreach (var widget in widgets)
             {
                 var hidden = settings.DashboardHidden.Contains(widget.Id);
-                widget.Frame.Visibility = widget.Feature.Included && (arranging || (!hidden && widget.Shown())) ? Visibility.Visible : Visibility.Collapsed;
+                Design.Reveal(widget.Frame, widget.Feature.Included && (arranging || (!hidden && widget.Shown())));
                 widget.Frame.Opacity = arranging && (hidden || !widget.Shown()) ? 0.5 : 1;
                 widget.Frame.Arranging(arranging);
                 widget.Frame.Present(connected && widget.Loading?.Invoke() == true, connected ? widget.Empty?.Invoke() : null);

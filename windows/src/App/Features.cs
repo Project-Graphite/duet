@@ -23,6 +23,7 @@ namespace Duet
     {
         public readonly Feature[][] Groups;
         public readonly RailPage[][] Rail;
+        public readonly HotkeysFeature Hotkeys;
 
         public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null)
         {
@@ -63,7 +64,7 @@ namespace Duet
                 new Feature[]
                 {
                     messages = new MessagesFeature(link),
-                    calls = new CallsFeature(link)
+                    calls = new CallsFeature(link, messages)
                 },
                 new Feature[]
                 {
@@ -82,9 +83,11 @@ namespace Duet
                     lockPc = new LockFeature(link),
                     pcRemote = new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener()),
                     beacon = new BeaconFeature(link),
+                    Hotkeys = new HotkeysFeature(link),
                     new UpdateFeature(link)
                 }
             };
+            Hotkeys.Bind(All);
             audio.Changed += pcScreen.OnPhoneAudioChanged;
             screen.Usb = scrcpy;
             RailPage Alone(string title, Feature feature) => new RailPage(title, feature.Glyph, new[] { feature }, () => (Page)feature.CreateView());

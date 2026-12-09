@@ -30,12 +30,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.LinkService
+import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.core.Locked
 import com.projectgraphite.duet.feature
 import com.projectgraphite.duet.ui.design.DuetTheme
@@ -48,7 +51,7 @@ class PcScreenActivity : ComponentActivity(), Locked {
     private val screen by lazy { feature<PcScreenFeature>() }
     private var viewer: PcScreenSurface? = null
     private var surface by mutableStateOf<Surface?>(null)
-    private var localStatus by mutableStateOf<String?>(null)
+    private var localStatus by mutableStateOf<UiText?>(null)
     private var wanted by mutableStateOf<List<String>?>(null)
     private val modifiers = PcModifiers()
     private var modifierStates by mutableStateOf(modifiers.states)
@@ -205,7 +208,7 @@ class PcScreenActivity : ComponentActivity(), Locked {
                 val limits = withContext(Dispatchers.IO) { screen.limits(authorization) }
                 localStatus = when {
                     target !== surface || !target.isValid -> pcScreenReason("unavailable")
-                    limits == null -> "This phone can’t decode ${authorization.monitors.joinToString(" and ") { it.name }}."
+                    limits == null -> UiText(R.string.pcscreen_cannot_decode, listOf(authorization.monitors.joinToString(getString(R.string.pcscreen_name_separator)) { it.name }))
                     restart -> screen.restart(this@PcScreenActivity, authorization, target, limits, mode)?.let(::pcScreenReason)
                     else -> screen.begin(this@PcScreenActivity, authorization, target, limits, mode)?.let(::pcScreenReason)
                 }
@@ -415,7 +418,7 @@ class PcScreenActivity : ComponentActivity(), Locked {
             )
             if (!state.showing && state.video == null) {
                 pcPreSessionCard(
-                    screen.pcName ?: "your PC", state.requested, state.reconnecting,
+                    screen.pcName ?: stringResource(R.string.pcscreen_your_pc), state.requested, state.reconnecting,
                     state.advertisement?.enabled, state.monitors.isNotEmpty(), localStatus ?: state.line,
                 )?.let { card ->
                     PcPreSessionPanel(card, if (state.together) emptyList() else state.monitors, wanted?.singleOrNull(), { finish() }, { finish() }) { display ->

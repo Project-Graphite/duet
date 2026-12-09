@@ -23,7 +23,7 @@ object DuetNotifications {
     private const val MAX_LINK_ACTIONS = 3
 
     fun createChannels(context: Context) {
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(LINK_CHANNEL, "Connection", NotificationManager.IMPORTANCE_LOW))
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(LINK_CHANNEL, context.getString(R.string.notif_channel_connection), NotificationManager.IMPORTANCE_LOW))
         Popups.create(context)
     }
 
@@ -32,7 +32,7 @@ object DuetNotifications {
         NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
             .setSmallIcon(R.drawable.ic_stat_duet)
             .setContentTitle(title)
-            .setContentText("Tap to allow")
+            .setContentText(context.getString(R.string.notif_tap_to_allow))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(open)
@@ -46,7 +46,7 @@ object DuetNotifications {
     fun link(context: Context, status: LinkStatus, pcName: String?, ongoing: List<Ongoing>, quick: List<QuickAction>): Notification {
         val connected = status.state == LinkState.Connected && pcName != null
         val controls = if (connected) ongoing.firstNotNullOfOrNull { it.controls } else null
-        val text = if (connected) (listOf(pcName) + ongoing.mapNotNull { it.describe(pcName) } + listOfNotNull(status.detail)).joinToString(" · ") else status.detail
+        val text = if (connected) (listOf(pcName) + ongoing.mapNotNull { it.describe(pcName) } + listOfNotNull(status.detail?.resolve(context))).joinToString(" · ") else status.detail?.resolve(context)
         val actions = buildList {
             if (connected) {
                 ongoing.forEach { add(NotificationCompat.Action(0, it.stopLabel, ActionReceiver.intent(context, it.stopAction))) }
@@ -54,14 +54,14 @@ object DuetNotifications {
                     controls.actions.forEach { (label, action) -> add(NotificationCompat.Action(0, label, ActionReceiver.intent(context, action))) }
                 }
                 quick.forEach { add(NotificationCompat.Action(0, it.label, it.open(context))) }
-                add(NotificationCompat.Action(0, "Disconnect", ActionReceiver.intent(context, ActionReceiver.DISCONNECT)))
+                add(NotificationCompat.Action(0, context.getString(R.string.notif_action_disconnect), ActionReceiver.intent(context, ActionReceiver.DISCONNECT)))
             } else if (status.state == LinkState.Disconnected) {
-                add(NotificationCompat.Action(0, "Connect", ActionReceiver.intent(context, ActionReceiver.CONNECT)))
+                add(NotificationCompat.Action(0, context.getString(R.string.notif_action_connect), ActionReceiver.intent(context, ActionReceiver.CONNECT)))
             }
         }
         return NotificationCompat.Builder(context, LINK_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_duet)
-            .setContentTitle(status.label)
+            .setContentTitle(status.label.resolve(context))
             .setContentText(text)
             .setContentIntent(controls?.let { openPage(context, it.page) } ?: openApp(context))
             .setOngoing(true)
@@ -78,8 +78,8 @@ object DuetNotifications {
         context, DISCLOSURE_ID,
         NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
             .setSmallIcon(R.drawable.ic_stat_duet)
-            .setContentTitle("Your PC is asking to share")
-            .setContentText("Open Duet to read what is shared and agree once")
+            .setContentTitle(context.getString(R.string.notif_disclosure_title))
+            .setContentText(context.getString(R.string.notif_disclosure_text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openPage(context, "disclosure"))
@@ -99,16 +99,16 @@ object DuetNotifications {
         context, PAIRING_ID,
         NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Pairing))
             .setSmallIcon(R.drawable.ic_stat_duet)
-            .setContentTitle("Pair with ${pairing.pcName}?")
-            .setContentText("Check that your PC shows ${pairing.formattedCode}")
+            .setContentTitle(context.getString(R.string.notif_pair_title, pairing.pcName))
+            .setContentText(context.getString(R.string.notif_pair_text, pairing.formattedCode))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setContentIntent(openApp(context))
             .setTimeoutAfter(60_000)
             .apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    addAction(NotificationCompat.Action.Builder(0, "Decline", ActionReceiver.intent(context, ActionReceiver.DECLINE_PAIRING)).setAuthenticationRequired(true).build())
-                    addAction(NotificationCompat.Action.Builder(0, "Pair", ActionReceiver.intent(context, ActionReceiver.ACCEPT_PAIRING)).setAuthenticationRequired(true).build())
+                    addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.notif_action_decline), ActionReceiver.intent(context, ActionReceiver.DECLINE_PAIRING)).setAuthenticationRequired(true).build())
+                    addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.notif_action_pair), ActionReceiver.intent(context, ActionReceiver.ACCEPT_PAIRING)).setAuthenticationRequired(true).build())
                 }
             }
             .build()
@@ -120,8 +120,8 @@ object DuetNotifications {
         context, OUTDATED_PC_ID,
         NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Pairing))
             .setSmallIcon(R.drawable.ic_stat_duet)
-            .setContentTitle("Update Duet on $pcName")
-            .setContentText("That PC runs an older Duet that can't pair with this phone.")
+            .setContentTitle(context.getString(R.string.notif_outdated_title, pcName))
+            .setContentText(context.getString(R.string.notif_outdated_text))
             .setAutoCancel(true)
             .build()
     )

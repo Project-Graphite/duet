@@ -1,5 +1,9 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import androidx.annotation.StringRes
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.UiText
+
 internal class PcDrawerRows(val display: Boolean, val ctrlAltDel: Boolean, val awayLine: Boolean, val keyboardShortcut: Boolean)
 
 internal fun pcDrawerRows(monitors: Int, elevated: Boolean, away: Boolean, mode: PcInputMode) =
@@ -9,23 +13,27 @@ internal fun pcMonitorPortrait(monitor: PcMonitor) = monitor.height > monitor.wi
 
 internal fun pcMonitorResolution(monitor: PcMonitor) = "${monitor.width} × ${monitor.height}"
 
-internal fun pcMonitorValue(monitor: PcMonitor) = if (pcMonitorPortrait(monitor)) "${monitor.name} · Portrait" else monitor.name
+internal fun pcMonitorValue(monitor: PcMonitor) =
+    if (pcMonitorPortrait(monitor)) UiText(R.string.pcscreen_monitor_portrait, listOf(monitor.name)) else UiText(R.string.pcscreen_verbatim, listOf(monitor.name))
 
 internal fun pcDisplaysValue(monitors: List<PcMonitor>, shown: List<String>) = when (shown.size) {
     0 -> null
     1 -> monitors.firstOrNull { it.id == shown[0] }?.let(::pcMonitorValue)
-    monitors.size -> "All displays"
-    else -> "${shown.size} of ${monitors.size}"
+    monitors.size -> UiText(R.string.pcscreen_all_displays)
+    else -> UiText(R.string.pcscreen_displays_of, listOf(shown.size, monitors.size))
 }
 
+@StringRes
 internal fun pcModeHint(mode: PcInputMode) = when (mode) {
-    PcInputMode.Trackpad -> "Swipe moves cursor · Tap clicks"
-    PcInputMode.Touch -> "Tap clicks there · Drag moves the view"
+    PcInputMode.Trackpad -> R.string.pcscreen_mode_hint_trackpad
+    PcInputMode.Touch -> R.string.pcscreen_mode_hint_touch
 }
 
-internal fun pcTypingValue(fullKeyboard: Boolean, typing: PcTyping) = (if (fullKeyboard) "Full" else "Phone") + " · " + typing.label
+internal fun pcTypingValue(fullKeyboard: Boolean, typing: PcTyping) =
+    UiText(R.string.pcscreen_typing_value, listOf(UiText(if (fullKeyboard) R.string.pcscreen_typing_full else R.string.pcscreen_typing_phone), UiText(typing.label)))
 
-internal fun pcRouteLabel(away: Boolean) = if (away) "Away" else "Wi-Fi"
+@StringRes
+internal fun pcRouteLabel(away: Boolean) = if (away) R.string.route_away else R.string.route_wifi
 
 internal enum class PcBackAction { HideKeyboard, CloseDrawer, OpenDrawer, Finish }
 
@@ -37,55 +45,56 @@ internal fun pcBackAction(keyboard: Boolean, drawer: Boolean, requested: Boolean
 }
 
 internal val PC_GESTURES_TRACKPAD = listOf(
-    "Drag" to "Moves the cursor",
-    "Tap" to "Left click",
-    "Two-finger tap" to "Right click",
-    "Three-finger tap" to "Middle click",
-    "Press and hold" to "Click and drag",
-    "Two-finger drag" to "Scroll",
-    "Pinch" to "Zoom",
-    "Three fingers up or down" to "Show or hide the keyboard",
+    R.string.pcscreen_gesture_drag to R.string.pcscreen_result_moves_cursor,
+    R.string.pcscreen_gesture_tap to R.string.pcscreen_result_left_click,
+    R.string.pcscreen_gesture_two_finger_tap to R.string.pcscreen_result_right_click,
+    R.string.pcscreen_gesture_three_finger_tap to R.string.pcscreen_result_middle_click,
+    R.string.pcscreen_gesture_press_hold to R.string.pcscreen_result_click_drag,
+    R.string.pcscreen_gesture_two_finger_drag to R.string.pcscreen_result_scroll,
+    R.string.pcscreen_gesture_pinch to R.string.pcscreen_result_zoom,
+    R.string.pcscreen_gesture_three_fingers to R.string.pcscreen_result_keyboard,
 )
 
 internal val PC_GESTURES_TOUCH = listOf(
-    "Tap" to "Click there",
-    "Drag" to "Moves the view",
-    "Two-finger tap" to "Right click",
-    "Three-finger tap" to "Middle click",
-    "Press and hold" to "Click and drag",
-    "Two-finger drag" to "Scroll",
-    "Pinch" to "Zoom",
-    "Three fingers up or down" to "Show or hide the keyboard",
+    R.string.pcscreen_gesture_tap to R.string.pcscreen_result_click_there,
+    R.string.pcscreen_gesture_drag to R.string.pcscreen_result_moves_view,
+    R.string.pcscreen_gesture_two_finger_tap to R.string.pcscreen_result_right_click,
+    R.string.pcscreen_gesture_three_finger_tap to R.string.pcscreen_result_middle_click,
+    R.string.pcscreen_gesture_press_hold to R.string.pcscreen_result_click_drag,
+    R.string.pcscreen_gesture_two_finger_drag to R.string.pcscreen_result_scroll,
+    R.string.pcscreen_gesture_pinch to R.string.pcscreen_result_zoom,
+    R.string.pcscreen_gesture_three_fingers to R.string.pcscreen_result_keyboard,
 )
 
 internal enum class PcCardIcon { Monitor, Lock }
 
 internal class PcPreSessionCard(
     val icon: PcCardIcon,
-    val title: String,
-    val detail: String?,
+    val title: UiText,
+    val detail: UiText?,
     val busy: Boolean,
     val canRetry: Boolean,
     val warning: Boolean = false,
-    val retryLabel: String = "Try again",
+    val retryLabel: UiText = UiText(R.string.pcscreen_try_again),
 )
 
-internal fun pcPreSessionCard(pc: String, requested: Boolean, reconnecting: Boolean, enabled: Boolean?, hasMonitors: Boolean, line: String?): PcPreSessionCard? {
+internal fun pcPreSessionCard(pc: String, requested: Boolean, reconnecting: Boolean, enabled: Boolean?, hasMonitors: Boolean, line: UiText?): PcPreSessionCard? {
     val retry = enabled == true && hasMonitors
     return when {
         reconnecting -> null
-        requested -> PcPreSessionCard(PcCardIcon.Monitor, "Connecting to $pc…", null, busy = true, canRetry = false)
-        enabled == false -> PcPreSessionCard(PcCardIcon.Monitor, "PC screen is off on $pc", "Allow PC screen in Duet on your PC.", busy = false, canRetry = false, warning = true)
-        line == pcScreenReason("locked") -> PcPreSessionCard(PcCardIcon.Lock, "$pc is locked", "Unlock it, then try again.", busy = false, canRetry = retry, warning = true)
-        line != null -> PcPreSessionCard(PcCardIcon.Monitor, line, "Try again, or close this screen.", busy = false, canRetry = retry, warning = true)
+        requested -> PcPreSessionCard(PcCardIcon.Monitor, UiText(R.string.pcscreen_connecting_to, listOf(pc)), null, busy = true, canRetry = false)
+        enabled == false -> PcPreSessionCard(PcCardIcon.Monitor, UiText(R.string.pcscreen_off_on, listOf(pc)), UiText(R.string.pcscreen_allow_in_duet), busy = false, canRetry = false, warning = true)
+        line == pcScreenReason("locked") -> PcPreSessionCard(PcCardIcon.Lock, UiText(R.string.pcscreen_is_locked, listOf(pc)), UiText(R.string.pcscreen_unlock_then_retry), busy = false, canRetry = retry, warning = true)
+        line != null -> PcPreSessionCard(PcCardIcon.Monitor, line, UiText(R.string.pcscreen_retry_or_close), busy = false, canRetry = retry, warning = true)
         enabled == null || !hasMonitors -> PcPreSessionCard(PcCardIcon.Monitor, pcScreenReason("unavailable"), null, busy = false, canRetry = false, warning = true)
-        else -> PcPreSessionCard(PcCardIcon.Monitor, "View $pc", null, busy = false, canRetry = true, retryLabel = "Start")
+        else -> PcPreSessionCard(PcCardIcon.Monitor, UiText(R.string.pcscreen_view_pc, listOf(pc)), null, busy = false, canRetry = true, retryLabel = UiText(R.string.pcscreen_start))
     }
 }
 
+@StringRes
 internal fun pcHintText(mode: PcInputMode) = when (mode) {
-    PcInputMode.Trackpad -> "Trackpad · Drag moves cursor · Tap clicks · 2-finger tap right-clicks · 3-finger ↑ opens keyboard"
-    PcInputMode.Touch -> "Touch · Tap clicks there · Drag moves the view · 2-finger tap right-clicks · 2-finger drag scrolls"
+    PcInputMode.Trackpad -> R.string.pcscreen_hint_trackpad
+    PcInputMode.Touch -> R.string.pcscreen_hint_touch
 }
 
 internal class PcStripKey(val label: String, val name: String)

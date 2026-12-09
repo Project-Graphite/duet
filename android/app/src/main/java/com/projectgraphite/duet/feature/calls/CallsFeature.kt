@@ -5,15 +5,23 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.app.NotificationManager
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
+import android.util.Base64
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.EMERGENCY_REFUSAL
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.dialable
@@ -31,21 +39,28 @@ import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import java.io.ByteArrayOutputStream
 
 class CallsFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val resolver = context.contentResolver
     private val telecom = context.getSystemService(TelecomManager::class.java)
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private val notifications = context.getSystemService(NotificationManager::class.java)
+    private val calls = context.getSharedPreferences("calls", Context.MODE_PRIVATE)
     private val access = MutableStateFlow(allowed(Manifest.permission.READ_CALL_LOG))
     private val asked = MutableStateFlow(false)
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var lastState = "idle"
+    @Volatile private var caller = Caller("", "", 0)
+    @Volatile private var endedByPc = false
 
-    override val module = Module("calls", "Calls")
-    override val messageTypes = setOf("contacts", "callLog", "call", "callAnswer", "callEnd")
+    override val module = Module("calls", context.getString(R.string.calls_title))
+    override val messageTypes = setOf("contacts", "callLog", "call", "callAnswer", "callEnd", "callSilence")
 
     private val phoneState = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -57,13 +72,36 @@ class CallsFeature(private val host: FeatureHost) : Feature {
             @Suppress("DEPRECATION")
             val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).orEmpty().take(MAX_TEXT)
             if (state != "idle" && number.isEmpty() || state == "idle" && lastState == "idle") return
+            val previous = lastState
             lastState = state
-            scope?.launch { host.post(CallState(state, number, nameOf(number))) }
+            if (state != "ringing") restoreRinger()
+            val linkScope = scope ?: return
+            when {
+                state == "ringing" -> {
+                    caller = Caller(number, "", System.currentTimeMillis())
+                    endedByPc = false
+                    linkScope.launch {
+                        val (name, photo) = contact(number)
+                        caller = Caller(number, name, caller.since)
+                        host.post(CallState(state, number, name, photo?.let(::encodePhoto).orEmpty(), allowed(Manifest.permission.ANSWER_PHONE_CALLS), canSilence()))
+                    }
+                }
+                state == "active" -> linkScope.launch { host.post(CallState(state, number, nameOf(number), controls = allowed(Manifest.permission.ANSWER_PHONE_CALLS))) }
+                else -> {
+                    val unanswered = previous == "ringing" && !endedByPc
+                    val missed = caller
+                    linkScope.launch {
+                        host.post(CallState(state, "", ""))
+                        if (unanswered) reportMissed(missed)
+                    }
+                }
+            }
         }
     }
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
+        restoreRinger()
         ContextCompat.registerReceiver(context, phoneState, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
     }
 
@@ -99,28 +137,34 @@ class CallsFeature(private val host: FeatureHost) : Feature {
                 }
                 if (error != null) host.post(CallError(raw, error, if (error == "emergency") EMERGENCY_REFUSAL else null)) else telecom.placeCall(Uri.fromParts("tel", number, null), Bundle())
             }
-            "callAnswer" -> if (allowed(Manifest.permission.ANSWER_PHONE_CALLS)) @Suppress("DEPRECATION") telecom.acceptRingingCall()
-            "callEnd" -> if (allowed(Manifest.permission.ANSWER_PHONE_CALLS)) {
+            "callAnswer" -> control("answer", lastState == "ringing") {
                 @Suppress("DEPRECATION")
-                val ended = telecom.endCall()
-                if (!ended) Log.i(LOG_TAG, "Android did not end the call")
+                telecom.acceptRingingCall()
+                true
             }
+            "callEnd" -> control("end", lastState != "idle") {
+                @Suppress("DEPRECATION")
+                telecom.endCall().also { endedByPc = it }
+            }
+            "callSilence" -> silence()
         }
     }
 
     override val home: Flow<FeatureHome> = combine(host.status, access, asked) { link, allowed, wanted ->
         FeatureHome(
             card = FeatureCard(
-                "Calls",
-                when {
-                    !allowed -> "Needs access"
-                    link.state != LinkState.Connected -> "Not connected"
-                    else -> "Shared with your PC"
-                },
+                context.getString(R.string.calls_title),
+                context.getString(
+                    when {
+                        !allowed -> R.string.calls_needs_access
+                        link.state != LinkState.Connected -> R.string.calls_not_connected
+                        else -> R.string.calls_shared
+                    },
+                ),
                 if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
-                detail = "Your PC shows calls, your call history and contacts, and can start, answer and end calls on this phone. The call's sound stays on the phone.",
+                detail = context.getString(R.string.calls_detail),
             ),
-            needs = listOf(Need("Calls", "Lets your PC show your calls and contacts and start, answer and end calls.", CALL_PERMISSIONS, onFirstUse = true, wanted = wanted && !allowed)),
+            needs = listOf(Need(context.getString(R.string.calls_title), context.getString(R.string.calls_need_why), CALL_PERMISSIONS, onFirstUse = true, wanted = wanted && !allowed)),
         )
     }
 
@@ -168,11 +212,71 @@ class CallsFeature(private val host: FeatureHost) : Feature {
             }.toList()
         }.orEmpty()
 
-    private fun nameOf(number: String): String {
-        if (number.isBlank() || !allowed(Manifest.permission.READ_CONTACTS)) return ""
-        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
-        return resolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }.orEmpty().take(MAX_TEXT)
+    private fun control(action: String, applies: Boolean, run: () -> Boolean) {
+        val error = when {
+            !allowed(Manifest.permission.ANSWER_PHONE_CALLS) -> "no-access"
+            !applies -> "no-call"
+            !run() -> "failed"
+            else -> null
+        }
+        host.post(CallResult(action, error == null, error))
     }
+
+    private fun canSilence() = notifications.isNotificationPolicyAccessGranted && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
+
+    private fun silence() {
+        val error = when {
+            lastState != "ringing" -> "no-call"
+            !notifications.isNotificationPolicyAccessGranted -> "no-access"
+            else -> null
+        }
+        if (error == null && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+            calls.edit { putInt(SILENCED, audio.ringerMode) }
+            audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        }
+        host.post(CallResult("silence", error == null, error))
+    }
+
+    private fun restoreRinger() {
+        val mode = calls.getInt(SILENCED, -1).takeIf { it >= 0 } ?: return
+        calls.edit { remove(SILENCED) }
+        if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT && notifications.isNotificationPolicyAccessGranted) audio.ringerMode = mode
+    }
+
+    private suspend fun reportMissed(missed: Caller) {
+        if (!allowed(Manifest.permission.READ_CALL_LOG)) return
+        repeat(MISSED_ATTEMPTS) {
+            delay(MISSED_RETRY_MILLIS)
+            val type = resolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(CallLog.Calls.TYPE, CallLog.Calls.DATE),
+                "${CallLog.Calls.DATE} >= ?",
+                arrayOf(missed.since.toString()),
+                "${CallLog.Calls.DATE} DESC",
+            )?.use { if (it.moveToFirst()) it.getInt(0) to it.getLong(1) else null }
+            if (type != null) {
+                if (type.first == CallLog.Calls.MISSED_TYPE) host.post(CallMissed(missed.number, missed.name, type.second))
+                return
+            }
+        }
+    }
+
+    private fun contact(number: String): Pair<String, String?> {
+        if (number.isBlank() || !allowed(Manifest.permission.READ_CONTACTS)) return "" to null
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        return resolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0).orEmpty().take(MAX_TEXT) to it.getString(1) else null } ?: ("" to null)
+    }
+
+    private fun encodePhoto(uri: String): String? {
+        val bitmap = runCatching { resolver.openInputStream(uri.toUri())?.use(BitmapFactory::decodeStream) }.getOrNull() ?: return null
+        val bytes = ByteArrayOutputStream().also { Bitmap.createScaledBitmap(bitmap, PHOTO_PIXELS, PHOTO_PIXELS, true).compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        return bytes.takeIf { it.size <= MAX_PHOTO_BYTES }?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
+    }
+
+    private fun nameOf(number: String) = contact(number).first
+
+    private class Caller(val number: String, val name: String, val since: Long)
 
     private companion object {
         val CALL_PERMISSIONS = listOf(
@@ -183,5 +287,10 @@ class CallsFeature(private val host: FeatureHost) : Feature {
         const val MAX_CONTACTS = 50
         const val MAX_NUMBERS = 5
         const val MAX_CALLS = 50
+        const val SILENCED = "silencedRinger"
+        const val MISSED_ATTEMPTS = 4
+        const val MISSED_RETRY_MILLIS = 750L
+        const val PHOTO_PIXELS = 96
+        const val MAX_PHOTO_BYTES = 24 * 1024
     }
 }

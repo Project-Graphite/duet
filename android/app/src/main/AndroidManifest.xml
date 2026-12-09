@@ -74,7 +74,8 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:description="@string/app_description"
-        android:label="Duet"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Duet">
@@ -88,6 +89,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity
@@ -101,7 +105,7 @@
             android:name=".ui.ShareActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:label="Send to PC"
+            android:label="@string/label_send_to_pc"
             android:noHistory="true"
             android:theme="@style/Theme.Duet.Invisible">
             <intent-filter>
@@ -152,7 +156,7 @@
         <service
             android:name=".link.NotificationMirror"
             android:exported="true"
-            android:label="Duet"
+            android:label="@string/app_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -163,7 +167,7 @@
             android:name=".link.AudioTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_duet"
-            android:label="Play phone audio"
+            android:label="@string/action_play_phone_audio"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -177,7 +181,7 @@
             android:name=".feature.screen.ScreenTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_duet"
-            android:label="Show phone screen"
+            android:label="@string/action_show_phone_screen"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -186,6 +190,86 @@
                 android:name="android.service.quicksettings.ACTIVE_TILE"
                 android:value="false" />
         </service>
+
+        <service
+            android:name=".link.PcScreenTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_monitor"
+            android:label="@string/action_show_pc_screen"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".link.ClipboardTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_clipboard"
+            android:label="@string/action_send_clipboard"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".link.RingTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_locate"
+            android:label="@string/action_ring_pc"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".link.ConnectionTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_widget_link"
+            android:label="@string/tile_pc_connection"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".widget.PcMediaWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_pc_media_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_pc_media" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.QuickActionsWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_quick_actions_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_actions" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StatusWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_status_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_status" />
+        </receiver>
 
         <activity
             android:name=".feature.clipboard.ClipboardSendActivity"
@@ -199,7 +283,7 @@
             android:name=".feature.pcremote.OpenOnPcActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="Open on PC"
+            android:label="@string/label_open_on_pc"
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Duet.Translucent">
@@ -214,7 +298,7 @@
             android:name=".feature.clipboard.CopyToPcActivity"
             android:excludeFromRecents="true"
             android:exported="true"
-            android:label="Copy to PC"
+            android:label="@string/label_copy_to_pc"
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Duet.Invisible">
