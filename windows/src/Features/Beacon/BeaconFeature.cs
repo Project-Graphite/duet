@@ -27,6 +27,8 @@ namespace Duet
         Dictionary<string, object> snapshot;
         string lastSent;
         string unavailable;
+        string probed;
+        DateTime probedAt = DateTime.MinValue;
         bool due;
 
         public BeaconFeature(PhoneLink link) : base(link)
@@ -73,7 +75,12 @@ namespace Duet
                 if (!Enabled) return "off";
                 if (snapshot != null) return null;
                 if (Watching) return unavailable;
-                return Problem(BeaconPipe.Find());
+                if (DateTime.UtcNow - probedAt > TimeSpan.FromSeconds(5))
+                {
+                    probed = Problem(BeaconPipe.Find());
+                    probedAt = DateTime.UtcNow;
+                }
+                return probed;
             }
         }
 

@@ -57,16 +57,33 @@ namespace Duet
         readonly UdpClient udp = new UdpClient(new IPEndPoint(IPAddress.Any, 0)) { EnableBroadcast = true };
         readonly Dictionary<string, object> request;
         readonly byte[] probe;
+        readonly HashSet<IPAddress> failing = new HashSet<IPAddress>();
         Timer timer;
+        TimeSpan interval = TimeSpan.FromSeconds(3);
+        volatile IPAddress[] broadcasts;
 
         public volatile bool Probing = true;
         public event Action<Announce> Announced;
+
+        public TimeSpan Interval
+        {
+            get { return interval; }
+            set
+            {
+                if (value == interval) return;
+                interval = value;
+                timer?.Change(value, value);
+            }
+        }
 
         public Discovery(string pcId, string pcName)
         {
             request = Json.Message("discover", "v", 1, "pcId", pcId, "pcName", pcName);
             probe = Encoding.UTF8.GetBytes(Json.Write(request));
+            NetworkChange.NetworkAddressChanged += ForgetBroadcasts;
         }
+
+        void ForgetBroadcasts(object sender, EventArgs args) => broadcasts = null;
 
         public Announce Ask(Route route, string pinnedFingerprint)
         {
@@ -82,7 +99,7 @@ namespace Duet
         public void Start()
         {
             new Thread(ReceiveLoop) { IsBackground = true, Name = "discovery" }.Start();
-            timer = new Timer(_ => { if (Probing) ProbeNow(); }, null, TimeSpan.Zero, TimeSpan.FromSeconds(3));
+            timer = new Timer(_ => { if (Probing) ProbeNow(); }, null, TimeSpan.Zero, interval);
         }
 
         public void ProbeNow()
@@ -102,10 +119,13 @@ namespace Duet
                 try
                 {
                     udp.Send(probe, probe.Length, new IPEndPoint(address, Port));
+                    lock (failing) failing.Remove(address);
                 }
                 catch (SocketException error)
                 {
-                    Log.Write("discovery send to " + address + ": " + error.SocketErrorCode);
+                    bool first;
+                    lock (failing) first = failing.Add(address);
+                    if (first) Log.Write("discovery send to " + address + ": " + error.SocketErrorCode);
                 }
                 catch (ObjectDisposedException)
                 {
@@ -116,9 +136,14 @@ namespace Duet
 
         public static bool LoopbackOnly { get; set; }
 
-        static IEnumerable<IPAddress> BroadcastAddresses()
+        IPAddress[] BroadcastAddresses()
         {
             if (LoopbackOnly) return new[] { IPAddress.Loopback };
+            return broadcasts ?? (broadcasts = ListBroadcastAddresses());
+        }
+
+        static IPAddress[] ListBroadcastAddresses()
+        {
             var addresses = new HashSet<IPAddress> { IPAddress.Broadcast };
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
             {
@@ -132,7 +157,7 @@ namespace Duet
                     addresses.Add(new IPAddress(broadcast));
                 }
             }
-            return addresses;
+            return addresses.ToArray();
         }
 
         void ReceiveLoop()
@@ -175,6 +200,7 @@ namespace Duet
 
         public void Dispose()
         {
+            NetworkChange.NetworkAddressChanged -= ForgetBroadcasts;
             timer?.Dispose();
             udp.Dispose();
         }

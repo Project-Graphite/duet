@@ -2,19 +2,20 @@ package com.projectgraphite.duet.core.link
 
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.MAX_LINE_BYTES
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
 fun InputStream.readLineUtf8(): String? {
-    val buffer = ByteArrayOutputStream()
+    var buffer = ByteArray(256)
+    var size = 0
     while (true) {
         val next = read()
-        if (next == -1) return if (buffer.size() == 0) null else buffer.toString(Charsets.UTF_8.name())
-        if (next == '\n'.code) return buffer.toString(Charsets.UTF_8.name())
-        if (buffer.size() >= MAX_LINE_BYTES) throw IOException("Line longer than $MAX_LINE_BYTES bytes")
-        buffer.write(next)
+        if (next == -1) return if (size == 0) null else String(buffer, 0, size, Charsets.UTF_8)
+        if (next == '\n'.code) return String(buffer, 0, size, Charsets.UTF_8)
+        if (size >= MAX_LINE_BYTES) throw IOException("Line longer than $MAX_LINE_BYTES bytes")
+        if (size == buffer.size) buffer = buffer.copyOf(size * 2)
+        buffer[size++] = next.toByte()
     }
 }
 

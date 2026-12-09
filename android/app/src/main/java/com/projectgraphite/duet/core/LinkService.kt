@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 
 class LinkService : Service() {
@@ -31,6 +32,8 @@ class LinkService : Service() {
         scope.launch {
             combine(link.status, link.connectedPc, link.ongoing, link.quickAction) { status, pc, ongoing, quick ->
                 DuetNotifications.link(this@LinkService, status, pc?.name, ongoing, listOfNotNull(quick?.takeIf { action -> ongoing.none { it.stopAction == action.shownBy } }))
+            }.distinctUntilChangedBy {
+                listOf(it.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(), it.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(), it.contentIntent, it.actions?.map { action -> action.title.toString() })
             }.collect {
                 notification = it
                 getSystemService(NotificationManager::class.java).notify(DuetNotifications.LINK_ID, it)

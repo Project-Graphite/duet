@@ -7,7 +7,9 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.content.Intent
 import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.util.Log
 import androidx.core.content.edit
@@ -58,6 +60,7 @@ import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.Hello
 import com.projectgraphite.duet.core.protocol.MessageRegistry
 import com.projectgraphite.duet.core.protocol.PROTOCOL_VERSION
+import com.projectgraphite.duet.core.protocol.Pace
 import com.projectgraphite.duet.core.protocol.Pong
 import com.projectgraphite.duet.core.protocol.Rejected
 import com.projectgraphite.duet.core.protocol.Unpaired
@@ -84,6 +87,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -116,6 +120,9 @@ internal const val AWAY_MODE = "link.away"
 private val AWAY_RETRY_MILLIS = listOf(5_000L, 15_000L, 30_000L, 60_000L, 300_000L)
 
 internal fun awayRetryDelay(attempt: Int) = AWAY_RETRY_MILLIS[attempt.coerceAtMost(AWAY_RETRY_MILLIS.lastIndex)]
+
+internal fun awayRetryDelay(attempt: Int, metered: Boolean) =
+    if (metered && attempt >= AWAY_RETRY_MILLIS.lastIndex) 900_000L else awayRetryDelay(attempt)
 
 internal fun transferRefusal(
     route: RouteKind, pipeMatchesSession: Boolean, activeRoute: RouteKind?,
@@ -192,6 +199,7 @@ class Link(
     private val settingStore = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val statusScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var reconnectWindow: Job? = null
+    @Volatile private var tearingDown: Job? = null
 
     override val settings = SharedSettings({ settingStore.getString(it, null) }, { id, value -> settingStore.edit { putString(id, value) } }, ::send)
     override val disclosure = Disclosure(context, preferences)
@@ -238,17 +246,19 @@ class Link(
     val features = composition.features.map { it.feature }
     private val sessionStreamFeatures = features.filterIsInstance<SessionStreamFeature>()
     private val registry = MessageRegistry(features)
-    val ongoing: Flow<List<Ongoing>> = selected(features.map { it.ongoing }, null).map { it.filterNotNull() }
+    val ongoing: Flow<List<Ongoing>> = selected(features.map { it.ongoing }, null).map { it.filterNotNull() }.shared()
     val quickAction: Flow<QuickAction?> = combine(settings.values, selection) { values, _ ->
         features.filter(::included).flatMap { it.quickActions }.firstOrNull { it.id == values[NOTIFICATION_BUTTON]?.contentOrNull }
-    }.distinctUntilChanged()
-    val homes: Flow<List<FeatureHome>> = selected(features.map { it.home }, FeatureHome())
+    }.distinctUntilChanged().shared()
+    val homes: Flow<List<FeatureHome>> = selected(features.map { it.home }, FeatureHome()).shared()
 
     init {
         check(composition.features.mapNotNull { it.choice }.toSet() == choices.toSet()) { "The choices and the features they cover differ" }
         settings.declare(LINK_SETTINGS + features.flatMap { it.settings })
         applyEntryPoints()
     }
+
+    private fun <T> Flow<T>.shared() = shareIn(statusScope, SharingStarted.WhileSubscribed(5_000), 1)
 
     private inline fun <reified T> selected(flows: List<Flow<T>>, off: T): Flow<List<T>> =
         combine(combine(flows) { it.toList() }, selection) { all, _ -> all.mapIndexed { index, value -> if (included(features[index])) value else off } }
@@ -311,17 +321,20 @@ class Link(
             if (packages.getComponentEnabledSetting(component) != state) packages.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
         }
         val launcher = packages.getLaunchIntentForPackage(context.packageName)!!.component
-        context.getSystemService(ShortcutManager::class.java).dynamicShortcuts = features.filter(::included).flatMap { it.shortcuts }.map { shortcut ->
+        val shortcuts = context.getSystemService(ShortcutManager::class.java)
+        val wanted = features.filter(::included).flatMap { it.shortcuts }.map { shortcut ->
             ShortcutInfo.Builder(context, shortcut.id)
                 .setShortLabel(shortcut.label)
                 .setIcon(Icon.createWithResource(context, R.drawable.ic_stat_duet))
                 .setIntent(Intent(shortcut.action).setComponent(launcher))
                 .build()
         }
+        if (shortcuts.dynamicShortcuts.map { it.id to it.shortLabel.toString() } != wanted.map { it.id to it.shortLabel.toString() }) shortcuts.dynamicShortcuts = wanted
     }
 
     fun start(foreground: (types: Int) -> Unit) {
         if (scope != null) return
+        runBlocking { withTimeoutOrNull(TEARDOWN_MILLIS) { tearingDown?.join() } }
         val linkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error -> if (error !is IOException) throw error })
         scope = linkScope
         this.foreground = foreground
@@ -350,12 +363,16 @@ class Link(
         running.value = true
         linkScope.launch { bluetooth.state.collect { session.value?.post(Bluetooth(it)) } }
         linkScope.launch {
-            localNetworks.available.collect { available ->
+            combine(localNetworks.available, session) { available, active -> available && active == null }.collect { discovering ->
                 multicastLock?.let { lock ->
                     synchronized(lock) {
-                        if (available && isActive) lock.acquire() else if (lock.isHeld) lock.release()
+                        if (discovering && isActive) lock.acquire() else if (lock.isHeld) lock.release()
                     }
                 }
+            }
+        }
+        linkScope.launch {
+            localNetworks.available.collect { available ->
                 if (!available) session.value?.takeIf { it.route == RouteKind.WiFi }?.close("Wi-Fi was lost")
             }
         }
@@ -369,7 +386,7 @@ class Link(
         running.value = false
         reconnecting.value = false
         session.value?.record("service stop")
-        val teardown = CoroutineScope(Dispatchers.IO).launch {
+        tearingDown = CoroutineScope(Dispatchers.IO).launch {
             val ending = streams.keys.map { stream -> linkScope.launch { stream.stop("service stop") } }
             Log.i(LOG_TAG, "Link stopping with the service: ending ${ending.size} stream(s), then closing the session and every connection")
             withTimeoutOrNull(END_PACKET_MILLIS) { ending.joinAll() }
@@ -387,7 +404,6 @@ class Link(
             _connectedPcApp.value = null
             _connectedRoute.value = null
         }
-        runBlocking { withTimeoutOrNull(TEARDOWN_MILLIS) { teardown.join() } }
     }
 
     fun refresh() {
@@ -581,6 +597,7 @@ class Link(
                             } else {
                                 streams[stream] = active
                                 streamOwners[stream] = owner
+                                paceSession(active)
                                 socket.tcpNoDelay = true
                                 socket.soTimeout = if (bound == null) 0 else sessionTimeout(route)
                                 if (route == RouteKind.WiFi) wifiLock.hold(stream, true)
@@ -595,6 +612,7 @@ class Link(
                             streams.remove(stream)
                             streamOwners.remove(stream)
                             if (route == RouteKind.WiFi) wifiLock.hold(stream, false)
+                            session.value?.let(::paceSession)
                         }
                         Log.i(LOG_TAG, "Stream $type from PC ${pc.id} ended: ${stream.endedBy ?: ended}")
                     }
@@ -675,8 +693,8 @@ class Link(
             next
         }
         ready()
-        val timeout = sessionTimeout(route)
-        socket.soTimeout = timeout
+        active.silenceMillis = sessionTimeout(route)
+        paceSession(active)
         var ended = "PC closed the connection"
         try {
             while (true) {
@@ -690,7 +708,7 @@ class Link(
                 if (!keepOpen) break
             }
         } catch (silent: SocketTimeoutException) {
-            ended = "nothing from the PC for ${timeout / 1000} s"
+            ended = "nothing from the PC for ${active.silenceMillis / 1000} s"
         } catch (failed: IOException) {
             ended = "read error ${failed.summary()}"
         } finally {
@@ -832,7 +850,7 @@ class Link(
                                 )
                             ) retry = 0
                         }
-                        delay(awayRetryDelay(retry))
+                        delay(awayRetryDelay(retry, !network.isUnmetered()))
                         retry = (retry + 1).coerceAtMost(AWAY_RETRY_MILLIS.lastIndex)
                     }
                 }
@@ -840,11 +858,21 @@ class Link(
         }
     }
 
+    private fun Network.isUnmetered() =
+        context.getSystemService(ConnectivityManager::class.java).getNetworkCapabilities(this)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+
     private fun receiveAway(active: Session, body: JsonObject): Unit = synchronized(session) {
         if (session.value !== active) return@synchronized
         val values = body["values"] as? JsonObject ?: return@synchronized
         val on = (values[AWAY_MODE] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: return@synchronized
         away.receive(active.pcId, on)
+    }
+
+    private fun paceSession(active: Session) {
+        if (active.route != RouteKind.WiFi) return
+        val idle = streams.isEmpty()
+        active.silenceMillis = if (idle) IDLE_SESSION_TIMEOUT_MILLIS else SESSION_TIMEOUT_MILLIS
+        active.post(Pace(idle))
     }
 
     private fun sessionTimeout(route: RouteKind) =
@@ -855,6 +883,7 @@ class Link(
     private companion object {
         const val HANDSHAKE_TIMEOUT_MILLIS = 15_000
         const val SESSION_TIMEOUT_MILLIS = 15_000
+        const val IDLE_SESSION_TIMEOUT_MILLIS = 60_000
         const val AWAY_SESSION_TIMEOUT_MILLIS = 105_000
         const val AWAY_WIFI_DELAY_MILLIS = 20_000L
         const val RECONNECT_MILLIS = 45_000L

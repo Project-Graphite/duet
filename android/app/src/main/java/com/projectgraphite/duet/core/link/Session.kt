@@ -5,6 +5,7 @@ import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.LOG_TAG
 
 import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.core.protocol.MAX_LINE_BYTES
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -26,7 +27,7 @@ internal interface SessionStreamFeature : Feature {
 }
 
 internal class Session(private val socket: SSLSocket, private val output: OutputStream, val pcId: String, val route: RouteKind, scope: CoroutineScope) {
-    private val outbox = Channel<String>(Channel.UNLIMITED)
+    private val outbox = Channel<ByteArray>(Channel.UNLIMITED)
     private val cause = AtomicReference<String?>(null)
 
     private val pipesJob = Job(scope.coroutineContext[Job])
@@ -57,11 +58,17 @@ internal class Session(private val socket: SSLSocket, private val output: Output
 
     val endedBy: String? get() = cause.get()
 
+    var silenceMillis = 0
+        set(value) {
+            field = value
+            if (!socket.isClosed) socket.soTimeout = value
+        }
+
     init {
         scope.launch {
             try {
                 for (line in outbox) {
-                    output.write((line + "\n").toByteArray(Charsets.UTF_8))
+                    output.write(line)
                     output.flush()
                 }
             } catch (failed: IOException) {
@@ -73,11 +80,12 @@ internal class Session(private val socket: SSLSocket, private val output: Output
     }
 
     fun enqueue(line: String): Boolean {
-        if (!fitsOnOneLine(line)) {
-            Log.i(LOG_TAG, "Dropped a message of ${line.length} characters that does not fit on one line")
+        val bytes = "$line\n".toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_LINE_BYTES) {
+            Log.i(LOG_TAG, "Dropped a message of ${bytes.size - 1} bytes that does not fit on one line")
             return false
         }
-        return outbox.trySend(line).isSuccess
+        return outbox.trySend(bytes).isSuccess
     }
 
     fun record(cause: String) {

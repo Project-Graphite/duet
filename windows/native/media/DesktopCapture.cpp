@@ -801,6 +801,7 @@ struct DuetDesktopCapture {
         auto lastFrame = origin - 1s;
         auto due = origin;
         auto lastOutput = origin;
+        auto activeAt = origin;
         bool triedEarlyGraphics = false;
         std::vector<EncodedPacket> packets;
         Pause pause;
@@ -816,7 +817,8 @@ struct DuetDesktopCapture {
             }
             const bool encoding = awaited != 0 && now - lastFrame < 100ms;
             const bool polling = monitors.size() > 1 || changed || encoding;
-            const HRESULT captured = source->Acquire(local, changed, polling ? 0 : 8);
+            if (polling) activeAt = now;
+            const HRESULT captured = source->Acquire(local, changed, polling ? 0 : now - activeAt > 2s ? 33 : 8);
             if (FAILED(captured)) {
                 RETURN_IF_FAILED(CurrentState(monitors, secure));
                 if (!source->UsesGraphicsCapture() && !source->HasImage() &&
@@ -887,7 +889,7 @@ struct DuetDesktopCapture {
             }
             if (polling && !worked) {
                 const auto untilDue = std::chrono::duration_cast<std::chrono::microseconds>(due - interval / 4 - now);
-                pause.For(encoding ? 500us : changed ? std::clamp(untilDue, 0us, 1000us) : 2000us);
+                pause.For(encoding ? 1000us : changed ? std::clamp(untilDue, 0us, 1000us) : 2000us);
             }
         }
         return S_OK;

@@ -173,9 +173,9 @@ namespace Duet
         [DllImport("kernel32.dll")]
         static extern IntPtr GlobalFree(IntPtr memory);
 
-        public static bool TrySet(string text, bool isPrivate = false)
+        public static bool TrySet(string text, bool isPrivate = false, int attempts = Attempts)
         {
-            for (int attempt = 0; attempt < Attempts; attempt++)
+            for (int attempt = 0; attempt < attempts; attempt++)
             {
                 if (!OpenClipboard(Owner.Handle))
                 {

@@ -36,10 +36,12 @@ namespace Duet
             lock (Gate)
             {
                 var path = PathFor(phoneId, bucket, key, extension);
-                if (!File.Exists(path)) return null;
+                var file = new FileInfo(path);
+                if (!file.Exists) return null;
+                if (DateTime.UtcNow - file.LastAccessTimeUtc < TimeSpan.FromSeconds(5)) return path;
                 try
                 {
-                    File.SetLastAccessTimeUtc(path, DateTime.UtcNow);
+                    file.LastAccessTimeUtc = DateTime.UtcNow;
                 }
                 catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                 {

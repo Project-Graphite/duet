@@ -15,9 +15,9 @@ namespace Duet
     {
         readonly bool audio;
         readonly object gate = new object();
-        readonly Queue<byte[]> packets = new Queue<byte[]>();
+        readonly Queue<OutgoingPacket> packets = new Queue<OutgoingPacket>();
         byte[] config;
-        byte[] cursorShape;
+        OutgoingPacket cursorShape;
         bool recovering;
         long congestedAt;
         volatile string closed;
@@ -62,7 +62,7 @@ namespace Duet
                             Close("timeout");
                             return false;
                         }
-                        if ((packets.Peek()[0] & (byte)PacketFlags.Config) == 0) packets.Dequeue();
+                        if ((packets.Peek().Header[0] & (byte)PacketFlags.Config) == 0) packets.Dequeue();
                         else return false;
                     }
                     packets.Enqueue(Frame(flags, pts, payload));
@@ -218,7 +218,7 @@ namespace Duet
         {
             while (true)
             {
-                byte[] next;
+                OutgoingPacket next;
                 string reason;
                 lock (gate)
                 {
@@ -231,21 +231,26 @@ namespace Duet
                     next = reason == null ? cursorShape ?? packets.Dequeue() : Frame(PacketFlags.End, 0, Encoding.UTF8.GetBytes(reason));
                     cursorShape = null;
                 }
-                channel.WriteFrame(next);
+                channel.WriteFrame(next.Header, next.Payload);
                 if (reason != null) return;
             }
         }
 
         static double SecondsSince(long ticks) => (Stopwatch.GetTimestamp() - ticks) / (double)Stopwatch.Frequency;
 
-        static byte[] Frame(PacketFlags flags, long pts, byte[] payload)
+        static OutgoingPacket Frame(PacketFlags flags, long pts, byte[] payload)
         {
-            var frame = new byte[13 + payload.Length];
-            frame[0] = (byte)flags;
-            for (var i = 0; i < 8; i++) frame[1 + i] = (byte)(pts >> (56 - i * 8));
-            for (var i = 0; i < 4; i++) frame[9 + i] = (byte)(payload.Length >> (24 - i * 8));
-            Buffer.BlockCopy(payload, 0, frame, 13, payload.Length);
-            return frame;
+            var header = new byte[13];
+            header[0] = (byte)flags;
+            for (var i = 0; i < 8; i++) header[1 + i] = (byte)(pts >> (56 - i * 8));
+            for (var i = 0; i < 4; i++) header[9 + i] = (byte)(payload.Length >> (24 - i * 8));
+            return new OutgoingPacket { Header = header, Payload = payload };
+        }
+
+        sealed class OutgoingPacket
+        {
+            public byte[] Header;
+            public byte[] Payload;
         }
     }
 }

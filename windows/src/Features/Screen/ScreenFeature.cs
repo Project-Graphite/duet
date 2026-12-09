@@ -500,13 +500,13 @@ namespace Duet
                 });
             }
 
-            public void Packet(PacketFlags flags, long pts, byte[] payload)
+            public void Packet(PacketFlags flags, long pts, byte[] payload, int length)
             {
                 int result;
                 lock (gate)
                 {
                     if (video == IntPtr.Zero) return;
-                    result = NativeMedia.DuetVideoPush(video, (byte)(flags & (PacketFlags.Config | PacketFlags.KeyFrame)), pts, payload, (uint)payload.Length);
+                    result = NativeMedia.DuetVideoPush(video, (byte)(flags & (PacketFlags.Config | PacketFlags.KeyFrame)), pts, payload, (uint)length);
                 }
                 if (result >= 0 || Failure != null) return;
                 Log.Write("screen: the screen window stopped taking the picture (0x" + result.ToString("X8") + ")");

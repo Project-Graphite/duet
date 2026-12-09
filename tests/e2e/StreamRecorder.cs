@@ -58,11 +58,11 @@ namespace Duet.E2E
             ReadyParameters = parameters;
         }
 
-        public void Packet(PacketFlags flags, long pts, byte[] payload)
+        public void Packet(PacketFlags flags, long pts, byte[] payload, int length)
         {
             Seen();
-            dump?.Write(payload, 0, payload.Length);
-            lock (packets) packets.Add(new RecordedPacket { Flags = flags, Pts = pts, Payload = payload, ReceivedMs = NowMs });
+            dump?.Write(payload, 0, length);
+            lock (packets) packets.Add(new RecordedPacket { Flags = flags, Pts = pts, Payload = payload.Take(length).ToArray(), ReceivedMs = NowMs });
         }
 
         public void Ended(string reason)

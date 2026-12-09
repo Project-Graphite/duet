@@ -313,15 +313,17 @@ namespace Duet
             stream?.Channel?.Close("stopped-on-pc");
         }
 
-        internal static void ApplyPlaybackVolume(byte[] pcm, int volume)
+        internal static void ApplyPlaybackVolume(byte[] pcm, int volume) => ApplyPlaybackVolume(pcm, volume, pcm.Length);
+
+        static void ApplyPlaybackVolume(byte[] pcm, int volume, int length)
         {
             if (volume == 100) return;
             if (volume == 0)
             {
-                Array.Clear(pcm, 0, pcm.Length);
+                Array.Clear(pcm, 0, length);
                 return;
             }
-            for (var index = 0; index + 1 < pcm.Length; index += 2)
+            for (var index = 0; index + 1 < length; index += 2)
             {
                 var sample = (short)(pcm[index] | (pcm[index + 1] << 8));
                 var scaled = sample * volume / 100;
@@ -351,7 +353,7 @@ namespace Duet
                 {
                     var pcm = new byte[size];
                     Marshal.Copy(data, pcm, 0, size);
-                    played = Play(pcm);
+                    played = Play(pcm, size);
                     return 0;
                 };
             }
@@ -379,37 +381,37 @@ namespace Duet
                 feature.Link.OnUi(() => feature.OnReady(this, result < 0 ? "Windows couldn't open audio playback (0x" + result.ToString("X8") + ")." : null));
             }
 
-            public void Packet(PacketFlags flags, long pts, byte[] payload)
+            public void Packet(PacketFlags flags, long pts, byte[] payload, int length)
             {
                 int result;
                 lock (gate)
                 {
                     if (player == IntPtr.Zero) return;
-                    if (!aac) result = Play(payload);
+                    if (!aac) result = Play(payload, length);
                     else if (flags.HasFlag(PacketFlags.Config))
                     {
                         if (decoder != IntPtr.Zero) NativeMedia.DuetAacDecoderClose(decoder);
                         decoder = IntPtr.Zero;
-                        result = NativeMedia.DuetAacDecoderOpen(sampleRate, channels, payload, payload.Length, out decoder);
+                        result = NativeMedia.DuetAacDecoderOpen(sampleRate, channels, payload, length, out decoder);
                     }
                     else if (decoder == IntPtr.Zero) result = 0;
                     else
                     {
                         played = 0;
-                        result = NativeMedia.DuetAacDecoderDecode(decoder, payload, payload.Length, pts, decoded);
+                        result = NativeMedia.DuetAacDecoderDecode(decoder, payload, length, pts, decoded);
                         if (result >= 0) result = played;
                     }
                 }
                 if (result >= 0 || Failure != null) return;
-                Log.Write("audio: the player refused a packet of " + payload.Length + " bytes (0x" + result.ToString("X8") + ")");
+                Log.Write("audio: the player refused a packet of " + length + " bytes (0x" + result.ToString("X8") + ")");
                 Failure = "The phone sent audio Duet can't play (0x" + result.ToString("X8") + "). Updating Duet on the phone and on this PC usually fixes this.";
                 Channel.Close("player-failed");
             }
 
-            int Play(byte[] pcm)
+            int Play(byte[] pcm, int length)
             {
-                ApplyPlaybackVolume(pcm, feature.playbackVolume);
-                return NativeMedia.DuetAudioPush(player, pcm, (uint)pcm.Length);
+                ApplyPlaybackVolume(pcm, feature.playbackVolume, length);
+                return NativeMedia.DuetAudioPush(player, pcm, (uint)length);
             }
 
             public void Ended(string reason)

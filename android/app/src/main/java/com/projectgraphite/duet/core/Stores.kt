@@ -58,7 +58,7 @@ class BooleanPreference(private val prefs: SharedPreferences, private val key: S
 enum class Appearance(val label: String) { System("System"), Light("Light"), Dark("Dark") }
 
 class AppearancePreference(private val prefs: SharedPreferences) {
-    private val _state = MutableStateFlow(Appearance.entries.firstOrNull { it.name == prefs.getString(KEY, null) } ?: Appearance.Dark)
+    private val _state = MutableStateFlow(Appearance.entries.firstOrNull { it.name == prefs.getString(KEY, null) } ?: Appearance.System)
     val state: StateFlow<Appearance> = _state.asStateFlow()
 
     fun set(value: Appearance) {

@@ -320,17 +320,17 @@ namespace Duet
             retryDelay = TimeSpan.FromTicks(Math.Min(retryDelay.Ticks * 2, LongestRetry.Ticks));
         }
 
-        void Push(CameraStream from, PacketFlags flags, long pts, byte[] payload)
+        void Push(CameraStream from, PacketFlags flags, long pts, byte[] payload, int length)
         {
             int result;
             lock (pushGate)
             {
                 if (from != stream || camera == IntPtr.Zero) return;
-                result = NativeMedia.DuetCameraPush(camera, (byte)(flags & (PacketFlags.Config | PacketFlags.KeyFrame)), pts, payload, (uint)payload.Length);
+                result = NativeMedia.DuetCameraPush(camera, (byte)(flags & (PacketFlags.Config | PacketFlags.KeyFrame)), pts, payload, (uint)length);
             }
             if (result < 0)
             {
-                Log.Write("camera: the virtual camera refused a packet of " + payload.Length + " bytes (0x" + result.ToString("X8") + ")");
+                Log.Write("camera: the virtual camera refused a packet of " + length + " bytes (0x" + result.ToString("X8") + ")");
                 from.Channel.Close("protocol-error");
                 return;
             }
@@ -366,7 +366,7 @@ namespace Duet
                 feature.Link.OnUi(() => feature.OnReady(this, parameters.Str("facing"), facings, rates));
             }
 
-            public void Packet(PacketFlags flags, long pts, byte[] payload) => feature.Push(this, flags, pts, payload);
+            public void Packet(PacketFlags flags, long pts, byte[] payload, int length) => feature.Push(this, flags, pts, payload, length);
 
             public void Ended(string reason) => feature.Link.OnUi(() => feature.OnEnded(this, reason));
         }

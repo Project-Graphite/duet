@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
@@ -21,6 +22,49 @@ namespace Duet
     {
         public const string Version = "5.0.1";
         static string ScrcpyPath => Path.Combine(Adb.EngineDir, "scrcpy.exe");
+
+        static readonly IntPtr Job = CreateKillOnCloseJob();
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct ExtendedLimits
+        {
+            public long PerProcessUserTimeLimit;
+            public long PerJobUserTimeLimit;
+            public int LimitFlags;
+            public IntPtr MinimumWorkingSetSize;
+            public IntPtr MaximumWorkingSetSize;
+            public int ActiveProcessLimit;
+            public IntPtr Affinity;
+            public int PriorityClass;
+            public int SchedulingClass;
+            public ulong ReadOperationCount;
+            public ulong WriteOperationCount;
+            public ulong OtherOperationCount;
+            public ulong ReadTransferCount;
+            public ulong WriteTransferCount;
+            public ulong OtherTransferCount;
+            public IntPtr ProcessMemoryLimit;
+            public IntPtr JobMemoryLimit;
+            public IntPtr PeakProcessMemoryUsed;
+            public IntPtr PeakJobMemoryUsed;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetInformationJobObject(IntPtr job, int informationClass, ref ExtendedLimits limits, int size);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+        static IntPtr CreateKillOnCloseJob()
+        {
+            var job = CreateJobObject(IntPtr.Zero, null);
+            var limits = new ExtendedLimits { LimitFlags = 0x2000 };
+            if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(ExtendedLimits)))) throw new Win32Exception();
+            return job;
+        }
 
         readonly Action<Action> onUi;
         Process engine;
@@ -77,6 +121,7 @@ namespace Duet
                 });
             };
             process.Start();
+            if (!AssignProcessToJobObject(Job, process.Handle)) Log.Write("scrcpy could not be tied to Duet's lifetime: " + Log.Describe(new Win32Exception()));
             Stopped = done.Task;
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();

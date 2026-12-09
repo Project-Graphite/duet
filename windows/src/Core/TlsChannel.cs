@@ -96,17 +96,48 @@ namespace Duet
             Stream.Flush();
         }
 
+        readonly byte[] inbox = new byte[16384];
+        int inboxStart;
+        int inboxEnd;
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            if (inboxStart == inboxEnd) return Stream.Read(buffer, offset, count);
+            var taken = Math.Min(count, inboxEnd - inboxStart);
+            Buffer.BlockCopy(inbox, inboxStart, buffer, offset, taken);
+            inboxStart += taken;
+            return taken;
+        }
+
+        public void WriteFrame(byte[] header, byte[] payload)
+        {
+            Stream.Write(header, 0, header.Length);
+            Stream.Write(payload, 0, payload.Length);
+            Stream.Flush();
+        }
+
         public string ReadLine(int maximumBytes = MaxLineBytes)
         {
-            var buffer = new MemoryStream();
+            var line = new MemoryStream();
             while (true)
             {
-                var next = Stream.ReadByte();
-                Interlocked.Exchange(ref LastReadTicks, DateTime.UtcNow.Ticks);
-                if (next < 0) return buffer.Length == 0 ? null : Encoding.UTF8.GetString(buffer.ToArray());
-                if (next == '\n') return Encoding.UTF8.GetString(buffer.ToArray());
-                if (buffer.Length >= maximumBytes) throw new InvalidDataException("Line exceeded " + maximumBytes + " bytes");
-                buffer.WriteByte((byte)next);
+                if (inboxStart == inboxEnd)
+                {
+                    inboxStart = 0;
+                    inboxEnd = Stream.Read(inbox, 0, inbox.Length);
+                    Interlocked.Exchange(ref LastReadTicks, DateTime.UtcNow.Ticks);
+                    if (inboxEnd == 0) return line.Length == 0 ? null : Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
+                }
+                var newline = Array.IndexOf(inbox, (byte)'\n', inboxStart, inboxEnd - inboxStart);
+                var taken = (newline < 0 ? inboxEnd : newline) - inboxStart;
+                if (line.Length + taken > maximumBytes) throw new InvalidDataException("Line exceeded " + maximumBytes + " bytes");
+                line.Write(inbox, inboxStart, taken);
+                inboxStart += taken;
+                if (newline >= 0)
+                {
+                    inboxStart++;
+                    return Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
+                }
             }
         }
 

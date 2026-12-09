@@ -8,9 +8,15 @@ namespace Duet
 {
     static class Json
     {
-        public static string Write(object value) => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(value);
+        [ThreadStatic]
+        static JavaScriptSerializer writer;
 
-        public static Dictionary<string, object> Read(string line) => new JavaScriptSerializer().DeserializeObject(line) as Dictionary<string, object>;
+        [ThreadStatic]
+        static JavaScriptSerializer reader;
+
+        public static string Write(object value) => (writer ?? (writer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue })).Serialize(value);
+
+        public static Dictionary<string, object> Read(string line) => (reader ?? (reader = new JavaScriptSerializer())).DeserializeObject(line) as Dictionary<string, object>;
 
         public static T Load<T>(string path) where T : class
         {
