@@ -137,6 +137,8 @@ namespace Duet.E2E
                     && updates.Summary == "Couldn't check: a download pointed outside GitHub" && server.Requests.Count == asked + 1, "an asset on a foreign host refused without a request, got " + updates.Summary);
                 Expect(await CheckAgainst(server, "v1.3.3", Asset("Duet-Setup-1.3.3.exe", server.Url("127.0.0.1", "/files/Duet-Setup-1.3.3.exe"), setup, size: 65L * 1024 * 1024)) == UpdateState.Failed
                     && updates.Summary == "Couldn't check: Duet-Setup-1.3.3.exe is too large", "an oversized asset refused, got " + updates.Summary);
+                Expect(await CheckAgainst(server, "v1.3.3", Asset("Duet-Setup-1.3.3.exe", server.Url("127.0.0.1", "/files/missing.exe"), setup)) == UpdateState.Failed
+                    && updates.Summary == "Couldn't check: GitHub answered 404", "an error status reported without closing Duet, got " + updates.Summary);
                 Expect(updates.Notice == null && !updates.TrayItems().Any(), "no update notice after a failure");
 
                 PopupsOn(PopupKind.Updates);

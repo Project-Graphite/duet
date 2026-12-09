@@ -289,7 +289,7 @@ namespace Duet
 
         static string Reason(Exception error) =>
             error is UpdateProblem ? error.Message
-            : error is WebException web ? (web.Response is HttpWebResponse answer ? "GitHub answered " + (int)answer.StatusCode : "no connection")
+            : error is WebException ? "no connection"
             : error is IOException || error is UnauthorizedAccessException ? "couldn't save the download"
             : "GitHub's answer was unreadable";
 
@@ -345,7 +345,8 @@ namespace Duet
                     }
                     catch (WebException error)
                     {
-                        error.Response?.Dispose();
+                        using (error.Response)
+                            if (error.Response is HttpWebResponse answer) throw new UpdateProblem("GitHub answered " + (int)answer.StatusCode);
                         throw;
                     }
                 }
