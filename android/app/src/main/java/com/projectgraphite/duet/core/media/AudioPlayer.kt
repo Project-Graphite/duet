@@ -36,7 +36,7 @@ internal interface AudioSink : Closeable {
 
 internal interface AacDecoder : Closeable {
     fun configure(config: ByteArray)
-    fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int, Long) -> Unit)
+    fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int) -> Unit)
 }
 
 internal class AudioTrackSink(
@@ -152,7 +152,7 @@ internal class MediaCodecAacDecoder(
     }
 
     @Synchronized
-    override fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int, Long) -> Unit) {
+    override fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int) -> Unit) {
         val decoder = codec ?: return
         drain(decoder, 0L, onPcm)
         val index = decoder.dequeueInputBuffer(10_000L)
@@ -166,7 +166,7 @@ internal class MediaCodecAacDecoder(
         drain(decoder, 5_000L, onPcm)
     }
 
-    private fun drain(decoder: MediaCodec, timeoutUs: Long, onPcm: (ByteArray, Int, Long) -> Unit) {
+    private fun drain(decoder: MediaCodec, timeoutUs: Long, onPcm: (ByteArray, Int) -> Unit) {
         var index = decoder.dequeueOutputBuffer(info, timeoutUs)
         while (index >= 0 || index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED || index == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
             if (index >= 0) {
@@ -177,7 +177,7 @@ internal class MediaCodecAacDecoder(
                         output.position(info.offset)
                         output.limit(info.offset + info.size)
                         output.get(scratch, 0, info.size)
-                        onPcm(scratch, info.size, info.presentationTimeUs)
+                        onPcm(scratch, info.size)
                     }
                 }
                 decoder.releaseOutputBuffer(index, false)
@@ -317,7 +317,7 @@ internal class AudioPlayer(
             if (packet.payload.size % AUDIO_FRAME_BYTES != 0) throw IOException("PCM audio packet has an invalid length")
             lock.withLock {
                 if (playState == PlayState.Playing && !closed.get()) {
-                    jitter.push(packet.payload, packet.payload.size, packet.pts, nowNs() / 1_000_000L)
+                    jitter.push(packet.payload, packet.payload.size, nowNs() / 1_000_000L)
                 }
             }
             return
@@ -327,10 +327,10 @@ internal class AudioPlayer(
             val active = lock.withLock { playState == PlayState.Playing && !closed.get() }
             if (!active) return
             val decoder = aac ?: throw IOException("AAC decoder missing")
-            decoder.decode(packet.payload, packet.pts) { pcm, length, pts ->
+            decoder.decode(packet.payload, packet.pts) { pcm, length ->
                 lock.withLock {
                     if (playState == PlayState.Playing && !closed.get()) {
-                        jitter.push(pcm, length, pts, nowNs() / 1_000_000L)
+                        jitter.push(pcm, length, nowNs() / 1_000_000L)
                     }
                 }
             }

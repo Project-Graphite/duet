@@ -194,9 +194,9 @@ class AudioPlayerTest {
             configs += config.copyOf()
         }
 
-        override fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int, Long) -> Unit) {
+        override fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int) -> Unit) {
             decodedCount++
-            onPcm(decodedPcm, decodedPcm.size, pts)
+            onPcm(decodedPcm, decodedPcm.size)
         }
 
         override fun close() {
