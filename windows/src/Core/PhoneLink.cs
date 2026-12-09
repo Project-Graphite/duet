@@ -38,6 +38,7 @@ namespace Duet
         bool connecting, shutDown;
         bool resumeRequested;
         DateTime searchingSince = DateTime.UtcNow;
+        DateTime fastProbingUntil = DateTime.UtcNow.AddMinutes(2);
         DateTime noMoveBefore = DateTime.MinValue;
         TimeSpan bluetoothBackoff = TimeSpan.Zero;
         DateTime nextBluetoothAttempt = DateTime.MinValue;
@@ -100,7 +101,7 @@ namespace Duet
             bluetooth = new BluetoothDevices(OnUi);
             bluetooth.Changed += () =>
             {
-                ResetBluetoothBackoff();
+                ResetBackoff();
                 Notify();
             };
             reconnect.Tick += (s, e) =>
@@ -320,7 +321,7 @@ namespace Duet
         void RefreshAfterNetworkChange()
         {
             if (!started) return;
-            ResetBluetoothBackoff();
+            ResetBackoff();
             refreshMappingAt = DateTime.MinValue;
             ApplyAwaySettings();
             RefreshMapping();
@@ -438,7 +439,7 @@ namespace Duet
             var pruned = false;
             foreach (var entry in found.Values)
             {
-                if (entry.WiFi != null && now - entry.WiFi.Seen > TimeSpan.FromSeconds(10))
+                if (entry.WiFi != null && now - entry.WiFi.Seen > discovery.Interval + TimeSpan.FromSeconds(7))
                 {
                     entry.WiFi = null;
                     pruned = true;
@@ -459,12 +460,18 @@ namespace Duet
                 || OverBluetooth && kind == RouteKind.WiFi && Settings.ConnectOver == ConnectOver.Auto
                 && State == LinkState.Connected && !RouteHeld && DateTime.UtcNow >= noMoveBefore);
 
-        void UpdateProbing() => discovery.Probing = AllowsWiFi && (session == null || AddingPhone || OverAway || (OverBluetooth && Settings.ConnectOver == ConnectOver.Auto));
+        bool ProbingFast => AddingPhone || DateTime.UtcNow < fastProbingUntil;
+
+        void UpdateProbing()
+        {
+            discovery.Probing = AllowsWiFi && (session == null || AddingPhone || OverAway || (OverBluetooth && Settings.ConnectOver == ConnectOver.Auto));
+            discovery.Interval = TimeSpan.FromSeconds(ProbingFast ? 3 : 25);
+        }
 
         void TryDirectReconnect()
         {
             if (!AllowsWiFi || Phone == null || session != null || connecting || State != LinkState.Searching || Phone.Host == null) return;
-            if (DateTime.UtcNow - lastDirectAttempt < TimeSpan.FromSeconds(10)) return;
+            if (DateTime.UtcNow - lastDirectAttempt < TimeSpan.FromSeconds(ProbingFast ? 10 : 30)) return;
             lastDirectAttempt = DateTime.UtcNow;
             if (IPAddress.TryParse(Phone.Host, out var host) && !IsOwnAddress(host)) Connect(Route.WiFi(host, Phone.Port), true, false);
         }
@@ -515,10 +522,12 @@ namespace Duet
             }
         }
 
-        public void ResetBluetoothBackoff()
+        public void ResetBackoff()
         {
             bluetoothBackoff = TimeSpan.Zero;
             nextBluetoothAttempt = DateTime.MinValue;
+            fastProbingUntil = DateTime.UtcNow.AddMinutes(2);
+            UpdateProbing();
         }
 
         void BackOffBluetooth()
@@ -768,6 +777,7 @@ namespace Duet
             State = session == null ? IdleState : LinkState.Connecting;
             PairingCode = null;
             PairingWith = null;
+            fastProbingUntil = DateTime.UtcNow.AddMinutes(2);
             UpdateProbing();
             Grants = null;
             PcScreenSessionEnded?.Invoke();
@@ -813,7 +823,7 @@ namespace Duet
             ClearReinstall();
             Failure = null;
             HadSession = true;
-            ResetBluetoothBackoff();
+            ResetBackoff();
             State = LinkState.Connected;
             ConnectionProblem = null;
             PublishAwayEndpoints();
@@ -850,7 +860,7 @@ namespace Duet
             Failure = null;
             lastDirectAttempt = DateTime.MinValue;
             searchingSince = DateTime.UtcNow;
-            ResetBluetoothBackoff();
+            ResetBackoff();
             SetDisconnected(false);
             if (AllowsWiFi) discovery.ProbeNow();
             TryDirectReconnect();
@@ -1005,7 +1015,7 @@ namespace Duet
 
         public void ApplyConnectOver()
         {
-            ResetBluetoothBackoff();
+            ResetBackoff();
             UpdateProbing();
             if (nextSession != null && (nextSession.Route.Kind == RouteKind.WiFi ? !AllowsWiFi : !AllowsBluetooth))
             {

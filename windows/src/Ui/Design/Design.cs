@@ -119,7 +119,8 @@ namespace Duet
             group.SizeChanged -= Slide;
             var items = (Panel)group.Child;
             var shift = new TranslateTransform();
-            var thumb = new Border { CornerRadius = new CornerRadius(DesignTokens.Radius.S - 3), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, RenderTransform = shift };
+            var stretch = new ScaleTransform();
+            var thumb = new Border { CornerRadius = new CornerRadius(DesignTokens.Radius.S - 3), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, RenderTransformOrigin = new Point(0, 0.5), RenderTransform = new TransformGroup { Children = { stretch, shift } } };
             thumb.SetResourceReference(Border.BackgroundProperty, "Background");
             thumb.SetResourceReference(Border.BorderBrushProperty, "OutlineStrong");
             var host = new Grid();
@@ -131,8 +132,9 @@ namespace Duet
                 var chosen = items.Children.OfType<RadioButton>().FirstOrDefault(radio => radio.IsChecked == true);
                 thumb.Visibility = chosen == null || chosen.ActualWidth == 0 ? Visibility.Hidden : Visibility.Visible;
                 if (thumb.Visibility == Visibility.Hidden) return;
+                thumb.Width = items.Children.OfType<RadioButton>().Max(radio => radio.ActualWidth);
                 Glide(shift, TranslateTransform.XProperty, chosen.TranslatePoint(new Point(), items).X, animate);
-                Glide(thumb, FrameworkElement.WidthProperty, chosen.ActualWidth, animate);
+                Glide(stretch, ScaleTransform.ScaleXProperty, chosen.ActualWidth / thumb.Width, animate);
             };
             host.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((s, a) => place(true)));
             host.SizeChanged += (s, a) => place(false);
@@ -558,6 +560,7 @@ namespace Duet
 
         static ResourceDictionary Build()
         {
+            styledAnimated = Animates;
             var dictionary = (ResourceDictionary)XamlReader.Parse(Styles);
             foreach (var field in typeof(DesignIcons).GetFields(BindingFlags.Public | BindingFlags.Static).Where(field => field.FieldType == typeof(string)))
             {
@@ -569,12 +572,19 @@ namespace Duet
             Apply(dictionary);
             SystemEvents.UserPreferenceChanged += (s, e) =>
             {
+                if (styledAnimated != Animates)
+                {
+                    styledAnimated = Animates;
+                    foreach (System.Collections.DictionaryEntry entry in (ResourceDictionary)XamlReader.Parse(Styles)) Shared[entry.Key] = entry.Value;
+                }
                 if (e.Category != UserPreferenceCategory.General && e.Category != UserPreferenceCategory.Color) return;
                 Apply(Shared);
                 ThemeChanged?.Invoke();
             };
             return dictionary;
         }
+
+        static bool styledAnimated;
 
         static string theme = "system";
 

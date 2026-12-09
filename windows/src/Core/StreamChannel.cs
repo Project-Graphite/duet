@@ -39,7 +39,7 @@ namespace Duet
     {
         void Pending(string reason);
         void Ready(Dictionary<string, object> parameters);
-        void Packet(PacketFlags flags, long pts, byte[] payload);
+        void Packet(PacketFlags flags, long pts, byte[] payload, int length);
         void Ended(string reason);
     }
 
@@ -144,9 +144,10 @@ namespace Duet
             }
             channel.Stream.ReadTimeout = PacketTimeoutMs;
             var header = new byte[13];
+            var payload = new byte[0];
             while (true)
             {
-                var got = ReadFully(header);
+                var got = ReadFully(header, header.Length);
                 if (got == 0) throw new IOException("the phone closed the stream without an end packet");
                 if (got < header.Length) throw new IOException("the phone closed the stream in the middle of a packet");
                 var flags = (PacketFlags)header[0];
@@ -154,10 +155,10 @@ namespace Duet
                 var length = ReadUInt32(header, 9);
                 if (kind == "screen" && flags == PacketFlags.KeepAlive && length == 0) continue;
                 if (length > MaxPacket) throw new InvalidDataException("packet of " + length + " bytes is larger than 4 MiB");
-                var payload = new byte[length];
-                if (ReadFully(payload) < length) throw new IOException("the phone closed the stream in the middle of a packet");
-                if (flags.HasFlag(PacketFlags.End)) return Reason(Encoding.UTF8.GetString(payload, 0, Math.Min(payload.Length, 256)), StreamErrors.Ending);
-                receiver.Packet(flags, pts, payload);
+                if (length > payload.Length) payload = new byte[Math.Max(length, payload.Length * 2)];
+                if (ReadFully(payload, (int)length) < length) throw new IOException("the phone closed the stream in the middle of a packet");
+                if (flags.HasFlag(PacketFlags.End)) return Reason(Encoding.UTF8.GetString(payload, 0, (int)Math.Min(length, 256)), StreamErrors.Ending);
+                receiver.Packet(flags, pts, payload, (int)length);
             }
         }
 
@@ -168,12 +169,12 @@ namespace Duet
             return reason;
         }
 
-        int ReadFully(byte[] buffer)
+        int ReadFully(byte[] buffer, int count)
         {
             var read = 0;
-            while (read < buffer.Length)
+            while (read < count)
             {
-                var got = channel.Stream.Read(buffer, read, buffer.Length - read);
+                var got = channel.Read(buffer, read, count - read);
                 if (got <= 0) break;
                 read += got;
             }

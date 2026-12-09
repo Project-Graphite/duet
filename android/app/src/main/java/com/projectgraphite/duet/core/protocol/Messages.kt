@@ -107,6 +107,9 @@ data class Welcome(
 data class Pong(val t: String = "pong")
 
 @Serializable
+data class Pace(val relaxed: Boolean, val t: String = "pace")
+
+@Serializable
 enum class BluetoothState {
     @SerialName("ready") Ready,
     @SerialName("off") Off,

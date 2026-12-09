@@ -1,7 +1,7 @@
 package com.projectgraphite.duet.ui
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,11 +51,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -134,7 +137,15 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
             message = null
         }
     }
-    BackHandler(routes.size > 1, back)
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler(routes.size > 1) { progress ->
+        try {
+            progress.collect { backProgress = it.progress }
+            back()
+        } finally {
+            backProgress = 0f
+        }
+    }
     val route = routes.last()
     val atTab = routes.size == 1 && tabs.any { it.route == route }
     val rail = atTab && LocalConfiguration.current.screenWidthDp >= RAIL_FROM_DP
@@ -143,7 +154,10 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
             if (rail) NavRail(tabs, route, select)
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Box(
-                    Modifier.weight(1f).fillMaxWidth().then(
+                    Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+                        scaleX = 1f - 0.1f * backProgress
+                        scaleY = scaleX
+                    }.then(
                         when {
                             rail -> Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
                             atTab -> Modifier.consumeWindowInsets(WindowInsets.navigationBars)
@@ -252,6 +266,7 @@ private fun TabItem(tab: Tab, chosen: Boolean, select: (String) -> Unit, modifie
             .pressFeedback(source, null)
             .clip(Shapes.medium)
             .selectable(chosen, interactionSource = source, indication = null, role = Role.Tab) { select(tab.route) }
+            .semantics { if (tab.badge > 0) contentDescription = "${tab.title}, ${tab.badge} waiting" }
             .padding(horizontal = Space.xs, vertical = Space.s),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Space.xs),

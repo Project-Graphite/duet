@@ -92,9 +92,10 @@ namespace Duet
         readonly Page overview;
         readonly Page pair;
         readonly Page settings;
-        readonly Dictionary<Page, RadioButton> navigation = new Dictionary<Page, RadioButton>();
+        readonly Dictionary<object, RadioButton> navigation = new Dictionary<object, RadioButton>();
         readonly Dictionary<Page, RailPage> railPages = new Dictionary<Page, RailPage>();
-        readonly Dictionary<Feature, Page> featurePages = new Dictionary<Feature, Page>();
+        readonly Dictionary<RailPage, Page> builtPages = new Dictionary<RailPage, Page>();
+        readonly Dictionary<Feature, RailPage> featurePages = new Dictionary<Feature, RailPage>();
         readonly CommandPalette palette;
         readonly Dictionary<Border, RailPage[]> navGaps = new Dictionary<Border, RailPage[]>();
         string notice;
@@ -127,11 +128,7 @@ namespace Duet
 
             foreach (var group in features.Rail)
                 foreach (var rail in group)
-                {
-                    var page = rail.Create();
-                    railPages[page] = rail;
-                    foreach (var feature in rail.Features) featurePages[feature] = page;
-                }
+                    foreach (var feature in rail.Features) featurePages[feature] = rail;
             overview = new OverviewPage(link, features.All, featurePages.ContainsKey, feature => Open(featurePages[feature]));
             pair = new PairPage(link);
             settings = new SettingsPage(link, () => Open(pair), Hosted(feature => feature.CreateSettingsSection()), Hosted(feature => feature.CreateExtension()), features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
@@ -142,7 +139,7 @@ namespace Duet
                 var gap = new Border { Height = 12 };
                 navGaps[gap] = group;
                 nav.Children.Add(gap);
-                foreach (var rail in group) Navigate(railPages.Single(entry => entry.Value == rail).Key, rail.Title, rail.Glyph, nav);
+                foreach (var rail in group) Navigate(rail, rail.Title, rail.Glyph, nav);
             }
             Navigate(pair, "Pair a phone", "Plus", nav);
             navigation[settings] = Find<RadioButton>("SettingsNav");
@@ -326,20 +323,21 @@ namespace Duet
             e.Handled = true;
         }
 
-        void Navigate(Page page, string label, string glyph, Panel nav)
+        void Navigate(object destination, string label, string glyph, Panel nav)
         {
             var item = new RadioButton { Content = label, GroupName = "Nav", Style = (Style)root.FindResource("RailItem"), ToolTip = label };
             Design.SetGlyph(item, (Geometry)Design.Shared["Icon." + glyph]);
-            item.Checked += (s, e) => Open(page);
-            navigation[page] = item;
+            item.Checked += (s, e) => Open(destination);
+            navigation[destination] = item;
             nav.Children.Add(item);
         }
 
         void ShowHome() => Open(overview);
 
-        void Open(Page page)
+        void Open(object destination)
         {
-            navigation[page].IsChecked = true;
+            navigation[destination].IsChecked = true;
+            var page = destination as Page ?? Built((RailPage)destination);
             if (current == page) return;
             current?.Detach();
             current = page;
@@ -348,6 +346,17 @@ namespace Duet
             Find<ScrollViewer>("Scroller").ScrollToTop();
             page.Attach();
             Render();
+        }
+
+        Page Built(RailPage rail)
+        {
+            if (!builtPages.TryGetValue(rail, out var page))
+            {
+                page = rail.Create();
+                builtPages[rail] = page;
+                railPages[page] = rail;
+            }
+            return page;
         }
 
         IEnumerable<Feature> Shown() => railPages.TryGetValue(current ?? overview, out var rail) ? rail.Features.Where(feature => feature.Included) : Enumerable.Empty<Feature>();
@@ -367,7 +376,7 @@ namespace Duet
             }
             foreach (var entry in navigation.Where(entry => entry.Key != settings))
                 entry.Value.Visibility = entry.Key == pair ? (phone == null || current == pair ? Visibility.Visible : Visibility.Collapsed)
-                    : phone == null || (railPages.TryGetValue(entry.Key, out var rail) && !Offered(rail)) ? Visibility.Collapsed : Visibility.Visible;
+                    : phone == null || (entry.Key is RailPage rail && !Offered(rail)) ? Visibility.Collapsed : Visibility.Visible;
             foreach (var gap in navGaps) gap.Key.Visibility = phone == null || !gap.Value.Any(Offered) ? Visibility.Collapsed : Visibility.Visible;
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
             Find<TextBlock>("PhoneName").Visibility = phone == null ? Visibility.Collapsed : Visibility.Visible;
@@ -381,10 +390,10 @@ namespace Duet
                 .Where(part => !string.IsNullOrEmpty(part)));
             var items = RailItems();
             for (var index = 0; index < items.Count; index++) items[index].ToolTip = Design.Tip((string)items[index].Content, index < 9 ? "Ctrl+" + (index + 1) : null);
-            foreach (var entry in railPages)
+            foreach (var rail in navigation.Keys.OfType<RailPage>())
             {
-                var attention = entry.Value.Features.Where(feature => feature.Included).Sum(feature => feature.Attention);
-                Design.SetBadge(navigation[entry.Key], attention == 0 ? null : attention > 99 ? "99+" : attention.ToString());
+                var attention = rail.Features.Where(feature => feature.Included).Sum(feature => feature.Attention);
+                Design.SetBadge(navigation[rail], attention == 0 ? null : attention > 99 ? "99+" : attention.ToString());
             }
             var shown = Shown().FirstOrDefault(feature => feature.ResultLine != null);
             Find<Border>("ResultBand").Visibility = shown?.ResultLine == null ? Visibility.Collapsed : Visibility.Visible;

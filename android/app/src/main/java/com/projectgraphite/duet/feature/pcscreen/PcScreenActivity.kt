@@ -71,6 +71,7 @@ class PcScreenActivity : ComponentActivity(), Locked {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        preferFastestRefresh()
         autoStart = savedInstanceState == null
         setContent { DuetTheme(dark = true, reducedMotion = reducedMotion) { Viewer() } }
     }
@@ -105,6 +106,16 @@ class PcScreenActivity : ComponentActivity(), Locked {
     override fun onDestroy() {
         LinkService.hideUi(this)
         super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun preferFastestRefresh() {
+        val display = windowManager.defaultDisplay
+        val current = display.mode
+        val fastest = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
     }
 
     private fun fullScreen() {

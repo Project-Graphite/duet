@@ -30,7 +30,6 @@ class MainActivity : ComponentActivity(), Locked {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        preferFastestRefresh()
         if (savedInstanceState == null) take(intent)
         setContent {
             val appearance by link.preferences.appearance.state.collectAsState()
@@ -79,16 +78,6 @@ class MainActivity : ComponentActivity(), Locked {
     private fun take(intent: Intent) {
         intent.getStringExtra(DuetNotifications.PAGE)?.let { requested.value = it }
         if (intent.action in SHORTCUT_ACTIONS) shortcut = intent.action
-    }
-
-    @Suppress("DEPRECATION")
-    private fun preferFastestRefresh() {
-        val display = windowManager.defaultDisplay
-        val current = display.mode
-        val fastest = display.supportedModes
-            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-            .maxByOrNull { it.refreshRate } ?: return
-        window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
     }
 
     private companion object {

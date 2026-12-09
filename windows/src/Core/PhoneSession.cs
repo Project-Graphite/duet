@@ -18,8 +18,14 @@ namespace Duet
         int closed;
         string finishReason;
         long nextPingTicks;
+        int relaxed;
+        bool pairing;
 
-        public TimeSpan SilenceLimit { get; set; }
+        public TimeSpan SilenceLimit
+        {
+            get => pairing ? PairingSilenceLimit : NormalSilenceLimit;
+            set => pairing = value == PairingSilenceLimit;
+        }
 
         public event Action<Dictionary<string, object>> Received;
         public event Action<string> Closed;
@@ -27,21 +33,21 @@ namespace Duet
         public PhoneSession(TlsChannel channel)
         {
             this.channel = channel;
-            SilenceLimit = NormalSilenceLimit;
         }
 
         public bool IsClosed => Volatile.Read(ref closed) != 0;
         public Route Route => channel.Route;
         public byte[] Certificate => channel.Certificate;
         public string Fingerprint => channel.Fingerprint;
-        TimeSpan PingEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 45 : 5);
-        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 105 : Route.Kind == RouteKind.Bluetooth ? 30 : 15);
+        bool Relaxed => Volatile.Read(ref relaxed) != 0 && Route.Kind == RouteKind.WiFi;
+        TimeSpan CheckEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 1 : 5);
+        TimeSpan PingEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 45 : Relaxed ? 20 : 5);
+        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 105 : Route.Kind == RouteKind.Bluetooth ? 30 : Relaxed ? 60 : 15);
 
         public void Start()
         {
-            var checkEvery = Route.Kind == RouteKind.Away ? TimeSpan.FromSeconds(1) : PingEvery;
             nextPingTicks = (DateTime.UtcNow + PingEvery).Ticks;
-            pinger = new Timer(_ => Ping(), null, checkEvery, checkEvery);
+            pinger = new Timer(_ => Ping(), null, CheckEvery, CheckEvery);
             new Thread(ReadLoop) { IsBackground = true, Name = "phone session" }.Start();
             new Thread(WriteLoop) { IsBackground = true, Name = "phone session writer" }.Start();
         }
@@ -87,8 +93,15 @@ namespace Duet
                 return;
             }
             var due = Interlocked.Read(ref nextPingTicks);
-            if (Route.Kind != RouteKind.Away || (now.Ticks >= due && Interlocked.CompareExchange(ref nextPingTicks, (now + PingEvery).Ticks, due) == due))
+            if (now.Ticks + CheckEvery.Ticks / 2 >= due && Interlocked.CompareExchange(ref nextPingTicks, (now + PingEvery).Ticks, due) == due)
                 Send(Json.Message("ping"));
+        }
+
+        void Pace(bool slow)
+        {
+            Volatile.Write(ref relaxed, slow ? 1 : 0);
+            Interlocked.Exchange(ref nextPingTicks, (DateTime.UtcNow + PingEvery).Ticks);
+            Send(Json.Message("ping"));
         }
 
         void WriteLoop()
@@ -112,7 +125,9 @@ namespace Duet
                 while ((line = channel.ReadLine()) != null)
                 {
                     var message = Json.Read(line);
-                    if (message != null) Received?.Invoke(message);
+                    if (message == null) continue;
+                    if (message.Str("t") == "pace") Pace(message.TryGetValue("relaxed", out var sent) && true.Equals(sent));
+                    Received?.Invoke(message);
                 }
                 Close("phone closed the connection");
             }

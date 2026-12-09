@@ -91,7 +91,12 @@ namespace Duet
                 }
                 Toasts.Identify();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                app.DispatcherUnhandledException += (s, e) => LogCrash(e.Exception);
+                RegisterApplicationRestart("--background", 0);
+                app.DispatcherUnhandledException += (s, e) =>
+                {
+                    LogCrash(e.Exception);
+                    e.Handled = !(e.Exception is OutOfMemoryException || e.Exception is AccessViolationException);
+                };
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => LogCrash(e.ExceptionObject as Exception);
                 DiskCache.RemoveAbandonedPreviews();
                 var link = new PhoneLink(app.Dispatcher);
@@ -102,7 +107,7 @@ namespace Duet
                 MainWindow window = null;
                 Action open = () =>
                 {
-                    link.ResetBluetoothBackoff();
+                    link.ResetBackoff();
                     if (window == null)
                     {
                         window = new MainWindow(link, features);
@@ -165,6 +170,9 @@ namespace Duet
 
         [DllImport("user32.dll")]
         static extern bool AllowSetForegroundWindow(int processId);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern int RegisterApplicationRestart(string commandLine, int flags);
 
         static void WatchSignal(EventWaitHandle signal, Action onSignal)
         {
