@@ -587,7 +587,7 @@ internal class PcScreenFeature(
                 sampleRate = request.sampleRate,
                 channels = request.channels,
                 away = session.route == RouteKind.Away,
-                sink = AudioTrackSink(request.sampleRate, request.channels),
+                sink = AudioTrackSink(request.sampleRate),
                 aac = if (request.codec == "aac") MediaCodecAacDecoder(request.sampleRate, request.channels, request.bitrate) else null,
                 focus = AndroidAudioFocus(host.context.getSystemService(AudioManager::class.java)),
                 onStop = {

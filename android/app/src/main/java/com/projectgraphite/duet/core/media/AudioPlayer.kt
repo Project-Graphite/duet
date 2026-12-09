@@ -4,7 +4,6 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.media.MediaCodec
 import android.media.MediaFormat
@@ -15,7 +14,6 @@ import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -29,7 +27,6 @@ internal interface AudioFocus {
 }
 
 internal interface AudioSink : Closeable {
-    val bufferedFrames: Int
     fun start()
     fun write(samples: ShortArray, offset: Int, count: Int): Int
     fun setGain(gain: Float)
@@ -44,14 +41,9 @@ internal interface AacDecoder : Closeable {
 
 internal class AudioTrackSink(
     private val sampleRate: Int = AUDIO_SAMPLE_RATE,
-    private val channels: Int = AUDIO_CHANNELS,
 ) : AudioSink {
     private val track: AudioTrack
-    private val timestamp = AudioTimestamp()
-    private val writtenFrames = AtomicLong(0L)
     private var released = false
-    private var lastHead = 0L
-    private var headWraps = 0L
     private var prioritySet = false
 
     init {
@@ -81,21 +73,6 @@ internal class AudioTrackSink(
         track = created
     }
 
-    override val bufferedFrames: Int
-        @Synchronized get() {
-            if (released) return 0
-            val played = if (track.getTimestamp(timestamp) && timestamp.framePosition >= 0L) {
-                val elapsedNs = (System.nanoTime() - timestamp.nanoTime).coerceIn(0L, 500_000_000L)
-                timestamp.framePosition + elapsedNs * sampleRate / 1_000_000_000L
-            } else {
-                val head = track.playbackHeadPosition.toLong() and 0xffffffffL
-                if (head < lastHead) headWraps++
-                lastHead = head
-                (headWraps shl 32) or head
-            }
-            return (writtenFrames.get() - played).coerceIn(0L, track.bufferSizeInFrames.toLong()).toInt()
-        }
-
     @Synchronized
     override fun start() {
         if (!released && track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
@@ -106,9 +83,7 @@ internal class AudioTrackSink(
             prioritySet = true
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         }
-        val written = track.write(samples, offset, count, AudioTrack.WRITE_BLOCKING)
-        if (written > 0) writtenFrames.addAndGet((written / channels).toLong())
-        return written
+        return track.write(samples, offset, count, AudioTrack.WRITE_BLOCKING)
     }
 
     @Synchronized
@@ -121,9 +96,6 @@ internal class AudioTrackSink(
         if (!released && track.playState == AudioTrack.PLAYSTATE_PLAYING) {
             track.pause()
             track.flush()
-            writtenFrames.set(0L)
-            lastHead = 0L
-            headWraps = 0L
         }
     }
 
@@ -134,9 +106,6 @@ internal class AudioTrackSink(
             track.flush()
             track.stop()
         }
-        writtenFrames.set(0L)
-        lastHead = 0L
-        headWraps = 0L
     }
 
     @Synchronized
@@ -279,7 +248,6 @@ internal class AudioPlayer(
     private val sampleRate: Int = AUDIO_SAMPLE_RATE,
     private val channels: Int = AUDIO_CHANNELS,
     away: Boolean = false,
-    private val clock: AudioClock = AudioClock(),
     private val sink: AudioSink,
     private val aac: AacDecoder? = null,
     private val focus: AudioFocus? = null,
@@ -371,16 +339,9 @@ internal class AudioPlayer(
 
     fun renderStep(nowMs: Long = nowNs() / 1_000_000L): Boolean {
         val active = lock.withLock { playState == PlayState.Playing && !closed.get() }
-        if (!active) {
-            clock.reset()
-            return true
-        }
+        if (!active) return true
         val pull = lock.withLock { jitter.pull(renderBuffer, renderFrames, nowMs) }
-        val written = sink.write(renderBuffer, 0, pull.frames * channels)
-        if (written < 0) return false
-        if (pull.silent || pull.endPtsUs == null) clock.reset()
-        else clock.update(pull.endPtsUs, sink.bufferedFrames, sampleRate)
-        return true
+        return sink.write(renderBuffer, 0, pull.frames * channels) >= 0
     }
 
     private fun renderLoop() {
@@ -433,7 +394,6 @@ internal class AudioPlayer(
                 AudioFocusChange.TransientLoss -> {
                     playState = PlayState.Paused
                     jitter.clear()
-                    clock.reset()
                     sink.setGain(0f)
                     sink.pause()
                     stateChanged.signalAll()
@@ -441,7 +401,6 @@ internal class AudioPlayer(
                 AudioFocusChange.Loss -> {
                     playState = PlayState.Lost
                     jitter.clear()
-                    clock.reset()
                     sink.setGain(0f)
                     sink.pause()
                     stateChanged.signalAll()
@@ -472,7 +431,6 @@ internal class AudioPlayer(
         focus?.abandon()
         sink.close()
         aac?.close()
-        clock.reset()
     }
 
     private companion object {
