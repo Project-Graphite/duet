@@ -3,6 +3,28 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.14.0 - 2026-12-09
+
+### Changed
+
+- **Battery:** both apps do less while nothing is open. The PC looks for an absent phone less
+  often after the first 2 minutes. On Wi-Fi with nothing streaming, both devices check the link
+  every 20 seconds instead of every 5. The phone keeps its screen at the fastest refresh rate only
+  in **PC screen**. A phone or PC still on an older Duet keeps working.
+- **Away** waits up to 15 minutes between retries on a metered network.
+- Messages, PC screen and sound use less CPU on both devices.
+- **Animation effects** on Windows take effect without restarting Duet.
+- **Android:** back gestures show a preview of where they go. Duet follows the system theme unless
+  you chose one.
+
+### Fixed
+
+- Duet for Windows no longer freezes while it reads a large clipboard image. It restarts by itself
+  if it crashes.
+- Closing Duet for Windows also closes the **Phone screen** window it opened.
+- The phone no longer stalls for a moment when the link to the PC stops.
+- TalkBack reads the unread counts on the tabs.
+
 ## 2.13.0 - 2026-12-07
 
 ### Changed
