@@ -19,13 +19,11 @@ namespace Duet
             public const string AccentSoft = "#14E8E8EA";
             public const string Accent2 = "#FF8B8B95";
             public const string OnAccent2 = "#FF0C0C0E";
-            public const string Accent2Soft = "#1F8B8B95";
             public const string Positive = "#FF46B97A";
             public const string Warning = "#FFD7A54A";
             public const string Danger = "#FFF2A09A";
             public const string DangerSoft = "#1FF2A09A";
             public const string WarningSoft = "#1FD7A54A";
-            public const string PositiveSoft = "#1F46B97A";
             public const string Scrim = "#B3000000";
         }
 
@@ -45,13 +43,11 @@ namespace Duet
             public const string AccentSoft = "#12131316";
             public const string Accent2 = "#FF5C5C66";
             public const string OnAccent2 = "#FFFFFFFF";
-            public const string Accent2Soft = "#1A5C5C66";
             public const string Positive = "#FF1F7A4C";
             public const string Warning = "#FF8A5A00";
             public const string Danger = "#FFB3261E";
             public const string DangerSoft = "#14B3261E";
             public const string WarningSoft = "#148A5A00";
-            public const string PositiveSoft = "#141F7A4C";
             public const string Scrim = "#660C0C0E";
         }
 
@@ -64,7 +60,6 @@ namespace Duet
             public const double L = 16;
             public const double Xl = 24;
             public const double Xxl = 32;
-            public const double Xxxl = 48;
         }
 
         public static class Radius
@@ -73,7 +68,6 @@ namespace Duet
             public const double M = 12;
             public const double L = 16;
             public const double Xl = 24;
-            public const double Full = 999;
         }
 
         public static class Size
@@ -81,7 +75,6 @@ namespace Duet
             public const double Touch = 48;
             public const double Icon = 24;
             public const double IconSmall = 20;
-            public const double Control = 44;
             public const double Bar = 64;
         }
 
@@ -219,7 +212,6 @@ namespace Duet
         public const string Scissors = "M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.1 7.9 20 18M8.1 16.1 20 6";
         public const string Dialpad = "M6 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 3.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM6 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM6 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM18 14.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 20a1 1 0 1 0 0 2 1 1 0 0 0 0-2z";
         public const string Reply = "M10 8 4 13l6 5M4 13h10a6 6 0 0 1 6 6";
-        public const string Pin = "M9 4h6l-1 6 4 3v1H6v-1l4-3zM12 14v7";
         public const string File = "M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7zM14 3v4h4M9 13h6M9 17h6";
         public const string VolumeDown = "M3 9h3l5-4v14l-5-4H3zM15 12h6";
         public const string VolumeUp = "M3 9h3l5-4v14l-5-4H3zM15 12h6M18 9v6";
@@ -227,7 +219,6 @@ namespace Duet
         public const string Keyboard = "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM7 10h1M11.5 10h1M16 10h1M8 14h8";
         public const string Fit = "M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4";
         public const string Resize = "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7";
-        public const string Usb = "M12 3v13.5M10 5.5 12 3l2 2.5M12 12.5l-4.5-4V8M12 10l4.5-3M7.5 5.8a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zM15.5 4.5h2v2h-2zM12 16.5a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5z";
         public const string Cursor = "M5 3l5.5 17 2.5-7 7-2.5z";
         public const string Touch = "M9 14V5.5a1.5 1.5 0 0 1 3 0V11M12 10.5a1.5 1.5 0 0 1 3 0V12M15 11.5a1.5 1.5 0 0 1 3 0V16a5 5 0 0 1-5 5h-1a5 5 0 0 1-4-2l-3.2-4.3a1.5 1.5 0 0 1 2.3-1.8L9 15.5";
     }

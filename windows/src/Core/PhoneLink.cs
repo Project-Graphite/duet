@@ -195,8 +195,6 @@ namespace Duet
 
         LinkState IdleState => Phone == null ? LinkState.NotPaired : Phone.Disconnected ? LinkState.Disconnected : LinkState.Searching;
 
-        public FeatureAction QuickOf(string id) => features.FirstOrDefault(feature => feature.Id == id)?.Quick;
-
         public SharedSetting Share(string id, Func<object, bool> accepts, Func<object> read, Action<object> write, bool readOnly = false)
         {
             var setting = new SharedSetting(this, id, accepts, read, write, readOnly);

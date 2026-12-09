@@ -8,7 +8,6 @@ namespace Duet
             + (primary == null ? "" : "<Button x:Name='" + primary + "' DockPanel.Dock='Right' Style='{DynamicResource AccentButton}' VerticalAlignment='Center' Margin='8,0,0,0'/>")
             + "<TextBlock x:Name='TitleText' Style='{DynamicResource Title}' Text='" + title + @"' VerticalAlignment='Center'/>
   </DockPanel>
-  <TextBlock x:Name='ErrorLine' " + (wide ? "DockPanel.Dock='Top' " : "") + @"Style='{DynamicResource Body}' Foreground='{DynamicResource Danger}' Margin='0,0,0,12' Visibility='Collapsed'/>
   <DockPanel x:Name='StatusLine' " + (wide ? "DockPanel.Dock='Top' " : "") + @"Margin='0,0,0,16' Visibility='Collapsed'><Ellipse x:Name='StateDot' DockPanel.Dock='Left' Width='8' Height='8' Margin='0,0,10,0' VerticalAlignment='Center'/><TextBlock x:Name='StatusText' Style='{DynamicResource Body}' VerticalAlignment='Center'/></DockPanel>
   <ContentControl x:Name='EmptyState' " + (wide ? "DockPanel.Dock='Top' " : "") + @"Style='{DynamicResource Empty}' Padding='0,64' Visibility='Collapsed'/>
   <" + (wide ? "StackPanel" : "duet:SectionFlow") + " x:Name='Body'>"

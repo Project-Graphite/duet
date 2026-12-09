@@ -26,13 +26,11 @@ class Palette(
     val accentSoft: Color,
     val accent2: Color,
     val onAccent2: Color,
-    val accent2Soft: Color,
     val positive: Color,
     val warning: Color,
     val danger: Color,
     val dangerSoft: Color,
     val warningSoft: Color,
-    val positiveSoft: Color,
     val scrim: Color,
 )
 
@@ -51,13 +49,11 @@ val DarkPalette = Palette(
     accentSoft = Color(0x14E8E8EA),
     accent2 = Color(0xFF8B8B95),
     onAccent2 = Color(0xFF0C0C0E),
-    accent2Soft = Color(0x1F8B8B95),
     positive = Color(0xFF46B97A),
     warning = Color(0xFFD7A54A),
     danger = Color(0xFFF2A09A),
     dangerSoft = Color(0x1FF2A09A),
     warningSoft = Color(0x1FD7A54A),
-    positiveSoft = Color(0x1F46B97A),
     scrim = Color(0xB3000000),
 )
 
@@ -76,13 +72,11 @@ val LightPalette = Palette(
     accentSoft = Color(0x12131316),
     accent2 = Color(0xFF5C5C66),
     onAccent2 = Color(0xFFFFFFFF),
-    accent2Soft = Color(0x1A5C5C66),
     positive = Color(0xFF1F7A4C),
     warning = Color(0xFF8A5A00),
     danger = Color(0xFFB3261E),
     dangerSoft = Color(0x14B3261E),
     warningSoft = Color(0x148A5A00),
-    positiveSoft = Color(0x141F7A4C),
     scrim = Color(0x660C0C0E),
 )
 
@@ -94,7 +88,6 @@ object Space {
     val l = 16.dp
     val xl = 24.dp
     val xxl = 32.dp
-    val xxxl = 48.dp
 }
 
 object Radius {
@@ -102,14 +95,12 @@ object Radius {
     val m = 12.dp
     val l = 16.dp
     val xl = 24.dp
-    val full = 999.dp
 }
 
 object Size {
     val touch = 48.dp
     val icon = 24.dp
     val iconSmall = 20.dp
-    val control = 44.dp
     val bar = 64.dp
 }
 

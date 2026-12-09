@@ -4,8 +4,6 @@ import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.link.StreamPacket
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,20 +13,17 @@ import kotlin.concurrent.withLock
 
 class AudioPlayerTest {
     @Test
-    fun pcmPathFeedsFakeSinkAndUpdatesAudioClock() {
+    fun pcmPathFeedsFakeSink() {
         val nowNs = 1_000_000_000L
-        val clock = AudioClock { nowNs }
-        val sink = FakeAudioSink(bufferedFrames = 480)
-        val player = AudioPlayer("pcm", clock = clock, sink = sink, nowNs = { nowNs })
+        val sink = FakeAudioSink()
+        val player = AudioPlayer("pcm", sink = sink, nowNs = { nowNs })
 
         player.accept(StreamPacket(0, 100_000L, pcm(480, 1200)))
         player.accept(StreamPacket(0, 110_000L, pcm(480, 1200)))
         assertTrue(player.renderStep(1_000L))
-        assertNull(clock.positionUs())
 
         player.accept(StreamPacket(0, 120_000L, pcm(480, 1200)))
         assertTrue(player.renderStep(1_010L))
-        assertEquals(100_000L, clock.positionUs())
         assertEquals(2, sink.writes.size)
         assertEquals(1200.toShort(), sink.writes.last().last())
 
@@ -37,16 +32,14 @@ class AudioPlayerTest {
         }
         player.close()
         assertTrue(sink.closed)
-        assertNull(clock.positionUs())
     }
 
     @Test
     fun aacPathWaitsForCodecConfigThenDecodesFramesIntoSink() {
         val nowNs = 2_000_000_000L
-        val clock = AudioClock { nowNs }
         val sink = FakeAudioSink()
         val aac = FakeAacDecoder(pcm(1024, 900))
-        val player = AudioPlayer("aac", away = true, clock = clock, sink = sink, aac = aac, nowNs = { nowNs })
+        val player = AudioPlayer("aac", away = true, sink = sink, aac = aac, nowNs = { nowNs })
 
         player.accept(StreamPacket(0, 0L, byteArrayOf(1, 2, 3)))
         assertEquals(0, aac.decodedCount)
@@ -60,7 +53,6 @@ class AudioPlayerTest {
         }
         assertEquals(3, aac.decodedCount)
         assertTrue(player.renderStep(2_000L))
-        assertNotNull(clock.positionUs())
         assertEquals(900.toShort(), sink.writes.single().last())
 
         player.close()
@@ -71,11 +63,10 @@ class AudioPlayerTest {
     @Test
     fun audioFocusDucksPausesResumesAndNotifiesOnPermanentLoss() {
         val nowNs = 3_000_000_000L
-        val clock = AudioClock { nowNs }
         val sink = FakeAudioSink(blockOnWrite = true)
         val focus = FakeAudioFocus(AudioFocusGrant.Granted)
         var stopped = 0
-        val player = AudioPlayer("pcm", clock = clock, sink = sink, focus = focus, onStop = { stopped++ }, nowNs = { nowNs })
+        val player = AudioPlayer("pcm", sink = sink, focus = focus, onStop = { stopped++ }, nowNs = { nowNs })
 
         player.start()
         assertTrue(sink.started)
@@ -90,7 +81,6 @@ class AudioPlayerTest {
         focus.emit(AudioFocusChange.TransientLoss)
         assertEquals(0f, sink.currentGain, 0f)
         assertTrue(sink.paused)
-        assertNull(clock.positionUs())
 
         focus.emit(AudioFocusChange.Gain)
         assertEquals(1.0f, sink.currentGain, 0f)
@@ -130,7 +120,6 @@ class AudioPlayerTest {
     }
 
     private class FakeAudioSink(
-        override var bufferedFrames: Int = 0,
         private val blockOnWrite: Boolean = false,
     ) : AudioSink {
         private val lock = ReentrantLock()
@@ -205,9 +194,9 @@ class AudioPlayerTest {
             configs += config.copyOf()
         }
 
-        override fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int, Long) -> Unit) {
+        override fun decode(payload: ByteArray, pts: Long, onPcm: (ByteArray, Int) -> Unit) {
             decodedCount++
-            onPcm(decodedPcm, decodedPcm.size, pts)
+            onPcm(decodedPcm, decodedPcm.size)
         }
 
         override fun close() {
