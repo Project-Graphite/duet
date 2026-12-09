@@ -1,0 +1,140 @@
+# Features
+
+This page describes the behaviour, limits and settings of each Duet feature. Each feature can be switched off, and **Only selected features** removes every other feature from both apps.
+
+## Navigation
+
+| App | Layout |
+| :--- | :--- |
+| Duet for Windows | Pages: Home, Screens, Audio, Camera, Messages, Calls, Notifications, Photos, Files, Phone and Settings. Home shows quick actions, the phone's battery, Wi-Fi and Bluetooth state, Do Not Disturb, and recent messages, calls, photos and notifications |
+| Duet for Android | Tabs: Home, PC, Files and Settings. Home has quick actions and a Features list. The PC tab controls the PC |
+
+## Phone screen
+
+Shows the phone's screen in a window on the PC and accepts mouse and keyboard input.
+
+- Methods: Duet's own stream, scrcpy over Wi-Fi and scrcpy over USB. The scrcpy release is pinned and shipped with the Windows app.
+- Settings: smoothness (`Auto`, 30, 60, 90, 120 frames a second), size (1280, 1920, 2560, native) and quality (Saver, Balanced, High). **Keep the phone display dark** is available in both scrcpy modes.
+- Android asks for permission each time the screen starts, unless the hands-free extras are set up.
+- scrcpy over Wi-Fi needs Android 11 or later and the hands-free extras. While it runs, the phone turns Developer options, USB debugging and wireless debugging on and restores all three afterwards.
+- Screenshots (`F12` in the window) are saved to `Pictures\Duet` and copied to the clipboard. Recordings (`Shift+F12`) are saved to `Videos\Duet`. With scrcpy, only recording works. The same actions are in the **Capture** panel and the tray menu.
+- Over Away mode, video is limited to 1280 pixels, 30 frames a second and 3 Mbit/s.
+
+## PC screen
+
+Shows the PC's screen on the phone and accepts touch and keyboard input. Off by default.
+
+- Enabled only on the PC with **Allow this phone to view and control this PC**. The setting is tied to the current pairing and cannot be written from the phone.
+- The PC shows an always-on-top indicator with a **Stop** button while the screen is viewed.
+- A session ends, and held keys and buttons are released, on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop. After a dropped connection the phone tries to resume for up to 30 seconds.
+- Input modes: **Trackpad** and **Touch**. A full PC keyboard (function keys, arrows, Home, End, Page Up, Page Down) and the phone keyboard are available. **Typing** modes: **Live**, **Preview** and **Compose**.
+- All displays appear in one picture. The session menu selects a display, leaves one out or chooses **Fit all displays**. **Fit to screen** is available.
+- Defaults on a new install: **Saver** quality and 30 frames a second.
+- **PC sound**: while a session runs and **Sound** is on in the viewer (default), the PC's default output is also played on the phone. The PC's speakers are not muted.
+- **Also at the lock screen and administrator prompts** (off by default, needs administrator approval) lets a session continue on the lock screen, sign-in screen and administrator prompts through the `DuetHost` service. See [Architecture](architecture.md).
+
+## Phone audio
+
+Plays the sound that apps on the phone produce on the PC.
+
+- Routes: Wi-Fi, Bluetooth, and scrcpy over Wi-Fi (uncompressed, needs Android 11 or later and the hands-free extras). `Auto` prefers paired Bluetooth and uses Wi-Fi otherwise.
+- Wi-Fi audio is compressed. The volume slider on either device controls playback, and the two stay in sync.
+- Phone audio stops after 5 minutes in which nothing played.
+- Android requires the record audio permission to capture other apps' output. The microphone is not used.
+- The phone's media player (title, artist, album, cover art, position) is shown on the Audio page with play, pause, skip and seek.
+
+## Camera
+
+Offers the phone's camera as a webcam to Windows apps.
+
+- Needs Windows 11 and the **Offer the phone as a camera on this PC** installer option (registers `DuetCamera.dll`).
+- Settings: back or front camera, orientation (`auto`, `landscape`, `portrait`), quality and frame rate.
+- Video only; no sound.
+
+## Notifications
+
+Shows the phone's notifications on the PC.
+
+- Needs notification access on the phone. Ongoing notifications, notifications without a title and text, group summaries and Duet's own are not sent.
+- Each notification carries its action titles (for example Reply or Archive); an action or reply typed on the PC is run on the phone.
+- Per-app choice: `Off`, `Feed` or `Banner`. Banners are Windows notifications.
+- The PC keeps the last 100 notifications, in memory only.
+- On the phone, **Quiet hours** and **Mute by keyword** keep matching notifications off the PC.
+
+## Messages
+
+Reads and sends SMS from the PC. Needs the SMS permission (Android may require **Allow restricted settings** for Duet first). MMS pictures are shown; Duet does not send MMS and cannot send RCS chats. A pop-up with a reply box shows new messages.
+
+## Calls
+
+Shows the call history, searches contacts and places, answers and ends calls.
+
+- An incoming call shows a card on the PC with the caller's photo, name and number and **Decline**, **Answer on phone**, **Silence ringer** and **Reply with a message**. A missed call stays on the card with **Call back** and **Message**.
+- **Silence ringer** needs Do Not Disturb access on the phone.
+- The call's sound stays on the phone.
+
+## Photos
+
+Lists the phone's photos, screenshots and videos on the PC, with thumbnails and previews, and announces new ones. Deletion requests are confirmed by Android on the phone. With limited photo access on Android, only the photos and videos chosen are listed.
+
+## Files
+
+Browses and previews the phone's storage and sends files in both directions.
+
+- Needs **All files access** (Android 11 or later). `Android/data` and `Android/obb` are not reachable.
+- Files from the phone are saved to `Downloads\Duet`; files from the PC are saved to `Downloads/Duet` on the phone.
+- A preview downloads the file to the PC cache (the first 256 KB of a text file). Duet asks first when the file is over 300 MB.
+- Deleted items on the phone go to a `.Duet recycle` folder.
+- Send from File Explorer through the **Send to** menu or the optional right-click entry, or by dropping files on the window.
+
+## Clipboard
+
+Synchronises text and pictures.
+
+- **Clipboard sync**: `Off`, `PC to phone`, `Phone to PC`, `Both ways` (default).
+- Phone to PC automatic copying is off while **Safe for banking apps** is on (default). Manual sending always works: **Copy to PC** in the text selection menu, **Send clipboard**, sharing text to Duet.
+- Pictures follow the same rules and are scaled to fit 1 MB.
+- Clips that an app marks private are sent like any other clip. The receiving side keeps them out of Windows clipboard history and cloud clipboard, or marks them sensitive on Android.
+
+## Phone status, Do Not Disturb, ring and lock
+
+- The phone's battery, charging state, Wi-Fi and mobile signal, network type, Bluetooth state and Do Not Disturb mode are shown on the PC. Do Not Disturb can be changed from either device.
+- **Ring phone** rings the phone from the PC; **Ring PC** and **Lock PC** do the reverse from the phone. The PC's ringing window has a **Stop** button.
+- The PC tab on Android shows the PC's state, CPU, memory and free disk space.
+
+## PC media and Open on PC
+
+- The phone's **PC media** row presses the PC's media and volume keys (play or pause, next, previous, volume up, down, mute), at most 10 a second.
+- **Open on PC** is a share target on the phone. It shows the PC's name and the link's host, and only a tap on **Open** sends it. The PC opens `http` and `https` links of at most 2048 characters in the default browser, one attempt a second, only while it is unlocked.
+
+## Away mode
+
+Keeps the phone connected from another network, straight to the PC with no relay. Off by default; switched on only at the PC, switched off from either device. Requires **Connect over** set to `Auto`.
+
+- The PC listens on TCP port 47824 and asks the router through UPnP for a port forward. **Away mode** shows the reachability result. A custom address (host name or IP, optional port) can be entered.
+- Pairing, discovery, hands-free setup, scrcpy over USB, scrcpy over Wi-Fi and delivering updates to the phone need the same local network.
+- PC sound is compressed.
+
+## Global shortcuts, tray and Quick Settings
+
+- Global shortcuts work from anywhere in Windows. See [Keyboard shortcuts](reference/shortcuts.md).
+- Android Quick Settings tiles: PC screen, Send clipboard, Ring PC and PC connection.
+- Android widgets: PC media controls, quick actions and connection status.
+- Each paired PC appears in Android's share sheet (Direct Share).
+- Arabic is available on Android through the per-app language setting.
+
+## Hands-free extras
+
+Optional permissions granted once over USB with adb (`PROJECT_MEDIA`, `SYSTEM_ALERT_WINDOW`, `WRITE_SECURE_SETTINGS`, and optionally `REQUEST_INSTALL_PACKAGES`, Do Not Disturb access and `MANAGE_EXTERNAL_STORAGE`). They let the screen, audio and camera start without Android's sharing dialog, enable scrcpy over Wi-Fi and let Duet turn its accessibility service on only when needed. Set up under **Phone**, **Hands-free extras**.
+
+## Beacon extension
+
+Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Copilot and external agents) on the phone's **Agents** page, with pending requests first. The phone can approve, deny or answer requests and send prompts. Off by default; switched on at the PC under Settings, Extensions.
+
+## Duet control (accessibility service)
+
+Optional service on the phone that taps, swipes, scrolls, presses Back, Home and Recent apps, and types, copies and pastes while the PC shows the phone screen with control. It acts only on input from the paired PC during a screen session.
+
+## Lock Duet
+
+On the phone, **Lock Duet** (off by default) asks for the screen lock or fingerprint when Duet is opened again.

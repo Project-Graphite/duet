@@ -1,0 +1,27 @@
+# Keyboard shortcuts
+
+Duet registers global shortcuts on Windows and defines keys in the phone screen window.
+
+## Global shortcuts
+
+The shortcuts work from anywhere in Windows. Each chord needs Ctrl, Alt or the Windows key. Change one under Settings, This PC by selecting it and pressing a new chord.
+
+| Binding | Default | Action |
+| :--- | :--- | :--- |
+| Screen | `Ctrl+Alt+P` | Show phone screen |
+| Audio | `Ctrl+Alt+A` | Play phone audio |
+| Media | `Ctrl+Alt+M` | Play or pause phone media |
+| Clipboard | `Ctrl+Alt+V` | Send clipboard |
+| Ring | `Ctrl+Alt+F` | Ring phone |
+| Screenshot | `Ctrl+Alt+S` | Screenshot of the phone screen |
+| Recording | `Ctrl+Alt+R` | Start or stop recording the phone screen |
+
+## Phone screen window
+
+| Key | Action |
+| :--- | :--- |
+| `F11` | Full screen |
+| `F12` | Screenshot, saved to `Pictures\Duet` and copied to the clipboard |
+| `Shift+F12` | Start or stop a recording, saved to `Videos\Duet` |
+
+Right-click in the window sends Back and middle-click sends Home. With scrcpy, only recording works.

@@ -1,9 +1,37 @@
-# Duet documentation
+# Duet
 
-Duet puts an Android phone's screen, sound, camera, notifications, files and clipboard on a Windows PC. Two small apps find each other on the Wi-Fi or over Bluetooth and talk directly, with no account and no server.
+Duet puts an Android phone's screen, sound, camera, notifications, files and clipboard on a Windows PC, using two apps (Duet for Windows and Duet for Android) that connect directly to each other with no account and no server.
 
-- [Getting started](getting-started.md): install both apps and pair them.
-- [Using Duet](usage.md): the pages and features on each side.
-- [Architecture](architecture.md): discovery, pairing, channels and routes.
-- [Settings and files](configuration.md): where Duet keeps its data and what is shared between the apps.
-- [Development](development.md): build, test and the code structure.
+## Capabilities
+
+- Shows the phone's screen on the PC and accepts mouse and keyboard control.
+- Plays the phone's sound on the PC and offers the phone's camera as a webcam on Windows 11.
+- Shows the phone's notifications, SMS messages, calls and photos on the PC.
+- Browses the phone's storage and sends files in both directions.
+- Synchronises the clipboard.
+- Shows the PC's screen on the phone and accepts touch and keyboard control (off by default, enabled only at the PC).
+- Away mode (off by default) keeps the phone connected from another network, directly to the PC with no relay.
+
+## At a glance
+
+| | |
+| :--- | :--- |
+| Platforms | Windows 10 or 11 (64-bit), Android 8 or later |
+| Stack | Windows: C# (.NET Framework, WPF) and C++ native components. Android: Kotlin, Jetpack Compose |
+| Transport | Wi-Fi or Bluetooth, TLS with certificate pinning; Away mode over the internet |
+| Licence | MIT |
+| Status | Released, versioned with `vX.Y.Z` tags |
+| Releases | <https://github.com/Project-Graphite/duet/releases> |
+| Source | <https://github.com/Project-Graphite/duet> |
+
+## Documentation
+
+- [Installation](installation.md): requirements, install, pairing, verification and removal.
+- [Configuration](configuration.md): settings on both devices, files and where they live.
+- [Features](features.md): behaviour, limits and settings of each feature.
+- [Architecture](architecture.md): components, discovery, pairing, routes, channels and storage.
+- [Reference](reference/README.md): ports, protocol limits, command line and keyboard shortcuts.
+- [Development](development.md): repository layout, build, test and CI.
+- [Troubleshooting](troubleshooting.md): symptoms, causes and resolutions.
+
+Related documents in the repository: [PRIVACY.md](https://github.com/Project-Graphite/duet/blob/main/PRIVACY.md), [SECURITY.md](https://github.com/Project-Graphite/duet/blob/main/SECURITY.md), [CHANGELOG.md](https://github.com/Project-Graphite/duet/blob/main/CHANGELOG.md).
