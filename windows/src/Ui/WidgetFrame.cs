@@ -84,13 +84,5 @@ namespace Duet
             badge.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
             badge.SetResourceReference(Control.ForegroundProperty, tone ?? "TextMuted");
         }
-
-        public void Footer(string label, Action run)
-        {
-            var button = new Button { Content = label, Style = (Style)Design.Shared["SubtleButton"], Margin = new Thickness(0, 10, 0, 0) };
-            button.Click += (s, e) => run();
-            DockPanel.SetDock(button, Dock.Bottom);
-            layout.Children.Insert(1, button);
-        }
     }
 }

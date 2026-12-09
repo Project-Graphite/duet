@@ -197,19 +197,14 @@ namespace Duet
             + Type("Headline", DesignTokens.TypeScale.Headline.Size, DesignTokens.TypeScale.Headline.Line, DesignTokens.TypeScale.Headline.Weight)
             + Type("Body", DesignTokens.TypeScale.Body.Size, DesignTokens.TypeScale.Body.Line, DesignTokens.TypeScale.Body.Weight)
             + Type("BodyStrong", DesignTokens.TypeScale.BodyStrong.Size, DesignTokens.TypeScale.BodyStrong.Line, DesignTokens.TypeScale.BodyStrong.Weight)
-            + Type("Label", DesignTokens.TypeScale.Label.Size, DesignTokens.TypeScale.Label.Line, DesignTokens.TypeScale.Label.Weight)
             + Type("Caption", DesignTokens.TypeScale.Caption.Size, DesignTokens.TypeScale.Caption.Line, DesignTokens.TypeScale.Caption.Weight)
             + Type("Mono", DesignTokens.TypeScale.Mono.Size, DesignTokens.TypeScale.Mono.Line, DesignTokens.TypeScale.Mono.Weight, "Cascadia Mono, Consolas") + @"
     <Style x:Key='Muted' TargetType='TextBlock' BasedOn='{StaticResource Caption}'><Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='FontSize' Value='13'/><Setter Property='LineHeight' Value='19'/></Style>
     <Style x:Key='Lead' TargetType='TextBlock' BasedOn='{StaticResource Body}'><Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Margin' Value='0,0,0," + Number(DesignTokens.Space.Xl) + @"'/></Style>
     <Style x:Key='Section' TargetType='TextBlock' BasedOn='{StaticResource Muted}'><Setter Property='FontWeight' Value='SemiBold'/><Setter Property='Margin' Value='20,20,0,8'/></Style>
-    <Style x:Key='PageTitle' TargetType='TextBlock' BasedOn='{StaticResource Title}'><Setter Property='Margin' Value='0,0,0," + Number(DesignTokens.Space.L) + @"'/></Style>
     <Style x:Key='Panel' TargetType='Border'>
       <Setter Property='Background' Value='{DynamicResource Surface}'/><Setter Property='CornerRadius' Value='" + Number(DesignTokens.Radius.L) + @"'/>
       <Setter Property='Padding' Value='" + Number(DesignTokens.Space.L + 4) + @"'/><Setter Property='Margin' Value='0,0,0," + Number(DesignTokens.Space.M) + @"'/>
-    </Style>
-    <Style x:Key='Inset' TargetType='Border'>
-      <Setter Property='Background' Value='{DynamicResource SurfaceRaised}'/><Setter Property='CornerRadius' Value='" + Number(DesignTokens.Radius.M) + @"'/><Setter Property='Padding' Value='" + Number(DesignTokens.Space.M) + @"'/>
     </Style>
     <Style x:Key='Callout' TargetType='Border'>
       <Setter Property='Background' Value='{DynamicResource WarningSoft}'/><Setter Property='BorderBrush' Value='{DynamicResource WarningLine}'/><Setter Property='BorderThickness' Value='1'/>

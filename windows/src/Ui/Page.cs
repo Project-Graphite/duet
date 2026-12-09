@@ -117,12 +117,6 @@ namespace Duet
 
         protected void Show(string name, bool visible) => Find<UIElement>(name).Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 
-        protected void ShowError(string text)
-        {
-            Text("ErrorLine", text ?? "");
-            Show("ErrorLine", text != null);
-        }
-
         protected void ShowEmpty(string title, string hint = null, string glyph = null)
         {
             var empty = Find<ContentControl>("EmptyState");
