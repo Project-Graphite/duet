@@ -3,6 +3,14 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.15.2 - 2026-12-10
+
+### Fixed
+
+- Duet for Android 2.15.0 and 2.15.1 closed as soon as it started, so the PC could not connect to
+  the phone. The widgets added in 2.15.0 brought in a background-task library whose database the
+  release build could no longer create. Duet for Android starts again.
+
 ## 2.15.1 - 2026-12-09
 
 ### Fixed
