@@ -56,7 +56,6 @@ namespace Duet
         public override IEnumerable<PageSection> CreateSections()
         {
             yield return new PageSection(null, new RingBanner(Link, this));
-            yield return new PageSection(SectionTitle, new RingView(Link, this));
         }
 
         public override FrameworkElement CreateWidget() => new RingWidget(Link, this);

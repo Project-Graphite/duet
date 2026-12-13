@@ -247,21 +247,6 @@ namespace Duet.E2E
                 {
                     Design.Use("system");
                 }
-
-                var settings = new List<string>();
-                var openUri = RingView.OpenUri;
-                RingView.OpenUri = settings.Add;
-                try
-                {
-                    Navigate(window, "Phone");
-                    Click(OnPage<Button>(window, "DynamicLockChip"));
-                    Expect(settings.SequenceEqual(new[] { "ms-settings:signinoptions-dynamiclock" }), "the Dynamic lock chip to open its settings page through the seam, got " + string.Join(", ", settings));
-                    Snapshot(window, "files-ring-dynamic-lock");
-                }
-                finally
-                {
-                    RingView.OpenUri = openUri;
-                }
             }
             finally
             {
