@@ -3,6 +3,15 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.15.4 - 2026-12-13
+
+### Removed
+
+- The **Phone** page in Duet for Windows no longer has the **Find & lock** section. Its only row,
+  **Lock this PC when I walk away**, opened the Dynamic lock setting in Windows. The line that
+  section showed while the phone rang is gone with it; the page's button still reads **Stop
+  ringing**. **Ring phone** and the phone's **Lock PC** work as before.
+
 ## 2.15.3 - 2026-12-13
 
 ### Changed
