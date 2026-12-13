@@ -3,6 +3,16 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.15.3 - 2026-12-13
+
+### Changed
+
+- **Beacon extension:** the phone no longer notifies you about an agent's request while you are
+  looking at that agent's session on the PC. The notification arrives when you switch to another
+  window, lock the PC or leave it idle, if the request is still waiting. This needs a Beacon newer
+  than 0.2.2, which reports the sessions in view. With an older Beacon, notifications work as
+  before.
+
 ## 2.15.2 - 2026-12-10
 
 ### Fixed

@@ -26,6 +26,7 @@ class AgentSession(
     val dismissed: Boolean,
     val tasksCreated: Long?,
     val tasksCompleted: Long?,
+    val inView: Boolean,
 ) {
     val name: String get() = title.ifEmpty { project }
     val taskProgress: Pair<Long, Long>? get() = tasksCreated?.let { total -> tasksCompleted?.let { it.coerceAtMost(total) to total } }
@@ -58,6 +59,7 @@ class AgentTask(val subject: String, val done: Boolean)
 class BeaconView(val available: Boolean, val reason: String?, val sessions: List<AgentSession>, val pending: List<AgentRequest>) {
     val offered: Boolean get() = available || (reason != null && reason != "off")
     val visibleSessions = sessions.filterNot { it.dismissed }
+    val unseenPending = pending.filterNot { request -> sessions.any { it.inView && it.id == request.sessionId } }
 }
 
 class BeaconResult(val request: Int?, val ok: Boolean, val error: String?, val lastMessage: String?, val steps: List<AgentStep>?, val tasks: List<AgentTask> = emptyList())
@@ -102,6 +104,7 @@ fun parseBeacon(body: JsonObject): BeaconView = BeaconView(
             dismissed = (session["dismissed"] as? JsonPrimitive)?.booleanOrNull == true,
             tasksCreated = session.number("tasksCreated")?.takeIf { it > 0 },
             tasksCompleted = session.number("tasksCompleted")?.takeIf { it >= 0 },
+            inView = (session["inView"] as? JsonPrimitive)?.booleanOrNull == true,
         )
     },
     pending = body.objects("pending", MAX_REQUESTS).mapNotNull { request ->

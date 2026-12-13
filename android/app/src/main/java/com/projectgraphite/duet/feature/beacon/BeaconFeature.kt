@@ -228,9 +228,9 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         host.send(DuetJson.encodeToString(JsonObject.serializer(), buildJsonObject { put("t", type); fields() }))
 
     private fun notifyPending(beacon: BeaconView) {
-        val current = beacon.pending.map { it.id }.toSet()
+        val current = beacon.unseenPending.map { it.id }.toSet()
         (notified - current).forEach { notifications.cancel(it.hashCode()) }
-        beacon.pending.filter { it.id !in notified }.forEach { request ->
+        beacon.unseenPending.filter { it.id !in notified }.forEach { request ->
             val session = beacon.sessions.firstOrNull { it.id == request.sessionId }
             notifications.show(
                 request.id.hashCode(),

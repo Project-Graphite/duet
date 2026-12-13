@@ -36,6 +36,17 @@ class BeaconViewTest {
     }
 
     @Test
+    fun aRequestFromASessionInViewOnThePcIsNotUnseen() {
+        val view = parse(
+            """{"t":"beacon","available":true,"sessions":[{"id":"watched","state":"needs_permission","inView":true},{"id":"away","state":"needs_permission"}],""" +
+                """"pending":[{"id":1,"sessionId":"watched","kind":"tool"},{"id":2,"sessionId":"away","kind":"tool"},{"id":3,"kind":"tool"}]}""",
+        )
+        assertEquals(listOf(true, false), view.sessions.map { it.inView })
+        assertEquals(listOf("1", "2", "3"), view.pending.map { it.id })
+        assertEquals(listOf("2", "3"), view.unseenPending.map { it.id })
+    }
+
+    @Test
     fun statesReadAsWordsWithATone() {
         assertEquals(UiText(R.string.beacon_ask_permission), stateWords("needs_permission"))
         assertEquals(UiText(R.string.beacon_ask_question), stateWords("needs_answer"))

@@ -131,6 +131,8 @@ Optional permissions granted once over USB with adb (`PROJECT_MEDIA`, `SYSTEM_AL
 
 Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Copilot and external agents) on the phone's **Agents** page, with pending requests first. The phone can approve, deny or answer requests and send prompts. Off by default; switched on at the PC under Settings, Extensions.
 
+With **Notify me when an agent needs me** on, the phone raises a notification for each pending request. A request from a session that Beacon reports as in view on the PC (its window in front and the PC in use) raises none; the notification appears when that session leaves view while the request still waits. This needs a Beacon version that reports sessions in view.
+
 ## Duet control (accessibility service)
 
 Optional service on the phone that taps, swipes, scrolls, presses Back, Home and Recent apps, and types, copies and pastes while the PC shows the phone screen with control. It acts only on input from the paired PC during a screen session.
