@@ -237,6 +237,7 @@ namespace Duet
                 ["canWake"] = session.Bool("can_wake"),
                 ["canPrompt"] = CanPrompt(session),
                 ["dismissed"] = session.Bool("dismissed"),
+                ["inView"] = session.Bool("in_view") ? (object)true : null,
                 ["tasksCreated"] = session.Int("tasks_created", 1, int.MaxValue),
                 ["tasksCompleted"] = session.Int("tasks_completed", 0, int.MaxValue)
             })).ToArray(),

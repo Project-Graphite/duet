@@ -278,7 +278,7 @@ namespace Duet.E2E
             var state = BeaconState(true);
             state["sessions"] = ((object[])state["sessions"]).Concat(new object[]
             {
-                new Dictionary<string, object> { ["session_id"] = "codex:current", ["provider"] = "codex", ["state"] = "working", ["display_title"] = "Review queue", ["model"] = "GPT-5", ["tasks_created"] = 3, ["tasks_completed"] = 1 },
+                new Dictionary<string, object> { ["session_id"] = "codex:current", ["provider"] = "codex", ["state"] = "working", ["display_title"] = "Review queue", ["model"] = "GPT-5", ["tasks_created"] = 3, ["tasks_completed"] = 1, ["in_view"] = true },
                 new Dictionary<string, object> { ["session_id"] = "agent:cursor:past", ["provider"] = "external", ["state"] = "ended", ["display_title"] = "Draft update" },
                 new Dictionary<string, object> { ["session_id"] = "copilot:hidden", ["provider"] = "copilot", ["state"] = "done", ["display_title"] = "Hidden job", ["dismissed"] = true }
             }).ToArray();
@@ -378,7 +378,7 @@ namespace Duet.E2E
                 var pending = List(relayed, "pending");
                 var session = List(relayed, "sessions").Single();
                 var question = List(pending[1], "questions").Single();
-                Expect(session.Str("id") == "s1" && session.Str("title") == "Fix the build" && session.Str("lastMessage") == "All green" && session.Bool("canWake"), "the session reduced to the phone's fields, got " + Json.Write(session));
+                Expect(session.Str("id") == "s1" && session.Str("title") == "Fix the build" && session.Str("lastMessage") == "All green" && session.Bool("canWake") && !session.ContainsKey("inView"), "the session reduced to the phone's fields, got " + Json.Write(session));
                 Expect(pending[0].Long("id") == 3 && pending[0].Str("tool") == "Bash" && pending[0].Str("preview") == "echo ***" && pending[0].Str("kind") == "tool" && !pending[0].ContainsKey("questions"), "the tool request with its masked preview, got " + Json.Write(pending[0]));
                 Expect(question.Str("question") == "Proceed?" && ((object[])question["options"]).SequenceEqual(new object[] { "Yes", "No" }) && !question.Bool("multi"), "the question with its options, got " + Json.Write(question));
                 Expect(!Json.Write(relayed).Contains("raw-secret") && !Json.Write(relayed).Contains("tool_input"), "the raw tool input kept on the PC");
@@ -427,6 +427,7 @@ namespace Duet.E2E
                 var mixed = await PcSent("multi-provider Beacon snapshot", message => message.Str("t") == "beacon" && List(message, "sessions").Count == 3);
                 var codex = List(mixed, "sessions").Single(item => item.Str("id") == "codex:current");
                 Expect(codex.Str("provider") == "codex" && codex.Str("model") == "GPT-5" && codex.Int("tasksCreated") == 3 && !codex.Bool("canPrompt"), "Codex activity and task counts without remote prompting");
+                Expect(codex.Bool("inView"), "the session Beacon reports as in view marked for the phone");
                 fakeSession.Write(Json.Message("beaconPrompt", "request", 18, "sessionId", "codex:current", "text", "e2e prompt words"));
                 Expect((await BeaconResult(18)).Str("error") == "prompt-unavailable" && server.Requests.Count == 5, "an unsupported provider prompt to be refused by Duet");
 
