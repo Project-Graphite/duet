@@ -215,8 +215,8 @@ namespace Duet.E2E
                 server.Files["/files/Duet-1.3.7.apk"] = apk;
                 server.Files["/files/Duet-Setup-1.3.8.exe"] = setup;
                 server.Files["/files/Duet-1.3.8.apk"] = apk;
-                await ReconnectFakeAs("1.3.6");
                 Publish(server, "v1.3.7", "same", Asset("Duet-1.3.7.apk", server.Url("127.0.0.1", "/files/Duet-1.3.7.apk"), apk));
+                await ReconnectFakeAs("1.3.6");
                 updates.Check();
                 await Until("the phone-only download", () => updates.State == UpdateState.UpToDate && updates.PhoneUpdatePending, 20);
                 Expect((await PcSent("the 1.3.7 offer", message => message.Str("t") == "appUpdate")).Str("version") == "1.3.7", "the phone offered 1.3.7");
