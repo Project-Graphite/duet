@@ -1,0 +1,33 @@
+name: Relay
+
+on:
+  push:
+    branches: [main]
+    paths: ['relay/**', '.github/workflows/relay.yml']
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Image
+    if: github.repository == 'Project-Graphite/duet'
+    permissions:
+      contents: read
+      packages: write
+    uses: project-graphite/actions/.github/workflows/reusable-docker-build-push.yml@main
+    with:
+      services: '["relay"]'
+
+  deploy:
+    name: Deploy
+    needs: image
+    uses: project-graphite/actions/.github/workflows/reusable-deploy.yml@main
+    with:
+      services: '["relay"]'
+      tag: ${{ needs.image.outputs.tag }}
+    secrets: inherit

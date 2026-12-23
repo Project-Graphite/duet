@@ -64,6 +64,7 @@ Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Grad
 | :--- | :--- | :--- |
 | `quality.yml` | Pull requests and pushes to `main` | Windows: `tools/check-modules.ps1`, `windows/build.ps1 -Setup`, then the offline scenarios except `fake-screen` and `fake-audio`, which need a desktop with a graphics card and a sound output. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21, then the release APK signed with a throwaway key and started on an emulator. Relay: its tests in its own container image |
 | `release.yml` | Tags matching `v*` | Builds `Duet-Setup-<version>.exe` and `Duet-<version>.apk`, attests them and publishes the release through the organisation's reusable release workflow |
+| `relay.yml` | Pushes to `main` that change `relay/` | Publishes the relay's image to `ghcr.io/project-graphite/duet/relay` and deploys the organisation's own relay. Does nothing in forks |
 
 ## Release
 
