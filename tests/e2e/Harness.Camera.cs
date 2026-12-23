@@ -276,16 +276,21 @@ namespace Duet.E2E
             try
             {
                 var recorder = new StreamRecorder(dispatcher);
-                await StartCamera(recorder, 20, null);
-                var home = recorder.NowMs;
+                var channel = await StartCamera(recorder, 20, null);
                 await phone.ShellAsync("input keyevent KEYCODE_HOME");
-                await Until("the stream to end after the app went to the background", () => recorder.EndReason != null, 10);
-                var ended = recorder.NowMs - home;
+                await Task.Delay(15000);
+                var frames = Recent(recorder, 2000).Length;
+                Expect(recorder.EndReason == null && frames > 0 && link.State == LinkState.Connected, "the camera to keep running 15 s after the app went to the background, got " + (recorder.EndReason ?? "an open stream") + " with " + frames + " frames in the last 2 s, PC link " + link.State);
+                channel.Close("stopped-on-pc");
+                await Until("the PC's stop to end the stream", () => recorder.EndReason != null, 5);
+                var ended = recorder.NowMs;
+                await Until("the phone to disconnect once the camera ended", () => link.State != LinkState.Connected, 30);
+                var disconnected = recorder.NowMs - ended;
                 await Task.Delay(2000);
                 var crash = (await phone.ShellAsync("logcat -d -b crash")).Split('\n').FirstOrDefault(l => l.Contains("Exception"));
                 Expect(crash == null, "the app not to crash when its service stops, got " + crash?.Trim());
-                Console.WriteLine("  camera with Stay available off, app sent to the background: stream ended " + recorder.EndReason + " after " + ended.ToString("0") + " ms, PC link then " + link.State);
-                Expect(recorder.EndReason == "stopped-on-phone", "the stream to end with the stopped-on-phone end packet when the service stops");
+                Console.WriteLine("  camera with Stay available off, app sent to the background: " + frames + " frames in the last 2 of 15 s, stream ended " + recorder.EndReason + ", phone disconnected " + disconnected.ToString("0") + " ms later, PC link then " + link.State);
+                Expect(recorder.EndReason == "stopped-on-pc", "the stream to end only when the PC stops it");
             }
             finally
             {
