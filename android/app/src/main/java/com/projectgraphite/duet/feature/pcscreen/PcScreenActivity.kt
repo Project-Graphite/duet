@@ -94,6 +94,7 @@ class PcScreenActivity : ComponentActivity(), Locked {
 
     override fun onPause() {
         resumed = false
+        autoStart = autoStart || starting != null || probe != null || screen.state.value.requested
         probe?.cancel()
         probe = null
         starting = null
@@ -190,9 +191,9 @@ class PcScreenActivity : ComponentActivity(), Locked {
         val target = surface?.takeIf { it.isValid && resumed } ?: return
         val authorization = starting
         if (authorization == null) {
-            if (autoStart) {
+            if (autoStart && screen.state.value.advertisement?.enabled == true && screen.state.value.monitors.isNotEmpty()) {
                 autoStart = false
-                if (screen.state.value.advertisement?.enabled == true && screen.state.value.monitors.isNotEmpty()) start()
+                start()
             }
             return
         }
@@ -393,6 +394,7 @@ class PcScreenActivity : ComponentActivity(), Locked {
             if (state.requested) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
+        LaunchedEffect(state.advertisement?.enabled, state.monitors.isNotEmpty()) { continueWhenReady() }
         LaunchedEffect(keyboardVisible) {
             if (!keyboardVisible) releaseModifiers()
         }
