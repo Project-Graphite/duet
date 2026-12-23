@@ -12,6 +12,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.util.Log
+import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.R
@@ -487,7 +489,8 @@ class Link(
     val feedback: SharedFlow<String> = _feedback.asSharedFlow()
 
     override fun feedback(message: String) {
-        _feedback.tryEmit(message)
+        if (_feedback.subscriptionCount.value > 0) _feedback.tryEmit(message)
+        else ContextCompat.getMainExecutor(context).execute { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
     }
 
     @Synchronized

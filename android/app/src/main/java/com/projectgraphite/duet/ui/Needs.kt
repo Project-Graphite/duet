@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -25,6 +27,12 @@ import com.projectgraphite.duet.core.NEARBY_PERMISSIONS
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.protocol.BluetoothState
+
+fun deniedForGood(explainedBefore: Boolean, explainsNow: Boolean, answeredInMillis: Long) = !explainsNow && (explainedBefore || answeredInMillis < INSTANT_MILLIS)
+
+private const val INSTANT_MILLIS = 700L
+
+private class Request(val explained: Set<String>, val at: Long)
 
 class Needs(
     val nearby: Need,
@@ -52,16 +60,23 @@ fun rememberNeeds(link: Link, resumeCount: Int, homes: List<FeatureHome>): Needs
     val bluetooth by link.bluetooth.state.collectAsState()
     val pairedWithComputer by link.bluetooth.pairedWithComputer.collectAsState()
     var answered by remember { mutableIntStateOf(0) }
+    var request by remember { mutableStateOf(Request(emptySet(), 0)) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         results.forEach { (permission, granted) ->
-            if (granted || !(context as Activity).shouldShowRequestPermissionRationale(permission)) link.preferences.flag("denied.$permission", false).set(!granted)
+            link.preferences.flag("denied.$permission", false).set(
+                !granted && deniedForGood(permission in request.explained, (context as Activity).shouldShowRequestPermissionRationale(permission), SystemClock.elapsedRealtime() - request.at),
+            )
         }
         answered++
         link.refresh()
     }
+    val ask = { wanted: List<String> ->
+        request = Request(wanted.filter((context as Activity)::shouldShowRequestPermissionRationale).toSet(), SystemClock.elapsedRealtime())
+        permissions.launch(wanted.toTypedArray())
+    }
     val denied = { need: Need -> need.permissions.any { link.preferences.flag("denied.$it", false).state.value } }
     val answer = { need: Need ->
-        if (need.permissions.isEmpty() || denied(need)) context.startActivity(need.open(context)) else permissions.launch(need.permissions.toTypedArray())
+        if (need.permissions.isEmpty() || denied(need)) context.startActivity(need.open(context)) else ask(need.permissions)
     }
     val nearbyTitle = stringResource(R.string.needs_nearby_title)
     val nearbyWhy = stringResource(R.string.needs_nearby_why)
@@ -96,7 +111,7 @@ fun rememberNeeds(link: Link, resumeCount: Int, homes: List<FeatureHome>): Needs
     val missing = remember(resumeCount, answered, all) { all.filterNot { it.granted(context) } }
     val asking = missing.filter { it.wanted && it.permissions.isNotEmpty() && !denied(it) }
     LaunchedEffect(asking.map(Need::title)) {
-        if (asking.isNotEmpty()) permissions.launch(asking.flatMap(Need::permissions).toTypedArray())
+        if (asking.isNotEmpty()) ask(asking.flatMap(Need::permissions))
     }
     return Needs(nearby, all, missing, denied, answer, context)
 }

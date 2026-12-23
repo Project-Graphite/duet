@@ -282,6 +282,7 @@
     <string name="ui_ready">جاهز</string>
     <string name="ui_scrcpy_controls">يتحكم scrcpy في الهاتف دون حاجة إلى تحكم Duet.</string>
     <string name="ui_tab_home">الرئيسية</string>
+    <string name="ui_cant_share">لا يستطيع Duet إرسال هذا.</string>
     <string name="ui_that_pc">ذلك الكمبيوتر</string>
     <string name="ui_turn_on_control">فعّل تحكم Duet من إعدادات إمكانية الوصول في الهاتف، أو أعدّ إضافات التحكم دون لمس.</string>
     <string name="ui_your_pc_title">الكمبيوتر</string>

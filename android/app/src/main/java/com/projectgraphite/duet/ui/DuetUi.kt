@@ -70,6 +70,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.link.Link
@@ -133,7 +136,8 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
         applied = chosen
         if (routes.first() !in link.homes.first().flatMap(FeatureHome::pages).map { it.id } + HOME + SETTINGS) select(HOME)
     }
-    LaunchedEffect(link) { link.feedback.collect { message = it } }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(link, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { link.feedback.collect { message = it } } }
     var lastMessage by remember { mutableStateOf("") }
     LaunchedEffect(message) {
         message?.let {

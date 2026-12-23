@@ -24,7 +24,7 @@ class ShareActivity : Activity() {
             finish()
             return
         }
-        link.features.filter(link::included).any { it.share(this, intent) }
+        if (link.features.filter(link::included).none { it.share(this, intent) }) Toast.makeText(this, R.string.ui_cant_share, Toast.LENGTH_LONG).show()
         finish()
     }
 }

@@ -14,12 +14,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.lifecycleScope
 import com.projectgraphite.duet.core.Appearance
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.LinkService
+import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Locked
 import com.projectgraphite.duet.link
 import com.projectgraphite.duet.ui.design.DuetTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity(), Locked {
     private val resumeCount = mutableIntStateOf(0)
@@ -66,7 +71,7 @@ class MainActivity : ComponentActivity(), Locked {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
-        shortcut?.let { link.perform(Intent(it)) } ?: link.focused(this)
+        shortcut?.let(::performOnceConnected) ?: link.focused(this)
         shortcut = null
     }
 
@@ -75,12 +80,20 @@ class MainActivity : ComponentActivity(), Locked {
         LinkService.hideUi(this)
     }
 
+    private fun performOnceConnected(action: String) {
+        lifecycleScope.launch {
+            withTimeoutOrNull(CONNECT_MILLIS) { link.status.first { it.state in setOf(LinkState.Connected, LinkState.NotPaired, LinkState.Disconnected) } }
+            link.status.value.unavailable?.let { link.feedback(it.resolve(this@MainActivity)) } ?: link.perform(Intent(action))
+        }
+    }
+
     private fun take(intent: Intent) {
         intent.getStringExtra(DuetNotifications.PAGE)?.let { requested.value = it }
         if (intent.action in SHORTCUT_ACTIONS) shortcut = intent.action
     }
 
     private companion object {
+        const val CONNECT_MILLIS = 10_000L
         val SHORTCUT_ACTIONS = setOf("com.projectgraphite.duet.START_SCREEN", "com.projectgraphite.duet.START_AUDIO", "com.projectgraphite.duet.SEND_CLIPBOARD")
     }
 }

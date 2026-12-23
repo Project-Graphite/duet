@@ -38,6 +38,7 @@ class AppLock(private val enabled: () -> BooleanPreference) : Application.Activi
     }
 
     override fun onActivityResumed(activity: Activity) {
+        hideInRecents(activity)
         if (!guards(activity)) uncover(activity)
         else if (asking == null && activity is ComponentActivity) ask(activity)
     }
@@ -86,6 +87,10 @@ class AppLock(private val enabled: () -> BooleanPreference) : Application.Activi
         }
     }
 
+    private fun hideInRecents(activity: Activity) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity is Locked) activity.setRecentsScreenshotEnabled(!enabled().state.value)
+    }
+
     private fun cover(activity: Activity) {
         val decor = activity.window.decorView as ViewGroup
         if (decor.findViewWithTag<View>(COVER) != null) return
@@ -102,7 +107,7 @@ class AppLock(private val enabled: () -> BooleanPreference) : Application.Activi
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-    override fun onActivityPaused(activity: Activity) = Unit
+    override fun onActivityPaused(activity: Activity) = hideInRecents(activity)
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
 
     private companion object {

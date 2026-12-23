@@ -41,8 +41,10 @@ import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -131,10 +133,15 @@ class FilesFeature(private val host: FeatureHost) : Feature {
                 val offer = try {
                     describe(uri)
                 } catch (denied: SecurityException) {
+                    null
+                } catch (unreadable: IOException) {
+                    null
+                }
+                if (offer == null) {
+                    host.feedback(context.getString(R.string.files_cant_read))
                     return@forEach
                 }
                 offers[offer.id] = offer
-                record(Transfer(offer.name, true, System.currentTimeMillis(), null))
                 host.post(FileOffer(offer.id, offer.name, offer.size, offer.mime))
             }
         }
@@ -147,10 +154,13 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             context.contentResolver.openInputStream(offer.uri)
         } catch (denied: SecurityException) {
             null
-        } ?: return
+        } catch (gone: FileNotFoundException) {
+            null
+        } ?: return host.feedback(context.getString(R.string.files_cant_read))
         socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
         file.use { copyExactly(it, output, offer.size) }
         output.flush()
+        record(Transfer(offer.name, true, System.currentTimeMillis(), null))
     }
 
     private fun receiveFile(socket: SSLSocket, input: InputStream, output: OutputStream, request: FilePut) {
@@ -182,8 +192,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun record(transfer: Transfer) {
-        val next = (listOf(transfer) + _history.value).take(MAX_HISTORY)
-        _history.value = next
+        val next = _history.updateAndGet { (listOf(transfer) + it).take(MAX_HISTORY) }
         records.edit { putString(HISTORY, DuetJson.encodeToString(next)) }
     }
 
@@ -193,7 +202,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             if (!cursor.moveToFirst()) null
             else (cursor.getString(0) ?: uri.lastPathSegment ?: "file") to (if (cursor.isNull(1)) -1L else cursor.getLong(1))
         } ?: ((uri.lastPathSegment ?: "file") to -1L)
-        val size = if (reportedSize >= 0) reportedSize else resolver.openInputStream(uri)!!.use { it.skipAll() }
+        val size = if (reportedSize >= 0) reportedSize else (resolver.openInputStream(uri) ?: throw FileNotFoundException()).use { it.skipAll() }
         return Offer(UUID.randomUUID().toString(), uri, name, size, resolver.getType(uri) ?: "application/octet-stream")
     }
 

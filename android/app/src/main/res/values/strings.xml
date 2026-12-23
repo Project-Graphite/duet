@@ -285,6 +285,7 @@
     <string name="ui_ready">Ready</string>
     <string name="ui_scrcpy_controls">scrcpy controls the phone without Duet control.</string>
     <string name="ui_tab_home">Home</string>
+    <string name="ui_cant_share">Duet can\'t send that.</string>
     <string name="ui_that_pc">That PC</string>
     <string name="ui_turn_on_control">Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.</string>
     <string name="ui_your_pc_title">Your PC</string>
