@@ -104,6 +104,9 @@ namespace Duet.E2E
                 fakeSession.Write(Json.Message("notificationRemoved", "key", "e2e"));
                 fakeSession.Write(Json.Message("ringState", "ringing", false));
                 await Until("the notification to be removed", () => OnPage<ListBox>(window, "NotificationList").Items.Count == 0 && !Of<RingFeature>().Ringing, 5);
+                fakeSession.Write(Json.Message("ringState", "ringing", false, "error", "blocked"));
+                await Until("a ring the phone refused to be explained", () => Of<RingFeature>().ResultFailed && Of<RingFeature>().ResultLine.StartsWith("Your phone didn't ring"), 5);
+                Of<RingFeature>().ClearResult();
                 Snapshot(window, "07-notifications-empty");
                 var number = 8;
                 foreach (var page in new[] { "Screens", "Audio", "Camera", "Files", "Phone", "Settings" })

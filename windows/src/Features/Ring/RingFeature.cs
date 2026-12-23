@@ -20,6 +20,9 @@ namespace Duet
             link.On("ringState", message =>
             {
                 Ringing = message.Bool("ringing");
+                var error = message.Str("error");
+                if (error != null) ReportError("Your phone didn't ring", error == "blocked" ? "Android kept its alarm volume down. Open Duet on the phone and try again." : "The phone has no alarm sound it can play.");
+                else if (Ringing) ClearResult();
                 Notify();
             });
             link.On("ringPc", message => RingPc());
