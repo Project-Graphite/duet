@@ -7,6 +7,12 @@ import kotlinx.serialization.json.JsonObject
 class ScreenControl(private val control: Control?, private val asked: Boolean) {
     @Volatile private var began = false
 
+    fun prepare() {
+        val lent = control?.takeIf { asked } ?: return
+        began = true
+        lent.prepare()
+    }
+
     suspend fun begin(): Boolean {
         val lent = control?.takeIf { asked } ?: return false
         began = true

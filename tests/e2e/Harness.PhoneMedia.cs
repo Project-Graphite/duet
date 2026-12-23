@@ -96,6 +96,7 @@ namespace Duet.E2E
         {
             await phone.ShellAsync("input keyevent KEYCODE_HOME");
             await Task.Delay(1500);
+            for (var wait = 0; wait < 20 && (await phone.ShellAsync("dumpsys activity processes " + Phone.Package)).Contains("cur=TOP"); wait++) await Task.Delay(250);
         }
 
         async Task WithStream(StreamRecorder recorder, StreamChannel channel, Func<Task> body)
@@ -311,6 +312,7 @@ namespace Duet.E2E
                 Post(window, WindowMessage.LeftDown, 1, searchAt);
                 Post(window, WindowMessage.LeftUp, 0, searchAt);
                 await Task.Delay(2500);
+                for (var wait = 0; wait < 20 && !(await phone.ShellAsync("dumpsys input_method")).Contains("packageName=com.google.android.settings.intelligence"); wait++) await Task.Delay(250);
                 foreach (var character in "duet") Post(window, WindowMessage.Char, character, (IntPtr)1);
                 await Task.Delay(800);
                 Post(window, WindowMessage.KeyDown, 0x08, (IntPtr)1);

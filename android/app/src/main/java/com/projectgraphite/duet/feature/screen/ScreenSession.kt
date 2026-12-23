@@ -44,6 +44,7 @@ class ScreenSession(
     @Volatile private var encoder: VideoEncoder? = null
     private var inputSurface: Surface? = null
     private var size: VideoSize? = null
+    private var refresh = 0
     private var fps = request.fps
     @Volatile private var bitrate = request.bitrate
     @Volatile private var closed = false
@@ -59,24 +60,29 @@ class ScreenSession(
     }
 
     @Synchronized
-    fun start(controlActive: Boolean): Boolean {
+    fun prepare(): Boolean {
         if (closed) return false
         val display = displays.getDisplay(Display.DEFAULT_DISPLAY)
         val next = VideoEncoder(stream, ::lost)
         encoder = next
         val fitted = fit(display, next)
-        val refresh = display.supportedModes.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
+        refresh = display.supportedModes.filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
             .maxOf { it.refreshRate }.roundToInt()
         fps = minOf(request.fps, refresh, if (stream.route == RouteKind.Away) AWAY_MAX_VIDEO_FPS else request.fps)
         val surface = next.configure(fitted, fps, bitrate, REPEAT_MICROS) ?: return false
         inputSurface = surface
-        if (!capture.show(fitted, density(display), surface)) return false
-        keepScreenOn.acquire()
-        stream.ready(ScreenReady("h264", fitted.width, fitted.height, fps, controlActive, refresh))
-        next.start()
         size = fitted
+        return capture.show(fitted, density(display), surface)
+    }
+
+    @Synchronized
+    fun start(controlActive: Boolean) {
+        val shown = size?.takeUnless { closed } ?: return
+        keepScreenOn.acquire()
+        stream.ready(ScreenReady("h264", shown.width, shown.height, fps, controlActive, refresh))
+        encoder?.start()
         displays.registerDisplayListener(listener, handler)
-        return true
+        follow()
     }
 
     suspend fun keepAlive() {

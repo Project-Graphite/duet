@@ -66,6 +66,8 @@ interface Control {
 
     fun readClipboard(manual: Boolean, result: (ClipData?) -> Unit)
 
+    fun prepare() = Unit
+
     suspend fun begin(): Boolean
 
     fun end()

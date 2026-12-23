@@ -54,10 +54,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
-import java.util.concurrent.atomic.AtomicBoolean
 
 const val SCREEN_METHOD = "screen.method"
 const val SCREEN_METHOD_DUET = "duet"
@@ -67,7 +67,7 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
     private val context = host.context
     private val notifications = FeatureNotifications(context, this)
     private val wireless = WirelessSettingsOwner.of(context)
-    private val busy = AtomicBoolean()
+    private val turn = Mutex()
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var current: Stream? = null
     @Volatile private var wirelessJob: Job? = null
@@ -309,13 +309,14 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
     }
 
     private suspend fun serve(stream: Stream, request: ScreenStreamRequest) {
-        if (!busy.compareAndSet(false, true)) return stream.reject("busy")
+        withTimeoutOrNull(TURN_MILLIS) { turn.lock() } ?: return stream.reject("busy")
         current = stream
         controlAsked.value = request.control
         val control = ScreenControl(host.control, request.control)
         try {
             coroutineScope {
                 val session = ScreenSession(context, stream, request, this, host.capture, control)
+                control.prepare()
                 launch {
                     val granted = withTimeoutOrNull(START_TIMEOUT_MILLIS) {
                         host.disclosure.await(stream)
@@ -326,9 +327,11 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
                         false -> stream.reject("declined")
                         true -> {
                             val lent = async { control.begin() }
+                            if (!session.prepare()) return@launch stream.reject("unavailable")
                             val soon = withTimeoutOrNull(CONTROL_MILLIS) { lent.await() }
                             if (soon == null) launch { if (!lent.await()) sendGrants() }
-                            if (session.start(soon ?: true)) session.keepAlive() else stream.reject("unavailable")
+                            session.start(soon ?: true)
+                            session.keepAlive()
                         }
                     }
                 }
@@ -344,7 +347,7 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
             Log.i(LOG_TAG, "Screen stream torn down: encoder released, virtual display detached, capture released${if (control.end()) ", control ended" else ""}")
             current = null
             controlAsked.value = false
-            busy.set(false)
+            turn.unlock()
         }
     }
 
@@ -352,7 +355,8 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
         const val STOP_SCREEN = "com.projectgraphite.duet.STOP_SCREEN"
         const val START_SCREEN = "com.projectgraphite.duet.START_SCREEN"
         const val START_TIMEOUT_MILLIS = 60_000L
-        const val CONTROL_MILLIS = 100L
+        const val CONTROL_MILLIS = 2_000L
+        const val TURN_MILLIS = 2_000L
         const val NETWORK_ALLOW_ID = 1
         const val MIRROR_HOLDER = "mirror"
     }

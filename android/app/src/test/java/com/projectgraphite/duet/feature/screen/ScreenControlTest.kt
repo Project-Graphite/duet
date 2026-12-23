@@ -129,6 +129,16 @@ class ScreenControlTest {
     }
 
     @Test
+    fun controlPreparedForADeclinedScreenIsEnded() {
+        val control = FakeControl(starts = true)
+        val screen = ScreenControl(control, asked = true)
+        screen.prepare()
+        assertTrue(screen.end())
+        assertEquals(1, control.ended)
+        assertEquals(0, control.begun)
+    }
+
+    @Test
     fun withoutAControlFeatureNothingIsLent() = runBlocking {
         val screen = ScreenControl(null, asked = true)
         assertFalse(screen.begin())

@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.view.accessibility.AccessibilityManager
 import com.projectgraphite.duet.core.Control
 import com.projectgraphite.duet.core.Copied
 import com.projectgraphite.duet.core.Extra
@@ -118,6 +119,11 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
         _active.value = false
     }
 
+    @Synchronized
+    override fun prepare() {
+        if (started && bankingSafe && OneTimeGrants.secureSettings(context)) showComponent(true)
+    }
+
     override suspend fun begin(): Boolean {
         val hidden = context.packageManager.getComponentEnabledSetting(component) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         synchronized(this) {
@@ -152,8 +158,8 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
             if (!listed) service = null
             _active.value = service != null
             main.removeCallbacks(retry)
-            if (service == null && SystemClock.uptimeMillis() - unhiddenAt < UNHIDE_MILLIS) main.postDelayed(retry, 200)
-            return listed || switchOn(enabled)
+            if (service == null && SystemClock.uptimeMillis() - unhiddenAt < UNHIDE_MILLIS) main.postDelayed(retry, 50)
+            return listed || !known() || switchOn(enabled)
         }
 
         _active.value = false
@@ -232,6 +238,9 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
             service?.let(action)
         }
     }
+
+    private fun known() = context.getSystemService(AccessibilityManager::class.java).installedAccessibilityServiceList
+        .any { it.resolveInfo.serviceInfo.packageName == component.packageName && it.resolveInfo.serviceInfo.name == component.className }
 
     private fun switchOn(enabled: String?): Boolean {
         if (!enabledByDuet.state.value) enabledByDuet.commit(true)
