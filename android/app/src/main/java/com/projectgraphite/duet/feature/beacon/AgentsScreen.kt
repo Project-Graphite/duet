@@ -61,9 +61,12 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.toMutableStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -304,7 +307,7 @@ private fun AgentSession.provider() = providerName ?: stringResource(R.string.be
 @Composable
 private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: AgentSession?, outcome: Outcome?, modifier: Modifier, openSession: (() -> Unit)? = null) {
     val haptics = LocalHapticFeedback.current
-    val settled = outcome?.busy == true || outcome?.done != null
+    val settled = outcome?.settled == true
     val title = when (request.kind) {
         "question" -> stringResource(R.string.beacon_question)
         "plan" -> stringResource(R.string.beacon_plan_approval)
@@ -318,9 +321,9 @@ private fun RequestCard(feature: BeaconFeature, request: AgentRequest, session: 
     val denied = stringResource(R.string.beacon_done_denied)
     val approved = stringResource(R.string.beacon_done_approved)
     val rejected = stringResource(R.string.beacon_done_rejected)
-    var menu by remember { mutableStateOf(false) }
-    var stopping by remember { mutableStateOf(false) }
-    var reading by remember { mutableStateOf(false) }
+    var menu by rememberSaveable(request.id) { mutableStateOf(false) }
+    var stopping by rememberSaveable(request.id) { mutableStateOf(false) }
+    var reading by rememberSaveable(request.id) { mutableStateOf(false) }
     Surface(color = Duet.colors.surface, shape = Shapes.large, border = BorderStroke(1.dp, Duet.colors.warning.copy(alpha = 0.6f)), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
             Row(
@@ -427,7 +430,13 @@ private fun Preview(preview: String) {
 @Composable
 private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boolean, open: Boolean, subject: String) {
     val haptics = LocalHapticFeedback.current
-    val picks = remember(request.id) { mutableStateMapOf<Int, Set<String>>() }
+    val picks = rememberSaveable(
+        request.id,
+        saver = listSaver<SnapshotStateMap<Int, Set<String>>, List<String>>(
+            { picked -> picked.map { (question, options) -> listOf(question.toString()) + options } },
+            { saved -> saved.map { it.first().toInt() to it.drop(1).toSet() }.toMutableStateMap() },
+        ),
+    ) { mutableStateMapOf() }
     val chosen = answers(request.questions, picks)
     val chosenText = stringResource(R.string.beacon_chosen)
     val notChosenText = stringResource(R.string.beacon_not_chosen)

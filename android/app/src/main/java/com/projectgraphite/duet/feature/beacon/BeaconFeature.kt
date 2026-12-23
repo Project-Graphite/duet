@@ -40,7 +40,9 @@ import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
-class Outcome(val busy: Boolean, val done: String? = null, val error: String? = null)
+class Outcome(val busy: Boolean, val done: String? = null, val error: String? = null) {
+    val settled get() = busy || done != null
+}
 
 class SessionDetail(val lastMessage: String, val steps: List<AgentStep>, val tasks: List<AgentTask>)
 
@@ -49,6 +51,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     private val notifications = FeatureNotifications(context, this)
     private val showPage = host.preferences.flag("beacon.page", false)
     private val notify = host.preferences.flag("beacon.notify", false)
+    val offered = host.preferences.flag("beacon.offered", false)
     private val pageOpen = MutableStateFlow(false)
     private val requests = AtomicInteger()
     private val waiting = ConcurrentHashMap<Int, (BeaconResult) -> Unit>()
@@ -76,6 +79,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
+        Popups.offer(context, PopupKind.Agents, offered.state.value)
         scope.launch { combine(pageOpen, notify.state, host.status) { open, wanted, link -> link.state == LinkState.Connected && (open || wanted) }.collect(::watch) }
     }
 
@@ -91,14 +95,18 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     override fun disconnected() {
         _view.value = NO_BEACON
         _details.value = emptyMap()
-        waiting.keys.toList().forEach { number -> waiting.remove(number)?.invoke(BeaconResult(number, false, "offline", null, null)) }
         clearNotifications()
+        waiting.keys.toList().forEach { number -> waiting.remove(number)?.invoke(BeaconResult(number, false, "offline", null, null)) }
     }
 
     override fun receive(type: String, body: JsonObject) {
         when (type) {
             "beacon" -> parseBeacon(body).let { beacon ->
                 _view.value = beacon
+                if (beacon.offered != offered.state.value) {
+                    offered.set(beacon.offered)
+                    Popups.offer(context, PopupKind.Agents, beacon.offered)
+                }
                 val sessions = beacon.sessions.map { it.id }.toSet()
                 _details.update { details -> details.filterKeys { it in sessions } }
                 val pending = beacon.pending.map { it.id }.toSet()
@@ -113,8 +121,16 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     override fun perform(intent: Intent) {
         val id = intent.getStringExtra(EXTRA_ID) ?: return
         val decision = intent.getStringExtra(EXTRA_DECISION) ?: return
-        decide(id, decision, context.getString(if (decision == "allow") R.string.beacon_done_allowed else R.string.beacon_done_denied))
-        notifications.cancel(id.hashCode())
+        if (outcomes.value[id]?.settled == true) return
+        val asking = notifications.shown(id.hashCode())
+        act(id, context.getString(if (decision == "allow") R.string.beacon_done_allowed else R.string.beacon_done_denied), { error ->
+            if (error == null) {
+                notifications.cancel(id.hashCode())
+            } else if (asking != null) {
+                notified = notified + id
+                notifications.show(id.hashCode(), NotificationCompat.Builder(context, asking).setContentText(error).build())
+            }
+        }) { put("decision", decision) }
     }
 
     override val home: Flow<FeatureHome> = combine(view, showPage.state) { beacon, page ->
@@ -185,10 +201,12 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         else -> context.resources.getQuantityString(R.plurals.beacon_sessions, beacon.visibleSessions.size, beacon.visibleSessions.size)
     }
 
-    private fun act(id: String, done: String, fields: JsonObjectBuilder.() -> Unit) {
+    private fun act(id: String, done: String, answered: (error: String?) -> Unit = {}, fields: JsonObjectBuilder.() -> Unit) {
         _outcomes.update { it + (id to Outcome(true)) }
         call("beaconDecide", { result ->
-            _outcomes.update { it + (id to if (result.ok) Outcome(false, done) else Outcome(false, error = failure(result.error).resolve(context))) }
+            val error = if (result.ok) null else failure(result.error).resolve(context)
+            _outcomes.update { it + (id to Outcome(false, done.takeIf { error == null }, error)) }
+            answered(error)
         }) {
             put("id", DuetJson.parseToJsonElement(id))
             fields()

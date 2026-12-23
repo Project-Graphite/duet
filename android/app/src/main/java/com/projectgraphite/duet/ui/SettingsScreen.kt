@@ -31,6 +31,7 @@ import com.projectgraphite.duet.core.link.AwayChoice
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.beacon.BeaconFeature
 import com.projectgraphite.duet.feature.clipboard.ClipboardFeature
 import com.projectgraphite.duet.feature.clipboard.phoneToPcIsManual
 import com.projectgraphite.duet.feature.control.BANKING_SAFE
@@ -64,6 +65,8 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     val homes by link.homes.collectAsState(emptyList())
     val context = LocalContext.current
     val update by remember { context.feature<UpdatesFeature>() }.state.collectAsState()
+    val agents = remember { context.feature<BeaconFeature>() }
+    val agentsOffered by agents.offered.state.collectAsState()
     val needs = rememberNeeds(link, resumeCount, homes)
     val connected = status.state == LinkState.Connected
     val awayChoices by link.away.all.collectAsState()
@@ -166,7 +169,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
         {
         Section(stringResource(R.string.home_features), rows = buildList<@Composable () -> Unit> {
             add { ToggleRow(stringResource(R.string.settings_only_selected), stringResource(R.string.settings_only_selected_detail), chosen.only) { link.limit(it) } }
-            if (chosen.only) link.choices.forEach { choice -> add { ToggleRow(stringResource(choice.title), null, choice.id in chosen.selected) { link.select(choice, it) } } }
+            if (chosen.only) link.choices.filter { agentsOffered || it !== link.choiceOf(agents) }.forEach { choice -> add { ToggleRow(stringResource(choice.title), null, choice.id in chosen.selected) { link.select(choice, it) } } }
         })
         },
         ) + homes.mapNotNull(FeatureHome::extension).map { extension ->

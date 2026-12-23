@@ -25,15 +25,20 @@ object Popups {
     fun create(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         RETIRED.forEach(manager::deleteNotificationChannel)
-        manager.createNotificationChannels(
-            PopupKind.entries.flatMap { kind ->
-                listOf(
-                    NotificationChannel(popupChannel(kind, false), context.getString(kind.title), kind.quiet),
-                    NotificationChannel(popupChannel(kind, true), context.getString(R.string.popup_channel_popup, context.getString(kind.title)), NotificationManager.IMPORTANCE_HIGH),
-                ).onEach { if (kind.silent) it.setSound(null, null) }
-            },
-        )
+        manager.createNotificationChannels((PopupKind.entries - PopupKind.Agents).flatMap { channels(context, it) })
     }
+
+    fun offer(context: Context, kind: PopupKind, on: Boolean) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        channels(context, kind).let { channels ->
+            if (on) manager.createNotificationChannels(channels) else channels.forEach { manager.deleteNotificationChannel(it.id) }
+        }
+    }
+
+    private fun channels(context: Context, kind: PopupKind) = listOf(
+        NotificationChannel(popupChannel(kind, false), context.getString(kind.title), kind.quiet),
+        NotificationChannel(popupChannel(kind, true), context.getString(R.string.popup_channel_popup, context.getString(kind.title)), NotificationManager.IMPORTANCE_HIGH),
+    ).onEach { if (kind.silent) it.setSound(null, null) }
 
     fun shown(preferences: AppPreferences, kind: PopupKind) = preferences.flag("popup.${kind.id}", false)
 

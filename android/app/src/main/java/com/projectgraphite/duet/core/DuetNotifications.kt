@@ -139,6 +139,9 @@ class FeatureNotifications(private val context: Context, owner: Feature) {
 
     fun show(id: Int, notification: Notification, item: String? = null) = post(context, if (item == null) tag else "$tag/$item", id, notification)
 
+    fun shown(id: Int): Notification? =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == tag && it.id == id }?.notification
+
     fun cancel(id: Int) = withdraw(context, tag, id)
 }
 
