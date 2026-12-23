@@ -14,7 +14,7 @@ if (-not $Scenarios) {
         "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-pc-screen", "fake-pc-audio", "fake-pc-remote", "fake-lock-service", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "ui-scale", "perf", "fake-beacon", "fake-update", "fake-popups", "fake-features", "fake-malformed", "fake-away", "fake-reinstalled", "shutdown"
     }
 }
-$Scenarios = $Scenarios | Where-Object { $_ -notin $Except }
+$Scenarios = $Scenarios | Where-Object { $_ -notin ($Except -split ",") }
 
 & (Join-Path $repo "tools\generate-design.ps1") -Kotlin "" -CSharp (Join-Path $repo "windows\src\Ui\Design\DesignTokens.g.cs") -Namespace Duet
 . (Join-Path $repo "windows\compiler.ps1")
@@ -58,6 +58,7 @@ try {
     $exitCode = $LASTEXITCODE
     if ($Phone) { & $adb -s $Serial logcat -d -v time -s Duet | Set-Content -Encoding utf8 (Join-Path $work "phone-duet.log") }
     if ($exitCode) {
+        Write-Output ("--- the harness exited with 0x{0:X8}" -f $exitCode)
         $logFile = Join-Path $data "logs\duet.log"
         if (Test-Path $logFile) { Write-Output "--- last lines of $logFile"; Get-Content $logFile -Tail 40 }
     }
