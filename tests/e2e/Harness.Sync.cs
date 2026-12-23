@@ -12,7 +12,8 @@ namespace Duet.E2E
     {
         static Dictionary<string, object> Values(Dictionary<string, object> settings) => (Dictionary<string, object>)settings["values"];
 
-        static List<Dictionary<string, object>> List(Dictionary<string, object> message, string key) => ((object[])message[key]).Cast<Dictionary<string, object>>().ToList();
+        static List<Dictionary<string, object>> List(Dictionary<string, object> message, string key) =>
+            (message.TryGetValue(key, out var list) ? (object[])list : throw new KeyNotFoundException("no " + key + " in " + Json.Write(message))).Cast<Dictionary<string, object>>().ToList();
 
         Task<Dictionary<string, object>> PcSettings(string what, Func<Dictionary<string, object>, bool> matches) =>
             PcSent("settings with " + what, message => message.Str("t") == "settings" && matches(Values(message)));
@@ -326,12 +327,7 @@ namespace Duet.E2E
                 beacon.SetEnabled(true);
                 try
                 {
-                    await PhoneHome();
-                    await phone.TapAsync("Settings");
-                    await phone.TapScrolledAsync("Extensions");
-                    await phone.SetToggleAsync("Show the Agents page", true);
-                    await PhoneHome();
-                    await phone.TapAsync("Agents");
+                    await OpenPhoneAgents();
                     await phone.WaitForAsync("the request group", node => node.Text == "Needs you", 15);
                     await phone.WaitForAsync("the formatted question", node => node.Text == "Proceed with build?", 10);
                     await phone.TapScrolledAsync("Yes");

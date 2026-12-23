@@ -27,17 +27,25 @@ class AgentSession(
     val tasksCreated: Long?,
     val tasksCompleted: Long?,
     val inView: Boolean,
+    val canContinue: Boolean = false,
+    val background: Boolean = false,
+    val error: String = "",
 ) {
+    val takesMessages: Boolean get() = canPrompt || canContinue
     val name: String get() = title.ifEmpty { project }
     val taskProgress: Pair<Long, Long>? get() = tasksCreated?.let { total -> tasksCompleted?.let { it.coerceAtMost(total) to total } }
     val providerName: String? get() = when (provider) {
-        "claude" -> "Claude Code"
-        "codex" -> "Codex"
-        "antigravity" -> "Antigravity"
-        "copilot" -> "GitHub Copilot"
         "external" -> id.takeIf { it.startsWith("\"agent:") }?.removePrefix("\"agent:")?.substringBefore(':')?.ifEmpty { null }
-        else -> provider
+        else -> agentName(provider)
     }
+}
+
+fun agentName(provider: String) = when (provider) {
+    "claude" -> "Claude Code"
+    "codex" -> "Codex"
+    "antigravity" -> "Antigravity"
+    "copilot" -> "GitHub Copilot"
+    else -> provider
 }
 
 class AgentQuestion(val question: String, val options: List<String>, val multi: Boolean)
@@ -56,13 +64,25 @@ class AgentRequest(
 class AgentStep(val kind: String, val label: String, val status: String, val durationMs: Long?)
 class AgentTask(val subject: String, val done: Boolean)
 
-class BeaconView(val available: Boolean, val reason: String?, val sessions: List<AgentSession>, val pending: List<AgentRequest>) {
+class AgentFolder(val path: String) {
+    val name: String get() = path.trimEnd('\\', '/').substringAfterLast('\\').substringAfterLast('/').ifEmpty { path }
+}
+
+class BeaconView(
+    val available: Boolean,
+    val reason: String?,
+    val sessions: List<AgentSession>,
+    val pending: List<AgentRequest>,
+    val agents: List<String> = emptyList(),
+    val folders: List<AgentFolder> = emptyList(),
+) {
+    val canStart: Boolean get() = agents.isNotEmpty() && folders.isNotEmpty()
     val offered: Boolean get() = available || (reason != null && reason != "off")
     val visibleSessions = sessions.filterNot { it.dismissed }
     val unseenPending = pending.filterNot { request -> sessions.any { it.inView && it.id == request.sessionId } }
 }
 
-class BeaconResult(val request: Int?, val ok: Boolean, val error: String?, val lastMessage: String?, val steps: List<AgentStep>?, val tasks: List<AgentTask> = emptyList())
+class BeaconResult(val request: Int?, val ok: Boolean, val error: String?, val lastMessage: String?, val steps: List<AgentStep>?, val tasks: List<AgentTask> = emptyList(), val talk: Talk? = null)
 
 enum class AgentTone { Attention, Working, Calm, Done, Error }
 
@@ -105,6 +125,9 @@ fun parseBeacon(body: JsonObject): BeaconView = BeaconView(
             tasksCreated = session.number("tasksCreated")?.takeIf { it > 0 },
             tasksCompleted = session.number("tasksCompleted")?.takeIf { it >= 0 },
             inView = (session["inView"] as? JsonPrimitive)?.booleanOrNull == true,
+            canContinue = (session["canContinue"] as? JsonPrimitive)?.booleanOrNull == true,
+            background = (session["background"] as? JsonPrimitive)?.booleanOrNull == true,
+            error = session.text("error", 500),
         )
     },
     pending = body.objects("pending", MAX_REQUESTS).mapNotNull { request ->
@@ -125,6 +148,8 @@ fun parseBeacon(body: JsonObject): BeaconView = BeaconView(
             createdMs = request.number("createdMs")?.takeIf { it > 0 },
         )
     },
+    agents = (body["agents"] as? JsonArray).orEmpty().map { clean(it, 32) }.filter { it.isNotEmpty() },
+    folders = (body["folders"] as? JsonArray).orEmpty().map { clean(it, 400) }.filter { it.isNotEmpty() }.map(::AgentFolder),
 )
 
 fun parseResult(body: JsonObject): BeaconResult = BeaconResult(
@@ -137,6 +162,14 @@ fun parseResult(body: JsonObject): BeaconResult = BeaconResult(
     },
     tasks = body.objects("tasks", MAX_STEPS).mapNotNull { task ->
         task.text("subject", 240).takeIf { it.isNotBlank() }?.let { AgentTask(it, (task["done"] as? JsonPrimitive)?.booleanOrNull == true) }
+    },
+    talk = (body["entries"] as? JsonArray)?.let { entries ->
+        Talk(
+            entries.filterIsInstance<JsonObject>().mapNotNull { entry -> entry.number("id")?.let { TalkEntry(it, entry.text("role", 10), entry.text("text", MAX_SAID, keepTabs = true), entry.number("at")) } },
+            body.number("start") ?: 0,
+            body.number("end") ?: 0,
+            (body["fresh"] as? JsonPrimitive)?.booleanOrNull == true,
+        )
     },
 )
 
@@ -206,6 +239,9 @@ fun failure(error: String?): UiText = when (error) {
     "prompt-unavailable" -> UiText(R.string.beacon_failure_prompt_unavailable)
     "offline" -> UiText(R.string.beacon_failure_offline)
     "timeout" -> UiText(R.string.beacon_failure_timeout)
+    "lost" -> UiText(R.string.beacon_failure_lost)
+    "not-started" -> UiText(R.string.beacon_failure_not_started)
+    "no-folder" -> UiText(R.string.beacon_failure_no_folder)
     null -> UiText(R.string.beacon_failure_generic)
     else -> UiText(R.string.beacon_verbatim, listOf(error))
 }
@@ -232,5 +268,6 @@ private const val MAX_REQUESTS = 50
 private const val MAX_QUESTIONS = 8
 private const val MAX_OPTIONS = 12
 private const val MAX_MESSAGE = 2_000
+private const val MAX_SAID = 16_384
 private const val MAX_STEPS = 100
 private const val GIST = 160

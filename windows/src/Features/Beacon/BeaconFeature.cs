@@ -12,6 +12,7 @@ namespace Duet
     partial class Settings
     {
         public bool BeaconEnabled;
+        public List<string> BeaconFolders = new List<string>();
     }
 
     sealed class BeaconFeature : Feature
@@ -19,6 +20,8 @@ namespace Duet
         const int RequestBytes = 64 * 1024;
         const int MessageBytes = 16 * 1024;
         const int TextBytes = 1024;
+        const int Folders = 12;
+        const int TalkLength = 30;
 
         readonly DispatcherTimer throttle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         readonly DispatcherTimer retry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -30,6 +33,7 @@ namespace Duet
         string probed;
         DateTime probedAt = DateTime.MinValue;
         bool due;
+        string[] agents = new string[0];
 
         public BeaconFeature(PhoneLink link) : base(link)
         {
@@ -46,6 +50,9 @@ namespace Duet
                 if (snapshot != null && Session(message) is string id) Relay(null, pipe => pipe.Acknowledge(id));
             });
             link.On("beaconDetail", Detail);
+            link.On("beaconTalk", Talk);
+            link.On("beaconContinue", Continue);
+            link.On("beaconStart", StartSession);
             link.Connected += () =>
             {
                 lastSent = null;
@@ -124,6 +131,7 @@ namespace Duet
                 Notify();
                 return;
             }
+            agents = AgentLauncher.Agents;
             var mine = subscription = new CancellationTokenSource();
             pipe.Subscribe(state => Link.OnUi(() =>
             {
@@ -177,9 +185,19 @@ namespace Duet
         {
             var first = snapshot == null;
             snapshot = state;
+            Remember(Items(state, "sessions").Select(session => session.Str("cwd")));
             unavailable = null;
             Publish();
             if (first) Notify();
+        }
+
+        void Remember(IEnumerable<string> folders)
+        {
+            var known = Link.Settings.BeaconFolders;
+            var added = folders.Where(folder => folder != null && !known.Contains(folder, StringComparer.OrdinalIgnoreCase) && Directory.Exists(folder)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (added.Count == 0) return;
+            Link.Settings.BeaconFolders = added.Concat(known).Take(Folders).ToList();
+            Link.Settings.Save();
         }
 
         void Publish()
@@ -216,7 +234,7 @@ namespace Duet
             Link.Send(message);
         }
 
-        static Dictionary<string, object> Reduce(Dictionary<string, object> state)
+        Dictionary<string, object> Reduce(Dictionary<string, object> state)
         {
             var pending = Items(state, "pending").Take(50).ToArray();
             var requested = new HashSet<string>(pending.Select(item => item.Str("session_id")));
@@ -235,15 +253,18 @@ namespace Duet
                 ["lastEventMs"] = session.Long("last_event_ms"),
                 ["state"] = session.Str("state"),
                 ["activity"] = Fit(session.Str("activity"), TextBytes),
-                ["lastMessage"] = Fit(session.Str("last_message_preview"), MessageBytes),
+                ["lastMessage"] = Fit(session.Str("last_message_preview"), TextBytes),
+                ["error"] = Fit(session.Str("last_error"), TextBytes),
                 ["canWake"] = session.Bool("can_wake"),
                 ["canPrompt"] = CanPrompt(session),
+                ["canContinue"] = CanContinue(session) ? (object)true : null,
+                ["background"] = session.TryGetValue("attended", out var attended) && false.Equals(attended) ? (object)true : null,
                 ["dismissed"] = session.Bool("dismissed"),
                 ["inView"] = session.Bool("in_view") ? (object)true : null,
                 ["tasksCreated"] = session.Int("tasks_created", 1, int.MaxValue),
                 ["tasksCompleted"] = session.Int("tasks_completed", 0, int.MaxValue)
             })).ToArray(),
-            "pending", pending.Select(Pending).ToArray());
+            "pending", pending.Select(Pending).ToArray(), "agents", agents, "folders", Link.Settings.BeaconFolders.ToArray());
         }
 
         static Dictionary<string, object> Pending(Dictionary<string, object> pending)
@@ -275,7 +296,7 @@ namespace Duet
         static IEnumerable<Dictionary<string, object>> Questions(Dictionary<string, object> pending) =>
             Items(pending.TryGetValue("tool_input", out var input) ? input as Dictionary<string, object> : null, "questions");
 
-        static Dictionary<string, object> Compact(Dictionary<string, object> fields)
+        public static Dictionary<string, object> Compact(Dictionary<string, object> fields)
         {
             foreach (var key in fields.Where(field => field.Value == null).Select(field => field.Key).ToList()) fields.Remove(key);
             return fields;
@@ -283,7 +304,7 @@ namespace Duet
 
         static int Size(object value) => Encoding.UTF8.GetByteCount(Json.Write(value));
 
-        static string Fit(string text, int bytes)
+        public static string Fit(string text, int bytes)
         {
             if (text == null) return null;
             var size = Size(text);
@@ -310,6 +331,13 @@ namespace Duet
             var state = session.Str("state");
             return state == "working" || state == "starting" || state == "stalled" || state?.StartsWith("needs_", StringComparison.Ordinal) == true
                 || (session.Bool("can_wake") && (state == "idle" || state == "done" || state == "error"));
+        }
+
+        bool CanContinue(Dictionary<string, object> session)
+        {
+            var state = session.Str("state");
+            return !CanPrompt(session) && (state == "idle" || state == "done" || state == "error" || state == "ended")
+                && agents.Contains(session.Str("provider") ?? "claude") && session.Str("cwd") is string folder && Directory.Exists(folder);
         }
 
         bool Blocked(int? request)
@@ -399,6 +427,77 @@ namespace Duet
             else if (string.IsNullOrWhiteSpace(text) || text.Length > 8000) Refuse(request, "invalid");
             else if (!CanPrompt(session)) Refuse(request, "prompt-unavailable");
             else Relay(request, pipe => pipe.QueuePrompt(session.Str("session_id"), text));
+        }
+
+        static string Text(Dictionary<string, object> message) =>
+            message.TryGetValue("text", out var given) && given is string text && !string.IsNullOrWhiteSpace(text) && text.Length <= 8000 ? text : null;
+
+        void Continue(Dictionary<string, object> message)
+        {
+            var request = RequestOf(message);
+            if (Blocked(request)) return;
+            var session = FindSession(message);
+            var text = Text(message);
+            if (session == null) Refuse(request, "unknown");
+            else if (text == null) Refuse(request, "invalid");
+            else if (!CanContinue(session)) Refuse(request, "prompt-unavailable");
+            else
+            {
+                var id = session.Str("session_id");
+                Open(request, () => AgentLauncher.Continue(session.Str("provider") ?? "claude", session.Str("cwd"), id.Substring(id.IndexOf(':') + 1), session.Str("transcript_path"), text));
+            }
+        }
+
+        void StartSession(Dictionary<string, object> message)
+        {
+            var request = RequestOf(message);
+            if (Blocked(request)) return;
+            var agent = message.Str("agent");
+            var folder = Link.Settings.BeaconFolders.FirstOrDefault(known => known == message.Str("folder"));
+            var text = Text(message);
+            if (text == null || folder == null || !agents.Contains(agent)) Refuse(request, "invalid");
+            else if (!Directory.Exists(folder)) Refuse(request, "no-folder");
+            else Open(request, () => AgentLauncher.Start(agent, folder, text));
+        }
+
+        void Open(int? request, Action start)
+        {
+            try
+            {
+                start();
+                Link.Send(Json.Message("beaconResult", "request", request, "ok", true));
+            }
+            catch (Exception error) when (error is IOException || error is System.ComponentModel.Win32Exception)
+            {
+                Log.Write("agent start: " + Log.Describe(error));
+                Refuse(request, "not-started");
+            }
+        }
+
+        void Talk(Dictionary<string, object> message)
+        {
+            var request = RequestOf(message);
+            if (Blocked(request)) return;
+            var session = FindSession(message);
+            var path = session?.Str("transcript_path");
+            if (!AgentTranscript.Readable(path))
+            {
+                Refuse(request, session == null ? "unknown" : "no-transcript");
+                return;
+            }
+            var after = message.Number("after", 0, 1L << 53);
+            var before = message.Number("before", 0, 1L << 53);
+            Task.Run(() => after != null ? AgentTranscript.After(path, after.Value, TalkLength) : AgentTranscript.Before(path, before, TalkLength)).ContinueWith(read => Link.OnUi(() =>
+            {
+                if (read.IsFaulted)
+                {
+                    Log.Write("agent conversation: " + Log.Describe(read.Exception));
+                    Refuse(request, "no-transcript");
+                    return;
+                }
+                var talk = read.Result;
+                Link.Send(Json.Message("beaconResult", "request", request, "ok", true, "entries", talk.Entries, "start", talk.Start, "end", talk.End, "fresh", talk.Fresh));
+            }));
         }
 
         void Detail(Dictionary<string, object> message)

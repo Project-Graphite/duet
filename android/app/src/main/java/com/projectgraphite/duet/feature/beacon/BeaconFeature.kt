@@ -1,16 +1,9 @@
 package com.projectgraphite.duet.feature.beacon
 
 import com.projectgraphite.duet.core.RouteKind
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
-import android.os.Build
-import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import com.projectgraphite.duet.R
-import com.projectgraphite.duet.core.ActionReceiver
-import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.Extension
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
@@ -19,7 +12,6 @@ import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
-import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LocalToggle
 import com.projectgraphite.duet.core.Page
@@ -31,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -48,19 +41,23 @@ class SessionDetail(val lastMessage: String, val steps: List<AgentStep>, val tas
 
 class BeaconFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
-    private val notifications = FeatureNotifications(context, this)
+    private val notifications = AgentNotifications(context, this)
     private val showPage = host.preferences.flag("beacon.page", false)
     private val notify = host.preferences.flag("beacon.notify", false)
+    private val finished = host.preferences.flag("beacon.finished", notify.state.value)
     val offered = host.preferences.flag("beacon.offered", false)
-    private val pageOpen = MutableStateFlow(false)
+    private val viewers = MutableStateFlow(0)
     private val requests = AtomicInteger()
     private val waiting = ConcurrentHashMap<Int, (BeaconResult) -> Unit>()
     private val drafts = ConcurrentHashMap<String, String>()
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var watching = false
-    @Volatile private var notified = emptySet<String>()
+    @Volatile private var states = emptyMap<String, String>()
+    private val outbox = AgentOutbox(context)
     @Volatile private var openSession: String? = null
     private val detailRequests = ConcurrentHashMap.newKeySet<String>()
+    private val talkRequests = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var detailed: Pair<String, Long?>? = null
 
     private val _view = MutableStateFlow(NO_BEACON)
     val view: StateFlow<BeaconView> = _view.asStateFlow()
@@ -71,16 +68,21 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     private val _details = MutableStateFlow(emptyMap<String, SessionDetail>())
     val details: StateFlow<Map<String, SessionDetail>> = _details.asStateFlow()
 
+    private val _talks = MutableStateFlow(emptyMap<String, Talk>())
+    val talks: StateFlow<Map<String, Talk>> = _talks.asStateFlow()
+
+    val outgoing: StateFlow<List<Outgoing>> = outbox.messages
+
     val status = host.status
 
     override val messageTypes = setOf("beacon", "beaconResult")
-    override val actions = setOf(DECIDE)
-
+    override val actions = setOf(DECIDE, REPLY)
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
         Popups.offer(context, PopupKind.Agents, offered.state.value)
-        scope.launch { combine(pageOpen, notify.state, host.status) { open, wanted, link -> link.state == LinkState.Connected && (open || wanted) }.collect(::watch) }
+        scope.launch { combine(viewers, notify.state, finished.state, outbox.messages, host.status) { open, asks, ends, messages, link -> link.state == LinkState.Connected && (open > 0 || asks || ends || messages.any { it.delivery == Delivery.Waiting }) }.collect(::watch) }
+        scope.launch { host.status.filter { it.state == LinkState.NotPaired }.collect { forget() } }
     }
 
     override fun stop() {
@@ -89,30 +91,50 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
 
     override fun connected(route: RouteKind) {
         watching = false
-        watch(pageOpen.value || notify.state.value)
+        watch(viewers.value > 0 || notify.state.value || finished.state.value || outbox.waiting().isNotEmpty())
     }
 
     override fun disconnected() {
+        _view.update { BeaconView(false, "off", it.sessions, emptyList()) }
+        detailed = null
+        notifications.clearPending()
+        waiting.keys.toList().forEach { number -> waiting.remove(number)?.invoke(BeaconResult(number, false, "lost", null, null)) }
+    }
+
+    private fun watchPage(on: Boolean) {
+        viewers.update { if (on) it + 1 else it - 1 }
+        if (on) openSession?.let(::refresh)
+    }
+
+    private fun forget() {
         _view.value = NO_BEACON
         _details.value = emptyMap()
-        clearNotifications()
-        waiting.keys.toList().forEach { number -> waiting.remove(number)?.invoke(BeaconResult(number, false, "offline", null, null)) }
+        _talks.value = emptyMap()
+        drafts.clear()
+        outbox.drop(outgoing.value)
     }
 
     override fun receive(type: String, body: JsonObject) {
         when (type) {
             "beacon" -> parseBeacon(body).let { beacon ->
-                _view.value = beacon
                 if (beacon.offered != offered.state.value) {
                     offered.set(beacon.offered)
                     Popups.offer(context, PopupKind.Agents, beacon.offered)
                 }
+                if (beacon.available && "sessions" !in body) {
+                    _view.update { BeaconView(true, null, it.sessions, emptyList()) }
+                    return
+                }
+                _view.value = beacon
                 val sessions = beacon.sessions.map { it.id }.toSet()
                 _details.update { details -> details.filterKeys { it in sessions } }
+                _talks.update { talks -> talks.filterKeys { it in sessions || it == openSession } }
                 val pending = beacon.pending.map { it.id }.toSet()
-                _outcomes.update { outcomes -> outcomes.filterKeys { it.startsWith(PROMPT) || it in pending } }
-                if (notify.state.value) notifyPending(beacon) else clearNotifications()
-                openSession?.takeIf { it in sessions }?.let(::askDetail)
+                _outcomes.update { outcomes -> outcomes.filterKeys { it == START || it in pending } }
+                if (notify.state.value) notifications.showPending(beacon) else notifications.clearPending()
+                if (beacon.available) announce(beacon)
+                if (viewers.value > 0) openSession?.takeIf { it in sessions }?.let(::refresh)
+                if (beacon.available) outbox.waiting().forEach(::deliver)
             }
             "beaconResult" -> parseResult(body).let { result -> result.request?.let(waiting::remove)?.invoke(result) }
         }
@@ -120,33 +142,40 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
 
     override fun perform(intent: Intent) {
         val id = intent.getStringExtra(EXTRA_ID) ?: return
+        if (intent.action == REPLY) {
+            val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(EXTRA_ANSWER)?.toString().orEmpty()
+            if (text.isNotBlank()) say(id, text)
+            return
+        }
         val decision = intent.getStringExtra(EXTRA_DECISION) ?: return
         if (outcomes.value[id]?.settled == true) return
-        val asking = notifications.shown(id.hashCode())
-        act(id, context.getString(if (decision == "allow") R.string.beacon_done_allowed else R.string.beacon_done_denied), { error ->
-            if (error == null) {
-                notifications.cancel(id.hashCode())
-            } else if (asking != null) {
-                notified = notified + id
-                notifications.show(id.hashCode(), NotificationCompat.Builder(context, asking).setContentText(error).build())
-            }
-        }) { put("decision", decision) }
+        val asking = notifications.shown(id)
+        val answered: (String?) -> Unit = { error ->
+            if (error == null) notifications.answered(id) else if (asking != null) notifications.askAgain(id, asking, error)
+        }
+        val answer = intent.getStringExtra(EXTRA_ANSWER)
+        if (answer != null) {
+            val question = view.value.pending.firstOrNull { it.id == id }?.questions?.singleOrNull() ?: return
+            answer(id, mapOf(question.question to answer), answered)
+        } else {
+            act(id, context.getString(if (decision == "allow") R.string.beacon_done_allowed else R.string.beacon_done_denied), answered) { put("decision", decision) }
+        }
     }
 
-    override val home: Flow<FeatureHome> = combine(view, showPage.state) { beacon, page ->
+    override val home: Flow<FeatureHome> = combine(view, showPage.state, offered.state) { beacon, page, offered ->
         FeatureHome(
-            extension = if (beacon.offered) {
+            extension = if (offered) {
                 Extension(
                     context.getString(R.string.beacon_extension_title),
                     context.getString(R.string.beacon_extension_warning),
-                    listOf(LocalToggle(context.getString(R.string.beacon_toggle_page), showPage), LocalToggle(context.getString(R.string.beacon_toggle_notify), notify)),
+                    listOf(LocalToggle(context.getString(R.string.beacon_toggle_page), showPage), LocalToggle(context.getString(R.string.beacon_toggle_notify), notify), LocalToggle(context.getString(R.string.beacon_toggle_finished), finished)),
                 )
             } else {
                 null
             },
-            widgets = if (beacon.offered && page) listOf(DashWidget("agents", context.getString(R.string.beacon_agents)) { AgentsWidget(this, it) }) else emptyList(),
-            pages = if (beacon.offered && page) {
-                listOf(Page(PAGE, context.getString(R.string.beacon_agents), entry(beacon), DuetIcons.sparkle, badge = beacon.pending.size, screen = { AgentsScreen(this, it) }) { pageOpen.value = it })
+            widgets = if (offered && page) listOf(DashWidget("agents", context.getString(R.string.beacon_agents)) { AgentsWidget(this, it) }) else emptyList(),
+            pages = if (offered && page) {
+                listOf(Page(PAGE, context.getString(R.string.beacon_agents), entry(beacon), DuetIcons.sparkle, badge = beacon.pending.size, screen = { AgentsScreen(this, it) }, watching = ::watchPage))
             } else {
                 emptyList()
             },
@@ -157,29 +186,94 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         put("decision", decision)
     }
 
-    fun answer(id: String, chosen: Map<String, String>) = act(id, context.getString(R.string.beacon_done_answered)) {
+    fun answer(id: String, chosen: Map<String, String>, answered: (error: String?) -> Unit = {}) = act(id, context.getString(R.string.beacon_done_answered), answered) {
         put("decision", "answer")
         put("answers", buildJsonObject { chosen.forEach { (question, option) -> put(question, option) } })
     }
 
-    fun prompt(sessionId: String, text: String) {
-        _outcomes.update { it + (PROMPT + sessionId to Outcome(true)) }
-        call("beaconPrompt", { result ->
-            if (result.ok) drafts.remove(sessionId)
-            _outcomes.update { it + (PROMPT + sessionId to if (result.ok) Outcome(false, context.getString(R.string.beacon_done_sent)) else Outcome(false, error = failure(result.error).resolve(context))) }
+    fun say(sessionId: String, text: String) {
+        val message = outbox.add(sessionId, text.take(MAX_PROMPT))
+        if (view.value.available) deliver(message)
+    }
+
+    fun retry(message: Outgoing) {
+        outbox.update(message.id) { it.copy(delivery = Delivery.Waiting, error = null) }
+        if (view.value.available) deliver(message)
+    }
+
+    fun discard(message: Outgoing) = outbox.remove(message.id)
+
+    fun start(agent: String, folder: String, text: String) {
+        _outcomes.update { it + (START to Outcome(true)) }
+        call("beaconStart", { result ->
+            val error = if (result.ok) null else failure(result.error).resolve(context)
+            if (error == null) drafts.remove(START)
+            _outcomes.update { it + (START to Outcome(false, context.getString(R.string.beacon_done_started).takeIf { error == null }, error)) }
         }) {
-            put("sessionId", DuetJson.parseToJsonElement(sessionId))
+            put("agent", agent)
+            put("folder", folder)
             put("text", text.take(MAX_PROMPT))
         }
+    }
+
+    fun startOutcome(outcomes: Map<String, Outcome>) = outcomes[START]
+
+    fun forgetStart() = _outcomes.update { it - START }
+
+    private fun deliver(message: Outgoing) {
+        val session = view.value.sessions.firstOrNull { it.id == message.session }
+        if (session?.takesMessages != true) {
+            settle(message, failure(if (session == null) "unknown" else "prompt-unavailable").resolve(context))
+            return
+        }
+        outbox.update(message.id) { it.copy(delivery = Delivery.Sending) }
+        call(if (session.canPrompt) "beaconPrompt" else "beaconContinue", { result ->
+            if (result.error == "offline") outbox.update(message.id) { it.copy(delivery = Delivery.Waiting) }
+            else settle(message, if (result.ok) null else failure(result.error).resolve(context))
+        }) {
+            put("sessionId", DuetJson.parseToJsonElement(message.session))
+            put("text", message.text)
+        }
+    }
+
+    private fun settle(message: Outgoing, error: String?) {
+        outbox.update(message.id) { it.copy(delivery = if (error == null) Delivery.Sent else Delivery.Failed, error = error) }
+        notifications.replied(message.session, error)
+    }
+
+    private fun announce(beacon: BeaconView) {
+        val stopped = turnsEnded(states, beacon.sessions).filter { it.id != openSession || viewers.value == 0 }
+        states = beacon.sessions.associate { it.id to it.state }
+        notifications.withdrawEnded(beacon.sessions.filter { !it.inView && it.state in STOPPED }.map { it.id }.toSet())
+        if (finished.state.value) notifications.showEnded(stopped)
     }
 
     fun acknowledge(sessionId: String) {
         post("beaconAck") { put("sessionId", DuetJson.parseToJsonElement(sessionId)) }
     }
 
-    fun open(sessionId: String?) {
+    fun open(sessionId: String) {
         openSession = sessionId
-        sessionId?.let(::askDetail)
+        detailed = null
+        notifications.withdrawEnded(states.keys - sessionId)
+        refresh(sessionId)
+    }
+
+    fun close(sessionId: String) {
+        if (openSession == sessionId) openSession = null
+    }
+
+    fun earlier(sessionId: String) {
+        talks.value[sessionId]?.takeIf { it.start > 0 }?.let { talk -> askTalk(sessionId) { put("before", talk.start) } }
+    }
+
+    private fun refresh(sessionId: String) {
+        val seen = sessionId to view.value.sessions.firstOrNull { it.id == sessionId }?.lastEventMs
+        if (seen == detailed) return
+        detailed = seen
+        askDetail(sessionId)
+        val end = talks.value[sessionId]?.end ?: 0
+        askTalk(sessionId) { if (end > 0) put("after", end) }
     }
 
     fun draft(sessionId: String) = drafts[sessionId].orEmpty()
@@ -187,12 +281,10 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     fun keep(sessionId: String, text: String) {
         if (text.isEmpty()) {
             drafts.remove(sessionId)
-        } else if (drafts.put(sessionId, text) != text) {
-            _outcomes.update { it - (PROMPT + sessionId) }
+        } else {
+            drafts[sessionId] = text
         }
     }
-
-    fun promptOutcome(outcomes: Map<String, Outcome>, sessionId: String) = outcomes[PROMPT + sessionId]
 
     private fun entry(beacon: BeaconView) = when {
         !beacon.available -> context.getString(R.string.beacon_entry_not_running)
@@ -223,6 +315,27 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         }) { put("sessionId", DuetJson.parseToJsonElement(sessionId)) }
     }
 
+    private fun askTalk(sessionId: String, fields: JsonObjectBuilder.() -> Unit) {
+        if (!talkRequests.add(sessionId)) {
+            detailed = null
+            return
+        }
+        call("beaconTalk", { result ->
+            talkRequests.remove(sessionId)
+            if (result.talk == null) {
+                _talks.update { if (sessionId in it) it else it + (sessionId to NO_TALK) }
+            } else {
+                _talks.update { it + (sessionId to it[sessionId].with(result.talk)) }
+                val sent = outgoing.value.filter { it.session == sessionId }
+                outbox.drop(sent - undelivered(sent, _talks.value[sessionId]).toSet())
+            }
+            if (detailed == null && openSession == sessionId && result.ok) refresh(sessionId)
+        }) {
+            put("sessionId", DuetJson.parseToJsonElement(sessionId))
+            fields()
+        }
+    }
+
     private fun call(type: String, done: (BeaconResult) -> Unit, fields: JsonObjectBuilder.() -> Unit) {
         val number = requests.incrementAndGet()
         waiting[number] = done
@@ -245,71 +358,14 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     private fun post(type: String, fields: JsonObjectBuilder.() -> Unit) =
         host.send(DuetJson.encodeToString(JsonObject.serializer(), buildJsonObject { put("t", type); fields() }))
 
-    private fun notifyPending(beacon: BeaconView) {
-        val current = beacon.unseenPending.map { it.id }.toSet()
-        (notified - current).forEach { notifications.cancel(it.hashCode()) }
-        beacon.unseenPending.filter { it.id !in notified }.forEach { request ->
-            val session = beacon.sessions.firstOrNull { it.id == request.sessionId }
-            notifications.show(
-                request.id.hashCode(),
-                NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Agents))
-                    .setSmallIcon(R.drawable.ic_stat_duet)
-                    .setContentTitle(context.getString(R.string.beacon_notification_title, session?.name?.ifEmpty { null } ?: context.getString(R.string.beacon_an_agent), ask(request).resolve(context).lowercase()))
-                    .setContentText(gist(request).resolve(context))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setGroup(CHANNEL)
-                    .setContentIntent(DuetNotifications.openPage(context, request.sessionId?.let { "$PAGE/$it" } ?: PAGE))
-                    .setAutoCancel(true)
-                    .apply {
-                        if (request.kind == "tool" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.beacon_action_allow), decision(context, request.id, "allow")).setAuthenticationRequired(true).build())
-                            addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.beacon_action_deny), decision(context, request.id, "deny")).setAuthenticationRequired(true).build())
-                        }
-                    }
-                    .build(),
-            )
-        }
-        notified = current
-        if (current.isEmpty()) {
-            notifications.cancel(SUMMARY_ID)
-        } else {
-            notifications.show(
-                SUMMARY_ID,
-                NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Agents))
-                    .setSmallIcon(R.drawable.ic_stat_duet)
-                    .setContentTitle(context.resources.getQuantityString(R.plurals.beacon_need_you, current.size, current.size))
-                    .setGroup(CHANNEL)
-                    .setGroupSummary(true)
-                    .setSilent(true)
-                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setContentIntent(DuetNotifications.openPage(context, PAGE))
-                    .setAutoCancel(true)
-                    .build(),
-            )
-        }
-    }
-
-    private fun clearNotifications() {
-        notified.forEach { notifications.cancel(it.hashCode()) }
-        notifications.cancel(SUMMARY_ID)
-        notified = emptySet()
-    }
-
-    private fun decision(context: Context, id: String, decision: String): PendingIntent = PendingIntent.getBroadcast(
-        context, "$id/$decision".hashCode(),
-        Intent(context, ActionReceiver::class.java).setAction(DECIDE).putExtra(EXTRA_ID, id).putExtra(EXTRA_DECISION, decision),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-
-    private companion object {
-        const val CHANNEL = "agents"
+    companion object {
         const val PAGE = "agents"
-        const val PROMPT = "prompt:"
+        const val START = "start"
         const val DECIDE = "com.projectgraphite.duet.BEACON_DECIDE"
+        const val REPLY = "com.projectgraphite.duet.BEACON_REPLY"
         const val EXTRA_ID = "id"
         const val EXTRA_DECISION = "decision"
-        const val SUMMARY_ID = 1
-        const val RESULT_MILLIS = 15_000L
+        const val EXTRA_ANSWER = "answer"
+        private const val RESULT_MILLIS = 15_000L
     }
 }

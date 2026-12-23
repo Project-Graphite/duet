@@ -129,9 +129,14 @@ Optional permissions granted once over USB with adb (`PROJECT_MEDIA`, `SYSTEM_AL
 
 ## Beacon extension
 
-Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Copilot and external agents) on the phone's **Agents** page, with pending requests first. The phone can approve, deny or answer requests and send prompts. Off by default; switched on at the PC under Settings, Extensions.
+Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Copilot and external agents) on the phone's **Agents** page, with pending requests first. Off by default; switched on at the PC under Settings, Extensions.
 
-With **Notify me when an agent needs me** on, the phone raises a notification for each pending request. A request from a session that Beacon reports as in view on the PC (its window in front and the PC in use) raises none; the notification appears when that session leaves view while the request still waits. This needs a Beacon version that reports sessions in view.
+- **Requests:** approve, deny or answer them on the page or from their notification.
+- **Conversation:** opening a Claude Code or Codex session shows its messages and the steps between them, read from the session's transcript on the PC. System text, the agent's thinking and tool output stay on the PC. For other agents the phone shows the last message and Beacon's step list.
+- **Messages:** a message to a Claude Code session goes through Beacon, which hands it over when the current turn ends. When Beacon can't wake a session, Duet continues it in a new terminal window on the PC with `claude --resume` or `codex resume`. A message written while the PC isn't connected is kept on the phone and sent when it connects.
+- **New agent:** starts Claude Code or Codex in a new terminal window on the PC, in a folder that a session used before. The phone can't choose another folder or program.
+
+With **Notify me when an agent finishes or stops** on, the phone says when a turn ends, fails or gets stuck, with **Reply** in the notification. With **Notify me when an agent needs me** on, it raises a notification for each pending request. A request from a session that Beacon reports as in view on the PC (its window in front and the PC in use) raises none; a request's notification appears when that session leaves view while the request still waits. This needs a Beacon version that reports sessions in view.
 
 ## Duet control (accessibility service)
 

@@ -1,10 +1,10 @@
 package com.projectgraphite.duet.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.PageNavigation
@@ -17,10 +17,9 @@ import com.projectgraphite.duet.ui.design.PageScaffold
 fun FeaturePageScreen(link: Link, route: String, open: (String) -> Unit, back: (() -> Unit)?) {
     val homes by link.homes.collectAsState(null)
     val page = homes?.flatMap(FeatureHome::pages)?.firstOrNull { it.id == route.substringBefore('/') }
-    val watching = page?.watching
-    DisposableEffect(watching) {
-        watching?.invoke(true)
-        onDispose { watching?.invoke(false) }
+    LifecycleStartEffect(page?.id) {
+        page?.watching?.invoke(true)
+        onStopOrDispose { page?.watching?.invoke(false) }
     }
     val screen = page?.screen
     if (screen != null) return screen(PageNavigation(route.substringAfter('/', "").ifEmpty { null }, open, back))

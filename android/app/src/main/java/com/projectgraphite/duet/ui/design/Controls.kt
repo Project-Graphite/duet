@@ -361,7 +361,7 @@ fun Sheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.(
 }
 
 @Composable
-fun RadioRow(label: String, chosen: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+fun RadioRow(label: String, chosen: Boolean, enabled: Boolean = true, detail: String? = null, onClick: () -> Unit) {
     val colors = Duet.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = Size.touch).tapRow(Modifier.selectable(chosen, enabled = enabled, role = Role.RadioButton, onClick = onClick)),
@@ -371,7 +371,10 @@ fun RadioRow(label: String, chosen: Boolean, enabled: Boolean = true, onClick: (
             if (chosen) Box(Modifier.size(10.dp).background(if (enabled) colors.accent else colors.textFaint, CircleShape))
         }
         Spacer(Modifier.width(Space.l))
-        Text(label, style = if (chosen) TypeScale.bodyStrong else TypeScale.body, color = if (enabled) Color.Unspecified else colors.textFaint, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = if (chosen) TypeScale.bodyStrong else TypeScale.body, color = if (enabled) Color.Unspecified else colors.textFaint)
+            detail?.let { Text(it, style = TypeScale.caption, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.StartEllipsis) }
+        }
     }
 }
 

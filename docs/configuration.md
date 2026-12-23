@@ -64,6 +64,7 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `NotificationApps` | map of package to `Off`, `Feed`, `Banner` | empty | Per-app notification choice | Notifications |
 | `Hotkeys` | map of binding id to chord | empty | Overrides of the global shortcuts (see [Keyboard shortcuts](reference/shortcuts.md)) | Settings, This PC |
 | `BeaconEnabled` | bool | `false` | Beacon extension | Settings, Extensions |
+| `BeaconFolders` | list of folders | empty | The last 12 folders used by agent sessions, offered on the phone for a new agent | Filled by Duet |
 
 Interface settings (**Appearance**: System, Light or Dark; **Interface size**: 90, 100, 110, 125 or 150 percent; **Start Duet when I sign in**) are also on the Settings page.
 

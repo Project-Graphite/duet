@@ -3,6 +3,27 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.16.0 - 2026-12-23
+
+### Added
+
+- **Agents:** opening a Claude Code or Codex session on the phone shows the whole conversation, with
+  the steps between messages folded into one line. Scroll up to load what came before.
+- **Agents:** a message can continue a session that Beacon can't wake, Codex included. The PC opens
+  it in a new terminal window.
+- **Agents:** **New agent** starts Claude Code or Codex on the PC from the phone, in a folder your
+  sessions used lately.
+- **Agents:** **Notify me when an agent finishes or stops** says when a turn ends, fails or gets
+  stuck, with **Reply** in the notification. It starts with the same choice as **Notify me when an
+  agent needs me**. A question with up to three answers can be answered from its notification.
+
+### Changed
+
+- **Agents:** a message written while the PC isn't connected waits on the phone and is sent when the
+  PC connects. A message that fails stays in the conversation with the reason and **Try again**.
+- **Agents:** the last sessions and conversations stay readable while the PC isn't connected.
+- The PC sends agent updates only while the Agents page is on screen or a notification needs them.
+
 ## 2.15.5 - 2026-12-23
 
 ### Added

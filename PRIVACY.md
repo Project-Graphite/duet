@@ -1,6 +1,6 @@
 # Duet privacy policy
 
-Last updated: 2 December 2026
+Last updated: 23 December 2026
 
 This policy covers Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>.
@@ -178,16 +178,23 @@ Only what a feature needs, and only while you use it:
 
 ## The Beacon extension
 
-Beacon is a separate app that runs Claude agents on the PC. Duet's Beacon extension is off by
-default and can only be switched on at the PC. While it is on and the phone asks for updates (its
-Claude agents page is open, or you asked to be notified), the PC sends the phone what Beacon shows
-about its agent sessions: titles, projects, states, activities, the last message of each session,
-and pending requests with the tool name, a preview of what the agent wants to do, the working
-folder, questions and their options, and plans. The phone can send back decisions, answers and
-prompts, which the PC passes to Beacon. Duet reads Beacon's local access token on the PC to do this,
-and never sends or logs it. None of this leaves your two devices through Duet; with Away mode on it
-travels between them over the internet, encrypted like the rest of the session. What the agents
-themselves send to Anthropic is between you, Beacon and Claude.
+Beacon is a separate app that shows the AI coding agents running on the PC. Duet's Beacon extension
+is off by default and can only be switched on at the PC. While it is on and the phone asks for
+updates (its Agents page is open, you asked to be notified, or a message is waiting to be sent), the
+PC sends the phone what Beacon shows about its agent sessions: titles, projects, states, activities,
+errors, the last message of each session, and pending requests with the tool name, a preview of what
+the agent wants to do, the working folder, questions and their options, and plans. It also sends the
+folders that sessions used lately, so the phone can offer them for a new agent. When you open a
+session on the phone, the PC reads that session's transcript file and sends its messages and the
+names of the steps between them, without system text, the agent's thinking or tool output.
+
+The phone can send back decisions, answers and prompts, which the PC passes to Beacon. It can also
+continue a session or start a new one: the PC then opens Claude Code or Codex in a new terminal
+window with your message, in the session's folder or in one of the folders it offered. Duet reads
+Beacon's local access token on the PC to do this, and never sends or logs it. None of this leaves
+your two devices through Duet; with Away mode on it travels between them over the internet,
+encrypted like the rest of the session. What the agents themselves send to their providers is
+between you and those agents.
 
 ## What each device stores
 
@@ -235,6 +242,8 @@ On the phone, in Duet's private app storage:
 - While scrcpy over Wi-Fi is showing the screen: the values Developer options, USB debugging and
   wireless debugging had before, so Duet can put them back.
 - The phone's TLS key, held in the Android Keystore.
+- Messages you wrote to an agent that its conversation doesn't show yet, at most the last 40. They
+  are deleted when the conversation shows them, when you discard them or when you unpair the PC.
 - Files you receive from the PC are saved to Downloads/Duet.
 
 Duet for Android opts out of Android's cloud backup and device-to-device transfer, so its settings

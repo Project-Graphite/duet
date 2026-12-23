@@ -74,7 +74,7 @@ fun BrandMark(size: Dp = 28.dp) {
 }
 
 @Composable
-fun TopBar(title: String?, back: (() -> Unit)?, progress: () -> Float, actions: (@Composable RowScope.() -> Unit)? = null) {
+fun TopBar(title: String?, back: (() -> Unit)?, progress: () -> Float, below: (@Composable () -> Unit)? = null, actions: (@Composable RowScope.() -> Unit)? = null) {
     val collapsed by remember { derivedStateOf { progress() >= 1f } }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -92,6 +92,7 @@ fun TopBar(title: String?, back: (() -> Unit)?, progress: () -> Float, actions: 
             }
             actions?.invoke(this)
         }
+        below?.invoke()
         Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = progress() }.background(Duet.colors.outline))
     }
 }
@@ -108,7 +109,7 @@ fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowSc
     val progress = { (scroll.value / threshold.toFloat()).coerceIn(0f, 1f) }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = if (wide) WIDE_MAX_WIDTH else MAX_WIDTH).fillMaxWidth()) {
-            TopBar(title, back, progress, header)
+            TopBar(title, back, progress, actions = header)
             Column(
                 Modifier.fillMaxWidth().verticalScroll(scroll).padding(start = Space.l, end = Space.l, bottom = Space.xxl),
                 verticalArrangement = Arrangement.spacedBy(Space.l),
@@ -126,7 +127,7 @@ fun ListScaffold(title: String?, back: (() -> Unit)?, actions: (@Composable RowS
     val progress = { if (state.firstVisibleItemIndex > 0) 1f else (state.firstVisibleItemScrollOffset / threshold.toFloat()).coerceIn(0f, 1f) }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth()) {
-            TopBar(title, back, progress, actions)
+            TopBar(title, back, progress, actions = actions)
             LazyColumn(
                 Modifier.fillMaxWidth(),
                 state = state,

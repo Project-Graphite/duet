@@ -58,9 +58,13 @@ saw a lock, or when the desktop that receives input is not the interactive one, 
 when it cannot tell. On the phone, the "Open on PC" share target shows a confirmation with the
 PC's name and the link's host, and only a tap on Open sends the request, so another app on the
 phone cannot trigger it silently. Both features work on every route and have no switch. Only
-when the PC's person has switched on the Beacon extension can the phone also read what the Claude
-agents on the PC are doing, approve, deny or answer their requests and send them prompts; the PC
-passes on only those requests to Beacon and nothing else of Beacon's interface.
+when the PC's person has switched on the Beacon extension can the phone also read what the AI
+agents on the PC are doing and the conversation of a session Beacon lists, approve, deny or answer
+their requests, and send them prompts; the PC passes on only those requests to Beacon and nothing
+else of Beacon's interface. With the extension on, the phone can also continue a listed session or
+start a new one. The PC then opens Claude Code or Codex itself, never another program, in the
+session's own folder or in one of the last folders its sessions used, with the phone's text as a
+single argument and the agent's own permission rules in force.
 
 Only when the PC's person has switched on "Allow this phone to view and control this PC" (off by
 default, tied to the current pairing and never writable from the phone) can the paired phone view
