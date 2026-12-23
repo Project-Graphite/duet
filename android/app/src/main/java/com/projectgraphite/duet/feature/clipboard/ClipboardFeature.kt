@@ -12,6 +12,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -41,6 +42,7 @@ import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.replacing
 import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -56,15 +58,22 @@ import kotlinx.serialization.json.JsonObject
 enum class ClipboardSend(@StringRes val message: Int?) {
     Sent(R.string.clipboard_sent),
     Unchanged(null),
+    Preparing(null),
     Empty(R.string.clipboard_empty),
     Off(R.string.clipboard_sync_off),
     NotConnected(R.string.clipboard_not_connected_to_pc),
     TooLarge(R.string.clipboard_too_large),
 }
 
+internal fun sampleSize(width: Int, height: Int) = generateSequence(1) { it * 2 }.first { (width / it).toLong() * (height / it) <= MAX_DECODED_PIXELS }
+
+private const val MAX_DECODED_PIXELS = 6_000_000L
+
 class ClipboardFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val images = Dispatchers.Default.limitedParallelism(1)
+    @Volatile private var scope: CoroutineScope? = null
     @Volatile private var lastText: Pair<String, Boolean>? = null
     @Volatile private var lastImage: Pair<Int, Boolean>? = null
     private val bankingSafe get() = host.settings.isOn(BANKING_SAFE)
@@ -97,6 +106,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     override fun start(scope: CoroutineScope) {
+        this.scope = scope
         val control = host.control ?: return
         scope.launch {
             var asked = false
@@ -112,6 +122,10 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
                 }
             }
         }
+    }
+
+    override fun stop() {
+        scope = null
     }
 
     override fun perform(intent: Intent) {
@@ -140,10 +154,24 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
 
     private fun sendImage(image: Uri, onlyIfChanged: Boolean, manual: Boolean, isPrivate: Boolean): ClipboardSend {
         if (!sendsToPc(manual)) return ClipboardSend.Off
-        val bytes = runCatching { context.contentResolver.openInputStream(image)?.use { it.readBytes() } }.getOrNull()?.takeIf { it.size <= MAX_IMAGE_SOURCE } ?: return ClipboardSend.Empty
+        val linkScope = scope ?: return ClipboardSend.NotConnected
+        val source = runCatching { context.contentResolver.openInputStream(image) }.getOrNull() ?: return ClipboardSend.Empty
+        linkScope.launch(images) {
+            val sent = sendImage(source, onlyIfChanged, manual, isPrivate)
+            if (manual) sent.message?.let(::say)
+        }
+        return ClipboardSend.Preparing
+    }
+
+    private fun sendImage(source: InputStream, onlyIfChanged: Boolean, manual: Boolean, isPrivate: Boolean): ClipboardSend {
+        val bytes = runCatching { source.use { it.readBytes() } }.getOrNull()?.takeIf { it.size <= MAX_IMAGE_SOURCE } ?: return ClipboardSend.Empty
         val key = bytes.contentHashCode() to isPrivate
         if (onlyIfChanged && key == lastImage) return ClipboardSend.Unchanged
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return ClipboardSend.Empty
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        options.inSampleSize = sampleSize(options.outWidth, options.outHeight)
+        options.inJustDecodeBounds = false
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return ClipboardSend.Empty
         val line = generateSequence(bitmap) { it.scale((it.width * 3 / 4).coerceAtLeast(1), (it.height * 3 / 4).coerceAtLeast(1)) }
             .take(MAX_SHRINKS)
             .map { scaled -> DuetJson.encodeToString(ClipboardImage(Base64.encodeToString(ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), Base64.NO_WRAP), manual, isPrivate)) }
@@ -209,7 +237,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
             FeatureHome(
                 card = FeatureCard(
                     context.getString(R.string.clipboard_title),
-                    context.getString(if (link.state == LinkState.Connected) mode.label else R.string.clipboard_not_connected),
+                    context.getString(if (link.state == LinkState.Connected) mode.effectiveLabel(safe) else R.string.clipboard_not_connected),
                     if (mode != ClipboardMode.Off && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
                     listOfNotNull(
                         HomeAction(context.getString(R.string.clipboard_send), link.unavailable?.resolve(context), run = ::sendNow),

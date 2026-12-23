@@ -822,6 +822,8 @@
     <string name="clipboard_mode_pc_to_phone">PC to phone</string>
     <string name="clipboard_mode_phone_to_pc">Phone to PC</string>
     <string name="clipboard_mode_both">Both ways</string>
+    <string name="clipboard_mode_phone_to_pc_manual">Phone to PC, sent by hand</string>
+    <string name="clipboard_mode_both_manual">Both ways, phone to PC by hand</string>
     <string name="clipboard_send">Send clipboard</string>
     <string name="clipboard_sent">Sent to your PC</string>
     <string name="clipboard_empty">Clipboard is empty</string>

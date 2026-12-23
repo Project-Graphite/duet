@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.clipboard
 
+import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.SharedSettings
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick
@@ -30,6 +31,15 @@ class ClipboardModeTest {
     fun bankingSafeKeepsExplicitSendsInEveryMode() {
         assertTrue(ClipboardMode.entries.none { it.sendsToPc(manual = false, bankingSafe = true) })
         assertTrue(ClipboardMode.entries.all { it.sendsToPc(manual = true, bankingSafe = true) })
+    }
+
+    @Test
+    fun theShownModeSaysWhenPhoneToPcIsManual() {
+        assertEquals(ClipboardMode.entries.map { it.label }, ClipboardMode.entries.map { it.effectiveLabel(bankingSafe = false) })
+        assertEquals(
+            listOf(R.string.clipboard_mode_off, R.string.clipboard_mode_pc_to_phone, R.string.clipboard_mode_phone_to_pc_manual, R.string.clipboard_mode_both_manual),
+            ClipboardMode.entries.map { it.effectiveLabel(bankingSafe = true) },
+        )
     }
 
     @Test

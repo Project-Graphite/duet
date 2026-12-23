@@ -20,6 +20,13 @@ enum class ClipboardMode(val value: String, @StringRes val label: Int) {
     val toPhone: Boolean get() = this == PcToPhone || this == Both
     val toPc: Boolean get() = this == PhoneToPc || this == Both
 
+    @StringRes
+    fun effectiveLabel(bankingSafe: Boolean) = when {
+        !bankingSafe || !toPc -> label
+        toPhone -> R.string.clipboard_mode_both_manual
+        else -> R.string.clipboard_mode_phone_to_pc_manual
+    }
+
     fun takesFromPc(manual: Boolean) = manual || toPhone
 
     fun sendsToPc(manual: Boolean, bankingSafe: Boolean = false) = manual || toPc && !bankingSafe

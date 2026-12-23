@@ -849,6 +849,8 @@
     <string name="clipboard_mode_pc_to_phone">من الكمبيوتر إلى الهاتف</string>
     <string name="clipboard_mode_phone_to_pc">من الهاتف إلى الكمبيوتر</string>
     <string name="clipboard_mode_both">في الاتجاهين</string>
+    <string name="clipboard_mode_phone_to_pc_manual">من الهاتف إلى الكمبيوتر يدويًا</string>
+    <string name="clipboard_mode_both_manual">في الاتجاهين، ومن الهاتف إلى الكمبيوتر يدويًا</string>
     <string name="clipboard_send">إرسال الحافظة</string>
     <string name="clipboard_sent">تم الإرسال إلى الكمبيوتر</string>
     <string name="clipboard_empty">الحافظة فارغة</string>
