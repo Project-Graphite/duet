@@ -59,7 +59,7 @@ Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Grad
 
 | Workflow | Trigger | Steps |
 | :--- | :--- | :--- |
-| `quality.yml` | Pull requests and pushes to `main` | Windows: `windows/build.ps1 -Setup`. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21 |
+| `quality.yml` | Pull requests and pushes to `main` | Windows: `windows/build.ps1 -Setup`, then the offline scenarios. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21, then the release APK signed with a throwaway key and started on an emulator |
 | `release.yml` | Tags matching `v*` | Builds `Duet-Setup-<version>.exe` and `Duet-<version>.apk`, attests them and publishes the release through the organisation's reusable release workflow |
 
 ## Release
