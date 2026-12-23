@@ -20,6 +20,8 @@ namespace Duet
         public bool Heading { get; set; }
 
         public PaletteEntry Entry { get; set; }
+
+        public override string ToString() => string.IsNullOrEmpty(Detail) ? Title : Title + ", " + Detail;
     }
 
     sealed class CommandPalette : ContentControl

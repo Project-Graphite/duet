@@ -57,7 +57,7 @@ namespace Duet
         const long FullCap = 64L * 1024 * 1024;
 
         readonly PhoneRequests requests;
-        readonly SemaphoreSlim thumbnailGate = new SemaphoreSlim(3);
+        readonly SemaphoreSlim thumbnailGate = new SemaphoreSlim(2);
         readonly Dictionary<string, Task<string>> running = new Dictionary<string, Task<string>>();
         bool loaded;
         bool refreshForVideo;

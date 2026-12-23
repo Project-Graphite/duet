@@ -816,8 +816,9 @@ struct DuetDesktopCapture {
                 }
             }
             const bool encoding = awaited != 0 && now - lastFrame < 100ms;
-            const bool polling = monitors.size() > 1 || changed || encoding;
-            if (polling) activeAt = now;
+            const bool active = changed || encoding;
+            const bool polling = monitors.size() > 1 || active;
+            if (active) activeAt = now;
             const HRESULT captured = source->Acquire(local, changed, polling ? 0 : now - activeAt > 2s ? 33 : 8);
             if (FAILED(captured)) {
                 RETURN_IF_FAILED(CurrentState(monitors, secure));
@@ -889,7 +890,7 @@ struct DuetDesktopCapture {
             }
             if (polling && !worked) {
                 const auto untilDue = std::chrono::duration_cast<std::chrono::microseconds>(due - interval / 4 - now);
-                pause.For(encoding ? 1000us : changed ? std::clamp(untilDue, 0us, 1000us) : 2000us);
+                pause.For(encoding ? 1000us : changed ? std::clamp(untilDue, 0us, 1000us) : now - activeAt > 2s ? 16000us : now - activeAt > 250ms ? 8000us : 2000us);
             }
         }
         return S_OK;

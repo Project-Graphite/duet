@@ -32,16 +32,21 @@ namespace Duet
             "shell appops set " + Adb.AppPackage + " MANAGE_EXTERNAL_STORAGE allow"
         };
 
-        readonly DispatcherTimer usbWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        readonly DispatcherTimer usbWatch = new DispatcherTimer();
         TaskCompletionSource<int?> tlsPort;
         TaskCompletionSource<bool> confirmed;
         bool migrationTried;
         bool checkingUsb;
+        int usbChecks;
 
         public SetupFeature(PhoneLink link) : base(link)
         {
             if (link.Settings.HandsFreePhones == null) link.Settings.HandsFreePhones = new List<string>();
-            usbWatch.Tick += (s, e) => CheckUsb();
+            usbWatch.Tick += (s, e) =>
+            {
+                if (++usbChecks == 30) usbWatch.Interval = TimeSpan.FromSeconds(15);
+                CheckUsb();
+            };
             link.GrantsChanged += OnGrants;
             link.On("adb", message =>
             {
@@ -72,6 +77,8 @@ namespace Duet
                 usbWatch.Stop();
                 return;
             }
+            usbChecks = 0;
+            usbWatch.Interval = TimeSpan.FromSeconds(2);
             usbWatch.Start();
             CheckUsb();
         }

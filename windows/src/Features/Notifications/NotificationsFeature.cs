@@ -108,6 +108,12 @@ namespace Duet
             Notify();
         }
 
+        public void DismissAll()
+        {
+            foreach (var notification in Items) Link.Send(Json.Message("notificationDismiss", "key", notification.Key));
+            Clear();
+        }
+
         void OnRemoved(Dictionary<string, object> message)
         {
             var key = message.Str("key");

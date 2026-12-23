@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Duet registers global shortcuts on Windows and defines keys in the phone screen window.
+Duet registers global shortcuts on Windows, and defines keys in its own window and in the phone screen window.
 
 ## Global shortcuts
 
@@ -15,6 +15,20 @@ The shortcuts work from anywhere in Windows. Each chord needs Ctrl, Alt or the W
 | Ring | `Ctrl+Alt+F` | Ring phone |
 | Screenshot | `Ctrl+Alt+S` | Screenshot of the phone screen |
 | Recording | `Ctrl+Alt+R` | Start or stop recording the phone screen |
+
+## Duet window
+
+| Key | Where | Action |
+| :--- | :--- | :--- |
+| `Ctrl+K` | Everywhere | Search pages, actions and the phone |
+| `Ctrl+1` to `Ctrl+9` | Everywhere | Open that page in the menu |
+| `Ctrl+,` | Everywhere | Settings |
+| `Ctrl+Plus`, `Ctrl+Minus`, `Ctrl+0` | Everywhere | Interface size |
+| `Enter` | Calls | Call the selected entry |
+| `Ctrl+F` | Calls | Search contacts |
+| `Ctrl+N` | Messages | New message |
+| `Enter`, `F2`, `Delete` | Files | Open, rename or move the selection to the recycle folder |
+| `F5`, `Alt+Up` | Files | Refresh, or go up a folder |
 
 ## Phone screen window
 

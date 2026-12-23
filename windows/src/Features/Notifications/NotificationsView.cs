@@ -101,7 +101,7 @@ namespace Duet
             Toggle("BannersSwitch", Popups.Allows(link.Settings, PopupKind.Banners), on => Popups.Set(link.Settings, PopupKind.Banners, on));
             On("BannerOfferButton", () => Popups.Set(Link.Settings, PopupKind.Banners, true));
             Find<Button>("ClearButton").Content = "Clear all";
-            On("ClearButton", notifications.Clear);
+            On("ClearButton", notifications.DismissAll);
             var list = Find<ListBox>("NotificationList");
             list.ItemsSource = notifications.Items;
             list.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(Clicked));

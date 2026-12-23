@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -128,19 +129,19 @@ namespace Duet
                     link.Shutdown();
                     app.Shutdown();
                 };
+                var signals = new Signals();
                 using (var tray = new Tray(link, features, open, quit))
                 {
-                    WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName), () => app.Dispatcher.BeginInvoke(open));
-                    WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName, out _,
+                    signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName), () => app.Dispatcher.BeginInvoke(open));
+                    signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName, out _,
                         ReachableByAdministrators(new EventWaitHandleSecurity(), (int)(EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize))), () => app.Dispatcher.BeginInvoke(quit));
                     var sendToPhone = new SendToPhone(link, features, open);
-                    WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, SendInbox.SignalName), () => app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived)));
+                    signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, SendInbox.SignalName), () => app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived)));
                     if (sent.Length > 0) SendInbox.Queue(sent);
                     app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived));
-                    var quickFeatures = features.All.Where(feature => feature.Quick != null).ToArray();
-                    foreach (var feature in quickFeatures)
+                    foreach (var feature in features.All)
                     {
-                        WatchSignal(new EventWaitHandle(false, EventResetMode.AutoReset, QuickEventName + feature.Id), () => app.Dispatcher.BeginInvoke(new Action(() =>
+                        signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, QuickEventName + feature.Id), () => app.Dispatcher.BeginInvoke(new Action(() =>
                         {
                             if (!feature.Included) return;
                             if (feature.Quick != null) feature.Quick.Run();
@@ -154,10 +155,10 @@ namespace Duet
                     string listed = null;
                     Action list = () =>
                     {
-                        var shown = quickFeatures.Where(feature => feature.Included).ToArray();
-                        var ids = string.Join(",", shown.Select(feature => feature.Id));
-                        if (ids == listed) return;
-                        listed = ids;
+                        var shown = features.Included.Where(feature => feature.Quick != null).ToArray();
+                        var labels = string.Join(",", shown.Select(feature => feature.Id + feature.Quick.Label));
+                        if (labels == listed) return;
+                        listed = labels;
                         var jumpList = new JumpList();
                         foreach (var feature in shown) jumpList.JumpItems.Add(new JumpTask { Title = feature.Quick.Label, Arguments = "--quick " + feature.Id, ApplicationPath = Assembly.GetExecutingAssembly().Location, IconResourcePath = Assembly.GetExecutingAssembly().Location });
                         JumpList.SetJumpList(app, jumpList);
@@ -166,6 +167,8 @@ namespace Duet
                     list();
                     features.Hotkeys.Start();
                     link.Changed += list;
+                    foreach (var feature in features.All) feature.Changed += list;
+                    signals.Start();
                     link.Start();
                     if (!background) app.Dispatcher.BeginInvoke(open);
                     app.Run();
@@ -185,9 +188,17 @@ namespace Duet
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern int RegisterApplicationRestart(string commandLine, int flags);
 
-        static void WatchSignal(EventWaitHandle signal, Action onSignal)
+        sealed class Signals
         {
-            new Thread(() => { while (true) { signal.WaitOne(); onSignal(); } }) { IsBackground = true, Name = "signal" }.Start();
+            readonly List<KeyValuePair<WaitHandle, Action>> watched = new List<KeyValuePair<WaitHandle, Action>>();
+
+            public void Watch(EventWaitHandle signal, Action onSignal) => watched.Add(new KeyValuePair<WaitHandle, Action>(signal, onSignal));
+
+            public void Start()
+            {
+                var handles = watched.Select(entry => entry.Key).ToArray();
+                new Thread(() => { while (true) watched[WaitHandle.WaitAny(handles)].Value(); }) { IsBackground = true, Name = "signal" }.Start();
+            }
         }
     }
 }

@@ -104,15 +104,12 @@ Filename: "{app}\Duet.exe"; Flags: nowait runasoriginaluser; Check: RelaunchRequ
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Duet Away"""; Flags: runhidden; RunOnceId: "DuetAwayFirewall"
 
-[UninstallDelete]
-Type: files; Name: "{userstartup}\Duet.lnk"
-Type: files; Name: "{sendto}\Duet phone.lnk"
-
 [UninstallRun]
 Filename: "{app}\DuetService.exe"; Parameters: "--uninstall"; RunOnceId: "DuetServiceUninstall"; Flags: runhidden
 
 [Code]
 const
+  ProfileList = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C8365C98-0A79-490F-947E-29451C267A86}_is1';
   FilesInUse = 'Duet''s files are still in use. Quit Duet for everyone signed in to this PC (right-click the Duet icon next to the clock, then Quit) and close any app that is using the Duet camera, then try again. Restarting the PC also frees them.';
 
@@ -271,6 +268,22 @@ begin
   end;
   if FileExists(App) then
     ExecAsOriginalUser(App, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Profiles: TArrayOfString;
+  Roaming: String;
+  I: Integer;
+begin
+  if (CurUninstallStep <> usPostUninstall) or not RegGetSubkeyNames(HKLM, ProfileList, Profiles) then
+    Exit;
+  for I := 0 to GetArrayLength(Profiles) - 1 do
+    if RegQueryStringValue(HKLM, ProfileList + '\' + Profiles[I], 'ProfileImagePath', Roaming) and (Pos('%', Roaming) = 0) then begin
+      Roaming := Roaming + '\AppData\Roaming\Microsoft\Windows\';
+      DeleteFile(Roaming + 'Start Menu\Programs\Startup\Duet.lnk');
+      DeleteFile(Roaming + 'SendTo\Duet phone.lnk');
+    end;
 end;
 
 function InitializeUninstall(): Boolean;
