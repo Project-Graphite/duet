@@ -149,15 +149,11 @@ class ControlFeature(private val host: FeatureHost) : Feature, Control {
         watchesCopies = policy.watchCopies
         if (policy.serviceOn) {
             showComponent(true)
-            if (!listed) {
-                service = null
-                _active.value = false
-                main.removeCallbacks(retry)
-                if (SystemClock.uptimeMillis() - unhiddenAt < UNHIDE_MILLIS) main.postDelayed(retry, 200)
-                return switchOn(enabled)
-            }
+            if (!listed) service = null
             _active.value = service != null
-            return true
+            main.removeCallbacks(retry)
+            if (service == null && SystemClock.uptimeMillis() - unhiddenAt < UNHIDE_MILLIS) main.postDelayed(retry, 200)
+            return listed || switchOn(enabled)
         }
 
         _active.value = false

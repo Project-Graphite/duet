@@ -40,6 +40,7 @@ import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -62,7 +63,7 @@ const val SCREEN_METHOD = "screen.method"
 const val SCREEN_METHOD_DUET = "duet"
 const val SCREEN_METHOD_SCRCPY = "scrcpy"
 
-class ScreenFeature(private val host: FeatureHost) : Feature {
+class ScreenFeature(private val host: FeatureHost, private val sendGrants: () -> Unit) : Feature {
     private val context = host.context
     private val notifications = FeatureNotifications(context, this)
     private val wireless = WirelessSettingsOwner.of(context)
@@ -323,7 +324,12 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
                     when (granted) {
                         null -> stream.reject("timeout")
                         false -> stream.reject("declined")
-                        true -> if (session.start(control.begin())) session.keepAlive() else stream.reject("unavailable")
+                        true -> {
+                            val lent = async { control.begin() }
+                            val soon = withTimeoutOrNull(CONTROL_MILLIS) { lent.await() }
+                            if (soon == null) launch { if (!lent.await()) sendGrants() }
+                            if (session.start(soon ?: true)) session.keepAlive() else stream.reject("unavailable")
+                        }
                     }
                 }
                 try {
@@ -346,6 +352,7 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         const val STOP_SCREEN = "com.projectgraphite.duet.STOP_SCREEN"
         const val START_SCREEN = "com.projectgraphite.duet.START_SCREEN"
         const val START_TIMEOUT_MILLIS = 60_000L
+        const val CONTROL_MILLIS = 100L
         const val NETWORK_ALLOW_ID = 1
         const val MIRROR_HOLDER = "mirror"
     }

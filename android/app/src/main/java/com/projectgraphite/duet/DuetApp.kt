@@ -64,12 +64,13 @@ class DuetApp : Application() {
             val agents = FeatureChoice("agents", R.string.choice_agents)
             val phoneAudio = audio.offer(host) { AudioFeature(it) }
             val mirroring = notifications.offer(host) { NotificationsFeature(it) }
+            val grants = GrantsFeature(host)
             Composition(
                 listOf(screen, pcScreen, audio, media, camera, messages, calls, notifications, photos, files, clipboard, ring, dnd, pcRemote, agents),
                 listOf(
                     Offered(BatteryFeature(host)),
                     pcScreen.offer(host) { PcScreenFeature(it, phoneAudio.feature.state) },
-                    screen.offer(host) { ScreenFeature(it) },
+                    screen.offer(host) { ScreenFeature(it, grants::sendGrants) },
                     phoneAudio,
                     camera.offer(host) { CameraFeature(it) },
                     media.offer(host) { MediaFeature(it, mirroring.feature.accessNeed) },
@@ -79,7 +80,7 @@ class DuetApp : Application() {
                     mirroring,
                     ring.offer(host) { RingFeature(it) },
                     pcRemote.offer(host) { PcRemoteFeature(it) },
-                    Offered(GrantsFeature(host)),
+                    Offered(grants),
                     Offered(ControlFeature(host)),
                     agents.offer(host) { BeaconFeature(it) },
                     Offered(UpdatesFeature(host)),

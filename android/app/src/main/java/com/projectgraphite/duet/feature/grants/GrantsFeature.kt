@@ -69,7 +69,7 @@ class GrantsFeature(private val host: FeatureHost) : Feature {
         if (route == RouteKind.Away) legacy.disable()
     }
 
-    private fun sendGrants() {
+    fun sendGrants() {
         refresh()
         host.post(grants.value)
     }
