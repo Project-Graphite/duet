@@ -26,8 +26,8 @@
     <string name="link_reason_service_stopped">توقفت خدمة Duet</string>
     <string name="link_reason_nearby_off">الأجهزة القريبة متوقفة</string>
     <string name="link_reason_wifi_off">Wi-Fi متوقف</string>
-    <string name="link_away_detail">مباشرةً عبر الإنترنت. قد يُستخدم اتصال بيانات الجوّال.</string>
-    <string name="link_away_saving_detail">مباشرةً عبر الإنترنت مع توفير بيانات الجوّال.</string>
+    <string name="link_away_detail">عبر الإنترنت. قد يُستخدم اتصال بيانات الجوّال.</string>
+    <string name="link_away_saving_detail">عبر الإنترنت مع توفير بيانات الجوّال.</string>
     <string name="link_unavailable_reason">%1$s: %2$s</string>
     <string name="needs_local">يتطلب الشبكة نفسها</string>
     <string name="away_capped_note">وضع عن بُعد · الحد الأقصى 1280p و30 إطارًا في الثانية · قد يُستخدم اتصال بيانات الجوّال.</string>
@@ -211,6 +211,7 @@
     <string name="settings_away_mode_for">وضع «عن بُعد» لـ%1$s</string>
     <string name="settings_away_off_detail">فعّل وضع «عن بُعد» من Duet على الكمبيوتر.</string>
     <string name="settings_away_on_detail">ابقَ متصلًا عندما يكون الهاتف والكمبيوتر على شبكتين مختلفتين. يفتح منفذًا واحدًا في جهاز التوجيه.</string>
+    <string name="settings_away_relay_detail">ابقَ متصلًا عندما يكون الهاتف والكمبيوتر على شبكتين مختلفتين. يمرّ الاتصال عبر %1$s.</string>
     <string name="settings_banking_detail">يُبقي خدمة إمكانية الوصول في Duet متوقفة ما لم يكن الكمبيوتر يتحكم في هذا الهاتف. للتطبيقات مثل InstaPay.</string>
     <string name="settings_connect_to_change">اتصل بالكمبيوتر لتغيير هذا.</string>
     <string name="settings_connection">الاتصال</string>

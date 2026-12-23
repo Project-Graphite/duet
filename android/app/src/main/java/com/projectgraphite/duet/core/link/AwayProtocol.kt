@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.core.link
 
+import com.projectgraphite.duet.core.relay.RelayPeer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.InetAddress
@@ -21,7 +22,7 @@ internal const val AWAY_MAX_PIPE_DIALS_PER_MINUTE = 120
 internal data class AwayEndpoint(val host: String, val port: Int)
 
 @Serializable
-internal data class AwayEndpoints(val endpoints: List<String>)
+internal data class AwayEndpoints(val endpoints: List<String>, val relay: RelayPeer? = null)
 
 @Serializable
 internal data class AwayPipe(val id: String, @SerialName("for") val type: String)

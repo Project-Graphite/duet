@@ -3,6 +3,34 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.18.0 - 2026-12-23
+
+### Added
+
+- **Away mode through a relay:** the phone reaches the PC from any network, without a public address
+  or an open port on the router. Open an invite link on the PC and choose **Join**; the paired phone
+  joins by itself. The relay can't read what passes through it.
+- **Run your own relay:** a small server in `relay/`, started with Docker, that only people you
+  invite can use. Create invites, see how much each person used and remove people under Settings,
+  **Use Duet anywhere**. Each invite works once, for one day.
+- **Connect directly too** chooses whether Away mode also opens a port on the router. It is off when
+  joining a relay switches Away mode on.
+
+### Changed
+
+- Away mode, the relay and the custom address are together under **Use Duet anywhere** in the PC's
+  settings.
+
+### Fixed
+
+- **Phone screen:** the picture and control from the PC start together, in about two seconds.
+  Sometimes the screen took over ten seconds to appear and then couldn't be controlled. Stopping the
+  screen and showing it again right away works too.
+- **Away mode:** switching Wi-Fi off on the phone no longer ends what is running. The PC waits for
+  the next network, as it already did when Wi-Fi went out of reach.
+- **Agents:** Duet says when Beacon needs a newer Duet, tells a closed Beacon from one that isn't
+  installed, and no longer shows sessions from a Beacon that is gone.
+
 ## 2.17.0 - 2026-12-23
 
 ### Added

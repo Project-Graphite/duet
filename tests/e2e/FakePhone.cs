@@ -71,13 +71,7 @@ namespace Duet.E2E
             try
             {
                 client.Connect(endpoint);
-                var transport = client.GetStream();
-                transport.Write(preface, 0, preface.Length);
-                if (transport.ReadByte() != 1) throw new IOException("The PC refused the Away preface");
-                var stream = new SslStream(transport);
-                stream.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
-                transport.ReadTimeout = Timeout.Infinite;
-                return ((IDisposable)client, stream);
+                return ((IDisposable)client, Enter(client.GetStream(), preface));
             }
             catch
             {
@@ -85,6 +79,31 @@ namespace Duet.E2E
                 throw;
             }
         });
+
+        SslStream Enter(Stream transport, byte[] preface)
+        {
+            transport.Write(preface, 0, preface.Length);
+            if (transport.ReadByte() != 1) throw new IOException("The PC refused the Away preface");
+            var stream = new SslStream(transport);
+            stream.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
+            transport.ReadTimeout = Timeout.Infinite;
+            return stream;
+        }
+
+        public static async Task<RelaySocket> CallRelay(string host, RelayKey key, string to)
+        {
+            var line = await RelaySocket.Open(host, CancellationToken.None);
+            var answer = await line.Ask(Json.Message("call", "device", key.Device, "to", to, "proof", key.Prove(host, line.Nonce, "call", to)), CancellationToken.None);
+            if (answer.Str("t") == "waiting") answer = await line.Hear(CancellationToken.None);
+            return answer?.Str("t") == "joined" ? line : throw new IOException("The relay answered " + answer?.Str("t"));
+        }
+
+        public async Task<FakeSession> JoinRelay(string host, RelayKey key, string to, byte[] preface)
+        {
+            var line = await CallRelay(host, key, to);
+            line.ReadTimeout = 8000;
+            return new FakeSession(line, await Task.Run(() => Enter(line, preface)));
+        }
 
         public byte[] AwayOpening(byte kind = 0, string id = null, long? time = null, byte[] nonce = null, byte[] key = null)
         {

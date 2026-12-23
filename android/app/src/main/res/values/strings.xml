@@ -28,8 +28,8 @@
     <string name="link_reason_service_stopped">Duet\'s service stopped</string>
     <string name="link_reason_nearby_off">Nearby devices is off</string>
     <string name="link_reason_wifi_off">Wi-Fi is off</string>
-    <string name="link_away_detail">Directly over the internet. May use mobile data.</string>
-    <string name="link_away_saving_detail">Directly over the internet. Saving mobile data.</string>
+    <string name="link_away_detail">Over the internet. May use mobile data.</string>
+    <string name="link_away_saving_detail">Over the internet. Saving mobile data.</string>
     <string name="link_unavailable_reason">%1$s: %2$s</string>
     <string name="needs_local">Needs the same network</string>
     <string name="away_capped_note">Away mode · Capped at 1280p, 30 fps · May use mobile data.</string>
@@ -214,6 +214,7 @@
     <string name="settings_away_mode_for">Away mode for %1$s</string>
     <string name="settings_away_off_detail">Turn Away mode on in Duet on your PC.</string>
     <string name="settings_away_on_detail">Stay connected when the phone and PC are on different networks. Opens one port on your router.</string>
+    <string name="settings_away_relay_detail">Stay connected when the phone and PC are on different networks. Goes through %1$s.</string>
     <string name="settings_banking_detail">Keeps Duet\'s accessibility service off unless your PC is controlling this phone. For apps like InstaPay.</string>
     <string name="settings_connect_to_change">Connect to your PC to change this.</string>
     <string name="settings_connection">Connection</string>

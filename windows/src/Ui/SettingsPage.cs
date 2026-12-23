@@ -63,8 +63,10 @@ namespace Duet
           <Button x:Name='ForgetNoButton' Style='{DynamicResource Button}' Content='Cancel'/>
         </WrapPanel>
       </StackPanel>") + @"
-  <TextBlock Style='{DynamicResource Section}' Text='Away mode'/>"
-            + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail, true) + @"
+  <TextBlock Style='{DynamicResource Section}' Text='Use Duet anywhere'/>"
+            + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail) + @"
+      <ContentControl x:Name='RelaySectionHost' Focusable='False'/>"
+            + ViewFrame.SwitchRow("DirectSwitch", "Connect directly too", "Faster when it works. Opens one port on your router.", true) + @"
       <StackPanel x:Name='AwayDetails'>
       <TextBlock x:Name='AwayReachability' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
       <TextBlock Style='{DynamicResource Muted}' Margin='0,0,0,8' Text='If your home address changes while you are away, your phone cannot learn the new address until it connects at home again. If Duet is closed unexpectedly, the port can stay open on your router until Duet next runs.'/>
@@ -104,8 +106,9 @@ namespace Duet
   <TextBlock x:Name='AboutHeading' Style='{DynamicResource Section}' Text='About and updates'/>
   <ContentControl x:Name='AboutHost' Focusable='False'/>");
         const string OnlyDetail = "Everything else is switched off and removed from Duet on this PC and on your phone.";
-        const string AwayDetail = "Stay connected when the phone and PC are on different networks. Opens one port on your router.";
+        const string AwayDetail = "Stay connected when the phone and PC are on different networks.";
         string shownAway;
+        readonly RelaySection relay;
         readonly Page[] hosted;
         readonly Tuple<Feature, Page>[] sections;
         readonly Tuple<Feature, Page>[] extensions;
@@ -118,7 +121,9 @@ namespace Duet
             this.extensions = extensions;
             var about = new AboutSection(link, updates);
             Find<ContentControl>("AboutHost").Content = about;
-            hosted = sections.Concat(extensions).Select(part => part.Item2).Concat(new Page[] { about }).ToArray();
+            relay = new RelaySection(link);
+            Find<ContentControl>("RelaySectionHost").Content = relay;
+            hosted = sections.Concat(extensions).Select(part => part.Item2).Concat(new Page[] { relay, about }).ToArray();
             foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section.Item2);
             var settings = link.Settings;
             Options("ConnectOptions", "Connect over", new[] { Tuple.Create("Auto", (int)ConnectOver.Auto), Tuple.Create("Wi-Fi", (int)ConnectOver.WiFi), Tuple.Create("Bluetooth", (int)ConnectOver.Bluetooth) }, (int)settings.ConnectOver, value =>
@@ -147,6 +152,7 @@ namespace Duet
                 address.Text = shownAway = settings.AwayAddress;
             });
             Toggle("AwaySwitch", link.Away);
+            Toggle("DirectSwitch", settings.AwayDirect, link.ConnectDirectly);
             Toggle("StartupSwitch", StartupShortcut.Exists, on =>
             {
                 if (on) StartupShortcut.Create();
@@ -193,6 +199,8 @@ namespace Duet
         }
 
         public void ShowAbout() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => Find<FrameworkElement>("AboutHeading").BringIntoView()));
+
+        public void OfferInvite(string link) => relay.Offer(link);
 
         void Confirming(bool asking)
         {
@@ -275,7 +283,9 @@ namespace Duet
             Find<Button>("SaveAwayAddress").IsEnabled = valid && normalized != saved;
             Text("AwayNote", "Enter a host name or IP address, with an optional port.");
             Show("AwayNote", !valid);
-            Show("AwayDetails", Link.Settings.Away);
+            Find<ToggleButton>("DirectSwitch").IsChecked = Link.Settings.AwayDirect;
+            Find<UIElement>("DirectSwitch").SetValue(VisibilityProperty, Link.Settings.Away && Link.Relay.Joined ? Visibility.Visible : Visibility.Collapsed);
+            Show("AwayDetails", Link.Settings.Away && (Link.Settings.AwayDirect || !Link.Relay.Joined));
         }
     }
 }

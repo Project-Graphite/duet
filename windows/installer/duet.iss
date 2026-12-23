@@ -85,6 +85,9 @@ Type: files; Name: "{autodesktop}\Duet.lnk"; Tasks: not desktopicon
 Type: files; Name: "{sendto}\Duet phone.lnk"; Tasks: not sendto
 
 [Registry]
+Root: HKLM; Subkey: "Software\Classes\duet"; ValueType: string; ValueData: "URL:Duet invite"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\Classes\duet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKLM; Subkey: "Software\Classes\duet\shell\open\command"; ValueType: string; ValueData: """{app}\Duet.exe"" ""%1"""
 Root: HKLM; Subkey: "Software\Classes\*\shell\Duet.SendToPhone"; ValueType: string; ValueData: "Send to phone with Duet"; Flags: uninsdeletekey; Tasks: shellverb
 Root: HKLM; Subkey: "Software\Classes\*\shell\Duet.SendToPhone"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Duet.exe"""; Tasks: shellverb
 Root: HKLM; Subkey: "Software\Classes\*\shell\Duet.SendToPhone\command"; ValueType: string; ValueData: """{app}\Duet.exe"" --send ""%1"""; Tasks: shellverb

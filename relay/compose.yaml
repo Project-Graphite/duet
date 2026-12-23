@@ -1,0 +1,26 @@
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    environment:
+      HOST: ${HOST:?Set HOST to the public name of this server, such as duet.example.com}
+      MONTHLY_GB: ${MONTHLY_GB:-100}
+      SPEED_MBPS: ${SPEED_MBPS:-50}
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${HOST} --to relay:8080
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - certificates:/data
+
+volumes:
+  data:
+  certificates:

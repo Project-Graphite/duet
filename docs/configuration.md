@@ -1,6 +1,6 @@
 # Configuration
 
-Duet is configured through the settings pages of the two apps; it has no environment variables, no account and no server-side configuration.
+Duet is configured through the settings pages of the two apps; it has no environment variables and no account. A relay, if you run one, is configured on its server: see the [relay guide](https://github.com/Project-Graphite/duet/tree/main/relay#settings).
 
 ## Files and folders
 
@@ -25,7 +25,7 @@ The log does not contain notification text, clipboard text, file names, message 
 | Location | Contents |
 | :--- | :--- |
 | Duet's private app storage | Settings, the install id, the paired PCs (id, name, SHA-256 hash of the pairing token, Away mode state and addresses) |
-| Android Keystore | The phone's TLS key |
+| Android Keystore | The phone's TLS key, and one key for each relay a paired PC uses |
 | `Downloads/Duet` | Files received from the PC |
 
 Duet for Android opts out of Android cloud backup and device-to-device transfer.
@@ -38,8 +38,10 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | :--- | :--- | :--- | :--- | :--- |
 | `ConnectOver` | `Auto`, `WiFi`, `Bluetooth` | `Auto` | Route used to reach the phone. Away mode works only with `Auto` | Settings, **Connect over** |
 | `StopOnLock` | bool | `true` | End screen and audio sessions when the PC locks or sleeps | Settings, **Stop when the PC locks or sleeps** |
-| `Away` | bool | `false` | Away mode. Switched on only at the PC | Settings, **Away mode** |
-| `AwayAddress` | string | empty | Custom address (host name or IP, optional port) the phone uses in Away mode | Settings, Away mode |
+| `Away` | bool | `false` | Away mode. Switched on only at the PC. Joining a relay switches it on | Settings, **Away mode** |
+| `Relay` | object | none | The relay this PC joined: its host, this PC's device id there, its key encrypted with DPAPI, and the phone's public key | Settings, **Join a relay** |
+| `AwayDirect` | bool | `true` | Also connect without the relay, which opens a port on the router. Off when joining a relay switched Away mode on. Without a relay, Away mode always connects directly | Settings, **Connect directly too** |
+| `AwayAddress` | string | empty | Custom address (host name or IP, optional port) the phone uses to connect directly | Settings, **Custom address** |
 | `FeaturesOnly` | bool | `false` | Only selected features | Settings, **Only selected features** |
 | `FeaturesSelected` | list of feature ids | empty | The features kept when `FeaturesOnly` is on | Settings |
 | `Popups` | map of pop-up kind to bool | empty | Which pop-up kinds are shown: banners, messages, calls, screenshots, ringing, updates, connection, phone and errors | Settings, **Pop-ups** |

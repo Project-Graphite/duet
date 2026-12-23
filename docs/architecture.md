@@ -16,6 +16,7 @@ Duet is two applications, Duet for Windows and Duet for Android, that discover e
 | `engine\` (scrcpy, adb) | Pinned scrcpy release | Phone screen over Wi-Fi or USB, hands-free extras |
 | Duet for Android | Kotlin, Jetpack Compose | UI, link service, features, foreground services, widgets and tiles |
 | Duet control | Android accessibility service | Input injection during a PC-controlled screen session |
+| Relay (`relay/`) | Node.js, no packages | Optional server that joins the two devices' connections when they are on different networks |
 
 ## Features
 
@@ -47,9 +48,24 @@ Every later session, file transfer and stream is a TLS connection on which the P
 | :--- | :--- |
 | Wi-Fi | Local network, found through discovery |
 | Bluetooth | Over paired Bluetooth devices, using two Bluetooth service UUIDs (session and transfer) |
-| Away | Direct over the internet. The PC listens on TCP port 47824; the phone dials it. Works only while **Connect over** is `Auto` and is switched on only at the PC |
+| Away, through a relay | Both devices open a WebSocket to the relay the PC joined, and the relay joins them |
+| Away, directly | The PC listens on TCP port 47824; the phone dials it. The only Away route without a relay, optional with one |
 
-An Away connection starts with a 93-byte preface: a time, a random nonce and an HMAC-SHA256 under a key derived from the pairing token. The PC closes without answering on a bad tag, a time more than 120 seconds off or a nonce seen in the last five minutes, and limits unfinished and failed connections per source address. The usual pinned TLS session then starts, with the phone as TLS server. Pairing and discovery are refused on this route. There is no relay.
+Away works only while **Connect over** is `Auto` and is switched on only at the PC. When both Away routes are possible, the phone gives the direct one a head start of 0.7 seconds and then tries both; the first that answers is used, and streams and transfers follow the session's route.
+
+An Away connection starts with a 93-byte preface: a time, a random nonce and an HMAC-SHA256 under a key derived from the pairing token. The PC closes without answering on a bad tag, a time more than 120 seconds off or a nonce seen in the last five minutes, and limits unfinished and failed connections per source address. The usual pinned TLS session then starts, with the phone as TLS server. Pairing and discovery are refused on this route. Through a relay everything is the same, preface included, inside the joined connection.
+
+### Relay
+
+The relay speaks WebSocket at `wss://<host>/duet` and has one owner, who invites people. Each person has up to 10 devices, and a device can call only devices of the same person.
+
+1. Every connection starts with a random challenge from the relay. The device signs it with its own P-256 key, together with the relay's host, the purpose (`join`, `listen` or `call`) and what it applies to, so a signature is useless anywhere else.
+2. The PC joins with an invite link and keeps one connection open to `listen`. The key is made for that relay and sealed with DPAPI.
+3. Over the paired session, the PC tells the phone the relay's host and its own device id in `awayEndpoints`. The phone makes a key for that relay in the Android Keystore and answers with `relayKey`, and the PC adds it to the same person with `addDevice`. The phone never needs an invite.
+4. The phone opens a connection with `call`. The relay sends the PC a one-time ticket, and the PC opens a second connection with `answer`. The relay then passes bytes both ways and doesn't read them.
+5. If the PC isn't listening, the phone's call waits on the relay on Wi-Fi. On a metered network the phone closes it and tries again later.
+
+Every stream and transfer is a call of its own. The relay limits each person's speed and monthly data, sends a beat over listening lines every 45 seconds and over calling and joined lines every 90 to 95 seconds, and drops a line that doesn't answer. Invites work once, for a day, and are stored as hashes.
 
 ### Changing routes
 
@@ -90,7 +106,8 @@ See [Configuration](configuration.md) for the files on each device. Conversation
 ## Security model
 
 - The phone answers only peers on private or link-local addresses, its own Bluetooth connections and, while Away mode is on, connections it dialled itself.
-- The PC refuses an Away connection before TLS unless the preface is valid.
+- The PC refuses an Away connection before TLS unless the preface is valid, also when a relay delivers it.
+- The relay is not trusted. It can refuse or cut a connection and see how much data passes, but TLS and the pinned certificate run between the phone and the PC.
 - PC screen control is off by default and bound to the current pairing. By default the PC uses no privileged service.
 - With **Also at the lock screen and administrator prompts** on, `DuetService.exe` (SYSTEM) and `DuetDesktopHost.exe` are reachable only through local named pipes that refuse remote clients and accept only the installed `Duet.exe` running as the active console user. Pairing, the phone link and input rules still run in `Duet.exe`.
 

@@ -344,6 +344,12 @@ namespace Duet
 
         void ShowHome() => Open(overview);
 
+        public void OfferInvite(string link)
+        {
+            Open(settings);
+            ((SettingsPage)settings).OfferInvite(link);
+        }
+
         void Open(object destination)
         {
             navigation[destination].IsChecked = true;

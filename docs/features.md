@@ -109,11 +109,25 @@ Synchronises text and pictures.
 
 ## Away mode
 
-Keeps the phone connected from another network, straight to the PC with no relay. Off by default; switched on only at the PC, switched off from either device. Requires **Connect over** set to `Auto`.
+Keeps the phone connected from another network. Off by default; switched on only at the PC, switched off from either device. Requires **Connect over** set to `Auto`.
 
-- The PC listens on TCP port 47824 and asks the router through UPnP for a port forward. **Away mode** shows the reachability result. A custom address (host name or IP, optional port) can be entered.
+There are two ways, and Duet can use both at once:
+
+- **Through a relay:** a small server that you, or someone who invites you, runs. It works on any network, without a public address or a port on the router. Open the invite link on the PC, choose **Open in Duet**, then **Join**. The paired phone joins by itself. To run one, see the [relay guide](https://github.com/Project-Graphite/duet/tree/main/relay#readme).
+- **Directly:** the PC listens on TCP port 47824 and asks the router through UPnP for a port forward. Settings shows whether the PC can be reached. A custom address (host name or IP, optional port) can be entered. With a relay this is optional, under **Connect directly too**.
+
+In both cases:
+
 - Pairing, discovery, hands-free setup, scrcpy over USB, scrcpy over Wi-Fi and delivering updates to the phone need the same local network.
-- PC sound is compressed.
+- Video is limited to 1280 pixels, 30 frames a second and 3 Mbit/s, and PC sound is compressed.
+
+### Sharing a relay
+
+The owner of a relay sees **Invite someone** and the list of people in Duet on the PC, under Settings, **Use Duet anywhere**.
+
+- **Create link** makes an invite for one person. It works once, for one day.
+- The list shows each person's name, when they were last online and how much data they used this month. **Remove** ends their access at once.
+- People can't see each other or each other's devices. **Leave** gives up your own place.
 
 ## Changing networks
 

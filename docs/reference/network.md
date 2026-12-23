@@ -9,9 +9,10 @@ Duet uses a small set of fixed ports and a line-based JSON protocol, with limits
 | 47820 | UDP | Phone (listens), PC (broadcasts) | Discovery: `discover` and `announce` messages |
 | 47821 | TCP | Phone | Session connection. A phone may announce a different port |
 | 47824 | TCP | PC | Away mode listener. Setup adds the Windows Firewall rule `Duet Away` |
+| 443 | TCP | Relay | WebSocket at `/duet`, opened by both devices when the PC joined a relay |
 | 5038 | TCP, loopback | PC | Local adb server of Duet's own copy of adb |
 
-While Away mode is on, the PC also asks the router, through UPnP, to forward one external port to port 47824.
+While Away mode connects directly, the PC also asks the router, through UPnP, to forward one external port to port 47824. A relay needs no open port on either device's network.
 
 ## Protocol constants
 
@@ -34,7 +35,7 @@ While Away mode is on, the PC also asks the router, through UPnP, to forward one
 
 ## Message format
 
-Each message on the session is one JSON object on one line. The `t` field names the message type, for example `announce`, `pairNonce` or `awayEndpoints`. Duet for Android ignores unknown fields and drops a message that has no `t`.
+Each message on the session is one JSON object on one line. The `t` field names the message type, for example `announce`, `pairNonce`, `awayEndpoints` or `relayKey`. Duet for Android ignores unknown fields and drops a message that has no `t`.
 
 ## Stream bitrate
 

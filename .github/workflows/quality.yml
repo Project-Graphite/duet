@@ -82,3 +82,19 @@ jobs:
           adb logcat -d -b crash
           adb shell pidof com.projectgraphite.duet
           adb emu kill
+
+  relay:
+    name: relay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test in the relay's own image
+        run: |
+          docker build --tag relay .
+          docker run --rm --volume "$PWD/test:/app/test:ro" relay npm test

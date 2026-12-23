@@ -11,7 +11,11 @@ This page lists problems that Duet reports or that follow from its design, with 
 | "Away mode needs Connect over set to Auto" | Away mode works only on the `Auto` route | Set **Connect over** to Auto |
 | "Duet could not listen on TCP port 47824." | The Away listener did not start | Check `duet.log` and the Windows Firewall rule `Duet Away` that setup adds |
 | "Your router did not open a port. Forward TCP port 47824 to this PC." | UPnP is off or unsupported on the router | Enable UPnP, or forward TCP port 47824 to the PC by hand, or enter a custom address |
-| "Your internet provider gives this network no public address, so Away mode cannot work here." | The network has no public IPv4 address | Use a network with a public address, or a custom address that is reachable |
+| "Your internet provider gives this network no public address, so Away mode cannot work here." | The network has no public IPv4 address, so nothing can connect to it directly | Join a relay under Settings, **Use Duet anywhere**, or enter a custom address that is reachable |
+| "Can't reach the relay. Trying again." | The PC is offline or the relay is down | Open `https://<relay>/health` in a browser. It says `ok` while the relay runs |
+| "This invite was used already or has expired." | An invite works once, for one day | Ask the relay's owner for a new link |
+| "This PC no longer has access to …" | The relay's owner removed you, or the relay lost its data | Ask for a new invite |
+| Away mode through the relay stops until the next month | You reached the relay's monthly limit, shown under Settings, **Use Duet anywhere** | Ask the owner to raise `MONTHLY_GB` |
 | The picture is small or less smooth away from home | **Save mobile data** is on and the phone uses mobile data | Turn **Save mobile data** off on the phone under Settings, **Connection** |
 | Pairing, scrcpy, hands-free setup or updates do not work in Away mode | These need the same local network | Connect both devices to the same network |
 | PC screen is not available on the phone | **Allow this phone to view and control this PC** is off, which is the default | Switch it on at the PC |

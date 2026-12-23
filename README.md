@@ -4,7 +4,7 @@
 
 Duet puts your Android phone on your Windows PC: its screen, sound, camera, notifications, files and
 clipboard. It is two small apps, Duet for Windows and Duet for Android, that find each other on your
-Wi-Fi or over Bluetooth and talk directly. No account, no cable, no server.
+Wi-Fi or over Bluetooth and talk directly. No account and no cable.
 
 ## What it does
 
@@ -13,19 +13,22 @@ Wi-Fi or over Bluetooth and talk directly. No account, no cable, no server.
 - Shows the phone's notifications, SMS messages, calls and photos on the PC.
 - Sends files both ways, and syncs the clipboard.
 - Lets the phone view and control the PC's screen. This is off by default and can be turned on only at the PC.
-- Away mode, off by default, keeps the phone connected from another network, straight to your PC with no relay.
+- Away mode, off by default, keeps the phone connected from another network: through a [relay](relay/README.md)
+  that you or someone you know runs, or straight to your PC.
 
 ## How it works
 
 ```mermaid
 flowchart LR
     Phone["Duet for Android"] <-->|"Wi-Fi or Bluetooth<br>paired, encrypted"| PC["Duet for Windows"]
-    Phone <-.->|"Away mode: over the internet,<br>direct to your PC"| PC
+    Phone <-.->|"Away mode:<br>direct to your PC"| PC
+    Phone <-.-> Relay["Your relay<br>invite only"] <-.-> PC
 ```
 
 You pair the two apps once by checking that both show the same code. After that every connection is
-encrypted and pinned to the paired device. Nothing leaves your two devices. See
-[PRIVACY.md](PRIVACY.md) for details and [SECURITY.md](SECURITY.md) for the trust model.
+encrypted and pinned to the paired device. A relay only passes the encrypted bytes along; it can't
+read them. See [PRIVACY.md](PRIVACY.md) for details and [SECURITY.md](SECURITY.md) for the trust
+model.
 
 ## Walkthrough
 
@@ -59,6 +62,7 @@ Releases are built by GitHub Actions and carry a build attestation:
 - Windows: `windows\build.ps1` (add `-Setup` for the installer). Needs Visual Studio Build Tools with the MSVC C++ x64 tools, a Windows 11 SDK and Inno Setup 6.
 - Android: `android\gradlew.bat assembleDebug`, with JDK 17 or later and the Android SDK.
 - Tests: `tests\e2e\run.ps1` runs the end-to-end scenarios against a fake phone.
+- Relay: `npm test` in `relay`, with Node 22.24 or later. To run your own, see [relay/README.md](relay/README.md).
 
 More in [CONTRIBUTING.md](CONTRIBUTING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 

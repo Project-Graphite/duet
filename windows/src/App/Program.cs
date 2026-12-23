@@ -24,7 +24,9 @@ namespace Duet
         [STAThread]
         static void Main(string[] args)
         {
-            if (args.Contains("--quit"))
+            var invite = args.Where(arg => arg.StartsWith("duet:", StringComparison.OrdinalIgnoreCase)).Take(1).ToArray();
+            if (invite.Length > 0) RunApp(false, null, Inbox.Invite, invite);
+            else if (args.Contains("--quit"))
             {
                 try
                 {
@@ -40,8 +42,8 @@ namespace Duet
             else if (args.Contains("--add-send-to")) SendToShortcut.Create();
             else
             {
-                var sent = args.SkipWhile(arg => arg != "--send").Skip(1).ToArray();
-                RunApp(args.Contains("--background") || sent.Length > 0, args.SkipWhile(arg => arg != "--quick").Skip(1).FirstOrDefault(), sent);
+                var sent = args.SkipWhile(arg => arg != "--send").Skip(1).Select(Path.GetFullPath).ToArray();
+                RunApp(args.Contains("--background") || sent.Length > 0, args.SkipWhile(arg => arg != "--quick").Skip(1).FirstOrDefault(), Inbox.Send, sent);
             }
         }
 
@@ -85,15 +87,15 @@ namespace Duet
 
         static void LogCrash(Exception error) => Log.Write("unhandled: " + (error == null ? "unknown" : Log.Describe(error) + " at " + (error.GetBaseException().StackTrace ?? "").Replace("\r", "").Replace("\n", " | ")));
 
-        static void RunApp(bool background, string quick, string[] sent)
+        static void RunApp(bool background, string quick, Inbox inbox, string[] handed)
         {
             using (var single = new Mutex(true, AppMutexName, out var first, ReachableByAdministrators(new MutexSecurity(), (int)MutexRights.Synchronize)))
             {
                 if (!first)
                 {
                     AllowSetForegroundWindow(-1);
-                    if (sent.Length > 0) SendInbox.Queue(sent);
-                    if (EventWaitHandle.TryOpenExisting(sent.Length > 0 ? SendInbox.SignalName : quick == null ? ShowEventName : QuickEventName + quick, out var signal)) using (signal) signal.Set();
+                    if (handed.Length > 0) inbox.Queue(handed);
+                    if (EventWaitHandle.TryOpenExisting(handed.Length > 0 ? inbox.SignalName : quick == null ? ShowEventName : QuickEventName + quick, out var signal)) using (signal) signal.Set();
                     return;
                 }
                 Toasts.Identify();
@@ -136,9 +138,17 @@ namespace Duet
                     signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName, out _,
                         ReachableByAdministrators(new EventWaitHandleSecurity(), (int)(EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize))), () => app.Dispatcher.BeginInvoke(quit));
                     var sendToPhone = new SendToPhone(link, features, open);
-                    signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, SendInbox.SignalName), () => app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived)));
-                    if (sent.Length > 0) SendInbox.Queue(sent);
+                    signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, Inbox.Send.SignalName), () => app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived)));
+                    Action invited = () =>
+                    {
+                        if (!(Inbox.Invite.Take().LastOrDefault() is string offered)) return;
+                        open();
+                        window.OfferInvite(offered);
+                    };
+                    signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, Inbox.Invite.SignalName), () => app.Dispatcher.BeginInvoke(invited));
+                    if (handed.Length > 0) inbox.Queue(handed);
                     app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived));
+                    app.Dispatcher.BeginInvoke(invited);
                     foreach (var feature in features.All)
                     {
                         signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, QuickEventName + feature.Id), () => app.Dispatcher.BeginInvoke(new Action(() =>

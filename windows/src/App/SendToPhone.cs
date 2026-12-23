@@ -2,39 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 
 namespace Duet
 {
-    static class SendInbox
-    {
-        public const string SignalName = "Duet.Send";
-
-        static string Folder => Path.Combine(Log.DataDir, "send");
-
-        public static void Queue(IEnumerable<string> paths)
-        {
-            Directory.CreateDirectory(Folder);
-            var name = Path.Combine(Folder, Guid.NewGuid().ToString("N"));
-            File.WriteAllLines(name + ".tmp", paths.Select(Path.GetFullPath), Encoding.UTF8);
-            File.Move(name + ".tmp", name + ".send");
-        }
-
-        public static string[] Take()
-        {
-            if (!Directory.Exists(Folder)) return new string[0];
-            var taken = new List<string>();
-            foreach (var file in Directory.GetFiles(Folder, "*.send"))
-            {
-                taken.AddRange(File.ReadAllLines(file, Encoding.UTF8));
-                File.Delete(file);
-            }
-            return taken.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        }
-    }
-
     sealed class SendToPhone
     {
         static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(500);
@@ -58,7 +30,7 @@ namespace Duet
 
         public void Arrived()
         {
-            var arrived = SendInbox.Take();
+            var arrived = Inbox.Send.Take();
             if (arrived.Length == 0) return;
             if (held.Count == 0) since = DateTime.UtcNow;
             held.AddRange(arrived);

@@ -17,7 +17,7 @@ namespace Duet
         sealed class AwayPipe
         {
             public readonly PhoneSession Source;
-            public readonly TaskCompletionSource<NetworkStream> Transport = new TaskCompletionSource<NetworkStream>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public readonly TaskCompletionSource<Stream> Transport = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
             public long Deadline;
             public bool Claimed;
 
@@ -31,7 +31,9 @@ namespace Duet
         readonly Dictionary<TlsChannel, RunningChannel> running = new Dictionary<TlsChannel, RunningChannel>();
         readonly HashSet<string> awayNonces = new HashSet<string>();
         readonly Queue<KeyValuePair<string, long>> awayNonceOrder = new Queue<KeyValuePair<string, long>>();
+        readonly AwayDoor relayDoor;
         bool AwayWanted => Settings.Away && Settings.ConnectOver == ConnectOver.Auto;
+        bool DirectWanted => AwayWanted && (Settings.AwayDirect || !Relay.Joined);
         volatile AwayListener awayListener;
         object awayOpening;
         volatile byte[] awayKey;
@@ -39,11 +41,13 @@ namespace Duet
         bool mappingCleaned;
         IPEndPoint mappedEndpoint;
         string[] awayEndpoints = new string[0];
+        string relayAnnounced;
         Task<IPEndPoint> mapWork = Task.FromResult<IPEndPoint>(null);
         DateTime refreshMappingAt;
         bool started, checkingMapping;
 
         public SharedSetting AwayAddress { get; }
+        public Relay Relay { get; }
         internal IPEndPoint AwayListenEndpoint => awayListener?.Endpoint;
         public string AwayReachability { get; private set; }
 
@@ -52,14 +56,16 @@ namespace Duet
             if (!started) return;
             if (AwayWanted)
             {
-                if (awayListener == null)
+                Relay.Listen();
+                if (!DirectWanted) StopDirect();
+                else if (awayListener == null)
                 {
                     SyncAwayKey();
                     mappingCleaned = false;
                     try
                     {
-                        awayListener = new AwayListener(awayBind, preface => awayKey is byte[] key && preface.Matches(key),
-                            (listener, preface) => dispatcher.Invoke(() => AdmitAway(listener, preface)), listener => OnUi(() => AwayListenerFailed(listener)));
+                        awayListener = new AwayListener(awayBind, AwayAuthentic,
+                            (listener, preface) => dispatcher.Invoke(() => listener == awayListener ? AdmitAway(preface, Route.Away) : null), listener => OnUi(() => AwayListenerFailed(listener)));
                     }
                     catch (SocketException error)
                     {
@@ -77,33 +83,74 @@ namespace Duet
             else
             {
                 var previous = OverAway ? session : null;
-                var hadEndpoints = awayEndpoints.Length != 0;
+                var announced = awayEndpoints.Length != 0 || relayAnnounced != null;
                 if (previous != null) PublishSettings();
                 StopAway();
-                if (!mappingCleaned) RemoveMapping();
                 UpdateAwayEndpoints();
                 if (previous != null)
                 {
                     EndSession(previous, "Away turned off");
                     previous.Finish(AwayEndpointsMessage(), "Away turned off");
                 }
-                else if (hadEndpoints && IsConnected) PublishAwayEndpoints();
+                else if (announced && IsConnected) PublishAwayEndpoints();
             }
         }
 
         void StopAway()
         {
+            Relay.Stop();
+            StopDirect();
+            awayOpening = null;
+            awayEndpoints = new string[0];
+            relayAnnounced = null;
+            AwayReachability = null;
+        }
+
+        void StopDirect()
+        {
             if (awayListener != null)
             {
                 awayListener.Dispose();
                 awayListener = null;
-                awayOpening = null;
                 RemoveMapping();
             }
+            else if (!mappingCleaned) RemoveMapping();
             mappedEndpoint = null;
             checkingMapping = false;
-            awayEndpoints = new string[0];
-            AwayReachability = null;
+        }
+
+        bool AwayAuthentic(AwayPreface preface) => awayKey is byte[] key && preface.Matches(key);
+
+        public async Task JoinRelay(RelayInvite invite)
+        {
+            await Relay.Join(invite);
+            if (Settings.Away) ApplyAwaySettings();
+            else
+            {
+                Settings.AwayDirect = false;
+                Away.Set(true);
+            }
+            Notify();
+        }
+
+        public async Task LeaveRelay()
+        {
+            await Relay.Leave();
+            if (!Settings.AwayDirect)
+            {
+                Settings.AwayDirect = true;
+                Away.Set(false);
+            }
+            else ApplyAwaySettings();
+            Notify();
+        }
+
+        public void ConnectDirectly(bool on)
+        {
+            Settings.AwayDirect = on;
+            Settings.Save();
+            ApplyAwaySettings();
+            Notify();
         }
 
         void RemoveMapping()
@@ -168,26 +215,30 @@ namespace Duet
                 : new[] { custom, mapped }.Concat(ipv6).Where(address => !string.IsNullOrEmpty(address)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             AwayReachability = !Settings.Away ? null
                 : Settings.ConnectOver != ConnectOver.Auto ? "Away mode needs Connect over set to Auto"
+                : !DirectWanted ? null
                 : awayListener == null ? "Duet could not listen on TCP port 47824."
                 : !string.IsNullOrEmpty(custom) ? "Using your address " + custom
                 : mapped != null || ipv6.Length != 0 ? "Reachable at " + (mapped ?? ipv6[0])
                 : mappedEndpoint != null ? "Your internet provider gives this network no public address, so Away mode cannot work here."
                 : checkingMapping ? "Checking your network…"
                 : "Your router did not open a port. Forward TCP port 47824 to this PC.";
-            if (awayEndpoints.SequenceEqual(endpoints)) return;
+            var relay = AwayWanted && Relay.State != RelayState.Removed ? Relay.Device : null;
+            if (awayEndpoints.SequenceEqual(endpoints) && relayAnnounced == relay) return;
             awayEndpoints = endpoints;
+            relayAnnounced = relay;
             if (IsConnected) PublishAwayEndpoints();
         }
 
-        Dictionary<string, object> AwayEndpointsMessage() => Json.Message("awayEndpoints", "endpoints", awayEndpoints);
+        Dictionary<string, object> AwayEndpointsMessage() => Json.Message("awayEndpoints", "endpoints", awayEndpoints,
+            "relay", relayAnnounced == null ? null : new Dictionary<string, object> { ["host"] = Relay.Host, ["device"] = relayAnnounced });
 
         void PublishAwayEndpoints() => Send(AwayEndpointsMessage());
 
-        Action<NetworkStream> AdmitAway(AwayListener listener, AwayPreface preface)
+        Action<Stream> AdmitAway(AwayPreface preface, Route route)
         {
             var phone = Phone;
             SyncAwayKey();
-            if (listener != awayListener || phone == null || string.IsNullOrEmpty(phone.Fingerprint) || State == LinkState.Pairing
+            if (!AwayWanted || phone == null || string.IsNullOrEmpty(phone.Fingerprint) || State == LinkState.Pairing
                 || !(awayKey is byte[] key) || !preface.Matches(key)) return null;
             var now = Stopwatch.GetTimestamp();
             if (preface.Kind == 1)
@@ -206,7 +257,7 @@ namespace Duet
                 || phone.Disconnected && DisconnectedHere != false || !RememberAwayNonce(preface.Nonce, now)) return null;
             var attempt = awayOpening = new object();
             var epoch = linkEpoch;
-            return transport => OpenAwayControl(transport, phone, epoch, attempt);
+            return transport => OpenAwayControl(transport, route, phone, epoch, attempt);
         }
 
         bool RememberAwayNonce(string nonce, long now)
@@ -218,13 +269,13 @@ namespace Duet
             return true;
         }
 
-        void OpenAwayControl(NetworkStream transport, PairedPhone phone, int epoch, object attempt)
+        void OpenAwayControl(Stream transport, Route route, PairedPhone phone, int epoch, object attempt)
         {
             TlsChannel opened = null;
             try
             {
                 if (transport != null)
-                    opened = AuthenticateAway(transport, phone.Fingerprint);
+                    opened = AuthenticateAway(transport, route, phone.Fingerprint);
             }
             catch (Exception error) when (error is IOException || error is SocketException || error is AuthenticationException || error is ObjectDisposedException)
             {
@@ -240,15 +291,15 @@ namespace Duet
                         return;
                     }
                     awayOpening = null;
-                    if (opened != null) OnOpened(Task.FromResult(opened), Route.Away, phone, epoch, false, false);
+                    if (opened != null) OnOpened(Task.FromResult(opened), route, phone, epoch, false, false);
                 });
             }
         }
 
-        static TlsChannel AuthenticateAway(NetworkStream transport, string fingerprint)
+        static TlsChannel AuthenticateAway(Stream transport, Route route, string fingerprint)
         {
             using (new Timer(state => transport.Dispose(), null, 10000, Timeout.Infinite))
-                return TlsChannel.Authenticate(transport, Route.Away, fingerprint, 4000);
+                return TlsChannel.Authenticate(transport, route, fingerprint, 4000);
         }
 
         TlsChannel OpenAwayPipe(PhoneSession source, string kind, string fingerprint, CancellationToken stop)
@@ -264,7 +315,7 @@ namespace Duet
                 {
                     dispatcher.Invoke(() =>
                     {
-                        if (session != source || !IsConnected || source.IsClosed || awayListener == null)
+                        if (session != source || !IsConnected || source.IsClosed || !AwayWanted)
                             throw new TransferRefused("disconnected");
                         if (pipe.Transport.Task.IsCompleted) return;
                         awayPipes.Add(id, pipe);
@@ -283,7 +334,7 @@ namespace Duet
                     var transport = pipe.Transport.Task.GetAwaiter().GetResult();
                     using (stop.Register(transport.Dispose))
                     {
-                        var channel = AuthenticateAway(transport, fingerprint);
+                        var channel = AuthenticateAway(transport, source.Route, fingerprint);
                         if (session == source && !source.IsClosed) return channel;
                         channel.Dispose();
                         throw new TransferRefused("disconnected");

@@ -44,6 +44,7 @@ Duet is built with its own PowerShell scripts for Windows and Gradle for Android
 | `tests\e2e\run.ps1 -Scenarios a,b` | Runs only the named scenarios |
 | `tests\e2e\run.ps1 -Except a,b` | Runs the default scenarios without the named ones |
 | `tests\e2e\run.ps1 -Phone` | Runs the phone scenarios against the debug APK in an Android emulator (`emulator-5554` unless `-Serial` is given). Clears the app's data there |
+| `npm test` in `relay` | Runs the relay's tests. Needs Node 22.24 or later, no packages |
 | `tests\e2e\run.ps1 -Keep` | Keeps the work folder and prints its path |
 | `tests\e2e\run.ps1 -Renders <folder>` | Saves pictures of the window to the folder |
 
@@ -51,7 +52,7 @@ Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Grad
 
 ## Tests
 
-- The offline scenarios run the real Windows code against a fake phone on loopback, with data in a temporary folder and never `%LOCALAPPDATA%\Duet`. Discovery is limited to loopback. The Beacon scenario uses a fake Beacon.
+- The offline scenarios run the real Windows code against a fake phone on loopback, with data in a temporary folder and never `%LOCALAPPDATA%\Duet`. Discovery is limited to loopback. The Beacon scenario uses a fake Beacon. `fake-relay` starts the real relay on loopback and needs Node 22.24 or later.
 - The screen, audio and camera scenarios use `DuetMedia.dll` and the test tools from `windows\native\bin`. Build the native components first.
 - The default scenarios are listed at the top of `tests\e2e\run.ps1`. Several offline runs can go side by side, each with its own `-Scenarios`. Phone runs share the emulator, so run those one at a time.
 - Android unit tests are in `android/app/src/test`.
@@ -60,7 +61,7 @@ Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Grad
 
 | Workflow | Trigger | Steps |
 | :--- | :--- | :--- |
-| `quality.yml` | Pull requests and pushes to `main` | Windows: `windows/build.ps1 -Setup`, then the offline scenarios except `fake-screen` and `fake-audio`, which need a desktop with a graphics card and a sound output. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21, then the release APK signed with a throwaway key and started on an emulator |
+| `quality.yml` | Pull requests and pushes to `main` | Windows: `windows/build.ps1 -Setup`, then the offline scenarios except `fake-screen` and `fake-audio`, which need a desktop with a graphics card and a sound output. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21, then the release APK signed with a throwaway key and started on an emulator. Relay: its tests in its own container image |
 | `release.yml` | Tags matching `v*` | Builds `Duet-Setup-<version>.exe` and `Duet-<version>.apk`, attests them and publishes the release through the organisation's reusable release workflow |
 
 ## Release

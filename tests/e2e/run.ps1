@@ -9,9 +9,9 @@ if (-not $Scenarios) {
     $Scenarios = if ($Phone) {
         "startup", "discovery", "phone-pair-decline", "phone-pair-busy", "phone-pair-cancel", "phone-pair", "phone-grants", "phone-ring", "phone-clipboard", "phone-files",
         "phone-notification", "phone-screen-tier0", "phone-requests", "phone-setup", "phone-screen-tier1", "phone-audio", "phone-stop", "phone-camera",
-        "phone-away", "phone-handover", "phone-pc-screen", "phone-pc-remote", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
+        "phone-away", "phone-handover", "phone-relay", "phone-pc-screen", "phone-pc-remote", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
     } else {
-        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-pc-screen", "fake-pc-audio", "fake-pc-remote", "fake-lock-service", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "ui-scale", "perf", "fake-beacon", "fake-agents", "fake-update", "fake-popups", "fake-features", "fake-malformed", "fake-away", "fake-handover", "fake-reinstalled", "shutdown"
+        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-pc-screen", "fake-pc-audio", "fake-pc-remote", "fake-lock-service", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "ui-scale", "perf", "fake-beacon", "fake-agents", "fake-update", "fake-popups", "fake-features", "fake-malformed", "fake-away", "fake-handover", "fake-relay", "fake-reinstalled", "shutdown"
     }
 }
 $Scenarios = $Scenarios | Where-Object { $_ -notin ($Except -split ",") }
@@ -30,7 +30,7 @@ $adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
 $addedRedirects = @()
 $nativeTools = Join-Path $repo "windows\native\bin"
 if (Test-Path (Join-Path $nativeTools "DuetMedia.dll")) { Copy-Item (Join-Path $nativeTools "DuetMedia.dll") $work }
-$arguments = @("--data", $data, "--scenarios", ($Scenarios -join ","), "--native", $nativeTools)
+$arguments = @("--data", $data, "--scenarios", ($Scenarios -join ","), "--native", $nativeTools, "--relay", (Join-Path $repo "relay\src\main.js"))
 if ($Renders) { $arguments += "--renders", $Renders }
 try {
     if ($Phone) {

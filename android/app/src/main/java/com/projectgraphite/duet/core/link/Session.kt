@@ -34,7 +34,7 @@ internal fun frameOf(line: String): ByteArray? = "$line\n".toByteArray(Charsets.
 }
 
 internal class Session(
-    private val socket: SSLSocket, private val output: OutputStream, val pcId: String, val route: RouteKind, scope: CoroutineScope, val network: Network? = null,
+    private val socket: SSLSocket, private val output: OutputStream, val pcId: String, val route: RouteKind, scope: CoroutineScope, val network: Network? = null, val relayed: Boolean = false,
 ) {
     private val outbox = Channel<ByteArray>(Channel.UNLIMITED)
     private val cause = AtomicReference<String?>(null)

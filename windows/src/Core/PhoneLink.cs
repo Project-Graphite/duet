@@ -96,6 +96,13 @@ namespace Duet
             this.portMapper = NativeMedia.Headless ? portMapper ?? throw new InvalidOperationException("The harness must supply a fake port mapper") : new AwayPortMapper();
             this.awayBind = NativeMedia.Headless ? awayBind ?? throw new InvalidOperationException("The harness must supply a loopback Away address") : new IPEndPoint(Socket.OSSupportsIPv6 ? IPAddress.IPv6Any : IPAddress.Any, AwayListener.Port);
             this.ipv6Endpoints = NativeMedia.Headless ? ipv6Endpoints ?? throw new InvalidOperationException("The harness must supply its IPv6 addresses") : AwayEndpoints.GlobalIPv6;
+            relayDoor = new AwayDoor(10000, AwayAuthentic, preface => dispatcher.Invoke(() => AdmitAway(preface, Route.Relayed(Relay.Host))));
+            Relay = new Relay(Settings, OnUi, () => Phone?.Name, line => _ = relayDoor.Enter(line, admitted => { }));
+            Relay.Changed += () =>
+            {
+                UpdateAwayEndpoints();
+                Notify();
+            };
             discovery = new Discovery(trust.PcId, Environment.MachineName);
             discovery.Announced += announce => dispatcher.BeginInvoke(new Action(() => OnAnnounce(announce)));
             bluetooth = new BluetoothDevices(OnUi);
@@ -110,7 +117,7 @@ namespace Duet
                 UpdateProbing();
                 TryDirectReconnect();
                 TryBluetooth();
-                if (AwayWanted && awayListener == null && DateTime.UtcNow >= refreshMappingAt) ApplyAwaySettings();
+                if (DirectWanted && awayListener == null && DateTime.UtcNow >= refreshMappingAt) ApplyAwaySettings();
                 else RefreshMapping();
             };
             SystemEvents.SessionSwitch += (s, e) =>
@@ -155,6 +162,7 @@ namespace Duet
                 session.Close("unpaired by the phone");
             });
             On("awayPipeRefused", RefuseAwayPipe);
+            On("relayKey", message => Relay.Welcome(message.Str("key", 200)));
             On("features", ReceiveFeatures);
             On("settings", message =>
             {
@@ -343,6 +351,7 @@ namespace Duet
             refreshMappingAt = DateTime.MinValue;
             ApplyAwaySettings();
             RefreshMapping();
+            Relay.Refresh();
             Notify();
         }
 
@@ -407,6 +416,7 @@ namespace Duet
             ClearReinstall();
             Failure = null;
             HadSession = false;
+            Relay.ForgetPhone();
             trust.Forget(phoneId);
             SyncAwayKey();
             BankingSafe.ClearReport();

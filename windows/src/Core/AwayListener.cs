@@ -25,16 +25,13 @@ namespace Duet
         readonly Dictionary<string, int> checkingBySource = new Dictionary<string, int>();
         readonly Dictionary<string, Queue<long>> failures = new Dictionary<string, Queue<long>>();
         readonly Dictionary<string, long> trusted = new Dictionary<string, long>();
-        readonly Func<AwayPreface, bool> authentic;
-        readonly Func<AwayListener, AwayPreface, Action<NetworkStream>> admit;
+        readonly AwayDoor door;
         readonly Action<AwayListener> failed;
-        long clockLoggedAt;
         volatile bool stopped;
 
-        public AwayListener(IPEndPoint endpoint, Func<AwayPreface, bool> authentic, Func<AwayListener, AwayPreface, Action<NetworkStream>> admit, Action<AwayListener> failed = null)
+        public AwayListener(IPEndPoint endpoint, Func<AwayPreface, bool> authentic, Func<AwayListener, AwayPreface, Action<Stream>> admit, Action<AwayListener> failed = null)
         {
-            this.authentic = authentic;
-            this.admit = admit;
+            door = new AwayDoor(PrefaceMilliseconds, authentic, preface => admit(this, preface));
             this.failed = failed;
             listener = new TcpListener(endpoint);
             listener.Server.ExclusiveAddressUse = true;
@@ -158,62 +155,23 @@ namespace Duet
             }
         }
 
-        void LogClock()
-        {
-            var now = Stopwatch.GetTimestamp();
-            if (clockLoggedAt != 0 && now - clockLoggedAt < Seconds(60)) return;
-            clockLoggedAt = now;
-            Log.Write("Away preface rejected: clock");
-        }
-
         async Task Check(TcpClient client, string source)
         {
-            Action<NetworkStream> handoff = null;
-            var handedOff = false;
+            Action<bool> judged = admitted =>
+            {
+                Release(client, source);
+                if (admitted) Trust(source);
+                else Fail(source);
+            };
             try
             {
                 client.NoDelay = true;
-                var transport = new NetworkStream(client.Client, true);
-                var bytes = new byte[AwayPreface.Size];
-                using (var deadline = new CancellationTokenSource(PrefaceMilliseconds))
-                using (deadline.Token.Register(client.Dispose))
-                {
-                    for (var offset = 0; offset < bytes.Length;)
-                    {
-                        var count = await transport.ReadAsync(bytes, offset, bytes.Length - offset).ConfigureAwait(false);
-                        if (count == 0) return;
-                        offset += count;
-                    }
-                }
-                var preface = AwayPreface.Parse(bytes);
-                if (preface == null || !authentic(preface)) return;
-                if (!preface.WithinClock(DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
-                {
-                    LogClock();
-                    return;
-                }
-                handoff = admit(this, preface);
-                Release(client, source);
-                if (handoff == null) return;
-                Trust(source);
-                transport.WriteTimeout = 4000;
-                transport.WriteByte(1);
-                handedOff = true;
-                handoff(transport);
+                await door.Enter(new NetworkStream(client.Client, true), judged).ConfigureAwait(false);
             }
-            catch (Exception error) when (error is IOException || error is SocketException || error is ObjectDisposedException || error is OperationCanceledException)
+            catch (Exception error) when (error is IOException || error is SocketException || error is ObjectDisposedException)
             {
-                if (handedOff) Log.Write("Away connection: " + Log.Describe(error));
-            }
-            finally
-            {
-                Release(client, source);
-                if (!handedOff)
-                {
-                    Fail(source);
-                    client.Dispose();
-                    handoff?.Invoke(null);
-                }
+                judged(false);
+                client.Dispose();
             }
         }
 

@@ -46,13 +46,18 @@ that choice and for anything done on the PC through it.
 
 ## Away mode
 
-Away mode makes your PC reachable from the internet: Duet listens on one port and asks your router
-to forward a port to it, or you forward one yourself. Only your paired phone can use that port, but
+When it connects directly, Away mode makes your PC reachable from the internet: Duet listens on one
+port and asks your router to forward a port to it, or you forward one yourself. Only your paired phone can use that port, but
 opening it is your decision and your responsibility, including on a network you share with others
-or do not manage; ask whoever manages the network first. Away mode depends on your router, your
-internet provider and your home address staying the same, none of which Duet controls, so it may
-be slow or unavailable, and video and sound sent away from home may use mobile data that your
-provider charges for.
+or do not manage; ask whoever manages the network first. This depends on your router, your internet
+provider and your home address staying the same, none of which Duet controls.
+
+A relay is run by whoever invited you, on their own terms. They can limit it, remove you or switch
+it off at any time. If you run a relay, you are responsible for the server, its costs, the people
+you invite and the laws that apply to running it.
+
+Either way, Away mode may be slow or unavailable, and video and sound sent away from home may use
+mobile data that your provider charges for.
 
 ## Scrcpy over Wi-Fi
 

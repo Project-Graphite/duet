@@ -16,13 +16,15 @@ namespace Duet
         public readonly int Port;
         public readonly ulong BluetoothAddress;
         public readonly RouteKind Kind;
+        public readonly string Relay;
 
-        Route(RouteKind kind, IPAddress host, int port, ulong bluetoothAddress)
+        Route(RouteKind kind, IPAddress host, int port, ulong bluetoothAddress, string relay = null)
         {
             Kind = kind;
             Host = host;
             Port = port;
             BluetoothAddress = bluetoothAddress;
+            Relay = relay;
         }
 
         public static Route WiFi(IPAddress host, int port) => new Route(RouteKind.WiFi, host, port, 0);
@@ -31,14 +33,16 @@ namespace Duet
 
         public static readonly Route Away = new Route(RouteKind.Away, null, 0, 0);
 
+        public static Route Relayed(string host) => new Route(RouteKind.Away, null, 0, 0, host);
+
         public EndPoint EndPoint(Guid bluetoothService) => Kind == RouteKind.Bluetooth ? new BluetoothEndPoint(BluetoothAddress, bluetoothService) : (EndPoint)new IPEndPoint(Host, Port);
 
         public override bool Equals(object other) => other is Route route && Kind == route.Kind && Equals(Host, route.Host)
-            && Port == route.Port && BluetoothAddress == route.BluetoothAddress;
+            && Port == route.Port && BluetoothAddress == route.BluetoothAddress && Relay == route.Relay;
 
         public override int GetHashCode() => ToString().GetHashCode();
 
-        public override string ToString() => Kind == RouteKind.Away ? "Away" : Kind == RouteKind.Bluetooth
+        public override string ToString() => Kind == RouteKind.Away ? Relay == null ? "Away" : "Away through a relay" : Kind == RouteKind.Bluetooth
             ? "Bluetooth " + string.Join(":", Enumerable.Range(0, 6).Select(i => ((BluetoothAddress >> (8 * (5 - i))) & 0xFF).ToString("X2")))
             : "Wi-Fi " + Host + ":" + Port;
     }

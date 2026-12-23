@@ -8,10 +8,12 @@ This policy covers Duet for Windows and Duet for Android, published by Project G
 ## In short
 
 Duet connects your Android phone to your Windows PC. Everything it does happens directly between
-those two devices: on your local network or over Bluetooth by default, and directly over the
-internet if you switch on Away mode (off by default). Duet has no account, no analytics, no
-advertising and no tracking, and it uses no server or relay of its own or anyone else's. Project
-Graphite cannot read anything that passes through Duet and never receives anything Duet stores.
+those two devices: on your local network or over Bluetooth by default, and over the internet if you
+switch on Away mode (off by default). Away mode connects them directly, or through a relay if you
+join one: a small server run by you or by someone who invited you, which cannot read what passes
+through it. Duet has no account, no analytics, no advertising and no tracking, and it uses no relay
+unless you join one. Project Graphite cannot read anything that passes through Duet and never
+receives anything Duet stores on your devices.
 
 ## How the two devices talk
 
@@ -35,10 +37,13 @@ To find each other before a connection, the devices exchange a few details that 
 ## Away mode
 
 Away mode is off by default and can be switched on only in Duet for Windows; the phone can switch
-it off but never on. It works only while "Connect over" is set to Auto. There is no relay and no
-other service in between: the phone connects straight to your PC over the internet.
+it off but never on. It works only while "Connect over" is set to Auto. The phone connects straight
+to your PC over the internet, through a relay you joined, or whichever of the two answers first.
 
-While Away mode is on, Duet for Windows:
+### Directly
+
+Without a relay, Away mode always works this way. With one, it does so only while "Connect directly
+too" is on. Duet for Windows then:
 
 - listens on TCP port 47824 on the PC, through the Windows Firewall rule "Duet Away" that setup
   adds for Duet;
@@ -50,6 +55,9 @@ While Away mode is on, Duet for Windows:
 - tells the paired phone, over the encrypted connection, the addresses at which the PC can be
   reached: the custom address if you entered one, the router's public address and port, and the
   PC's own public IPv6 addresses. The phone saves that list for that PC.
+
+"Connect directly too" is off when joining a relay switched Away mode on for you, and stays on if
+Away mode was already on.
 
 When the phone and PC cannot reach each other on the local network or over Bluetooth, the phone
 connects to those addresses. If you entered a host name as the custom address, the phone looks it
@@ -63,6 +71,28 @@ phone and your home address exchange encrypted traffic, with its time and size, 
 internet connection. Anyone on the internet who scans your home address can see that a port is
 open, but gets no answer from Duet. The PC writes one log line a minute at most about connections
 whose proof was right but whose clock was wrong; other refused connections are not logged.
+
+### Through a relay
+
+Duet uses a relay only after you open an invite link on the PC and choose Join. The PC then keeps a
+connection to the relay open while Away mode is on, and tells the paired phone the relay's address
+over the encrypted connection. The phone connects to the relay when it cannot reach the PC on the
+local network or over Bluetooth. The same end-to-end encrypted, certificate-pinned connection runs
+through the relay, so whoever runs it cannot read or change what the two devices send each other.
+
+What the relay stores: the name the person who invited you gave you, your PC's computer name and
+your phone's name, a public key made for each of them for this relay only, when each was last
+connected, and how much data you used each month. Its owner sees your name, whether you are online,
+when you were last online and how much data you used this month. Like any server, the relay also
+sees your devices' internet addresses and when and how much they send; it uses the addresses in
+memory to limit attempts and does not store them. Whoever runs it is responsible for the server it
+runs on, and what that server or its web proxy logs is up to them.
+
+"Leave" in Duet's settings deletes your name, devices and usage from the relay, if the relay can be
+reached at that moment. The relay's owner can remove you at any time, which deletes the same. When
+the owner leaves, only their devices are deleted, so their own access can be set up again.
+
+### In both cases
 
 Everything works over Away mode except pairing, discovery, Hands-free setup, scrcpy over USB, scrcpy
 over Wi-Fi and handing the phone its update, which need the same local network. Video is limited to
@@ -206,7 +236,8 @@ On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
 
 - settings.json: your Duet settings, including the custom Away address if you entered one, the
   interface size, where the window was, and the ids of phones on which the optional extras were
-  set up.
+  set up. If you joined a relay: its address, the PC's id there, the PC's key for it, encrypted for
+  your Windows account with DPAPI, and the phone's public key for it.
 - away-mapping.json, only while Duet has a port forward on your router: the external port, and the
   PC's local address and port it points at.
 - trust.json: the paired phone's id, name, model, manufacturer, certificate fingerprint, its last
@@ -242,10 +273,11 @@ On the phone, in Duet's private app storage:
 - Duet's settings, whether you agreed on the "Before you share" page, and a random id for this
   install.
 - For each paired PC: its id, its name, a SHA-256 hash of the pairing token (not the token),
-  whether Away mode is on for it and the addresses the PC gave for reaching it away from home.
+  whether Away mode is on for it and the addresses, and the relay, the PC gave for reaching it away
+  from home.
 - While scrcpy over Wi-Fi is showing the screen: the values Developer options, USB debugging and
   wireless debugging had before, so Duet can put them back.
-- The phone's TLS key, held in the Android Keystore.
+- The phone's TLS key, and a key for each relay a paired PC uses, held in the Android Keystore.
 - Messages you wrote to an agent that its conversation doesn't show yet, at most the last 40. They
   are deleted when the conversation shows them, when you discard them or when you unpair the PC.
 - Files you receive from the PC are saved to Downloads/Duet.
@@ -366,8 +398,10 @@ By default, Duet connects to nothing but the paired device:
 
 - The two apps talk directly to each other over the local network or Bluetooth. Only when Away mode
   is on and no local connection is available does the phone connect to the PC over the internet,
-  still directly (see Away mode). While Away mode is on, the PC also talks to your router on the
-  local network to open and close the port.
+  directly or through the relay you joined (see Away mode). While Away mode connects directly, the
+  PC also talks to your router on the local network to open and close the port.
+- If you joined a relay, both apps connect to it while Away mode is on: the PC all the time, the
+  phone when it is away.
 - With the Beacon extension on, Duet for Windows also talks to Beacon on the same PC, never over
   the network.
 - Duet's copy of adb runs a local server on this PC (port 5038) and talks to the phone over USB,
@@ -378,8 +412,8 @@ By default, Duet connects to nothing but the paired device:
   address as a QR code to scan with the phone. Those connections are your browser's, under GitHub's
   privacy policy, not Duet's.
 
-Apart from updates (below) and the direct connection between your two devices when you switch Away
-mode on, neither app sends anything over the internet.
+Apart from updates (below) and the connection between your two devices when you switch Away mode on,
+neither app sends anything over the internet.
 
 ## Updates
 
@@ -395,6 +429,8 @@ from the paired PC, over the encrypted link.
 ## Removing everything
 
 - Unpair: forget the phone in Duet's settings on the PC, or forget the PC on the phone.
+- If you joined a relay, choose Leave in Duet's settings on the PC before uninstalling, so the relay
+  deletes your name, devices and usage.
 - Turn Away mode off before uninstalling, so Duet removes the port forward from your router. If you
   forwarded a port by hand, remove it in the router.
 - Uninstall Duet for Windows in Windows Settings, then delete %LOCALAPPDATA%\Duet and, if you wish,

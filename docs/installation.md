@@ -8,7 +8,7 @@ Duet is installed as a Windows setup program on the PC and an APK on the phone, 
 | :--- | :--- |
 | PC | Windows 10 or 11, 64-bit. The phone-as-webcam feature needs Windows 11 (build 22000 or later) |
 | Phone | Android 8 (API 26) or later |
-| Network | Both devices on the same Wi-Fi network, or paired over Bluetooth. Away mode needs neither |
+| Network | Both devices on the same Wi-Fi network, or paired over Bluetooth. Away mode needs neither once the devices are paired |
 
 ## Install
 
@@ -27,7 +27,7 @@ The installer offers these options:
 | Add Duet phone to the Send to menu in File Explorer | On | Adds a **Duet phone** entry to the Send to menu |
 | Add Send to phone with Duet to the right-click menu of files | Off | Adds a shell verb that runs `Duet.exe --send "<file>"` |
 
-The setup also installs the `DuetHost` service (`DuetService.exe`), which is disabled until the lock screen option is switched on, and a Windows Firewall rule named `Duet Away` for Away mode.
+The setup also installs the `DuetHost` service (`DuetService.exe`), which is disabled until the lock screen option is switched on, a Windows Firewall rule named `Duet Away` for Away mode, and the `duet:` link type, which opens relay invites.
 
 > [!NOTE]
 > The downloads are not code-signed. Windows SmartScreen and Android show a warning on first run.
@@ -59,7 +59,7 @@ After pairing, the PC shows the phone's name and the Home page shows its battery
 
 ## Uninstall
 
-1. Turn Away mode off, so Duet removes the port forward from the router.
+1. If you use a relay, choose **Leave** under Settings, **Use Duet anywhere**. Turn Away mode off, so Duet removes the port forward from the router.
 2. Uninstall Duet for Windows in Windows Settings. Uninstalling removes the service, the firewall rule and the Ctrl+Alt+Del policy change Duet made.
 3. Optionally delete `%LOCALAPPDATA%\Duet` and `Downloads\Duet`.
 4. Uninstall Duet for Android like any app. Files received from the PC remain in `Downloads/Duet` until deleted.

@@ -4,15 +4,20 @@ import android.net.Network
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.TrustStore
+import com.projectgraphite.duet.core.relay.RelayKeys
+import com.projectgraphite.duet.core.relay.RelayPeer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 
@@ -29,7 +34,7 @@ internal class AwayDialer(
     private val trust: TrustStore, private val choices: AwayChoices, private val networks: LocalNetworks, private val permitted: StateFlow<Boolean>,
     private val refused: Flow<Boolean>, private val conversation: StateFlow<Conversation?>, private val session: StateFlow<Session?>,
 ) {
-    private data class Target(val pc: PairedPc, val endpoints: List<AwayEndpoint>, val network: Network?, val onWifi: Boolean)
+    private data class Target(val pc: PairedPc, val endpoints: List<AwayEndpoint>, val relay: RelayPeer?, val network: Network?, val onWifi: Boolean)
 
     private class Dial(val target: Target, val leaving: Job?) {
         lateinit var job: Job
@@ -39,24 +44,31 @@ internal class AwayDialer(
 
     private val bridge = AwayBridge()
     private val dials = ConcurrentHashMap<String, Dial>()
+    private val nudges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     fun pipe(port: Int) = bridge.pipe(port)
+
+    fun nudge() = nudges.tryEmit(Unit)
+
+    private fun relay(peer: RelayPeer, network: Network, waits: Boolean) = AwayBridge.Relay(peer, waits, network::getAllByName) { RelayKeys.of(peer) }
 
     suspend fun openPipe(active: Session, request: AwayPipe, port: Int): Boolean {
         val pc = trust.find(active.pcId) ?: return false
         val network = networks.defaultNetwork.value?.takeIf { permitted.value } ?: return false
+        val choice = choices.of(pc.id)
         return bridge.bridge(
-            network.socketFactory, network::awayAddresses, choices.of(pc.id).dialEndpoints(), pc.tokenHash, port, AwayBridge.Pipe(pc.id, request.type, active), request.id,
+            network.socketFactory, network::awayAddresses, if (active.relayed) emptyList() else choice.dialEndpoints(), pc.tokenHash, port,
+            AwayBridge.Pipe(pc.id, request.type, active), request.id, if (active.relayed) choice.dialRelay?.let { relay(it, network, waits = false) } else null,
         )
     }
 
     suspend fun watch(port: Int) = coroutineScope {
         val targets = combine(trust.pcs, choices.all, networks.defaultNetwork, networks.available, permitted) { pcs, choices, network, onWifi, permitted ->
-            pcs.mapNotNull { pc -> choices[pc.id]?.takeIf { it.dials }?.let { Target(pc, it.dialEndpoints(), network.takeIf { permitted }, onWifi) } }
+            pcs.mapNotNull { pc -> choices[pc.id]?.takeIf { it.dials }?.let { Target(pc, it.dialEndpoints(), it.dialRelay, network.takeIf { permitted }, onWifi) } }
         }
         combine(targets, session, refused) { available, active, refused ->
             when (active?.route) {
-                null -> available.filter { !refused && it.network != null && it.endpoints.isNotEmpty() }
+                null -> available.filter { !refused && it.network != null && (it.endpoints.isNotEmpty() || it.relay != null) }
                 RouteKind.Away -> available.filter { it.pc.id == active.pcId }
                 else -> emptyList()
             } to active
@@ -81,10 +93,11 @@ internal class AwayDialer(
                     while (isActive && dials[target.pc.id] === dial) {
                         if (needed(network) && bridge.bridge(
                                 network.socketFactory, network::awayAddresses, target.endpoints, target.pc.tokenHash, port, AwayBridge.Pipe(target.pc.id, network = network),
+                                relay = target.relay?.let { relay(it, network, waits = networks.unmetered(network)) },
                             )
                         ) retry = 0
-                        delay(if (conversation.value != null) SWITCH_RETRY_MILLIS else awayRetryDelay(retry, !networks.unmetered(network)))
-                        retry = (retry + 1).coerceAtMost(AWAY_RETRY_MILLIS.lastIndex)
+                        val nudged = withTimeoutOrNull(if (conversation.value != null) SWITCH_RETRY_MILLIS else awayRetryDelay(retry, !networks.unmetered(network))) { nudges.first() }
+                        retry = if (nudged != null) 0 else (retry + 1).coerceAtMost(AWAY_RETRY_MILLIS.lastIndex)
                     }
                 }
             }

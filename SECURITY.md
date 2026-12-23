@@ -25,15 +25,26 @@ acknowledge the report, keep you informed, and credit you in the release notes i
 - The phone answers only peers on private or link-local network addresses, its own Bluetooth
   connections and, while Away mode is on, the connections it dialled to the PC itself, and limits
   how many unidentified connections it holds.
-- Away mode (off by default, switched on only at the PC, never by the phone): the PC listens on
-  TCP port 47824 and asks the router through UPnP to forward one port to it, so the PC is reachable
-  from the internet on that port while Away mode is on. The phone dials the PC and sends a 93-byte
-  preface: a time, a random nonce and an HMAC-SHA256 under a key derived from the pairing token.
+- Away mode (off by default, switched on only at the PC, never by the phone) connects directly,
+  through a relay the PC joined, or both. Directly, the PC listens on TCP port 47824 and asks the
+  router through UPnP to forward one port to it, so the PC is reachable from the internet on that
+  port meanwhile. The phone dials the PC and sends a 93-byte preface: a time, a random nonce and an
+  HMAC-SHA256 under a key derived from the pairing token.
   The PC closes without answering on a bad tag, a time more than 120 seconds off or a nonce it has
   seen in the last five minutes, and limits unfinished and failed connections per source address.
   Only then does the usual certificate-pinned TLS session start, with the phone as the TLS server
   and the PC checking its certificate, and the phone checking the token. Pairing and discovery are
-  refused on this route. There is no relay.
+  refused on this route.
+- A relay passes bytes between the two devices and is not trusted. The preface, TLS, the pinned
+  certificate and the token are the same inside it, so a relay, or someone who takes one over, can
+  cut connections and see their time, size and addresses, but cannot read them, change them or act
+  as either device. Each device signs the relay's random challenge with a P-256 key made for that
+  relay, over the relay's host name and the purpose, so a signature cannot be reused on another
+  relay or for another request. The PC's key is sealed with DPAPI and the phone's stays in the
+  Android Keystore. A relay has one owner. Others join only with an invite that works once, for one
+  day, and is stored as a hash. A device can call only devices of the same person, and the owner
+  can remove a person at once. The relay limits attempts per address, and speed and monthly data
+  per person. Opening a `duet:` link only fills in the invite; joining takes a click on Join.
 
 A paired PC can ask the phone to show its screen, play its audio or start its camera (the phone
 asks its person to agree once, and Android asks each time unless the hands-free extras are set
@@ -114,6 +125,8 @@ first two extras.
 
 - Duet for Windows, Duet for Android and the protocol between them, including the Away mode
   listener and preface.
+- The relay in `relay/`: joining without an invite, reaching another person's devices, reading or
+  changing what passes through it.
 - The `DuetHost` service and its desktop helper.
 
 ## Out of scope
@@ -122,7 +135,8 @@ first two extras.
   an already compromised device. This includes gaining administrator rights from the same Windows
   account, or from the paired phone, while "Also at the lock screen and administrator prompts" is
   on (see above).
-- Seeing that the Away mode port is open on a home address, or flooding it.
+- Seeing that the Away mode port is open on a home address, or flooding it or a relay.
+- What a relay's operator can see by design: names, times, addresses and amounts of data.
 - The details the devices show before pairing to anyone on the same local network or paired over
   Bluetooth: the PC's computer name, and the phone's name, model and manufacturer.
 - Flooding or blocking the local network or Bluetooth.

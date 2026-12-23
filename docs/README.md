@@ -1,6 +1,6 @@
 # Duet
 
-Duet puts an Android phone's screen, sound, camera, notifications, files and clipboard on a Windows PC, using two apps (Duet for Windows and Duet for Android) that connect directly to each other with no account and no server.
+Duet puts an Android phone's screen, sound, camera, notifications, files and clipboard on a Windows PC, using two apps (Duet for Windows and Duet for Android) that connect directly to each other with no account.
 
 ## Capabilities
 
@@ -10,7 +10,7 @@ Duet puts an Android phone's screen, sound, camera, notifications, files and cli
 - Browses the phone's storage and sends files in both directions.
 - Synchronises the clipboard.
 - Shows the PC's screen on the phone and accepts touch and keyboard control (off by default, enabled only at the PC).
-- Away mode (off by default) keeps the phone connected from another network, directly to the PC with no relay.
+- Away mode (off by default) keeps the phone connected from another network, through an invite-only relay that anyone can run, or directly to the PC.
 
 ## At a glance
 
@@ -18,7 +18,7 @@ Duet puts an Android phone's screen, sound, camera, notifications, files and cli
 | :--- | :--- |
 | Platforms | Windows 10 or 11 (64-bit), Android 8 or later |
 | Stack | Windows: C# (.NET Framework, WPF) and C++ native components. Android: Kotlin, Jetpack Compose |
-| Transport | Wi-Fi or Bluetooth, TLS with certificate pinning; Away mode over the internet |
+| Transport | Wi-Fi or Bluetooth, TLS with certificate pinning; Away mode over the internet, through a relay or directly |
 | Licence | MIT |
 | Status | Released, versioned with `vX.Y.Z` tags |
 | Releases | <https://github.com/Project-Graphite/duet/releases> |

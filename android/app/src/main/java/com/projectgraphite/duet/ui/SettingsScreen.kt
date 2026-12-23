@@ -121,7 +121,7 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
                 add {
                     ToggleRow(
                         if (pcs.size == 1) stringResource(R.string.settings_away_mode) else stringResource(R.string.settings_away_mode_for, paired.name),
-                        stringResource(if (choice.on) R.string.settings_away_on_detail else R.string.settings_away_off_detail),
+                        if (choice.on) choice.relay?.let { stringResource(R.string.settings_away_relay_detail, it.host) } ?: stringResource(R.string.settings_away_on_detail) else stringResource(R.string.settings_away_off_detail),
                         choice.dials,
                         choice.on,
                     ) { link.setAway(paired.id, it) }

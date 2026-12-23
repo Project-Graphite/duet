@@ -81,6 +81,8 @@ import com.projectgraphite.duet.core.protocol.Unpaired
 import com.projectgraphite.duet.core.protocol.SESSION_PORT
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.protocol.parseMessage
+import com.projectgraphite.duet.core.relay.RelayKeyOffer
+import com.projectgraphite.duet.core.relay.RelayKeys
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -252,7 +254,7 @@ class Link(
             Triple(transport, dropped, if (!disconnected) null else if (byPc) DisconnectedOn.Pc else DisconnectedOn.Phone)
         },
         combine(localNetworks.available, bluetooth.state, bluetooth.pairedWithComputer, nearbyAllowed, away.all) { network, radio, bonded, nearby, choices ->
-            listOf(network, radio == BluetoothState.Ready && bonded, nearby, choices.values.any { it.dialEndpoints().isNotEmpty() })
+            listOf(network, radio == BluetoothState.Ready && bonded, nearby, choices.values.any { it.reachable })
         },
     ) { (up, stay, paired, pending, handshaking), (transport, dropped, disconnectedOn), (network, bluetoothReady, nearby, away) ->
         linkStatus(LinkFacts(up, stay, paired, pending, handshaking, transport.first, dropped, disconnectedOn, network, bluetoothReady, nearby, away, transport.second, transport.third))
@@ -462,6 +464,7 @@ class Link(
         synchronized(this) { foreground?.invoke(foregroundTypes) }
         features.filter(::included).forEach { it.refresh() }
         bluetooth.refresh()
+        awayDialer.nudge()
     }
 
     fun focused(activity: Context) = features.filter(::included).forEach { it.focused(activity) }
@@ -738,7 +741,7 @@ class Link(
             if (route == RouteKind.Away && (preferences.disconnected.state.value || previous?.session != null && continued == null || !away.of(pcId).dials)) {
                 return output.writeMessage(Rejected("needs-local"))
             }
-            next = Session(socket, output, pcId, route, linkScope, pipe?.network)
+            next = Session(socket, output, pcId, route, linkScope, pipe?.network, pipe?.relayed == true)
             if (pipe != null) pipe.established = true
             resumeRequested = false
             continued?.also { move(it, next, hello.received) } ?: begin(next, hello, previous)
@@ -870,7 +873,10 @@ class Link(
         when (type) {
             "awayEndpoints" -> synchronized(session) {
                 if (conversation.value !== active || trust.find(active.pcId) == null) return false
-                away.storeEndpoints(active.pcId, body.decode<AwayEndpoints>().endpoints.take(AWAY_MAX_ENDPOINTS))
+                val offered = body.decode<AwayEndpoints>()
+                val relay = offered.relay?.takeIf { it.valid }
+                away.storeEndpoints(active.pcId, offered.endpoints.take(AWAY_MAX_ENDPOINTS), relay)
+                if (relay != null) scope?.launch { active.post(RelayKeyOffer(RelayKeys.of(relay).public)) }
             }
             "awayPipe" -> openAwayPipe(active, current, body.decode())
             "ping" -> {

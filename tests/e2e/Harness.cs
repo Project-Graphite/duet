@@ -27,6 +27,7 @@ namespace Duet.E2E
         readonly Phone phone;
         readonly string nativeTools;
         readonly string renders;
+        readonly string relayCode;
         readonly List<Tuple<string, string, string>> toasts = new List<Tuple<string, string, string>>();
         readonly List<Toast> richToasts = new List<Toast>();
         public readonly List<Exception> Unhandled = new List<Exception>();
@@ -37,12 +38,13 @@ namespace Duet.E2E
         DateTime cameraCreatedAt;
         double startupMs;
 
-        public Harness(Dispatcher dispatcher, Phone phone, string nativeTools, string renders)
+        public Harness(Dispatcher dispatcher, Phone phone, string nativeTools, string renders, string relayCode)
         {
             this.dispatcher = dispatcher;
             this.phone = phone;
             this.nativeTools = nativeTools;
             this.renders = renders;
+            this.relayCode = relayCode;
         }
 
         Dictionary<string, Func<Task>> Scenarios() => new Dictionary<string, Func<Task>>
@@ -86,6 +88,7 @@ namespace Duet.E2E
             ["fake-reinstalled"] = FakeReinstalled,
             ["fake-away"] = FakeAwayRoute,
             ["fake-handover"] = FakeHandover,
+            ["fake-relay"] = FakeRelay,
             ["phone-pair-decline"] = PhonePairDecline,
             ["phone-pair-busy"] = PhonePairBusy,
             ["phone-pair-cancel"] = PhonePairCancel,
@@ -120,6 +123,7 @@ namespace Duet.E2E
             ["ui-scale"] = UiScale,
             ["phone-away"] = PhoneAway,
             ["phone-handover"] = PhoneHandover,
+            ["phone-relay"] = PhoneRelay,
             ["phone-pc-screen"] = PhonePcScreen,
             ["phone-pc-remote"] = PhonePcRemote,
             ["shutdown"] = Shutdown

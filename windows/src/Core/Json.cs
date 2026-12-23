@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -54,6 +55,9 @@ namespace Duet
             for (int i = 0; i + 1 < fields.Length; i += 2) message[(string)fields[i]] = fields[i + 1];
             return message;
         }
+
+        public static IEnumerable<Dictionary<string, object>> List(this Dictionary<string, object> message, string key) =>
+            message.TryGetValue(key, out var value) && value is object[] items ? items.OfType<Dictionary<string, object>>() : Enumerable.Empty<Dictionary<string, object>>();
 
         public static string Str(this Dictionary<string, object> message, string key) =>
             message.TryGetValue(key, out var value) && value != null ? Convert.ToString(value) : null;
