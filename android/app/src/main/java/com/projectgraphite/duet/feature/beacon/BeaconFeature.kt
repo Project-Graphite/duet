@@ -81,7 +81,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     override fun start(scope: CoroutineScope) {
         this.scope = scope
         Popups.offer(context, PopupKind.Agents, offered.state.value)
-        scope.launch { combine(viewers, notify.state, finished.state, outbox.messages, host.status) { open, asks, ends, messages, link -> link.state == LinkState.Connected && (open > 0 || asks || ends || messages.any { it.delivery == Delivery.Waiting }) }.collect(::watch) }
+        scope.launch { combine(viewers, notify.state, finished.state, outbox.messages) { _, _, _, _ -> watched() }.collect(::watch) }
         scope.launch { host.status.filter { it.state == LinkState.NotPaired }.collect { forget() } }
     }
 
@@ -89,10 +89,13 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         scope = null
     }
 
+    @Synchronized
     override fun connected(route: RouteKind) {
         watching = false
-        watch(viewers.value > 0 || notify.state.value || finished.state.value || outbox.waiting().isNotEmpty())
+        watch(watched())
     }
+
+    private fun watched() = viewers.value > 0 || notify.state.value || finished.state.value || outbox.waiting().isNotEmpty()
 
     override fun disconnected() {
         _view.update { BeaconView(false, "off", it.sessions, emptyList()) }
@@ -228,7 +231,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         }
         outbox.update(message.id) { it.copy(delivery = Delivery.Sending) }
         call(if (session.canPrompt) "beaconPrompt" else "beaconContinue", { result ->
-            if (result.error == "offline") outbox.update(message.id) { it.copy(delivery = Delivery.Waiting) }
+            if (result.error in NOT_YET) outbox.update(message.id) { it.copy(delivery = Delivery.Waiting) }
             else settle(message, if (result.ok) null else failure(result.error).resolve(context))
         }) {
             put("sessionId", DuetJson.parseToJsonElement(message.session))
@@ -349,6 +352,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         }
     }
 
+    @Synchronized
     private fun watch(on: Boolean) {
         if (on == watching) return
         watching = on
@@ -367,5 +371,6 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         const val EXTRA_DECISION = "decision"
         const val EXTRA_ANSWER = "answer"
         private const val RESULT_MILLIS = 15_000L
+        private val NOT_YET = setOf("offline", "not-running")
     }
 }
