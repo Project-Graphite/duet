@@ -41,8 +41,8 @@ model.
 
 | | | |
 | :---: | :---: | :---: |
-| ![Duet for Android: Home with quick actions and the Features list](.images/android-home.png) | ![The PC tab with PC screen, Ring PC, Lock PC and the PC's details](.images/android-pc.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
-| Android Home | The PC tab | Viewing the PC's screen |
+| ![Duet for Android: the PC tab with the PC's displays, quick buttons, media buttons and recent files](.images/android-pc.png) | ![The Sharing tab with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
+| The PC tab | The Sharing tab | Viewing the PC's screen |
 
 ## Install
 

@@ -1,25 +1,23 @@
 package com.projectgraphite.duet.feature.pcremote
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.runtime.CompositionLocalProvider
-import com.projectgraphite.duet.R
-import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
+import com.projectgraphite.duet.R
+import com.projectgraphite.duet.ui.design.Card
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.ui.design.IconAction
-import com.projectgraphite.duet.ui.design.Space
-import com.projectgraphite.duet.ui.design.WidgetFrame
+import com.projectgraphite.duet.ui.design.TypeScale
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PcMediaWidget(feature: PcRemoteFeature) {
+fun PcMediaCard(feature: PcRemoteFeature) {
     val buttons = listOf(
         Triple(DuetIcons.previous, stringResource(R.string.pcremote_previous_track), "previous"),
         Triple(DuetIcons.play, stringResource(R.string.pcremote_play_pause), "playPause"),
@@ -28,14 +26,11 @@ fun PcMediaWidget(feature: PcRemoteFeature) {
         Triple(DuetIcons.volumeMute, stringResource(R.string.pcremote_mute), "mute"),
         Triple(DuetIcons.volumeUp, stringResource(R.string.pcremote_volume_up), "volumeUp"),
     )
-    WidgetFrame(stringResource(R.string.pcremote_pc_media), DuetIcons.monitor, onOpen = null) {
+    Card {
+        Text(stringResource(R.string.pcremote_pc_media), style = TypeScale.headline)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                buttons.chunked(3).forEach { row ->
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        row.forEach { (icon, description, key) -> IconAction(icon, description) { feature.press(key) } }
-                    }
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                buttons.forEach { (icon, description, key) -> IconAction(icon, description, filled = key == "playPause") { feature.press(key) } }
             }
         }
     }

@@ -79,13 +79,13 @@ namespace Duet.E2E
                 await Until("the phone to report ringing", () => changes >= 2 && Of<RingFeature>().Ringing, 10);
                 await Task.Delay(2000);
                 Expect(Of<RingFeature>().Ringing, "the phone to keep ringing");
-                await phone.LaunchAsync();
+                await PhoneHome();
                 await phone.TapAsync("PC");
                 await phone.WaitForAsync("the banner saying the PC is ringing this phone", n => n.Text == "Your PC is ringing this phone", 15);
                 await phone.TapAsync("Stop ringing");
                 await Until("the PC to see the phone stop ringing from the banner", () => !Of<RingFeature>().Ringing, 10);
                 await phone.WaitUntilGoneAsync("the ringing banner", n => n.Text == "Your PC is ringing this phone", 10);
-                await phone.TapAsync("Home");
+                await PhoneHome();
                 changes = 0;
                 Of<RingFeature>().Ring();
                 await Until("the phone to ring again", () => changes >= 2 && Of<RingFeature>().Ringing, 10);
@@ -104,7 +104,7 @@ namespace Duet.E2E
                 await phone.WaitUntilGoneAsync("the ringing banner after stopping with no link", n => n.Text == "Your PC is ringing this phone", 10);
                 await phone.TapAsync("Connect");
                 await Until("the phone to resume the session", () => link.State == LinkState.Connected && !Of<RingFeature>().Ringing, 30);
-                await phone.TapAsync("Home");
+                await PhoneHome();
             }
             finally
             {
@@ -129,7 +129,7 @@ namespace Duet.E2E
                 Of<ClipboardFeature>().SendClipboard();
                 await Toasted("Sent to", mark, 5);
                 Expect(ClipboardText.TrySet("duet-e2e-placeholder"), "the PC clipboard to accept a placeholder");
-                await phone.LaunchAsync();
+                await PhoneHome();
                 await phone.TapAsync("Send clipboard");
                 await Until("the phone to send the PC's text back", () => ClipboardText.TryGet() == fromPc, 15);
             }
@@ -197,8 +197,7 @@ namespace Duet.E2E
 
         async Task PhoneDisconnectFromPc()
         {
-            await phone.LaunchAsync();
-            await phone.TapAsync("Home");
+            await PhoneHome();
             link.Disconnect();
             Expect(link.State == LinkState.Disconnected, "state Disconnected, not " + link.State);
             await phone.WaitForAsync("its Connect button", n => n.Text == "Connect", 15);
@@ -213,9 +212,7 @@ namespace Duet.E2E
         {
             PopupsOn(PopupKind.Connection);
             var mark = toasts.Count;
-            await phone.LaunchAsync();
-            await phone.TapAsync("Home");
-            await phone.TapAsync("More");
+            await PhoneConnection();
             await phone.TapAsync("Disconnect");
             await Until("the PC to see the phone disconnect", () => link.State == LinkState.Disconnected, 15);
             await Toasted("Disconnected from", mark, 5);

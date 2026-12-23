@@ -165,20 +165,14 @@ private fun SessionRow(session: AgentSession, now: Long, selected: Boolean, modi
 }
 
 @Composable
-fun AgentsWidget(feature: BeaconFeature, open: (String) -> Unit) {
+fun WaitingAgents(feature: BeaconFeature, open: (String) -> Unit) {
     val beacon by feature.view.collectAsState()
-    val first = beacon.pending.firstOrNull()
-    WidgetFrame(stringResource(R.string.beacon_agents), DuetIcons.sparkle, onOpen = { open(first?.sessionId?.takeIf { id -> beacon.sessions.any { it.id == id } }?.let { "$AGENTS/$it" } ?: AGENTS) }) {
-        Text(
-            when {
-                !beacon.available -> stringResource(R.string.beacon_widget_not_running)
-                beacon.pending.isNotEmpty() -> pluralStringResource(R.plurals.beacon_need_you, beacon.pending.size, beacon.pending.size)
-                else -> pluralStringResource(R.plurals.beacon_sessions, beacon.visibleSessions.size, beacon.visibleSessions.size)
-            },
-            style = TypeScale.headline,
-            color = if (beacon.pending.isNotEmpty()) Duet.colors.warning else Duet.colors.text,
-        )
-        first?.let { Text(stringResource(R.string.beacon_widget_request, ask(it).asString(), gist(it).asString()), style = TypeScale.small, color = Duet.colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    val outcomes by feature.outcomes.collectAsState()
+    val request = beacon.pending.firstOrNull() ?: return
+    val session = beacon.sessions.firstOrNull { it.id == request.sessionId }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        RequestCard(feature, request, session, outcomes[request.id], Modifier, session?.let { { open("$AGENTS/${it.id}") } })
+        if (beacon.pending.size > 1) DuetButton(pluralStringResource(R.plurals.beacon_need_you, beacon.pending.size, beacon.pending.size), ButtonStyle.Quiet, true, compact = true) { open(AGENTS) }
     }
 }
 

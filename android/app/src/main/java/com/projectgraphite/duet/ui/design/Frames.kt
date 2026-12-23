@@ -2,6 +2,7 @@ package com.projectgraphite.duet.ui.design
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -34,7 +35,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +47,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -57,15 +56,16 @@ import androidx.compose.ui.unit.dp
 import com.projectgraphite.duet.R
 
 @Composable
-fun BrandMark(size: Dp = 28.dp) {
+fun BrandMark(size: Dp = 28.dp, linked: Boolean = true) {
     val ink = Duet.colors.text
     val muted = Duet.colors.textMuted
+    val apart by animateFloatAsState(if (linked) 0f else MARK_APART, motion(Motion.slow), label = "apart")
     Canvas(Modifier.size(size)) {
         val scale = this.size.width / MARK_VIEWPORT
         val stroke = Stroke(width = MARK_STROKE * scale, join = StrokeJoin.Round)
-        listOf(MARK_LEFT to muted, MARK_RIGHT to ink).forEach { (points, colour) ->
+        listOf(Triple(MARK_LEFT, muted, -apart), Triple(MARK_RIGHT, ink, apart)).forEach { (points, colour, shift) ->
             val path = Path().apply {
-                points.forEachIndexed { index, (x, y) -> if (index == 0) moveTo(x * scale, y * scale) else lineTo(x * scale, y * scale) }
+                points.forEachIndexed { index, (x, y) -> if (index == 0) moveTo((x + shift) * scale, y * scale) else lineTo((x + shift) * scale, y * scale) }
                 close()
             }
             drawPath(path, colour, style = stroke)
@@ -75,19 +75,12 @@ fun BrandMark(size: Dp = 28.dp) {
 
 @Composable
 fun TopBar(title: String?, back: (() -> Unit)?, progress: () -> Float, below: (@Composable () -> Unit)? = null, actions: (@Composable RowScope.() -> Unit)? = null) {
-    val collapsed by remember { derivedStateOf { progress() >= 1f } }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             if (back != null) IconAction(DuetIcons.back, stringResource(R.string.ui_back), mirrorInRtl = true, onClick = back) else Spacer(Modifier.width(Space.m))
             Box(Modifier.weight(1f).padding(horizontal = Space.xs)) {
                 title?.let {
-                    Text(
-                        it,
-                        style = TypeScale.headline,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = progress() }.then(if (collapsed) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics { }),
-                    )
+                    Text(it, style = if (back == null) TypeScale.title else TypeScale.headline, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                 }
             }
             actions?.invoke(this)
@@ -98,23 +91,21 @@ fun TopBar(title: String?, back: (() -> Unit)?, progress: () -> Float, below: (@
 }
 
 @Composable
-fun LargeTitle(title: String, modifier: Modifier = Modifier) {
-    Text(title, style = TypeScale.display, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = modifier.padding(top = Space.xs, bottom = Space.s).semantics { heading() })
-}
+fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowScope.() -> Unit)? = null, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
+    PageScaffold({ TopBar(title, back, it, actions = header) }, wide, content)
 
 @Composable
-fun PageScaffold(title: String?, back: (() -> Unit)?, header: (@Composable RowScope.() -> Unit)? = null, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun PageScaffold(top: @Composable (progress: () -> Float) -> Unit, wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     val threshold = with(LocalDensity.current) { COLLAPSE.roundToPx() }
     val progress = { (scroll.value / threshold.toFloat()).coerceIn(0f, 1f) }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = if (wide) WIDE_MAX_WIDTH else MAX_WIDTH).fillMaxWidth()) {
-            TopBar(title, back, progress, actions = header)
+            top(progress)
             Column(
                 Modifier.fillMaxWidth().verticalScroll(scroll).padding(start = Space.l, end = Space.l, bottom = Space.xxl),
                 verticalArrangement = Arrangement.spacedBy(Space.l),
             ) {
-                title?.let { LargeTitle(it, Modifier.graphicsLayer { alpha = 1f - progress() }) }
                 content()
             }
         }
@@ -134,7 +125,6 @@ fun ListScaffold(title: String?, back: (() -> Unit)?, actions: (@Composable RowS
                 contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xxl),
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                title?.let { item("title") { LargeTitle(it, Modifier.graphicsLayer { alpha = 1f - progress() }) } }
                 content()
             }
         }
@@ -199,6 +189,7 @@ private val MARK_LEFT = listOf(38.25f to 32f, 32f to 42.825f, 19.5f to 42.825f, 
 private val MARK_RIGHT = listOf(50.75f to 32f, 44.5f to 42.825f, 32f to 42.825f, 25.75f to 32f, 32f to 21.175f, 44.5f to 21.175f)
 private const val MARK_VIEWPORT = 64f
 private const val MARK_STROKE = 5f
+private const val MARK_APART = 7f
 private const val PULSE_LOW = 0.45f
 private const val SKELETON_MILLIS = 900
 private val COLLAPSE = 40.dp

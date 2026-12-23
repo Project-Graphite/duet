@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -464,6 +463,18 @@ fun ToggleRow(title: String, detail: String?, checked: Boolean, enabled: Boolean
 }
 
 @Composable
+fun DuetSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val state = stringResource(if (checked) R.string.ui_on else R.string.ui_off)
+    Box(
+        Modifier.heightIn(min = Size.touch).clip(Shapes.small).toggleable(value = checked, role = Role.Switch, onValueChange = onChange).semantics {
+            contentDescription = label
+            stateDescription = state
+        },
+        contentAlignment = Alignment.Center,
+    ) { DuetSwitch(checked, true) }
+}
+
+@Composable
 private fun DuetSwitch(checked: Boolean, enabled: Boolean) {
     val colors = Duet.colors
     val lit = checked && enabled
@@ -519,21 +530,6 @@ fun NeedRow(title: String, why: String?, granted: Boolean, optional: Boolean, la
         }
     }) {
         if (granted) StatusLine(stringResource(R.string.ui_on), Duet.colors.positive) else DuetButton(label, ButtonStyle.Secondary, true, compact = true, description = stringResource(R.string.ui_label_title, label, title), onClick = onClick)
-    }
-}
-
-@Composable
-fun WidgetFrame(title: String, icon: ImageVector, modifier: Modifier = Modifier, onOpen: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = Duet.colors.surface, shape = Shapes.large, modifier = modifier.fillMaxSize().then(if (onOpen == null) Modifier else Modifier.pressable(Shapes.large, onClick = onOpen)).animatedSize()) {
-        Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DuetIcon(icon, null, tint = Duet.colors.textMuted, size = Size.iconSmall)
-                Spacer(Modifier.width(Space.s))
-                Text(title, style = TypeScale.label, color = Duet.colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
-                if (onOpen != null) Chevron(forwardChevronDegrees(), size = 18.dp)
-            }
-            content()
-        }
     }
 }
 

@@ -37,16 +37,13 @@ import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.toggle
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Module
-import com.projectgraphite.duet.core.Quick
-import com.projectgraphite.duet.core.QuickState
-import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.Shortcut
 import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
-import com.projectgraphite.duet.ui.FEATURE
+import com.projectgraphite.duet.ui.SHARING
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
@@ -94,7 +91,7 @@ class AudioFeature(private val host: FeatureHost) : Feature {
     override val quickActions = listOf(QuickAction("audio", context.getString(R.string.audio_play), STOP_AUDIO) { ActionReceiver.intent(it, START_AUDIO) })
     override val shortcuts = listOf(Shortcut("audio", context.getString(R.string.audio_play), START_AUDIO))
 
-    private val notificationControls = NotificationControls(FEATURE + module.id, listOf(context.getString(R.string.audio_volume_down) to LOWER_PLAYBACK_VOLUME, context.getString(R.string.audio_volume_up) to RAISE_PLAYBACK_VOLUME))
+    private val notificationControls = NotificationControls(SHARING, listOf(context.getString(R.string.audio_volume_down) to LOWER_PLAYBACK_VOLUME, context.getString(R.string.audio_volume_up) to RAISE_PLAYBACK_VOLUME))
 
     override val ongoing: Flow<Ongoing?> = combine(
         state,
@@ -206,17 +203,6 @@ class AudioFeature(private val host: FeatureHost) : Feature {
                     },
                 )
             },
-            quick = listOf(
-                Quick(
-                    context.getString(R.string.audio_play), DuetIcons.speaker,
-                    when (audio.state) {
-                        "on" -> QuickState.On
-                        "connecting" -> QuickState.Busy
-                        else -> QuickState.Off
-                    },
-                    if (audio.state != "on") link.unavailable?.resolve(context) else null,
-                ) { request(audio.state != "on" && audio.state != "connecting") },
-            ),
             needs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 listOf(Need(context.getString(R.string.audio_need_title), context.getString(R.string.audio_need_why), listOf(Manifest.permission.RECORD_AUDIO), onFirstUse = true, wanted = waiting))
             } else {

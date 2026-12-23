@@ -3,6 +3,30 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.20.0 - 2026-12-23
+
+### Added
+
+- **A new Duet for Android with two main tabs.** **PC** has everything for using the PC from the
+  phone, and **Sharing** has everything the PC can use from the phone.
+- **The PC's displays, drawn as they stand on the desk.** Tap one to see and control it.
+- **Connection details:** tap the PC's name to see which ways to the PC work right now, and change
+  Away mode, mobile data and **Save mobile data** there.
+- **A switch for each feature** on the Sharing tab. A row opens the feature's state, buttons and
+  settings.
+- An agent's waiting question, the last files and the PC's media buttons are on the PC tab.
+
+### Changed
+
+- Settings opens from the top right of the PC tab, and Files from its card there.
+- On tablets and unfolded phones both tabs use two columns.
+- Whether the PC is in use, idle or locked is one line, and a tap shows the PC's details.
+
+### Removed
+
+- The Home tab with its arrangeable blocks, and the phone media card, which Android already shows.
+- **Only selected features** on the phone. The switches on the Sharing tab do the same.
+
 ## 2.19.0 - 2026-12-23
 
 ### Added

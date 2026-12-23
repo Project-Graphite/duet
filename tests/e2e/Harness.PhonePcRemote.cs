@@ -30,8 +30,7 @@ namespace Duet.E2E
 
         async Task PhonePcRemote()
         {
-            await phone.LaunchAsync();
-            await phone.TapAsync("PC");
+            await PhoneHome();
             await phone.WaitForAsync("the PC media card", n => n.Text == "PC media", 20);
 
             foreach (var button in new[] { "Play or pause", "Volume up" })

@@ -21,9 +21,8 @@ fun FeaturePageScreen(link: Link, route: String, open: (String) -> Unit, back: (
         page?.watching?.invoke(true)
         onStopOrDispose { page?.watching?.invoke(false) }
     }
-    val screen = page?.screen
-    if (screen != null) return screen(PageNavigation(route.substringAfter('/', "").ifEmpty { null }, open, back))
-    PageScaffold(page?.title, back) {
+    if (page != null) return page.screen(PageNavigation(route.substringAfter('/', "").ifEmpty { null }, open, back))
+    PageScaffold(null, back) {
         if (homes != null) EmptyState(DuetIcons.link, stringResource(R.string.ui_not_available), stringResource(R.string.ui_page_back_when_connected))
     }
 }

@@ -19,14 +19,12 @@ import com.projectgraphite.duet.core.Connection
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
-import com.projectgraphite.duet.core.Page
 import com.projectgraphite.duet.core.protocol.DuetJson
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.projectgraphite.duet.core.Quick
-import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -117,8 +115,6 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     override val home: Flow<FeatureHome> = host.status.map { link ->
         FeatureHome(
             quick = listOf(Quick(context.getString(R.string.files_send), DuetIcons.upload, unavailable = link.unavailable?.resolve(context)) { sendFiles(context) }),
-            widgets = listOf(DashWidget("files", context.getString(R.string.files_recent)) { RecentFilesWidget(this, it) }),
-            pages = listOf(Page(FILES, context.getString(R.string.files_title), "", DuetIcons.folder)),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 listOf(Need(context.getString(R.string.files_need_title), context.getString(R.string.files_need_why), listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))
             } else {

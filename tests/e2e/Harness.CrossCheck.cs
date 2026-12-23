@@ -19,7 +19,7 @@ namespace Duet.E2E
             }
         }
 
-        static bool IsHome(System.Collections.Generic.List<UiNode> screen) => screen.Any(node => node.Text == "Duet") && screen.Any(node => node.Text == "Settings");
+        static bool IsHome(System.Collections.Generic.List<UiNode> screen) => screen.Any(node => node.Text == "Sharing") && screen.Any(node => node.Text == "Settings");
 
         async Task PhoneHome()
         {
@@ -30,6 +30,12 @@ namespace Duet.E2E
                 await Task.Delay(700);
                 await phone.LaunchAsync();
             }
+        }
+
+        async Task PhoneConnection()
+        {
+            await PhoneHome();
+            await phone.TapAsync(Environment.MachineName);
         }
 
         async Task PhoneCrossCheck()
@@ -46,7 +52,7 @@ namespace Duet.E2E
                 await Until("the phone's audio.silencePhone on the PC", () => audio.SilencePhone.Value is bool, 15);
                 var silence = (bool)audio.SilencePhone.Value;
                 await PhoneHome();
-                await phone.TapAsync("Settings");
+                await phone.TapAsync("Sharing");
                 const string Mirror = "Show the phone's notifications on the PC";
                 const string Silence = "Silence the phone while the PC plays";
                 await phone.TapScrolledAsync("Notifications");
@@ -57,7 +63,8 @@ namespace Duet.E2E
                 await Until("the PC to apply notifications.mirror " + mirror + " from the phone's switch", () => link.Settings.MirrorNotifications == mirror, 10);
                 audio.SilencePhone.Set(!silence);
                 await Until("the phone to report audio.silencePhone " + !silence, () => audio.SilencePhone.Value as bool? == !silence, 10);
-                await phone.TapScrolledAsync("Audio");
+                await phone.ShellAsync("input keyevent KEYCODE_BACK");
+                await phone.TapScrolledAsync("Phone audio");
                 var silenceOnPhone = await phone.ToggleAsync(Silence);
                 Expect(silenceOnPhone == !silence, "the phone's switch to show audio.silencePhone " + !silence + ", shows " + silenceOnPhone);
                 Of<NotificationsFeature>().Mirror.Set(!mirror);
@@ -82,7 +89,9 @@ namespace Duet.E2E
                 }
                 var missing = new[] { "Device", "Battery and storage", "Display and network" }.Where(group => !shown.Contains(group)).ToList();
                 await PhoneHome();
-                await phone.TapScrolledAsync("PC");
+                await phone.ShellAsync("input swipe 540 1800 540 700 300");
+                var facts = await phone.WaitForAsync("whether the PC is in use", node => node.Text == "In use" || node.Text == "Locked" || node.Text.StartsWith("Unlocked, idle "), 15);
+                await phone.ShellAsync("input tap " + facts.X + " " + facts.Y);
                 await phone.WaitForAsync("the PC page's Name", node => node.Text == "Name", 15);
                 await phone.WaitForAsync("the PC page's Windows", node => node.Text == "Windows", 5);
                 var pcPage = string.Join(" | ", (await phone.ScreenAsync()).Select(node => node.Text));

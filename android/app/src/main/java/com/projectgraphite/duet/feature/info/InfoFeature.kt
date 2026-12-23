@@ -20,12 +20,7 @@ import android.os.SystemClock
 import android.view.Display
 import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.core.Feature
-import com.projectgraphite.duet.ui.design.DuetIcons
-import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
-import com.projectgraphite.duet.core.Item
-import com.projectgraphite.duet.core.LinkState
-import com.projectgraphite.duet.core.Page
 import com.projectgraphite.duet.core.link.DeviceInfo
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
@@ -81,14 +76,17 @@ class InfoFeature(private val host: FeatureHost) : Feature {
         }
     }
 
-    override val home: Flow<FeatureHome> = combine(host.status, host.connectedPc, pc, status) { link, paired, rows, status ->
-        val details = if (status == null) rows else rows.filterNot { it.first == BATTERY_LABEL } + status.rows()
-        FeatureHome(
-            pages = if (link.state != LinkState.NotPaired) {
-                listOf(Page(PC_PAGE, context.getString(R.string.info_pc), paired?.name.orEmpty(), DuetIcons.monitor, details.map { (label, value) -> Item(label.resolve(context), value.resolve(context)) }))
-            } else {
-                emptyList()
+    val facts: Flow<PcFacts> = combine(pc, status) { rows, status ->
+        if (status == null) return@combine PcFacts(rows)
+        PcFacts(
+            rows.filterNot { it.first == BATTERY_LABEL } + status.rows(),
+            status.locked,
+            when {
+                status.locked -> UiText(R.string.info_locked)
+                status.idleSeconds < 60 -> UiText(R.string.info_in_use)
+                else -> UiText(R.string.info_idle_for, listOf(uptime(status.idleSeconds)))
             },
+            UiText(R.string.info_load, listOf(status.cpu, status.memoryPercent() ?: 0)),
         )
     }
 
@@ -97,7 +95,7 @@ class InfoFeature(private val host: FeatureHost) : Feature {
     }
 }
 
-const val PC_PAGE = "pc"
+class PcFacts(val rows: List<Pair<UiText, UiText>> = emptyList(), val locked: Boolean = false, val presence: UiText? = null, val load: UiText? = null)
 
 private val BATTERY_LABEL = UiText(R.string.info_battery)
 

@@ -16,9 +16,7 @@ import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
-import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.core.QuickAction
-import com.projectgraphite.duet.core.QuickState
 import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.UiText
@@ -40,7 +38,6 @@ import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.feature.audio.AudioState
 import com.projectgraphite.duet.feature.screen.screenQualitySettings
-import com.projectgraphite.duet.ui.design.DuetIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -126,21 +123,12 @@ internal class PcScreenFeature(
 
     override val home = combine(state, host.status, host.connectedPcApp) { view, link, pcApp ->
         val context = host.context
-        val quick = { unavailable: String? ->
-            Quick(context.getString(R.string.pcscreen_pc_screen), DuetIcons.monitor, when {
-                view.showing -> QuickState.On
-                view.requested -> QuickState.Busy
-                else -> QuickState.Off
-            }, unavailable, ::open)
-        }
-        if (pcTooOldForScreen(pcApp)) {
-            val reason = pcScreenReason("too-old").resolve(context)
-            return@combine FeatureHome(card = FeatureCard(context.getString(R.string.pcscreen_pc_screen), reason, Tone.Calm, listOf(HomeAction(context.getString(R.string.pcscreen_open_pc_screen), reason, run = ::open))), quick = listOf(quick(reason)))
-        }
-        val pc = view.advertisement ?: return@combine FeatureHome(quick = listOf(quick((link.unavailable ?: pcScreenReason("unavailable")).resolve(context))))
+        val pc = view.advertisement
         val unavailable = when {
-            !pc.enabled -> pcScreenReason("disabled").resolve(context)
-            pc.monitors.isEmpty() -> pcScreenReason("unavailable").resolve(context)
+            pcTooOldForScreen(pcApp) -> pcScreenReason("too-old")
+            pc == null -> link.unavailable ?: pcScreenReason("unavailable")
+            !pc.enabled -> pcScreenReason("disabled")
+            pc.monitors.isEmpty() -> pcScreenReason("unavailable")
             else -> null
         }
         FeatureHome(
@@ -150,20 +138,17 @@ internal class PcScreenFeature(
                     view.showing -> UiText(R.string.pcscreen_on)
                     view.reconnecting -> UiText(R.string.pcscreen_reconnecting)
                     view.requested -> UiText(R.string.pcscreen_connecting)
-                    !pc.enabled -> pcScreenReason("disabled")
-                    pc.monitors.isEmpty() -> pcScreenReason("unavailable")
-                    else -> UiText(R.string.pcscreen_ready)
+                    else -> unavailable ?: UiText(R.string.pcscreen_ready)
                 }).resolve(context),
                 if (view.showing) Tone.Live else if (view.requested) Tone.Waiting else Tone.Calm,
-                listOf(HomeAction(context.getString(R.string.pcscreen_open_pc_screen), unavailable, run = ::open)),
+                listOf(HomeAction(context.getString(R.string.pcscreen_open_pc_screen), unavailable?.resolve(context)) { open() }),
                 detail = link.limits?.let(context::getString),
             ),
-            quick = listOf(quick(unavailable)),
         )
     }
 
-    private fun open() {
-        host.context.startActivity(Intent(host.context, PcScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    fun open(display: String? = null) {
+        host.context.startActivity(Intent(host.context, PcScreenActivity::class.java).putExtra(PcScreenActivity.DISPLAY, display).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     @Synchronized

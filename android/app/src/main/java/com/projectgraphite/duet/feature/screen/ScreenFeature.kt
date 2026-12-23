@@ -19,9 +19,6 @@ import androidx.core.app.NotificationCompat
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LinkStatus
 import com.projectgraphite.duet.core.Module
-import com.projectgraphite.duet.core.Quick
-import com.projectgraphite.duet.core.QuickState
-import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.Shortcut
 import com.projectgraphite.duet.core.ActionReceiver
@@ -38,6 +35,7 @@ import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
+import com.projectgraphite.duet.ui.SHARING
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -203,7 +201,7 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
                 .setContentText(context.getString(R.string.screen_allow_text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
-                .setContentIntent(DuetNotifications.openPage(context, "feature:screen"))
+                .setContentIntent(DuetNotifications.openPage(context, SHARING))
                 .setAutoCancel(true)
                 .build(),
         )
@@ -285,21 +283,6 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
                     },
                 )
             } else null,
-            quick = listOf(
-                Quick(
-                    context.getString(R.string.screen_show), DuetIcons.screen,
-                    when (screen.state) {
-                        "on" -> QuickState.On
-                        "connecting" -> QuickState.Busy
-                        else -> QuickState.Off
-                    },
-                    when {
-                        screen.state == "on" -> null
-                        route == RouteKind.Bluetooth -> context.getString(R.string.screen_needs_wifi)
-                        else -> link.unavailable?.resolve(context)
-                    },
-                ) { request(screen.state != "on" && screen.state != "connecting") },
-            ),
         )
     }
 

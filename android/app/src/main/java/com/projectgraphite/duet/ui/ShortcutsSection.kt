@@ -11,7 +11,9 @@ import android.service.quicksettings.TileService
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -23,8 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.feature.screen.ScreenTileService
@@ -35,11 +35,11 @@ import com.projectgraphite.duet.link.PcScreenTileService
 import com.projectgraphite.duet.link.RingTileService
 import com.projectgraphite.duet.ui.design.ActionRow
 import com.projectgraphite.duet.ui.design.ButtonStyle
-import com.projectgraphite.duet.ui.design.Card
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetButton
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.ui.design.LocalConfirm
+import com.projectgraphite.duet.ui.design.Section
 import com.projectgraphite.duet.ui.design.Sheet
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.TypeScale
@@ -77,24 +77,21 @@ fun Context.canOfferShortcuts() = canAddTiles() || canPinWidgets()
 private enum class Picking { Tiles, Widgets }
 
 @Composable
-fun ShortcutsCard(dismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun ShortcutsSection() {
     val context = LocalContext.current
     val confirm = LocalConfirm.current
     var picking by rememberSaveable { mutableStateOf<Picking?>(null) }
     val tiles = remember { TILES.filter { context.on(it.service) } }
     val widgets = remember { WIDGETS.filter { context.on(it.receiver) } }
-    Card(modifier) {
-        Text(stringResource(R.string.ui_shortcuts_title), style = TypeScale.headline, modifier = Modifier.semantics { heading() })
-        Text(
-            stringResource(R.string.ui_shortcuts_detail),
-            style = TypeScale.small, color = Duet.colors.textMuted,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            if (context.canAddTiles()) DuetButton(stringResource(R.string.ui_shortcuts_add_tile), ButtonStyle.Secondary, true, compact = true) { picking = Picking.Tiles }
-            if (context.canPinWidgets()) DuetButton(stringResource(R.string.ui_shortcuts_add_widget), ButtonStyle.Secondary, true, compact = true) { picking = Picking.Widgets }
-            DuetButton(stringResource(R.string.about_not_now), ButtonStyle.Quiet, true, compact = true, onClick = dismiss)
+    Section(stringResource(R.string.ui_shortcuts_title), rows = listOf {
+        Column(Modifier.padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Text(stringResource(R.string.ui_shortcuts_detail), style = TypeScale.small, color = Duet.colors.textMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                if (context.canAddTiles()) DuetButton(stringResource(R.string.ui_shortcuts_add_tile), ButtonStyle.Secondary, true, compact = true) { picking = Picking.Tiles }
+                if (context.canPinWidgets()) DuetButton(stringResource(R.string.ui_shortcuts_add_widget), ButtonStyle.Secondary, true, compact = true) { picking = Picking.Widgets }
+            }
         }
-    }
+    })
     when (picking) {
         Picking.Tiles -> Sheet(stringResource(R.string.ui_shortcuts_add_tile_title), { picking = null }) { close ->
             tiles.forEach { tile ->

@@ -139,8 +139,7 @@ namespace Duet.E2E
                 await Until("the phone to ask for the one-time disclosure or start the stream", () => recorder.PendingReasons.Contains("permission") || recorder.ReadyParameters != null || recorder.EndReason != null, 15);
                 if (recorder.PendingReasons.Contains("permission"))
                 {
-                    await phone.LaunchAsync();
-                    await phone.TapAsync("Home");
+                    await PhoneHome();
                     await phone.TapAsync("Read and agree");
                     await phone.TapAsync("I agree");
                 }
@@ -390,7 +389,8 @@ namespace Duet.E2E
                     if (round == 0)
                     {
                         await PhoneHome();
-                        await phone.TapScrolledAsync("Phone audio", restore: false, maxY: 2200);
+                        await phone.TapAsync("Sharing");
+                        await phone.TapScrolledAsync("Phone audio", restore: false);
                         await phone.TapScrolledAsync("Wi-Fi playback volume", restore: false);
                         var controls = (await phone.ScreenAsync()).Where(node => node.Text == "Wi-Fi playback volume").ToArray();
                         Expect(controls.Length == 2, "an accessible slider below the Wi-Fi playback volume label");
@@ -454,7 +454,7 @@ namespace Duet.E2E
             await phone.LaunchAsync();
             const string TornDown = "Screen stream torn down";
             var tornDown = Regex.Matches(await PhoneLog(), TornDown).Count;
-            await phone.TapAsync("Home");
+            await PhoneHome();
             await phone.TapScrolledAsync("Stop phone screen");
             await Until("the phone's stop to end the stream", () => screen.State == StreamState.Idle && MirrorWindows().Length == 0, 10);
             await WaitForPhoneLog("the phone to finish tearing the screen stream down", log => Regex.Matches(log, TornDown).Count > tornDown, 10);
@@ -553,24 +553,27 @@ namespace Duet.E2E
 
         async Task PhoneButtons(ScreenFeature screen, AudioFeature audio)
         {
-            await phone.LaunchAsync();
-            await phone.TapAsync("Home");
-            await phone.TapScrolledAsync("Show phone screen");
+            await PhoneHome();
+            await phone.TapAsync("Sharing");
+            await phone.TapScrolledAsync("Phone screen");
+            await phone.TapScrolledAsync("Show phone screen", restore: false);
             await Until("the PC to start the screen for the phone's request", () => screen.State != StreamState.Idle, 10);
             await AllowCaptureUnless(() => screen.State == StreamState.On);
             await Until("the screen on", () => screen.State == StreamState.On, 15);
-            await phone.LaunchAsync();
+            await PhoneHome();
             await phone.WaitForAsync("the running row to say the phone screen shows on the PC", n => n.Text.StartsWith("Showing phone screen on "), 10);
             Expect((await phone.ShellAsync("dumpsys notification --noredact")).Contains("Showing phone screen on"), "the connection notification to say the screen shows on the PC");
             await phone.TapAsync("Stop");
             await Until("the PC to stop the screen", () => screen.State == StreamState.Idle, 10);
             await phone.WaitUntilGoneAsync("the running row for the phone screen", n => n.Text.StartsWith("Showing phone screen on "), 10);
 
-            await phone.TapScrolledAsync("Play phone audio");
+            await phone.TapAsync("Sharing");
+            await phone.TapScrolledAsync("Phone audio");
+            await phone.TapScrolledAsync("Play phone audio", restore: false);
             await Until("the PC to start audio for the phone's request", () => audio.State != StreamState.Idle, 10);
             await AllowCaptureUnless(() => audio.State == StreamState.On);
             await Until("the audio on", () => audio.State == StreamState.On, 15);
-            await phone.LaunchAsync();
+            await PhoneHome();
             await phone.WaitForAsync("the running row to say the phone audio plays on the PC", n => n.Text.StartsWith("Playing phone audio on "), 10);
             await phone.TapAsync("Stop");
             await Until("the PC to stop the audio", () => audio.State == StreamState.Idle, 10);

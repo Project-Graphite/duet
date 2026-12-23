@@ -1,13 +1,13 @@
 # Features
 
-This page describes the behaviour, limits and settings of each Duet feature. Each feature can be switched off, and **Only selected features** removes every other feature from both apps.
+This page describes the behaviour, limits and settings of each Duet feature. Each feature can be switched off on the phone's **Sharing** tab or with **Only selected features** on the PC, which removes it from both apps.
 
 ## Navigation
 
 | App | Layout |
 | :--- | :--- |
 | Duet for Windows | The phone is on the left with its clock, signal, battery, Do Not Disturb and what is playing; a click on it shows its screen. Below it, **Screen**, **Sound**, **Camera** and **Ring** start with one click, and the dots under each open its page. Tabs: Home, Messages, Calls, Notifications, Photos and Files. Settings is at the top right |
-| Duet for Android | Tabs: Home, PC, Files and Settings. Home has quick actions and a Features list. The PC tab controls the PC |
+| Duet for Android | Tabs: **PC**, **Agents** when that extension is on, and **Sharing**. The PC tab controls the PC and shows what came from it, and Sharing lists what the PC can use from the phone. Settings is at the top right of the PC tab |
 
 ### Home on the PC
 
@@ -16,6 +16,17 @@ This page describes the behaviour, limits and settings of each Duet feature. Eac
 - The latest photos, file transfers and the clipboard are beside the list, or left out in a narrow window. Drop files anywhere in the window to send them.
 - The phone is drawn in its own shape, in the colours of its wallpaper on Android 8.1 or later. Only the colours are sent, not the picture.
 - Below 900 pixels the phone folds into a strip of icons. On large displays the phone and the photos grow with the window.
+
+### The PC tab on the phone
+
+- The PC's name and connection are at the top. Tap them for the ways to reach the PC (Wi-Fi, Bluetooth and internet), Away mode, mobile data and **Disconnect**.
+- The PC's displays are drawn as they stand on the desk. Tap one to open PC screen on it.
+- Buttons for the clipboard, sending files, and ringing and locking the PC; then the PC's media buttons, an agent's waiting question, the last files, and whether the PC is in use. Tap the last line for the PC's details.
+
+### Sharing on the phone
+
+- Each row is one thing the PC can use, with a switch. Tap a row for its state, its buttons and its settings.
+- A missing permission is asked for at the top, and its row says that it is waiting.
 
 ## Phone screen
 
@@ -108,7 +119,7 @@ Synchronises text and pictures.
 
 - The phone's battery, charging state, Wi-Fi and mobile signal, network type, Bluetooth state and Do Not Disturb mode are shown on the PC. Do Not Disturb can be changed from either device.
 - **Ring phone** rings the phone from the PC; **Ring PC** and **Lock PC** do the reverse from the phone. The PC's ringing window has a **Stop** button.
-- The PC tab on Android shows the PC's state, CPU, memory and free disk space.
+- The PC tab on Android shows whether the PC is in use, idle or locked, with its CPU and memory; a tap shows its free disk space, Windows version and uptime.
 
 ## PC media and Open on PC
 
@@ -147,7 +158,7 @@ Duet stays connected when the phone moves between Wi-Fi and mobile data. Needs A
 
 ## Save mobile data
 
-On by default; changed on the phone under Settings, **Connection**. Applies when Away mode runs over mobile data or another metered network.
+On by default; changed on the phone's PC tab, after a tap on the PC's name. Applies when Away mode runs over mobile data or another metered network.
 
 - Video is limited to 960 pixels, 20 frames a second and 1 Mbit/s.
 - Copied images, album art and app icons are not sent by themselves. Files and images you send yourself still go through.

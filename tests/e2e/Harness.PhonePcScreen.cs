@@ -11,8 +11,8 @@ namespace Duet.E2E
 
         async Task OpenPcScreenViewer()
         {
-            await phone.LaunchAsync();
-            await phone.TapAsync("PC screen");
+            await PhoneHome();
+            await phone.TapAsync("Open PC screen");
         }
 
         async Task OpenSessionMenu()

@@ -32,18 +32,17 @@ class FeatureSelectionTest {
     }
 
     @Test
-    fun turningTheModeOnWithNothingSelectedSelectsEverything() {
-        val limited = FeatureSelection().limited(true, choices, 1_000)
-        assertEquals(FeatureSelection(true, setOf("screen", "files", "clipboard"), 1_000), limited)
-        assertEquals(setOf("files"), FeatureSelection(selected = setOf("files")).limited(true, choices, 1_000).selected)
-        assertEquals(FeatureSelection(false, setOf("screen", "files", "clipboard"), 1_001), limited.limited(false, choices, 500))
+    fun turningOneOffKeepsTheRestAndTurningTheLastOneOnEndsTheMode() {
+        val limited = FeatureSelection(selected = setOf("files")).selecting(screen, false, choices, 1_000)
+        assertEquals(FeatureSelection(true, setOf("files", "clipboard"), 1_000), limited)
+        assertEquals(FeatureSelection(false, setOf("files", "clipboard", "screen"), 1_001), limited.selecting(screen, true, choices, 500))
     }
 
     @Test
     fun selectingKeepsTheOtherChoicesAndAlwaysMovesTheTimeForward() {
         val start = FeatureSelection(true, setOf("screen", "futureFeature"), 5_000)
-        assertEquals(FeatureSelection(true, setOf("screen", "futureFeature", "files"), 5_001), start.selecting(files, true, 100))
-        assertEquals(FeatureSelection(true, setOf("futureFeature"), 9_000), start.selecting(screen, false, 9_000))
+        assertEquals(FeatureSelection(true, setOf("screen", "futureFeature", "files"), 5_001), start.selecting(files, true, choices, 100))
+        assertEquals(FeatureSelection(true, setOf("futureFeature"), 9_000), start.selecting(screen, false, choices, 9_000))
     }
 
     @Test

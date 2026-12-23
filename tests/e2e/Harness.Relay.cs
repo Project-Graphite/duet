@@ -275,10 +275,9 @@ namespace Duet.E2E
                     await phone.RunAsync("reverse tcp:" + server.Port + " tcp:" + server.Port);
                     await link.JoinRelay(RelayInvite.Parse(server.OwnerLink));
                     await Until("the phone to send its relay key", () => Settings.Load().Relay.PhoneKey != null, 15);
-                    await phone.LaunchAsync();
-                    await phone.TapAsync("Settings");
-                    await phone.WaitForAsync("the relay's name on the phone", n => n.Text.EndsWith("Goes through " + server.Host + "."), 15);
-                    await phone.TapAsync("Home");
+                    await PhoneConnection();
+                    await phone.WaitForAsync("the relay's name on the phone", n => n.Text == "Through " + server.Host, 15);
+                    await PhoneHome();
 
                     var clock = Stopwatch.StartNew();
                     await LoseLocalRoute();

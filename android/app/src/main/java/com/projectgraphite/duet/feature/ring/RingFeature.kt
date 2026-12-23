@@ -12,7 +12,6 @@ import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.Quick
 import com.projectgraphite.duet.ui.design.DuetIcons
-
 import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
@@ -23,8 +22,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.flow.combine
 
 class RingFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
@@ -61,15 +60,21 @@ class RingFeature(private val host: FeatureHost) : Feature {
         }
     }
 
-    override val home: Flow<FeatureHome> = host.status.map { link ->
-        FeatureHome(quick = listOf(Quick(context.getString(R.string.ring_lock_pc), DuetIcons.lock, unavailable = link.unavailable?.resolve(context), run = ::lockPc)))
+    override val home: Flow<FeatureHome> = combine(host.status, pcRinging) { link, ringing ->
+        val unavailable = link.unavailable?.resolve(context)
+        FeatureHome(
+            quick = listOf(
+                Quick(context.getString(if (ringing) R.string.ring_stop_pc else R.string.ring_pc), DuetIcons.locate, ringing, unavailable, run = ::ringPc),
+                Quick(context.getString(R.string.ring_lock_pc), DuetIcons.lock, unavailable = unavailable, done = context.getString(R.string.ring_pc_locked), run = ::lockPc),
+            ),
+        )
     }
 
     fun ringPc() {
         host.post(PcCommand(if (pcRinging.value) "stopRingPc" else "ringPc"))
     }
 
-    fun lockPc() {
+    private fun lockPc() {
         host.post(PcCommand("lockPc"))
     }
 

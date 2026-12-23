@@ -76,6 +76,7 @@ class PcScreenActivity : ComponentActivity(), Locked {
         super.onCreate(savedInstanceState)
         preferFastestRefresh()
         autoStart = savedInstanceState == null
+        wanted = intent.getStringExtra(DISPLAY)?.let(::listOf)
         setContent { DuetTheme(dark = true, reducedMotion = reducedMotion) { Viewer() } }
     }
 
@@ -484,5 +485,9 @@ class PcScreenActivity : ComponentActivity(), Locked {
                 ),
             )
         }
+    }
+
+    companion object {
+        const val DISPLAY = "display"
     }
 }

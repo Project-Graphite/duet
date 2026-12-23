@@ -1,7 +1,6 @@
 package com.projectgraphite.duet.feature.media
 
 import com.projectgraphite.duet.core.RouteKind
-import com.projectgraphite.duet.R
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.media.MediaMetadata
@@ -12,7 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import androidx.core.graphics.scale
-import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -24,7 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.JsonObject
 import java.io.ByteArrayOutputStream
 
@@ -79,9 +77,7 @@ class MediaFeature(private val host: FeatureHost, private val access: Need) : Fe
         }
     }
 
-    override val home: Flow<FeatureHome> = playing.map { now ->
-        FeatureHome(needs = listOf(access), widgets = if (now == null) emptyList() else listOf(DashWidget("media", context.getString(R.string.media_phone_media)) { NowPlayingWidget(this) }))
-    }
+    override val home: Flow<FeatureHome> = flowOf(FeatureHome(needs = listOf(access)))
 
     private fun choose(controllers: List<MediaController>) {
         val next = controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: controllers.firstOrNull()

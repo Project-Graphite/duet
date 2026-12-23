@@ -190,6 +190,7 @@ class Link(
     internal val away = AwayChoices(context)
     val pairing = Pairing(context, trust)
     private val localNetworks = LocalNetworks(context)
+    val localNetwork = localNetworks.available
     private val streams = Streams(context)
 
     private val _connectedPc = MutableStateFlow<PairedPc?>(null)
@@ -298,9 +299,7 @@ class Link(
         }
     }
 
-    fun limit(only: Boolean) = choose(_selection.value.limited(only, choices, System.currentTimeMillis()))
-
-    fun select(choice: FeatureChoice, on: Boolean) = choose(_selection.value.selecting(choice, on, System.currentTimeMillis()))
+    fun select(choice: FeatureChoice, on: Boolean) = choose(_selection.value.selecting(choice, on, choices, System.currentTimeMillis()))
 
     private fun choose(next: FeatureSelection) {
         adopt(next)

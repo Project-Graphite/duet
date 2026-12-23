@@ -26,6 +26,18 @@ internal data class PcFramingInfo(val zoom: Float = 1f, val fillZoom: Float = 1f
 
 internal class PcLayout(val width: Int, val height: Int, val regions: List<PcRegion>, val home: PcRegion)
 
+internal class PcDesk(val width: Int, val height: Int, val places: List<Pair<Int, Int>>)
+
+internal fun pcDesk(monitors: List<PcMonitor>): PcDesk {
+    val left = monitors.minOf { it.x }
+    val top = monitors.minOf { it.y }
+    if (monitors.distinctBy { it.x to it.y }.size < monitors.size) {
+        val places = monitors.runningFold(0) { at, monitor -> at + monitor.width }
+        return PcDesk(places.last(), monitors.maxOf { it.height }, places.dropLast(1).map { it to 0 })
+    }
+    return PcDesk(monitors.maxOf { it.x + it.width } - left, monitors.maxOf { it.y + it.height } - top, monitors.map { it.x - left to it.y - top })
+}
+
 internal fun pcLayout(monitors: List<PcMonitor>): PcLayout? {
     if (monitors.isEmpty()) return null
     val left = monitors.minOf { it.x }

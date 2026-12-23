@@ -53,10 +53,9 @@ namespace Duet.E2E
 
         async Task EnterAway()
         {
-            await phone.LaunchAsync();
-            await phone.TapAsync("Settings");
+            await PhoneConnection();
             await phone.WaitForAsync("Away mode on the phone", n => n.Text == "Away mode", 15);
-            await phone.TapAsync("Home");
+            await PhoneHome();
             Expect(link.State == LinkState.Connected && !link.OverAway, "the local session to stay up while Away is on");
 
             await CutLocalRoute();
@@ -124,8 +123,7 @@ namespace Duet.E2E
             link.LimitsChanged += move;
             try
             {
-                await PhoneHome();
-                await phone.TapAsync("Settings");
+                await PhoneConnection();
                 await phone.WaitForAsync("Away mode on the phone", n => n.Text == "Away mode", 15);
                 await AgreeToDisclosure();
                 await AllowNotificationAccess();
@@ -210,7 +208,7 @@ namespace Duet.E2E
                     Of<ClipboardFeature>().SendClipboard();
                     await Toasted("Sent to", mark, 5);
                     Expect(ClipboardText.TrySet("duet-e2e-placeholder"), "the PC clipboard to accept a placeholder");
-                    await phone.LaunchAsync();
+                    await PhoneHome();
                     await phone.TapAsync("Send clipboard");
                     await Until("the phone to send back the text the PC sent it over Away", () => ClipboardText.TryGet() == fromPc, 15);
                 }

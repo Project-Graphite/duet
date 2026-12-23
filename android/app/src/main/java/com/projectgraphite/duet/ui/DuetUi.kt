@@ -77,7 +77,6 @@ import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.files.FilesFeature
-import com.projectgraphite.duet.feature.info.PC_PAGE
 import com.projectgraphite.duet.feature.updates.CHANGELOG
 import com.projectgraphite.duet.feature.updates.ChangelogScreen
 import com.projectgraphite.duet.ui.design.Appear
@@ -104,15 +103,15 @@ class Tab(val route: String, val title: String, val icon: ImageVector, val badge
 
 @Composable
 fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit) {
-    val routes = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf(HOME) }
+    val routes = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf(PC) }
     val tabState = rememberSaveableStateHolder()
     var message by remember { mutableStateOf<String?>(null) }
     val pairing by link.pairing.pendingPairing.collectAsState()
     val homes by link.homes.collectAsState(emptyList())
-    val homeTitle = stringResource(R.string.ui_tab_home)
-    val settingsTitle = stringResource(R.string.settings_title)
-    val tabs = remember(homes, homeTitle, settingsTitle) {
-        listOf(Tab(HOME, homeTitle, DuetIcons.dashboard)) + homes.flatMap(FeatureHome::pages).map { Tab(it.id, it.title, it.icon, it.badge) } + Tab(SETTINGS, settingsTitle, DuetIcons.settings)
+    val pcTitle = stringResource(R.string.ui_pc_page_title)
+    val sharingTitle = stringResource(R.string.sharing_title)
+    val tabs = remember(homes, pcTitle, sharingTitle) {
+        listOf(Tab(PC, pcTitle, DuetIcons.monitor)) + homes.flatMap(FeatureHome::pages).map { Tab(it.id, it.title, it.icon, it.badge) } + Tab(SHARING, sharingTitle, DuetIcons.phone)
     }
     val back: () -> Unit = { if (routes.size > 1) routes.removeAt(routes.lastIndex) }
     val select: (String) -> Unit = { tab ->
@@ -124,7 +123,7 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
         requested?.let {
             val parent = it.substringBefore('/')
             routes.clear()
-            if (parent != it || tabs.none { tab -> tab.route == it }) routes.add(if (tabs.any { tab -> tab.route == parent }) parent else HOME)
+            if (parent != it || tabs.none { tab -> tab.route == it }) routes.add(if (tabs.any { tab -> tab.route == parent }) parent else PC)
             if (routes.lastOrNull() != it) routes.add(it)
             handled()
         }
@@ -134,7 +133,7 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
     LaunchedEffect(chosen) {
         if (chosen == applied) return@LaunchedEffect
         applied = chosen
-        if (routes.first() !in link.homes.first().flatMap(FeatureHome::pages).map { it.id } + HOME + SETTINGS) select(HOME)
+        if (routes.first() !in link.homes.first().flatMap(FeatureHome::pages).map { it.id } + PC + SHARING) select(PC)
     }
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(link, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { link.feedback.collect { message = it } } }
@@ -183,15 +182,15 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                                 fromTab >= 0 && toTab >= 0 -> toTab > fromTab
                                 toTab >= 0 -> false
                                 fromTab >= 0 -> true
-                                else -> to.startsWith(TEXT) || to == CHANGELOG || to.startsWith("$CHANGELOG/")
+                                else -> from == SETTINGS || to.startsWith(TEXT) || to == CHANGELOG || to.startsWith("$CHANGELOG/")
                             }
                         },
                     ) { shown ->
                         when {
-                            shown == HOME -> tabState.SaveableStateProvider(shown) { HomeScreen(link, resumeCount, open) }
-                            shown == SETTINGS -> tabState.SaveableStateProvider(shown) { SettingsScreen(link, resumeCount, open) }
-                            shown == PC_PAGE -> tabState.SaveableStateProvider(shown) { PcTab(link) }
-                            shown == FilesFeature.FILES -> tabState.SaveableStateProvider(shown) { FilesScreen(link, resumeCount) }
+                            shown == PC -> tabState.SaveableStateProvider(shown) { PcTab(link, resumeCount, open) }
+                            shown == SHARING -> tabState.SaveableStateProvider(shown) { SharingTab(link, resumeCount, open) }
+                            shown == SETTINGS -> tabState.SaveableStateProvider(shown) { SettingsScreen(link, resumeCount, open, back) }
+                            shown == FilesFeature.FILES -> FilesScreen(link, resumeCount, back)
                             shown == ABOUT -> AboutScreen(open, back)
                             shown == CHANGELOG -> tabState.SaveableStateProvider(shown) { ChangelogScreen(null, open, back) }
                             shown.startsWith("$CHANGELOG/") -> ChangelogScreen(shown.removePrefix("$CHANGELOG/"), open, back)
@@ -199,7 +198,6 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                             shown == HANDS_FREE -> HandsFreeScreen(link, back)
                             shown == DISCLOSURE -> DisclosureScreen(link, back)
                             shown.startsWith(TEXT) -> TextScreen(shown.removePrefix(TEXT), open, back)
-                            shown.startsWith(FEATURE) -> FeatureScreen(link, resumeCount, shown.removePrefix(FEATURE), back)
                             else -> FeaturePageScreen(link, shown, open, if (routes.size > 1) back else null)
                         }
                     }
@@ -307,12 +305,12 @@ fun rememberExpanded(key: String): Pair<Boolean, (Boolean) -> Unit> {
     }
 }
 
-const val HOME = "home"
+const val PC = "pc"
+const val SHARING = "sharing"
 const val SETTINGS = "settings"
 const val ABOUT = "about"
 const val DISCLOSURE = "disclosure"
 const val TEXT = "text:"
-const val FEATURE = "feature:"
 const val PERMISSIONS = "permissions"
 const val HANDS_FREE = "handsfree"
 private const val RAIL_FROM_DP = 600

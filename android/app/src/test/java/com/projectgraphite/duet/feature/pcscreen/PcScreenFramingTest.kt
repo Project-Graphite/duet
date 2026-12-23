@@ -201,4 +201,16 @@ class PcScreenFramingTest {
         assertEquals(1280, pcStreamSide(1920, layout, together, 1280))
         assertEquals(3840, pcStreamSide(null, layout, together, 3840))
     }
+
+    @Test
+    fun displaysAreDrawnWhereTheyStandOnTheDeskOrSideBySideWhenThePcDoesNotSayWhere() {
+        val main = PcMonitor("1", "Display 1", 2560, 1440, true)
+        val left = PcMonitor("2", "Display 2", 1080, 1920, false, -1080, -200)
+        val desk = pcDesk(listOf(main, left))
+        assertEquals(listOf(3640, 1920), listOf(desk.width, desk.height))
+        assertEquals(listOf(1080 to 200, 0 to 0), desk.places)
+        val unplaced = pcDesk(listOf(main, left.copy(x = 0, y = 0)))
+        assertEquals(listOf(3640, 1920), listOf(unplaced.width, unplaced.height))
+        assertEquals(listOf(0 to 0, 2560 to 0), unplaced.places)
+    }
 }

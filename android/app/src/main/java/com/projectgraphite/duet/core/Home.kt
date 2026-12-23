@@ -40,15 +40,6 @@ class Extra(val title: String, val state: ExtraState, val detail: String, val ac
 
 class LocalToggle(val label: String, val preference: BooleanPreference)
 
-sealed interface Block
-
-class Item(
-    val title: String,
-    val value: String? = null,
-    val detail: String? = null,
-    val tone: Tone = Tone.Calm,
-) : Block
-
 class PageNavigation(val argument: String?, val open: (String) -> Unit, val back: (() -> Unit)?)
 
 class Module(val id: String, val title: String)
@@ -56,19 +47,13 @@ class Module(val id: String, val title: String)
 class Page(
     val id: String,
     val title: String,
-    val entry: String,
     val icon: ImageVector,
-    val blocks: List<Block> = emptyList(),
     val badge: Int = 0,
-    val screen: (@Composable (PageNavigation) -> Unit)? = null,
     val watching: (Boolean) -> Unit = { },
+    val screen: @Composable (PageNavigation) -> Unit,
 )
 
-enum class QuickState { Off, On, Busy }
-
-class Quick(val label: String, val icon: ImageVector, val state: QuickState = QuickState.Off, val unavailable: String? = null, val run: () -> Unit)
-
-class DashWidget(val id: String, val title: String, val content: @Composable (open: (String) -> Unit) -> Unit)
+class Quick(val label: String, val icon: ImageVector, val on: Boolean = false, val unavailable: String? = null, val done: String? = null, val run: () -> Unit)
 
 class Extension(val title: String, val warning: String, val toggles: List<LocalToggle>)
 
@@ -80,5 +65,4 @@ class FeatureHome(
     val pages: List<Page> = emptyList(),
     val extension: Extension? = null,
     val quick: List<Quick> = emptyList(),
-    val widgets: List<DashWidget> = emptyList(),
 )

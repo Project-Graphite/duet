@@ -8,7 +8,6 @@ import com.projectgraphite.duet.core.Extension
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
-import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.ui.design.DuetIcons
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
@@ -176,9 +175,8 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
             } else {
                 null
             },
-            widgets = if (offered && page) listOf(DashWidget("agents", context.getString(R.string.beacon_agents)) { AgentsWidget(this, it) }) else emptyList(),
             pages = if (offered && page) {
-                listOf(Page(PAGE, context.getString(R.string.beacon_agents), entry(beacon), DuetIcons.sparkle, badge = beacon.pending.size, screen = { AgentsScreen(this, it) }, watching = ::watchPage))
+                listOf(Page(PAGE, context.getString(R.string.beacon_agents), DuetIcons.sparkle, beacon.pending.size, ::watchPage) { AgentsScreen(this, it) })
             } else {
                 emptyList()
             },
@@ -287,13 +285,6 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         } else {
             drafts[sessionId] = text
         }
-    }
-
-    private fun entry(beacon: BeaconView) = when {
-        !beacon.available -> context.getString(R.string.beacon_entry_not_running)
-        beacon.pending.isNotEmpty() -> context.resources.getQuantityString(R.plurals.beacon_need_you, beacon.pending.size, beacon.pending.size)
-        beacon.visibleSessions.isEmpty() -> context.getString(R.string.beacon_entry_none)
-        else -> context.resources.getQuantityString(R.plurals.beacon_sessions, beacon.visibleSessions.size, beacon.visibleSessions.size)
     }
 
     private fun act(id: String, done: String, answered: (error: String?) -> Unit = {}, fields: JsonObjectBuilder.() -> Unit) {
