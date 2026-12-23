@@ -32,8 +32,10 @@ import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.post
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -48,6 +50,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
     private val telephony = context.getSystemService(TelephonyManager::class.java)
     private val status = MutableStateFlow(PhoneStatus(0, false, 0, 0, "none", false))
     private val policyAccess = MutableStateFlow(notifications.isNotificationPolicyAccessGranted)
+    private val asked = MutableStateFlow(false)
     @Volatile private var signalListener: Any? = null
 
     override val module = Module("dnd", context.getString(R.string.status_dnd))
@@ -68,7 +71,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
                     charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
                 )
                 BluetoothAdapter.ACTION_STATE_CHANGED -> status.value = status.value.copy(bluetooth = bluetoothOn())
-                NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> host.settings.change(DND, JsonPrimitive(currentDnd()))
+                NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> publishDnd()
                 NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED -> policyAccess.value = notifications.isNotificationPolicyAccessGranted
             }
         }
@@ -103,12 +106,19 @@ class StatusFeature(private val host: FeatureHost) : Feature {
         status.value = status.value.copy(bluetooth = bluetoothOn())
         connectivity.registerDefaultNetworkCallback(network)
         listenToSignal()
-        host.settings.change(DND, JsonPrimitive(currentDnd()))
+        publishDnd()
         scope.launch { status.collect { host.post(it) } }
         scope.launch {
-            host.settings.values.map { it[DND]?.contentOrNull }.distinctUntilChanged().collect { wanted ->
-                val filter = FILTERS[wanted] ?: return@collect
-                if (notifications.isNotificationPolicyAccessGranted && notifications.currentInterruptionFilter != filter) notifications.setInterruptionFilter(filter)
+            host.settings.values.map { it[DND]?.contentOrNull }.distinctUntilChanged().collectLatest { wanted ->
+                val filter = FILTERS[wanted] ?: return@collectLatest
+                if (notifications.currentInterruptionFilter == filter) return@collectLatest
+                if (notifications.isNotificationPolicyAccessGranted) {
+                    notifications.setInterruptionFilter(filter)
+                    delay(SETTLE_MILLIS)
+                } else {
+                    asked.value = true
+                }
+                publishDnd()
             }
         }
     }
@@ -127,7 +137,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
         host.post(status.value)
     }
 
-    override val home: Flow<FeatureHome> = combine(host.settings.values.map { it[DND]?.contentOrNull ?: OFF }.distinctUntilChanged(), policyAccess) { dnd, allowed ->
+    override val home: Flow<FeatureHome> = combine(host.settings.values.map { it[DND]?.contentOrNull ?: OFF }.distinctUntilChanged(), policyAccess, asked) { dnd, allowed, wanted ->
         FeatureHome(
             card = FeatureCard(context.getString(R.string.status_dnd), dndLabel(dnd), if (dnd == OFF) Tone.Calm else Tone.Live),
             needs = listOf(
@@ -136,13 +146,15 @@ class StatusFeature(private val host: FeatureHost) : Feature {
                     context.getString(R.string.status_access_why),
                     granted = { it.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted },
                     open = { Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
-                    wanted = !allowed && dnd != OFF,
+                    wanted = wanted && !allowed,
                 ),
             ),
         )
     }
 
     private fun dndLabel(dnd: String) = settings.first().choices.firstOrNull { it.value.contentOrNull == dnd }?.label ?: context.getString(R.string.status_off)
+
+    private fun publishDnd() = host.settings.change(DND, JsonPrimitive(currentDnd()))
 
     private fun currentDnd() = FILTERS.entries.firstOrNull { it.value == notifications.currentInterruptionFilter }?.key ?: OFF
 
@@ -194,6 +206,7 @@ class StatusFeature(private val host: FeatureHost) : Feature {
         const val DND = "phone.dnd"
         const val OFF = "off"
         const val MAX_LEVEL = 4
+        const val SETTLE_MILLIS = 1_000L
         val FILTERS = mapOf(
             OFF to NotificationManager.INTERRUPTION_FILTER_ALL,
             "priority" to NotificationManager.INTERRUPTION_FILTER_PRIORITY,

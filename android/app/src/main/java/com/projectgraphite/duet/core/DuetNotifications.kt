@@ -17,6 +17,7 @@ object DuetNotifications {
     private const val OUTDATED_PC_ID = 5
     private const val CAPTURE_ID = 6
     private const val DISCLOSURE_ID = 7
+    private const val CAPTURE_LOCKED_ID = 8
     const val PAGE = "com.projectgraphite.duet.PAGE"
 
     private const val LINK_CHANNEL = "link"
@@ -42,6 +43,21 @@ object DuetNotifications {
     )
 
     fun cancelCaptureRequest(context: Context) = withdraw(context, null, CAPTURE_ID)
+
+    fun showCaptureLocked(context: Context) = notify(
+        context, CAPTURE_LOCKED_ID,
+        NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
+            .setSmallIcon(R.drawable.ic_stat_duet)
+            .setContentTitle(context.getString(R.string.notif_capture_locked_title))
+            .setContentText(context.getString(R.string.notif_capture_locked_text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.notif_capture_locked_text)))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setContentIntent(openPage(context, "handsfree"))
+            .setAutoCancel(true)
+            .build()
+    )
+
+    fun cancelCaptureLocked(context: Context) = withdraw(context, null, CAPTURE_LOCKED_ID)
 
     fun link(context: Context, status: LinkStatus, pcName: String?, ongoing: List<Ongoing>, quick: List<QuickAction>): Notification {
         val connected = status.state == LinkState.Connected && pcName != null

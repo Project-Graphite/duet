@@ -2,6 +2,7 @@ package com.projectgraphite.duet.core.capture
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -121,6 +122,7 @@ class ScreenCapture(private val context: Context, private val foreground: (type:
             override fun onStop() = stoppedByAndroid(granted)
         }, main)
         projection = granted
+        DuetNotifications.cancelCaptureLocked(context)
         request.answer.complete(granted)
     }
 
@@ -157,6 +159,7 @@ class ScreenCapture(private val context: Context, private val foreground: (type:
             users.values.toList().also { users.clear() }
         }
         lost.forEach { it() }
+        if (lost.isNotEmpty() && !OneTimeGrants.projectMedia(context) && context.getSystemService(KeyguardManager::class.java).isKeyguardLocked) DuetNotifications.showCaptureLocked(context)
     }
 
     private fun stopped() {

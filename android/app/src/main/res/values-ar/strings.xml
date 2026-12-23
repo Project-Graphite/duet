@@ -35,6 +35,8 @@
     <string name="notif_action_connect">اتصال</string>
     <string name="notif_action_decline">رفض</string>
     <string name="notif_action_pair">اقتران</string>
+    <string name="notif_capture_locked_title">توقفت المشاركة عند قفل الهاتف</string>
+    <string name="notif_capture_locked_text">يوقف Android التقاط الشاشة والصوت على شاشة القفل. شغّل الصوت عبر Bluetooth أو أعدّ إضافات التحكم دون لمس للمتابعة.</string>
     <string name="notif_disclosure_title">الكمبيوتر يطلب المشاركة</string>
     <string name="notif_disclosure_text">افتح Duet لقراءة ما ستتم مشاركته ووافق عليه مرة واحدة</string>
     <string name="notif_pair_title">هل تريد الاقتران مع %1$s؟</string>

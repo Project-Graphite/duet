@@ -37,6 +37,8 @@
     <string name="notif_action_connect">Connect</string>
     <string name="notif_action_decline">Decline</string>
     <string name="notif_action_pair">Pair</string>
+    <string name="notif_capture_locked_title">Sharing stopped when your phone locked</string>
+    <string name="notif_capture_locked_text">Android stops screen and sound capture on the lock screen. Play sound over Bluetooth or set up Hands-free extras to keep going.</string>
     <string name="notif_disclosure_title">Your PC is asking to share</string>
     <string name="notif_disclosure_text">Open Duet to read what is shared and agree once</string>
     <string name="notif_pair_title">Pair with %1$s?</string>
