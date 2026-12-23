@@ -296,8 +296,7 @@ namespace Duet.E2E
             await phone.TapAsync("Pair");
             await Until("the PC to pair with the emulator again", () => link.State == LinkState.Connected, 20);
             await phone.TapAsync("Settings");
-            var row = await phone.WaitForAsync("the row that forgets the PC", n => n.Text.StartsWith("Forget "), 15);
-            await phone.ShellAsync("input tap " + row.X + " " + row.Y);
+            await phone.TapScrolledAsync("Forget " + Environment.MachineName, restore: false);
             await phone.TapAsync("Forget");
             await Until("the PC to be told the phone forgot it", () => link.Phone == null && link.State == LinkState.NotPaired, 10);
             await Task.Delay(15000);

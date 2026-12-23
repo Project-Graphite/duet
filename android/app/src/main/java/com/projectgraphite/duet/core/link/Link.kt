@@ -639,7 +639,7 @@ class Link(
                         }
                         socket.tcpNoDelay = true
                         socket.soTimeout = if (bound == null) 0 else sessionTimeout(route)
-                        if (opening.rejoin) return streams.rejoin(opening.stream ?: return, active, Stream.Wire(input, output, socket, route))
+                        if (opening.rejoin && streams.rejoin(opening.stream ?: return, active, Stream.Wire(input, output, socket, route))) return
                         val stream = Stream(input, output, socket, receiving = bound != null, route = route, id = opening.stream)
                         val ended = try {
                             streams.serve(stream, active, owner) {

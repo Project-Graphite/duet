@@ -792,7 +792,8 @@ namespace Duet
         void OnClosed(PhoneSession closedSession, string reason)
         {
             if (session != closedSession) return;
-            if (delivery != null && State == LinkState.Connected && Phone?.Disconnected == false) Hold(closedSession, reason);
+            var appClosed = reason == PhoneSession.ClosedByPhone && closedSession.Route.Kind == RouteKind.WiFi && nextSession == null;
+            if (delivery != null && State == LinkState.Connected && Phone?.Disconnected == false && !appClosed) Hold(closedSession, reason);
             else EndSession(closedSession, reason);
         }
 

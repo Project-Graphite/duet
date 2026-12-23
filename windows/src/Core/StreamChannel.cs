@@ -67,6 +67,7 @@ namespace Duet
         volatile TlsChannel writable;
         bool writing;
         string closeReason;
+        bool ready;
         int ended;
 
         public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, Func<CancellationToken, TlsChannel> open, Func<Route, StreamLimits> limits, Action<string> tellEnd, IStreamReceiver receiver)
@@ -134,23 +135,17 @@ namespace Duet
             channel.Stream.ReadTimeout = HandshakeTimeoutMs;
             channel.WriteLine(limits(channel.Route).Fit(firstLine));
             writable = channel;
-            while (true)
-            {
-                var line = channel.ReadLine() ?? throw new IOException("the phone closed the stream before it was ready");
-                var message = Json.Read(line);
-                var type = message?.Str("t");
-                if (type == "streamPending") receiver.Pending(StreamErrors.PendingReason(message.Str("reason")));
-                else if (type == "rejected") return Reason(message.Str("reason"), StreamErrors.Rejection);
-                else if (type == "streamReady")
-                {
-                    receiver.Ready(message);
-                    break;
-                }
-            }
-            while (true)
+            for (var moved = false; ; moved = true)
             {
                 try
                 {
+                    while (!ready)
+                        if (Refusal(Answer(channel)) is string refused) return refused;
+                    if (moved)
+                    {
+                        Adjust();
+                        Send(Json.Message("keyframe"));
+                    }
                     return Packets();
                 }
                 catch (Exception error) when (id != null && closeReason == null && (error is IOException || error is ObjectDisposedException))
@@ -159,6 +154,21 @@ namespace Duet
                 }
                 if (Rejoin() is string reason) return reason;
             }
+        }
+
+        static Dictionary<string, object> Answer(TlsChannel from) => Json.Read(from.ReadLine() ?? throw new IOException("the phone closed the stream before it was ready"));
+
+        string Refusal(Dictionary<string, object> answer)
+        {
+            var type = answer?.Str("t");
+            if (type == "rejected") return ready ? Reason(answer.Str("reason"), StreamErrors.Ending) : Reason(answer.Str("reason"), StreamErrors.Rejection);
+            if (type == "streamPending") receiver.Pending(StreamErrors.PendingReason(answer.Str("reason")));
+            else if (type == "streamReady" && !ready)
+            {
+                receiver.Ready(answer);
+                ready = true;
+            }
+            return null;
         }
 
         string Rejoin()
@@ -179,16 +189,11 @@ namespace Duet
                     var line = limits(next.Route).Fit(firstLine);
                     line["rejoin"] = true;
                     next.WriteLine(line);
-                    var reply = Json.Read(next.ReadLine() ?? throw new IOException("the phone closed the stream before it rejoined"));
-                    if (reply.Str("t") == "rejected")
-                    {
-                        if (StreamErrors.Early(reply.Str("reason"))) throw new IOException("the phone is still changing routes");
-                        return Reason(reply.Str("reason"), StreamErrors.Ending);
-                    }
+                    var answer = Answer(next);
+                    if (StreamErrors.Early(answer?.Str("reason"))) throw new IOException("the phone is still changing routes");
+                    next.Stream.ReadTimeout = HandshakeTimeoutMs;
                     writable = next;
-                    Adjust();
-                    Send(Json.Message("keyframe"));
-                    return null;
+                    return Refusal(answer);
                 }
                 catch (Exception error) when (closeReason == null && DateTime.UtcNow < until && (error is IOException && (error as TransferRefused)?.Final != true || error is SocketException || error is AuthenticationException || error is ObjectDisposedException))
                 {

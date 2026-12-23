@@ -38,7 +38,7 @@ class Stream(
     private val cause = AtomicReference<String?>(null)
     @Volatile private var outcome: String? = null
     private var binary = false
-    private var ready = ""
+    private var answer = DuetJson.encodeToString(StreamPending("other"))
     private var keyed = false
     private var gap = false
     private var missedConfig: ByteArray? = null
@@ -52,16 +52,19 @@ class Stream(
     val endedBy: String? get() = cause.get()?.let { first -> outcome?.let { "$first, $it" } ?: first }
 
     @Synchronized
-    fun pending(reason: String) = connected().output.writeMessage(StreamPending(reason))
+    fun pending(reason: String) {
+        answer = DuetJson.encodeToString(StreamPending(reason))
+        sendLine(answer)
+    }
 
     inline fun <reified T> ready(message: T) = readyLine(DuetJson.encodeToString(message))
 
     @PublishedApi
     @Synchronized
     internal fun readyLine(line: String) {
-        connected().output.writeLine(line)
-        ready = line
+        answer = line
         binary = !receiving
+        sendLine(line)
     }
 
     @Synchronized
@@ -107,7 +110,8 @@ class Stream(
     internal suspend fun rejoin(next: Wire) {
         wire?.let(::drop)
         synchronized(this) {
-            next.output.writeLine(ready)
+            if (closed) return next.reject(endReason)
+            next.output.writeLine(answer)
             gap = true
             wires.withLock {
                 if (closed) return
@@ -172,7 +176,9 @@ class Stream(
         if (receiving) return close(cause)
         val first = record(cause)
         synchronized(this) {
-            if (binary) endPacket(first, STOPPED_ON_PHONE) else deliver(first, "rejected declined") { connected().output.writeMessage(Rejected("declined")) }
+            if (binary) return endPacket(first, STOPPED_ON_PHONE)
+            endReason = "declined"
+            deliver(first, "rejected declined") { connected().output.writeMessage(Rejected("declined")) }
         }
     }
 

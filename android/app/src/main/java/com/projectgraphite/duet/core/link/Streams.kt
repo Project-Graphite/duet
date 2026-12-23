@@ -47,10 +47,15 @@ internal class Streams(context: Context) {
         }
     }
 
-    suspend fun rejoin(id: String, conversation: Conversation, next: Stream.Wire) {
-        val stream = synchronized(ended) { find(id)?.takeIf { open[it] === conversation } ?: return next.reject(ended[id] ?: Stream.STOPPED_ON_PHONE) }
-        wifiLock.hold(stream, next.route == RouteKind.WiFi)
-        stream.rejoin(next)
+    suspend fun rejoin(id: String, conversation: Conversation, next: Stream.Wire): Boolean {
+        val (stream, over) = synchronized(ended) { find(id) to ended[id] }
+        if (stream == null && over == null) return false
+        if (stream == null || open[stream] !== conversation) next.reject(over ?: Stream.STOPPED_ON_PHONE)
+        else {
+            wifiLock.hold(stream, next.route == RouteKind.WiFi)
+            stream.rejoin(next)
+        }
+        return true
     }
 
     private fun find(id: String) = open.keys.find { it.id == id }

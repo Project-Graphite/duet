@@ -20,6 +20,7 @@ made for each other.
 
 - **Notifications:** after a new connection, the PC's list matches the phone's. Notifications
   dismissed or received while the devices were apart are no longer wrong or missing.
+- **Phone audio:** a short stall on a busy phone no longer stops the sound for good.
 
 ## 2.16.0 - 2026-12-23
 

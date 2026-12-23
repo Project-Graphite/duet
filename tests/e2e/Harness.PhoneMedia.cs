@@ -143,6 +143,7 @@ namespace Duet.E2E
                     await phone.TapAsync("Read and agree");
                     await phone.TapAsync("I agree");
                 }
+                Expect(recorder.EndReason == null, "the stream that asks for the disclosure to stay open, it ended: " + recorder.EndReason);
             });
             disclosureAgreed = true;
         }

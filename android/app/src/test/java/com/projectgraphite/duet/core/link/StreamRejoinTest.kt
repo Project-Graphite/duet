@@ -102,6 +102,44 @@ class StreamRejoinTest {
     }
 
     @Test(timeout = 10_000)
+    fun aStreamThatWaitsForThePersonContinuesOnTheNewRoute() {
+        val second = Line()
+        val stream = stream(Line())
+        stream.pending("consent")
+        val joining = rejoin(stream, second, RouteKind.Away)
+        until { stream.route == RouteKind.Away }
+        stream.readyLine(ready.trim())
+        assertEquals("""{"reason":"consent","t":"streamPending"}""" + "\n" + ready, second.sent.toString("UTF-8"))
+        stream.close("done")
+        joining.join()
+    }
+
+    @Test(timeout = 10_000)
+    fun aStreamThatGetsReadyBetweenRoutesSaysSoOnTheNewOne() {
+        val first = Line(ByteArrayInputStream(ByteArray(0)))
+        val second = Line()
+        val stream = stream(first)
+        thread(isDaemon = true) { stream.controls { _, _ -> } }
+        until { first.closed }
+        stream.readyLine(ready.trim())
+        val joining = rejoin(stream, second, RouteKind.WiFi)
+        until { stream.route == RouteKind.WiFi && second.sent.size() > 0 }
+        assertEquals(ready, second.sent.toString("UTF-8"))
+        stream.close("done")
+        joining.join()
+    }
+
+    @Test(timeout = 10_000)
+    fun aStreamThatEndedIsNotRejoined() {
+        val line = Line()
+        val stream = stream(Line())
+        stream.readyLine(ready.trim())
+        stream.close("write error")
+        rejoin(stream, line, RouteKind.WiFi).join()
+        assertEquals("""{"reason":"stopped-on-phone","t":"rejected"}""" + "\n", line.sent.toString("UTF-8"))
+    }
+
+    @Test(timeout = 10_000)
     fun aStreamWithoutAnIdEndsWithItsConnection() {
         val line = Line(ByteArrayInputStream(ByteArray(0)))
         val stream = stream(line, id = null)

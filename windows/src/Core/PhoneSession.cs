@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Net.Sockets;
 using System.Threading;
 
 namespace Duet
@@ -9,6 +10,7 @@ namespace Duet
     sealed class PhoneSession
     {
         public static readonly TimeSpan PairingSilenceLimit = TimeSpan.FromSeconds(75);
+        public const string ClosedByPhone = "phone closed the connection";
 
         readonly TlsChannel channel;
         readonly BlockingCollection<byte[]> outbox = new BlockingCollection<byte[]>();
@@ -157,11 +159,11 @@ namespace Duet
                     if (message.Str("t") == "pace") Pace(ref relaxed, message.TryGetValue("relaxed", out var sent) && true.Equals(sent));
                     Received?.Invoke(message);
                 }
-                Close("phone closed the connection");
+                Close(ClosedByPhone);
             }
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidOperationException || error is InvalidDataException || error is ArgumentException)
             {
-                Close(error is ArgumentException ? "unreadable line: " + Log.Describe(error) : error.Message);
+                Close((error.InnerException as SocketException)?.SocketErrorCode == SocketError.ConnectionReset ? ClosedByPhone : error is ArgumentException ? "unreadable line: " + Log.Describe(error) : error.Message);
             }
         }
 

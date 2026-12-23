@@ -18,8 +18,10 @@ namespace Duet.E2E
         {
             await phone.RunAsync("emu redir del tcp:47821");
             await phone.RunAsync("emu redir del udp:47822");
-            ((PhoneSession)typeof(PhoneLink).GetField("session", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(link)).Close("harness: local route lost");
+            LoseRoute();
         }
+
+        void LoseRoute() => ((PhoneSession)typeof(PhoneLink).GetField("session", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(link)).Close("harness: route lost");
 
         async Task RestoreLocalRoute()
         {
@@ -122,13 +124,13 @@ namespace Duet.E2E
             link.LimitsChanged += move;
             try
             {
-                await phone.LaunchAsync();
+                await PhoneHome();
                 await phone.TapAsync("Settings");
                 await phone.WaitForAsync("Away mode on the phone", n => n.Text == "Away mode", 15);
+                await AgreeToDisclosure();
                 await AllowNotificationAccess();
                 await MeterWiFi("true");
                 await phone.ShellAsync("appops set " + Phone.Package + " MANAGE_EXTERNAL_STORAGE allow");
-                await AgreeToDisclosure();
                 await ToBackground();
                 var recorder = new StreamRecorder(dispatcher);
                 var channel = link.OpenStream("screen", ScreenParameters(), recorder);
@@ -139,7 +141,7 @@ namespace Duet.E2E
                         await TapNotification(n => n.Text == ScreenRequestTitle, "the screen request notification");
                     await AllowCaptureUnless(() => recorder.ReadyParameters != null);
                     await Until("the first frame", () => Frames(recorder.Packets).Length > 0 || recorder.EndReason != null, 20);
-                    Expect(link.Route.Kind == RouteKind.WiFi, "the stream to start on Wi-Fi");
+                    await Until("the stream to be on Wi-Fi", () => link.IsConnected && link.Route.Kind == RouteKind.WiFi, 20);
                     ended = 0;
                     var bytes = new byte[24 * 1024 * 1024];
                     new Random(7).NextBytes(bytes);

@@ -59,6 +59,6 @@ internal class AacEncoder(sampleRate: Int, channels: Int, bitrate: Int) : Closea
     override fun close() = codec.release()
 
     private companion object {
-        const val INPUT_TIMEOUT_US = 100_000L
+        const val INPUT_TIMEOUT_US = 2_000_000L
     }
 }

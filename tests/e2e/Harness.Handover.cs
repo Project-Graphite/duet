@@ -81,7 +81,7 @@ namespace Duet.E2E
                 await Hear("the first part of a burst", message => message.Str("t") == "e2eBurst" && message.Int("n") == 120);
                 fake.PauseWiFi();
                 paused = true;
-                fakeSession.Dispose();
+                LoseRoute();
                 Tell("e2eBurst", 300, 400);
                 await Until("the PC to look for another route", () => link.Switching, 10);
                 Expect(link.State == LinkState.Connected && link.IsConnected && LinkText.State(link) == "Switching networks…" && ended == 0, "features to stay connected while the PC looks for another route");
@@ -111,10 +111,18 @@ namespace Duet.E2E
                 fakeSession.Write(KeepingWelcome());
                 await Until("the PC to connect again", () => link.State == LinkState.Connected, 10);
 
+                ended = 0;
+                fakeSession.Dispose();
+                await Until("a stopped phone app to end the session at once", () => ended == 1 && !link.IsConnected && !link.Switching, 3);
+                (fakeSession, hello) = await fake.AcceptHelloAsync(25);
+                Expect(!hello.ContainsKey("session"), "a new conversation after the phone app stopped");
+                fakeSession.Write(KeepingWelcome());
+                await Until("the PC to connect after the phone app started again", () => link.State == LinkState.Connected, 10);
+
                 fake.PauseWiFi();
                 paused = true;
                 ended = 0;
-                fakeSession.Dispose();
+                LoseRoute();
                 await Until("the PC to give up when no route returns", () => ended == 1 && link.State != LinkState.Connected && !link.Switching, 40);
                 fake.ResumeWiFi();
                 paused = false;
@@ -215,9 +223,32 @@ namespace Duet.E2E
             await Until("the Away session to close", () => old.EndReason != null, 5);
             foreach (var transport in new[] { screenTransport, pcTransport, getTransport, putTransport }) transport.Dispose();
             await RejoinOverWiFi(screen, channel, id, outgoing, pcOpening.Str("stream"), picture, transfer);
+            await RejoinWhileWaiting();
             Expect((await fetching).SequenceEqual(picture), "the download to be complete and unchanged");
             Expect((await sending).Str("t") == "fsSaved", "the upload to end with the phone's answer");
             Expect(outgoingEnd == "stopped-on-pc" && controls.SequenceEqual(new[] { "pointer cancel", "keyframe " }), "the outgoing stream to end once, with held buttons let go at the move, got " + outgoingEnd + " and " + string.Join(", ", controls));
+        }
+
+        async Task RejoinWhileWaiting()
+        {
+            var camera = new StreamRecorder(dispatcher);
+            var channel = link.OpenStream("camera", new Dictionary<string, object> { ["bitrate"] = 8000000 }, camera);
+            var (transport, pipe) = await fake.AcceptRawAsync(10);
+            var opening = await ReadPcOpening(pipe);
+            WritePcFrame(pipe, Line(Json.Message("streamPending", "reason", "permission")));
+            await Until("the phone's question", () => camera.PendingReasons.SequenceEqual(new[] { "permission" }), 5);
+            transport.Dispose();
+            (transport, pipe) = await fake.AcceptRawAsync(10);
+            var again = await ReadPcOpening(pipe);
+            Expect(again.Bool("rejoin") && again.Str("stream") == opening.Str("stream"), "a stream that waits for the phone to come back, got " + Json.Write(again));
+            WritePcFrame(pipe, Line(Json.Message("streamPending", "reason", "tap")));
+            WritePcFrame(pipe, Line(Json.Message("streamReady")));
+            WritePcFrame(pipe, StreamRecorder.Encode(PacketFlags.KeyFrame, 1, new byte[] { 1 }));
+            await Until("the stream to start on the second route", () => camera.Packets.Length == 1, 5);
+            Expect(camera.EndReason == null && camera.PendingReasons.SequenceEqual(new[] { "permission", "tap" }), "the same stream to start, asked for " + string.Join(", ", camera.PendingReasons));
+            channel.Close("stopped-on-pc");
+            await Hear("the end of the camera stream", message => message.Str("t") == "streamEnd" && message.Str("stream") == opening.Str("stream"));
+            transport.Dispose();
         }
 
         async Task RejoinOverWiFi(StreamRecorder screen, StreamChannel channel, string screenId, OutgoingVideoStream outgoing, string outgoingId, byte[] picture, string transfer)
