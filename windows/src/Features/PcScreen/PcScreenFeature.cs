@@ -44,7 +44,7 @@ namespace Duet
         IPcScreenInputSink Input();
         string DesktopError();
         IDisposable ShowIndicator(string phone, Action stop);
-        IPcScreenCapture Start(PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
+        IPcScreenCapture Start(IPcScreenInputSink input, PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
             Func<PacketFlags, long, byte[], bool> packet, Action<string> ended);
     }
 
@@ -277,16 +277,25 @@ namespace Duet
                 return;
             }
             session.Indicator = host.ShowIndicator(Link.Phone.Name, () => Stop(session, null));
-            var capture = host.Start(session.Monitors, width, height, fps, bitrate, session.Stream.Push,
-                ended => Link.OnUi(() => Stop(session, DesktopError() ?? ended)));
-            if (capture == null)
+            Task.Run(() => host.Start(session.Sink, session.Monitors, width, height, fps, bitrate, session.Stream.Push,
+                ended => Link.OnUi(() => Stop(session, DesktopError() ?? ended)))).ContinueWith(started => Link.OnUi(() =>
             {
-                Stop(session, "unavailable");
-                return;
-            }
-            session.Begin(capture);
-            State = StreamState.On;
-            Publish(session.Request);
+                if (started.IsFaulted) Log.Write("PC screen: " + Log.Describe(started.Exception));
+                var capture = started.IsFaulted ? null : started.Result;
+                if (current != session)
+                {
+                    if (capture != null) Task.Run(new Action(capture.Dispose));
+                    return;
+                }
+                if (capture == null)
+                {
+                    Stop(session, "unavailable");
+                    return;
+                }
+                session.Begin(capture);
+                State = StreamState.On;
+                Publish(session.Request);
+            }));
         }
 
         void Stop(Session session, string reason)
@@ -332,6 +341,7 @@ namespace Duet
 
             public readonly long Request;
             public readonly PcScreenMonitor[] Monitors;
+            public readonly IPcScreenInputSink Sink;
             public readonly bool Elevated;
             public readonly OutgoingVideoStream Stream = new OutgoingVideoStream();
             public IDisposable Indicator;
@@ -340,6 +350,7 @@ namespace Duet
             {
                 Request = request;
                 Monitors = monitors;
+                Sink = sink;
                 this.isCurrent = isCurrent;
                 Elevated = sink is IPcScreenSas;
                 input = new PcScreenInput(sink);

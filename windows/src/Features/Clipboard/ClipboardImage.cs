@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -19,8 +18,6 @@ namespace Duet
 
     static class ClipboardImage
     {
-        const int Attempts = 10;
-
         public static BitmapSource Decode(byte[] png)
         {
             var stream = new MemoryStream(png);
@@ -119,20 +116,16 @@ namespace Duet
             if (clip.IsPrivate) ClipboardText.MarkPrivate(data);
             data.SetImage(clip.Image);
             data.SetData("PNG", new MemoryStream(clip.Png));
-            for (int attempt = 0; attempt < Attempts; attempt++)
+            try
             {
-                try
-                {
-                    Clipboard.SetDataObject(data, true);
-                    return true;
-                }
-                catch (COMException error)
-                {
-                    Log.Write("clipboard busy while copying a picture: " + Log.Describe(error));
-                    Thread.Sleep(100);
-                }
+                Clipboard.SetDataObject(data, true);
+                return true;
             }
-            return false;
+            catch (COMException error)
+            {
+                Log.Write("clipboard busy while copying a picture: " + Log.Describe(error));
+                return false;
+            }
         }
     }
 }

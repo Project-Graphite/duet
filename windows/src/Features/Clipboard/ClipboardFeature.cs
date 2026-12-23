@@ -95,13 +95,6 @@ namespace Duet
             Task.Run(() => ClipboardText.TryGet(out var text, out var image, out var isPrivate) ? (text, image, isPrivate) : ((string, BitmapSource, bool)?)null)
                 .ContinueWith(read => Link.OnUi(() => done(read.Result)));
 
-        void Retry(Func<bool> attempt, Action<bool> done, int remaining = 9)
-        {
-            if (attempt()) done(true);
-            else if (remaining == 0) done(false);
-            else Task.Delay(100).ContinueWith(_ => Link.OnUi(() => Retry(attempt, done, remaining - 1)));
-        }
-
         void OfferClipboard(bool manual)
         {
             if (!Included || !Link.IsConnected || (!manual && !PcSends)) return;
@@ -154,12 +147,11 @@ namespace Duet
                     return;
                 }
                 receivedImage = (decoded.Result.Hash, isPrivate);
-                if (!PlaceImage(decoded.Result))
+                Link.Retry(() => PlaceImage(decoded.Result), placed =>
                 {
-                    ReportError("Could not copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
-                    return;
-                }
-                if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The picture is on the clipboard.");
+                    if (!placed) ReportError("Could not copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
+                    else if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The picture is on the clipboard.");
+                });
             }));
         }
 
@@ -185,7 +177,7 @@ namespace Duet
         {
             if (string.IsNullOrEmpty(text) || (!manual && !PhoneSends)) return;
             received = (text, isPrivate);
-            Retry(() => Place(text, isPrivate), placed =>
+            Link.Retry(() => Place(text, isPrivate), placed =>
             {
                 if (!placed) ReportError("Could not copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
                 else if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : text.Length + (text.Length == 1 ? " character is" : " characters are") + " on the clipboard.");

@@ -226,6 +226,13 @@ namespace Duet
 
         public void OnUi(Action action) => dispatcher.BeginInvoke(action);
 
+        public void Retry(Func<bool> attempt, Action<bool> done, int remaining = 9)
+        {
+            if (attempt()) done(true);
+            else if (remaining == 0) done(false);
+            else Task.Delay(100).ContinueWith(_ => OnUi(() => Retry(attempt, done, remaining - 1)));
+        }
+
         public bool SetPcScreenAllowed(bool allowed)
         {
             var phone = Phone;

@@ -18,7 +18,7 @@ namespace Duet
     </DockPanel>
   </Border>"
             + ViewFrame.Sheet(
-            ViewFrame.SwitchRow("Allow", Permission, "The phone asks for its screen lock before each session. A small window on this PC shows while it is viewing.", true)
+            ViewFrame.SwitchRow("Allow", Permission, "A small window on this PC shows while the phone is viewing. To ask for a screen lock on the phone first, turn on Lock Duet there.", true)
             + "<StackPanel x:Name='ElevatedRows' Visibility='Collapsed'>"
             + ViewFrame.SwitchRow("Elevated", "Also at the lock screen and administrator prompts", null, true,
                 "<Border x:Name='ElevatedCallout' Style='{DynamicResource Callout}' CornerRadius='10' Padding='14,12' Margin='0,10,0,4' Visibility='Collapsed'><TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' Foreground='{DynamicResource Text}' TextWrapping='Wrap' Visibility='Collapsed' "

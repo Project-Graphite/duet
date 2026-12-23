@@ -32,7 +32,6 @@ namespace Duet
         readonly Func<uint> servicePid;
         readonly Func<bool> installed, enabled, inConsole;
         readonly Func<bool, bool> setEnabled;
-        DesktopInput pending;
         string phone;
 
         public bool Installed => installed();
@@ -75,11 +74,7 @@ namespace Duet
         public PcScreenMonitor[] Monitors() => local.Monitors();
         public string DesktopError() => local.DesktopError();
 
-        public IPcScreenInputSink Input()
-        {
-            pending = Available ? new DesktopInput() : null;
-            return pending ?? local.Input();
-        }
+        public IPcScreenInputSink Input() => Available ? new DesktopInput() : local.Input();
 
         public IDisposable ShowIndicator(string phone, Action stop)
         {
@@ -87,12 +82,10 @@ namespace Duet
             return local.ShowIndicator(phone, stop);
         }
 
-        public IPcScreenCapture Start(PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
+        public IPcScreenCapture Start(IPcScreenInputSink sink, PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
             Func<PacketFlags, long, byte[], bool> packet, Action<string> ended)
         {
-            var input = pending;
-            pending = null;
-            if (input == null) return local.Start(monitors, width, height, fps, bitrate, packet, ended);
+            if (!(sink is DesktopInput input)) return local.Start(sink, monitors, width, height, fps, bitrate, packet, ended);
             PipeStream control = null, commands = null, video = null;
             try
             {

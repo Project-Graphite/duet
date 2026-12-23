@@ -560,7 +560,7 @@ namespace Duet.E2E
                 return new FakeIndicator(this);
             }
 
-            public IPcScreenCapture Start(PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
+            public IPcScreenCapture Start(IPcScreenInputSink input, PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
                 Func<PacketFlags, long, byte[], bool> packet, Action<string> ended)
             {
                 Expect(IndicatorVisible, "the indicator is visible before the first packet");
