@@ -206,6 +206,21 @@ namespace Duet.E2E
                 fakeSession.Write(Json.Message("smsNew", "threadId", "t3", "name", "Grace Hopper", "message", SmsItem("", "+15550103", "First without an id", DateTime.Now, false)));
                 fakeSession.Write(Json.Message("smsNew", "threadId", "t3", "name", "Grace Hopper", "message", SmsItem("", "+15550103", "Second without an id", DateTime.Now, false)));
                 await Until("both arrivals without an id in the open thread", () => messages.Messages.Count == 3 && messages.Messages.Count(m => m.Body.EndsWith("without an id")) == 2, 5);
+
+                messages.CloseThread();
+                PopupsOn(PopupKind.Messages);
+                var failures = toasts.Count;
+                toast.Activated("reply", "Lost reply");
+                var lost = await PcSent("a failing smsSend from the toast", message => message.Str("t") == "smsSend" && message.Str("text") == "Lost reply");
+                fakeSession.Write(Json.Message("smsResult", "request", lost.Int("request"), "ok", false, "error", "no-service"));
+                await Until("a pop-up about the failed reply", () => toasts.Count > failures && toasts.Last().Item1 == "Message to Grace Hopper not sent", 5);
+                messages.OpenThread(messages.Threads.Single(known => known.ThreadId == "t3"));
+                Expect(OnPage<TextBox>(window, "Composer").Text == "Lost reply", "the failed reply waiting in the conversation, got " + OnPage<TextBox>(window, "Composer").Text);
+                Expect(messages.ResultFailed && messages.Attention == messages.Unread + 1, "the failure to stay on the page and the rail until it is dealt with");
+                Click(OnPage<Button>(window, "SendButton"));
+                var again = await PcSent("the kept reply sent again", message => message.Str("t") == "smsSend" && message.Str("text") == "Lost reply");
+                fakeSession.Write(Json.Message("smsResult", "request", again.Int("request"), "ok", true));
+                await Until("the failure to clear once the reply is sent", () => messages.ResultLine == null, 5);
             }
             finally
             {

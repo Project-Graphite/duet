@@ -85,8 +85,7 @@ namespace Duet
             var text = box.Text;
             replyTo = messages.Threads[index].Title;
             box.Clear();
-            await messages.Send(messages.Threads[index].Address, text);
-            replyError = messages.SendError;
+            replyError = await messages.Send(messages.Threads[index].Address, text);
             Render();
         }
 

@@ -22,6 +22,8 @@ namespace Duet
         public string Title => string.IsNullOrEmpty(Name) ? Address : Name;
         public string TimeText => PhoneTimes.Short(Date);
         public bool HasUnread => Unread > 0;
+
+        public override string ToString() => Title + (HasUnread ? ", " + Unread + " unread" : "") + ", " + Snippet + ", " + TimeText;
     }
 
     sealed class SmsPart : INotifyPropertyChanged
@@ -108,12 +110,15 @@ namespace Duet
             Changed("Failed");
         }
 
+        public override string ToString() => (Sent ? "You: " : "") + Body + (HasStateText ? ", " + StateText : "");
+
         void Changed(string property) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
     }
 
     sealed class MessagesFeature : Feature
     {
         readonly PhoneRequests requests;
+        readonly Dictionary<string, string> drafts = new Dictionary<string, string>();
         bool wanted;
         int pendingCount;
         string olderCursor;
@@ -129,6 +134,7 @@ namespace Duet
             link.Forgotten += () =>
             {
                 Threads.Clear();
+                drafts.Clear();
                 CloseThread();
             };
         }
@@ -275,7 +281,8 @@ namespace Duet
             OpenName = thread.Name;
             Messages.Clear();
             olderCursor = null;
-            if (thread.Unread > 0) Threads[Threads.IndexOf(thread)] = new SmsThread { ThreadId = thread.ThreadId, Address = thread.Address, Name = thread.Name, Snippet = thread.Snippet, Date = thread.Date };
+            var row = Threads.IndexOf(Threads.FirstOrDefault(listed => listed.ThreadId == thread.ThreadId));
+            if (row >= 0 && Threads[row].Unread > 0) Threads[row] = new SmsThread { ThreadId = thread.ThreadId, Address = thread.Address, Name = thread.Name, Snippet = thread.Snippet, Date = thread.Date };
             Notify();
             _ = LoadMessages(null);
         }
@@ -324,10 +331,27 @@ namespace Duet
             Notify();
         }
 
-        public async Task Send(string to, string text)
+        public async Task Reply(string to, string text, PopupKind kind)
+        {
+            var problem = await Send(to, text);
+            if (problem == null) return;
+            drafts[to] = text;
+            ReportError("Message to " + (Threads.FirstOrDefault(thread => SameNumber(thread.Address, to))?.Title ?? to) + " not sent", char.ToUpper(problem[0]) + problem.Substring(1) + ". Your text is waiting in the conversation.", kind);
+        }
+
+        public string TakeDraft()
+        {
+            var kept = drafts.Keys.FirstOrDefault(address => OpenAddress != null && SameNumber(address, OpenAddress));
+            if (kept == null) return null;
+            var text = drafts[kept];
+            drafts.Remove(kept);
+            return text;
+        }
+
+        public async Task<string> Send(string to, string text)
         {
             text = text.Trim();
-            if (text.Length == 0 || string.IsNullOrEmpty(to)) return;
+            if (text.Length == 0 || string.IsNullOrEmpty(to)) return null;
             var message = new SmsMessage("pending") { Id = "pending-" + ++pendingCount, Address = to, Body = text, Date = DateTime.Now, Sent = true };
             if (OpenAddress != null && SameNumber(OpenAddress, to))
             {
@@ -342,7 +366,9 @@ namespace Duet
             if (!ok) Log.Write("sms send: failed");
             else if (Threads.Any(thread => SameNumber(thread.Address, to))) Upsert(null, to, null, text, message.Date, 0);
             else _ = LoadThreads();
+            if (ok) ClearResult();
             Notify();
+            return ok ? null : SendError;
         }
 
         void OnNew(Dictionary<string, object> received)
@@ -371,7 +397,7 @@ namespace Duet
                 {
                     if (button == "reply" && !string.IsNullOrWhiteSpace(input))
                     {
-                        _ = Send(message.Address, input);
+                        _ = Reply(message.Address, input, PopupKind.Messages);
                         return;
                     }
                     OpenNumber(message.Address);

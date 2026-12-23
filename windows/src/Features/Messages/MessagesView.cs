@@ -230,7 +230,9 @@ namespace Duet
             Text("ThreadTitle", messages.OpenName ?? messages.OpenAddress ?? "");
             Text("ThreadAddress", messages.OpenName == null ? "" : messages.OpenAddress ?? "");
             Show("ThreadAddress", messages.OpenName != null);
-            Find<TextBox>("Composer").IsEnabled = connected;
+            var composer = Find<TextBox>("Composer");
+            composer.IsEnabled = connected;
+            if (composer.Text.Length == 0 && messages.TakeDraft() is string draft) composer.Text = draft;
             Find<Button>("SendButton").IsEnabled = connected;
             Find<Button>("NewButton").IsEnabled = connected;
             Show("NewButton", !(narrow && open));

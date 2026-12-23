@@ -17,6 +17,9 @@ namespace Duet
         public long DurationSec { get; set; }
         public string Title => string.IsNullOrEmpty(Name) ? Number : Name;
         public bool IsMissed => Type == "missed" || Type == "rejected";
+        public string CallLabel => "Call " + Title;
+
+        public override string ToString() => Title + ", " + Detail;
 
         public string Detail
         {
@@ -42,6 +45,8 @@ namespace Duet
     {
         public string Name { get; set; }
         public string Number { get; set; }
+
+        public override string ToString() => Name + ", " + Number;
     }
 
     sealed class CallsFeature : Feature
@@ -222,7 +227,7 @@ namespace Duet
         public void Reply(string text)
         {
             if (string.IsNullOrWhiteSpace(Number)) return;
-            _ = messages.Send(Number, text);
+            _ = messages.Reply(Number, text, PopupKind.Calls);
             End();
         }
 
