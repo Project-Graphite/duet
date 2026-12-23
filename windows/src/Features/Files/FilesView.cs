@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -140,10 +141,18 @@ namespace Duet
             {
                 if (Selected.Count == 1) _ = storage.Open(Selected[0]);
             };
+            list.KeyDown += (s, e) =>
+            {
+                if (editing != Editing.None) return;
+                var chip = e.Key == Key.Enter ? "OpenChip" : e.Key == Key.Delete ? "DeleteChip" : e.Key == Key.F2 ? "RenameChip" : null;
+                if (chip == null || !Find<Button>(chip).IsEnabled) return;
+                Find<Button>(chip).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                e.Handled = true;
+            };
             PreviewKeyDown += Keys;
             browser.DragOver += (s, e) =>
             {
-                e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+                e.Effects = !storage.Busy && Link.IsConnected && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
                 e.Handled = true;
             };
             browser.Drop += (s, e) =>

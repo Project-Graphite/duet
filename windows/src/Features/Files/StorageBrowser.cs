@@ -30,6 +30,8 @@ namespace Duet
 
         public string SizeText => IsFolder ? "" : FileTransfer.FormatSize(Size);
 
+        public override string ToString() => DisplayName + ", " + (IsFolder ? "folder" : SizeText);
+
         public string CacheKey => Path + "|" + Size + "|" + Modified;
 
         public string DateText => Modified > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(Modified).LocalDateTime.ToString("d MMM yyyy") : "";

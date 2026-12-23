@@ -81,7 +81,9 @@ namespace Duet
             }
             var phone = Link.Phone;
             var route = Link.Route;
-            var files = paths.Where(File.Exists).ToList();
+            var chosen = paths.ToList();
+            var files = chosen.Where(File.Exists).ToList();
+            var skipped = chosen.Where(Directory.Exists).Select(folder => Path.GetFileName(folder.TrimEnd('\\')) + ": Duet sends files, not folders.").ToList();
             if (files.Count == 0)
             {
                 ReportError("Nothing to send", "Duet sends files, not folders.");
@@ -92,14 +94,24 @@ namespace Duet
             var open = Link.TransferOpener(phone, "filePut");
             Task.Run(() =>
             {
-                foreach (var file in files) FileTransfer.Send(phone, Link.PcId, open, file);
+                foreach (var file in files)
+                {
+                    try
+                    {
+                        FileTransfer.Send(phone, Link.PcId, open, file);
+                    }
+                    catch (Exception error)
+                    {
+                        Log.Write("file send: " + Log.Describe(error));
+                        skipped.Add(files.Count == 1 ? error.GetBaseException().Message : Path.GetFileName(file) + ": " + error.GetBaseException().Message);
+                        if (!(error is TransferRefused)) continue;
+                        skipped.AddRange(files.Skip(files.IndexOf(file) + 1).Select(later => Path.GetFileName(later) + ": not sent."));
+                        break;
+                    }
+                }
             }).ContinueWith(sent => Link.OnUi(() =>
             {
-                if (sent.IsFaulted)
-                {
-                    Log.Write("file send: " + Log.Describe(sent.Exception));
-                    ReportError("Could not send to " + phone.Name, sent.Exception.GetBaseException().Message);
-                }
+                if (skipped.Count > 0) ReportError(files.Count == 1 && chosen.Count == 1 ? "Could not send to " + phone.Name : "Some files weren't sent to " + phone.Name, string.Join(" ", skipped.Take(3)) + (skipped.Count > 3 ? " " + (skipped.Count - 3) + " more weren't sent." : ""));
                 else ReportDone("Sent to " + phone.Name, files.Count == 1 ? Path.GetFileName(files[0]) + " is in Downloads/Duet on your phone." : files.Count + " files are in Downloads/Duet on your phone.");
             }));
         }

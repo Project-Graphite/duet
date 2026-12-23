@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Windows;
 using System.Windows.Threading;
 
 namespace Duet
@@ -72,7 +73,9 @@ namespace Duet
             timer.Stop();
             var paths = held.ToArray();
             held.Clear();
-            features.Included.FirstOrDefault(feature => feature.TakeFiles(paths))?.RequestOpen();
+            var taker = features.Included.FirstOrDefault(feature => feature.TakeFiles(paths));
+            if (taker != null) taker.RequestOpen();
+            else MessageBox.Show("Files is off in Duet. Turn it on under Settings, Paired phone, then send again.", "Duet", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

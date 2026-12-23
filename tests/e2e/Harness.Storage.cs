@@ -108,6 +108,24 @@ namespace Duet.E2E
             }
         }
 
+        async Task TakeFilePut(string name, string refusal)
+        {
+            var (client, stream, first) = await AcceptStorageTransfer();
+            using (client)
+            using (stream)
+            {
+                Expect(first.Str("t") == "filePut" && first.Str("name") == name, "a filePut for " + name + ", got " + Json.Write(first));
+                await Task.Run(() =>
+                {
+                    for (var left = first.Long("size"); left > 0; left--) if (stream.ReadByte() < 0) throw new IOException("the file ended early");
+                    var answer = Line(refusal == null ? Json.Message("fileSaved", "name", name) : Json.Message("rejected", "reason", refusal));
+                    stream.Write(answer, 0, answer.Length);
+                    stream.Flush();
+                });
+                await Task.Delay(300);
+            }
+        }
+
         async Task Listing(string path, params Dictionary<string, object>[] entries)
         {
             var ask = await PcSent("fsList " + path, m => m.Str("t") == "fsList" && m.Str("path") == path);
@@ -222,6 +240,15 @@ namespace Duet.E2E
                 await TakeFsPut("/upload.bin", Line(Json.Message("rejected", "reason", "storage-permission")));
                 await dropped;
                 Expect(storage.Notice.Contains("Allow file access"), "a refused upload to explain the permission, got " + storage.Notice);
+
+                var spare = Path.Combine(work, "spare.bin");
+                File.WriteAllBytes(spare, Content(900, 8));
+                PopupsOn(PopupKind.Errors);
+                files.SendFiles(new[] { upload, work, spare });
+                await TakeFilePut("upload.bin", "save-failed");
+                await TakeFilePut("spare.bin", null);
+                await Until("the files that were not sent to be named", () => toasts.Last().Item1.StartsWith("Some files weren't sent to "), 5);
+                Expect(toasts.Last().Item2.Contains("storage-scenario: Duet sends files, not folders.") && toasts.Last().Item2.Contains("upload.bin: ") && !toasts.Last().Item2.Contains("spare.bin"), "the folder and the refused file named and the sent one left out, got " + toasts.Last().Item2);
 
                 var failing = storage.Navigate("/Projects");
                 var ask = await PcSent("fsList for Projects", m => m.Str("t") == "fsList" && m.Str("path") == "/Projects");
