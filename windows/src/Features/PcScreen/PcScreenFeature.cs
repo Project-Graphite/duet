@@ -50,7 +50,7 @@ namespace Duet
 
     sealed class PcScreenFeature : Feature
     {
-        public const string AwayNote = "Away mode · Capped at 1280p, 30 fps · May use mobile data.";
+        public string AwayNote => Link.SavingData ? "Saving mobile data, so the picture is smaller and less smooth." : "Away mode · Capped at 1280p, 30 fps · May use mobile data.";
         readonly IPcScreenHost host;
         readonly PcAudioController audio;
         readonly IPcScreenService service;
@@ -88,14 +88,14 @@ namespace Duet
                 RefreshMonitors();
                 audio.Connected();
             };
-            link.RouteChanged += () =>
+            link.LimitsChanged += () =>
             {
-                if (current is Session session && State == StreamState.On && session.Away != link.OverAway)
+                if (current is Session session && State == StreamState.On && session.Limits != link.Limits)
                 {
                     session.Release();
                     Capture(session);
                 }
-                audio.RouteChanged();
+                audio.LimitsChanged();
             };
             link.SessionEnding += () => Stop(current, "connection-lost");
             link.PcScreenSessionEnded += () => Stop(current, "connection-lost");
@@ -243,23 +243,22 @@ namespace Duet
                 return;
             }
 
-            var away = Link.OverAway;
+            var limits = Link.Limits;
             var area = PcScreenMonitor.Around(chosen);
             var side = Math.Max(area.Width, area.Height);
-            var size = Math.Min(away ? StreamQuality.AwaySize : 3840, Math.Min(maxSize.Value,
+            var size = Math.Min(limits.Size, Math.Min(maxSize.Value,
                 Size.Value is int preset ? (int)((long)preset * side / chosen.Max(monitor => Math.Max(monitor.Width, monitor.Height))) : 8192));
             var scale = Math.Min(1.0, size / (double)side);
             var width = Math.Max(2, (int)(area.Width * scale) & ~1);
             var height = Math.Max(2, (int)(area.Height * scale) & ~1);
             var fullFps = Math.Min(Math.Min(120, maxFps.Value), Fps.Value is int rate ? rate : Math.Max(1, chosen.Max(monitor => monitor.Native.Refresh)));
             var displays = chosen.Sum(monitor => (double)monitor.Width * monitor.Height) / chosen.Max(monitor => (double)monitor.Width * monitor.Height);
-            var session = new Session(request, chosen, host.Input(), Link.CurrentStreamSession(), width, height, overAway =>
+            var session = new Session(request, chosen, host.Input(), Link.CurrentStreamSession(), width, height, limited =>
             {
-                var routeFps = overAway ? Math.Min(fullFps, StreamQuality.AwayFps) : fullFps;
-                var routeBitrate = StreamQuality.Bitrate(Link.Settings.PcScreenSize, routeFps, Link.Settings.PcScreenQuality, displays);
-                return Tuple.Create(routeFps, overAway ? Math.Min(routeBitrate, StreamQuality.AwayBitrate) : routeBitrate);
+                var fps = Math.Min(fullFps, limited.Fps);
+                return Tuple.Create(fps, Math.Min(limited.Bitrate, StreamQuality.Bitrate(Link.Settings.PcScreenSize, fps, Link.Settings.PcScreenQuality, displays)));
             });
-            var pace = session.Pace(away);
+            var pace = session.Pace(limits);
             error = session.Check();
             if (error != null)
             {
@@ -295,17 +294,17 @@ namespace Duet
 
         void Capture(Session session)
         {
-            var away = session.Away = Link.OverAway;
-            var pace = session.Pace(away);
+            var limits = session.Limits = Link.Limits;
+            var pace = session.Pace(limits);
             Task.Run(() => host.Start(session.Sink, session.Monitors, session.Width, session.Height, pace.Item1, pace.Item2, session.Stream.Push,
                 ended => Link.OnUi(() =>
                 {
-                    if (session.Away == away) Stop(session, DesktopError() ?? ended);
+                    if (session.Limits == limits) Stop(session, DesktopError() ?? ended);
                 }))).ContinueWith(started => Link.OnUi(() =>
             {
                 if (started.IsFaulted) Log.Write("PC screen: " + Log.Describe(started.Exception));
                 var capture = started.IsFaulted ? null : started.Result;
-                if (current != session || session.Away != away)
+                if (current != session || session.Limits != limits)
                 {
                     if (capture != null) Task.Run(new Action(capture.Dispose));
                     return;
@@ -318,7 +317,7 @@ namespace Duet
                 session.Begin(capture);
                 State = StreamState.On;
                 Publish(session.Request);
-                if (away == Link.OverAway) return;
+                if (limits == Link.Limits) return;
                 session.Release();
                 Capture(session);
             }));
@@ -372,11 +371,11 @@ namespace Duet
             public readonly bool Elevated;
             public readonly OutgoingVideoStream Stream = new OutgoingVideoStream();
             public readonly int Width, Height;
-            public readonly Func<bool, Tuple<int, int>> Pace;
+            public readonly Func<StreamLimits, Tuple<int, int>> Pace;
             public IDisposable Indicator;
-            public bool Away;
+            public StreamLimits Limits;
 
-            public Session(long request, PcScreenMonitor[] monitors, IPcScreenInputSink sink, Func<bool> isCurrent, int width, int height, Func<bool, Tuple<int, int>> pace)
+            public Session(long request, PcScreenMonitor[] monitors, IPcScreenInputSink sink, Func<bool> isCurrent, int width, int height, Func<StreamLimits, Tuple<int, int>> pace)
             {
                 Width = width;
                 Height = height;

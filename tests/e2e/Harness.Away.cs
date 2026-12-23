@@ -99,21 +99,34 @@ namespace Duet.E2E
             }
         }
 
+        async Task MeterWiFi(string metered)
+        {
+            foreach (var network in (await phone.ShellAsync("cmd netpolicy list wifi-networks")).Split('\n').Where(line => line.Contains(";")).Select(line => line.Trim().Substring(0, line.Trim().LastIndexOf(';'))).Distinct())
+                await phone.ShellAsync("cmd netpolicy set metered-network '" + network + "' " + metered);
+        }
+
         async Task PhoneHandover()
         {
             StartPhoneAway();
             var ended = 0;
             var moved = 0;
             Action end = () => ended++;
-            Action move = () => moved++;
+            var over = link.Route.Kind;
+            Action move = () =>
+            {
+                if (link.Route.Kind == over) return;
+                over = link.Route.Kind;
+                moved++;
+            };
             link.PcScreenSessionEnded += end;
-            link.RouteChanged += move;
+            link.LimitsChanged += move;
             try
             {
                 await phone.LaunchAsync();
                 await phone.TapAsync("Settings");
                 await phone.WaitForAsync("Away mode on the phone", n => n.Text == "Away mode", 15);
                 await AllowNotificationAccess();
+                await MeterWiFi("true");
                 await phone.ShellAsync("appops set " + Phone.Package + " MANAGE_EXTERNAL_STORAGE allow");
                 await AgreeToDisclosure();
                 await ToBackground();
@@ -155,7 +168,7 @@ namespace Duet.E2E
                         Console.WriteLine("  to " + (toAway ? "Away" : "Wi-Fi") + ": control after " + control + " ms, picture after " + clock.ElapsedMilliseconds + " ms");
                         await Until("the notification posted during the switch", () => Of<NotificationsFeature>().Items.Any(item => item.Title == note), 10);
                         Expect(recorder.EndReason == null && ended == 0 && link.IsConnected, "nothing to stop, got stream end " + recorder.EndReason + " and " + ended + " ended sessions");
-                        await Until("both sides to settle", () => !link.Switching, 5);
+                        await Until("both sides to settle", () => !link.Switching && link.SavingData == toAway, 5);
                     }
                     Expect(recorder.PendingReasons.Count(reason => reason == "tap") <= 1, "no second request to share the screen");
                     await transfer;
@@ -166,7 +179,8 @@ namespace Duet.E2E
             finally
             {
                 link.PcScreenSessionEnded -= end;
-                link.RouteChanged -= move;
+                link.LimitsChanged -= move;
+                await MeterWiFi("undefined");
                 StopPhoneAway();
                 await RestoreLocalRoute();
             }

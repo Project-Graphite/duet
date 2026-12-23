@@ -69,6 +69,10 @@ over Wi-Fi and handing the phone its update, which need the same local network. 
 1280 pixels, 30 frames a second and 3 Mbit/s, and PC sound is compressed. To stop, turn Away mode
 off in Duet for Windows or on the phone.
 
+With "Save mobile data" on (the default), the phone tells the PC when it is on mobile data or
+another metered network, and both apps then send less. On Android 10 or later, the phone's settings
+show how much mobile data Duet used this month. Android counts that; the number stays on the phone.
+
 ## What travels between the PC and the phone
 
 Only what a feature needs, and only while you use it:

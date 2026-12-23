@@ -3,6 +3,24 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.17.0 - 2026-12-23
+
+### Added
+
+- **Away mode:** Duet stays connected when the phone moves between Wi-Fi and mobile data. The phone
+  screen, the camera, the PC screen and PC sound continue after a short pause, file transfers
+  continue where they stopped, and nothing sent during the switch is lost. Needs this version on
+  both devices.
+- **Save mobile data**, on the phone under Settings, **Connection**, on by default. On mobile data,
+  video is smaller and less smooth, the devices check in less often, and copied images, album art
+  and app icons aren't sent by themselves. The setting shows how much mobile data Duet used this
+  month.
+
+### Fixed
+
+- **Notifications:** after a new connection, the PC's list matches the phone's. Notifications
+  dismissed or received while the devices were apart are no longer wrong or missing.
+
 ## 2.16.0 - 2026-12-23
 
 ### Added

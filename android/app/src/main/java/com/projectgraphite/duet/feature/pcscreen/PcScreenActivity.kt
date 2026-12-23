@@ -447,7 +447,7 @@ class PcScreenActivity : ComponentActivity(), Locked {
             PcDrawerHandle(state.showing && !menu && !keyboardVisible, touches) { menu = true }
             PcSessionDrawer(
                 state.requested && menu,
-                PcDrawerData(state, screen.pcName, state.away, selectedMode, fullKeyboard, typingChoice, viewer?.framing ?: PcFramingInfo(), screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
+                PcDrawerData(state, screen.pcName, state.away, screen.link.collectAsState().value.limits, selectedMode, fullKeyboard, typingChoice, viewer?.framing ?: PcFramingInfo(), screen.qualityChoices, settings["pcScreen.quality"], soundOn, probe != null, localStatus),
                 PcDrawerActions(
                     close = { menu = false },
                     setMode = { option ->

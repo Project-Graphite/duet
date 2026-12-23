@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.feature.pcscreen
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -106,6 +107,7 @@ internal class PcDrawerData(
     val state: PcScreenStatus,
     val pcName: String?,
     val away: Boolean,
+    @param:StringRes val limits: Int?,
     val mode: PcInputMode,
     val fullKeyboard: Boolean,
     val typing: PcTyping,
@@ -210,7 +212,7 @@ private fun DrawerContent(data: PcDrawerData, actions: PcDrawerActions) {
                     Segments(data.qualityChoices.map { null to it.label }, data.qualityChoices.indexOfFirst { it.value == data.quality }, enabled = data.state.showing && !data.busy) {
                         actions.quality(data.qualityChoices[it].value)
                     }
-                    if (rows.awayLine) Text(stringResource(R.string.away_capped_note), style = TypeScale.caption, color = colors.textMuted)
+                    if (rows.awayLine) data.limits?.let { Text(stringResource(it), style = TypeScale.caption, color = colors.textMuted) }
                 }
             }
             DrawerRow(DuetIcons.edit, stringResource(R.string.pcscreen_typing), pcTypingValue(data.fullKeyboard, data.typing).asString(), chevron = if (typingOpen) 180f else 0f) { typingOpen = !typingOpen }

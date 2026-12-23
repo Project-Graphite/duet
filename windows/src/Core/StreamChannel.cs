@@ -57,6 +57,7 @@ namespace Duet
         readonly string id;
         readonly Dictionary<string, object> firstLine;
         readonly Func<CancellationToken, TlsChannel> open;
+        readonly Func<Route, StreamLimits> limits;
         readonly Action<string> tellEnd;
         readonly IStreamReceiver receiver;
         readonly object gate = new object();
@@ -68,11 +69,12 @@ namespace Duet
         string closeReason;
         int ended;
 
-        public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, Func<CancellationToken, TlsChannel> open, Action<string> tellEnd, IStreamReceiver receiver)
+        public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, Func<CancellationToken, TlsChannel> open, Func<Route, StreamLimits> limits, Action<string> tellEnd, IStreamReceiver receiver)
         {
             this.kind = kind;
             this.firstLine = firstLine;
             this.open = open;
+            this.limits = limits;
             this.tellEnd = tellEnd;
             this.receiver = receiver;
             if (tellEnd != null) firstLine["stream"] = id = Guid.NewGuid().ToString("N");
@@ -130,7 +132,7 @@ namespace Duet
         string Receive()
         {
             channel.Stream.ReadTimeout = HandshakeTimeoutMs;
-            channel.WriteLine(StreamQuality.Fit(firstLine, channel.Route.Kind));
+            channel.WriteLine(limits(channel.Route).Fit(firstLine));
             writable = channel;
             while (true)
             {
@@ -174,7 +176,7 @@ namespace Duet
                         if (closeReason != null) throw new IOException("closed");
                     }
                     next.Stream.ReadTimeout = RejoinTimeoutMs;
-                    var line = StreamQuality.Fit(firstLine, next.Route.Kind);
+                    var line = limits(next.Route).Fit(firstLine);
                     line["rejoin"] = true;
                     next.WriteLine(line);
                     var reply = Json.Read(next.ReadLine() ?? throw new IOException("the phone closed the stream before it rejoined"));
@@ -184,7 +186,7 @@ namespace Duet
                         return Reason(reply.Str("reason"), StreamErrors.Ending);
                     }
                     writable = next;
-                    if (line.Int("bitrate") is int bitrate) Send(Json.Message("bitrate", "value", bitrate));
+                    Adjust();
                     Send(Json.Message("keyframe"));
                     return null;
                 }
@@ -197,6 +199,11 @@ namespace Duet
                     return closeReason ?? (error.Reason == "needs-wifi" ? error.Reason : "connection-lost");
                 }
             }
+        }
+
+        public void Adjust()
+        {
+            if (writable is TlsChannel current && limits(current.Route).Fit(firstLine).Int("bitrate") is int bitrate) Send(Json.Message("bitrate", "value", bitrate));
         }
 
         public void Move()

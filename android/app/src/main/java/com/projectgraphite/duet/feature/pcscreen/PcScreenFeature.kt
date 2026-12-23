@@ -99,6 +99,7 @@ internal class PcScreenFeature(
     val typingPreview = host.preferences.flag("pcScreen.typing.preview", false)
     val typingCompose = host.preferences.flag("pcScreen.typing.compose", false)
     val pcName get() = host.connectedPc.value?.name
+    val link get() = host.status
     private val hiddenDisplays = host.context.getSharedPreferences("pcScreen", Context.MODE_PRIVATE)
     private var scope: CoroutineScope? = null
     private var peer: Conversation? = null
@@ -155,7 +156,7 @@ internal class PcScreenFeature(
                 }).resolve(context),
                 if (view.showing) Tone.Live else if (view.requested) Tone.Waiting else Tone.Calm,
                 listOf(HomeAction(context.getString(R.string.pcscreen_open_pc_screen), unavailable, run = ::open)),
-                detail = context.getString(R.string.away_capped_note).takeIf { view.away },
+                detail = link.limits?.let(context::getString),
             ),
             quick = listOf(quick(unavailable)),
         )
@@ -199,6 +200,7 @@ internal class PcScreenFeature(
     @Synchronized
     override fun moved(route: RouteKind) {
         status.value = status.value.copy(away = route == RouteKind.Away)
+        audio?.player?.follow(status.value.away)
     }
 
     @Synchronized

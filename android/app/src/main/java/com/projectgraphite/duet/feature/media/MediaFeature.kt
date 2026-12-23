@@ -59,6 +59,10 @@ class MediaFeature(private val host: FeatureHost, private val access: Need) : Fe
 
     override fun connected(route: RouteKind) = send(_playing.value)
 
+    override fun moved(route: RouteKind) {
+        if (!host.savingData) send(_playing.value)
+    }
+
     override fun receive(type: String, body: JsonObject) {
         val request = body.decode<MediaControl>()
         main.post { control(request.action, request.positionMs) }
@@ -119,7 +123,7 @@ class MediaFeature(private val host: FeatureHost, private val access: Need) : Fe
     }
 
     private fun send(now: NowPlaying?) {
-        if (now == null) host.post(NothingPlaying()) else host.post(now)
+        if (now == null) host.post(NothingPlaying()) else host.post(if (host.savingData) now.copy(art = null) else now)
     }
 
     private fun jpeg(bitmap: Bitmap): String? {

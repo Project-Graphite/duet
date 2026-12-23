@@ -27,9 +27,11 @@
     <string name="link_reason_nearby_off">الأجهزة القريبة متوقفة</string>
     <string name="link_reason_wifi_off">Wi-Fi متوقف</string>
     <string name="link_away_detail">مباشرةً عبر الإنترنت. قد يُستخدم اتصال بيانات الجوّال.</string>
+    <string name="link_away_saving_detail">مباشرةً عبر الإنترنت مع توفير بيانات الجوّال.</string>
     <string name="link_unavailable_reason">%1$s: %2$s</string>
     <string name="needs_local">يتطلب الشبكة نفسها</string>
     <string name="away_capped_note">وضع عن بُعد · الحد الأقصى 1280p و30 إطارًا في الثانية · قد يُستخدم اتصال بيانات الجوّال.</string>
+    <string name="away_saving_note">يوفّر Duet بيانات الجوّال، لذلك تكون الصورة أصغر وأقل سلاسة.</string>
     <string name="notif_channel_connection">الاتصال</string>
     <string name="notif_tap_to_allow">المس للسماح</string>
     <string name="notif_action_disconnect">قطع الاتصال</string>
@@ -229,6 +231,9 @@
     <string name="settings_only_selected_detail">يتم إيقاف كل ما عداها وإزالته من Duet على هذا الهاتف وعلى الكمبيوتر.</string>
     <string name="settings_paired_pc">كمبيوتر مقترن</string>
     <string name="settings_permissions">الأذونات</string>
+    <string name="settings_save_mobile">توفير بيانات الجوّال</string>
+    <string name="settings_save_mobile_detail">عند استخدام بيانات الجوّال، يعرض Duet صورة أصغر ويتحقق من الاتصال مرات أقل، ولا يرسل صور الألبومات أو أيقونات التطبيقات أو الصور المنسوخة من تلقاء نفسه.</string>
+    <string name="settings_save_mobile_used">المستخدم هذا الشهر: %1$s</string>
     <string name="settings_security">الأمان والأذونات</string>
     <string name="settings_shown_in_notification">يظهر في إشعار Duet.</string>
     <string name="settings_stay_available">البقاء متاحًا</string>

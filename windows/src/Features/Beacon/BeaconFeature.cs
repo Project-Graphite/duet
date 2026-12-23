@@ -23,7 +23,7 @@ namespace Duet
         const int Folders = 12;
         const int TalkLength = 30;
 
-        readonly DispatcherTimer throttle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        readonly DispatcherTimer throttle = new DispatcherTimer();
         readonly DispatcherTimer retry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         CancellationTokenSource subscription;
         FileSystemWatcher endpoint;
@@ -223,6 +223,7 @@ namespace Duet
             }
             due = false;
             Send(Reduce(snapshot));
+            throttle.Interval = TimeSpan.FromSeconds(Link.SavingData ? 3 : 0.5);
             throttle.Start();
         }
 

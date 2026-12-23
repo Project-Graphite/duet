@@ -18,7 +18,7 @@ Shows the phone's screen in a window on the PC and accepts mouse and keyboard in
 - Android asks for permission each time the screen starts, unless the hands-free extras are set up.
 - scrcpy over Wi-Fi needs Android 11 or later and the hands-free extras. While it runs, the phone turns Developer options, USB debugging and wireless debugging on and restores all three afterwards.
 - Screenshots (`F12` in the window) are saved to `Pictures\Duet` and copied to the clipboard. Recordings (`Shift+F12`) are saved to `Videos\Duet`. With scrcpy, only recording works. The same actions are in the **Capture** panel and the tray menu.
-- Over Away mode, video is limited to 1280 pixels, 30 frames a second and 3 Mbit/s.
+- Over Away mode, video is limited to 1280 pixels, 30 frames a second and 3 Mbit/s, or less with **Save mobile data**.
 
 ## PC screen
 
@@ -58,7 +58,7 @@ Shows the phone's notifications on the PC.
 - Needs notification access on the phone. Ongoing notifications, notifications without a title and text, group summaries and Duet's own are not sent.
 - Each notification carries its action titles (for example Reply or Archive); an action or reply typed on the PC is run on the phone.
 - Per-app choice: `Off`, `Feed` or `Banner`. Banners are Windows notifications.
-- The PC keeps the last 100 notifications, in memory only.
+- The PC keeps the last 100 notifications, in memory only. When the devices connect, the list is matched to the notifications on the phone.
 - On the phone, **Quiet hours** and **Mute by keyword** keep matching notifications off the PC.
 
 ## Messages
@@ -114,6 +114,23 @@ Keeps the phone connected from another network, straight to the PC with no relay
 - The PC listens on TCP port 47824 and asks the router through UPnP for a port forward. **Away mode** shows the reachability result. A custom address (host name or IP, optional port) can be entered.
 - Pairing, discovery, hands-free setup, scrcpy over USB, scrcpy over Wi-Fi and delivering updates to the phone need the same local network.
 - PC sound is compressed.
+
+## Changing networks
+
+Duet stays connected when the phone moves between Wi-Fi and mobile data. Needs Away mode and Duet 2.17 or later on both devices.
+
+- The phone screen, the camera, the PC screen and PC sound continue after a short pause. File transfers continue where they stopped. Messages, clipboard text and notifications sent during the switch arrive once and in order.
+- Both apps show **Switching networks…** when the switch takes longer than 2 seconds. After 30 seconds without a route the session ends.
+- **Use Away on mobile data** on the phone decides whether Duet connects over mobile data at all.
+
+## Save mobile data
+
+On by default; changed on the phone under Settings, **Connection**. Applies when Away mode runs over mobile data or another metered network.
+
+- Video is limited to 960 pixels, 20 frames a second and 1 Mbit/s.
+- Copied images, album art and app icons are not sent by themselves. Files and images you send yourself still go through.
+- The devices check the connection every 90 seconds instead of every 45, so the phone's radio wakes less often.
+- On Android 10 or later the setting shows how much mobile data Duet used this month.
 
 ## Global shortcuts, tray and Quick Settings
 

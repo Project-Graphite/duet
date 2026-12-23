@@ -59,7 +59,7 @@ namespace Duet
             Text("SessionText", screen.Status);
             Status(screen.Enabled && !viewed ? screen.Status : null, screen.State == StreamState.Connecting ? "Warning" : "TextMuted");
             Show("QualityRows", screen.Enabled);
-            Text("AwayNote", PcScreenFeature.AwayNote);
+            Text("AwayNote", screen.AwayNote);
             Show("AwayNote", Link.OverAway);
         }
 

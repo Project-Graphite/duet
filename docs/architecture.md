@@ -51,6 +51,22 @@ Every later session, file transfer and stream is a TLS connection on which the P
 
 An Away connection starts with a 93-byte preface: a time, a random nonce and an HMAC-SHA256 under a key derived from the pairing token. The PC closes without answering on a bad tag, a time more than 120 seconds off or a nonce seen in the last five minutes, and limits unfinished and failed connections per source address. The usual pinned TLS session then starts, with the phone as TLS server. Pairing and discovery are refused on this route. There is no relay.
 
+### Changing routes
+
+The session is one lasting conversation that moves between routes. When the phone leaves or joins a network, the next route takes over and nothing restarts.
+
+- Both sides number the messages they send and keep them, up to 4 MiB, until the other side confirms them with `received`. The connection that takes over says how many it received, and each side sends what the other is missing.
+- A connection that drops without a goodbye is held for 30 seconds on the PC and 40 seconds on the phone. Both show **Switching networks…** after 2 seconds. A deliberate end is announced with `ending` and takes effect at once.
+- When the phone gets a local address while it is connected over another route, it sends `reachable`, and the PC connects over Wi-Fi before it lets go of the old route.
+- Streams have an id. The PC opens a stream again with `rejoin`, asks for a complete picture and sets the bitrate for the new route.
+- File transfers continue from the last byte that arrived.
+
+A 2.16 or older app on either side doesn't offer this, and its session starts again on the new route.
+
+### Saving mobile data
+
+The phone sends `saver` when it uses Away over a metered network and **Save mobile data** is on. While it is on, `StreamLimits.Saving` replaces the Away limits on the PC, check-ins go from every 45 seconds to every 90 seconds, agent updates are sent at most every 3 seconds, and neither app sends pictures by itself (copied images, album art and app icons).
+
 ## Channels
 
 | Channel | Carries |

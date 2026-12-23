@@ -126,6 +126,17 @@ namespace Duet.E2E
                 fakeSession.Write(Json.Message("notificationRemoved", "key", "n3"));
                 await Until("the phone's removal", () => notifications.Items.Count == 0, 5);
 
+                PhoneNotifies("old", "com.chat", "Chatty", "Sam", "Dismissed on the phone");
+                await Until("a notification the phone will dismiss", () => notifications.Items.Count == 1, 5);
+                await Task.Delay(500);
+                var quiet = richToasts.Count;
+                fakeSession.Write(Json.Message("notifications", "current", new[] { "newer", "older" }.Select(key => (object)Json.Message("notification", "key", key, "package", "com.chat", "app", "Chatty", "title", "Sam", "text", key, "icon", "com.chat")).ToArray()));
+                await Until("the phone's current notifications", () => notifications.Items.Select(n => n.Key).SequenceEqual(new[] { "newer", "older" }), 5);
+                await Task.Delay(500);
+                Expect(richToasts.Count == quiet && notifications.Items.All(n => n.Icon != null), "the current list to replace the PC's without pop-ups");
+                fakeSession.Write(Json.Message("notifications", "current", new object[0]));
+                await Until("an empty list from the phone", () => notifications.Items.Count == 0, 5);
+
                 var radio = Descendants<RadioButton>(CurrentPage(window)).First(r => AutomationProperties.GetName(r) == "Chatty: Off");
                 radio.IsChecked = true;
                 var offApps = await PcSent("notificationApps with Chatty off", message => message.Str("t") == "notificationApps" && (message["apps"] as Dictionary<string, object>)?.Str("com.chat") == "off");

@@ -153,7 +153,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     }
 
     private fun sendImage(image: Uri, onlyIfChanged: Boolean, manual: Boolean, isPrivate: Boolean): ClipboardSend {
-        if (!sendsToPc(manual)) return ClipboardSend.Off
+        if (!sendsToPc(manual) || !manual && host.savingData) return ClipboardSend.Off
         val linkScope = scope ?: return ClipboardSend.NotConnected
         val source = runCatching { context.contentResolver.openInputStream(image) }.getOrNull() ?: return ClipboardSend.Empty
         linkScope.launch(images) {

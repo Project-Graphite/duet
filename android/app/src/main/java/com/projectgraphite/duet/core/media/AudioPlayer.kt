@@ -259,10 +259,7 @@ internal class AudioPlayer(
     private val lock = ReentrantLock()
     private val stateChanged = lock.newCondition()
     private val closed = AtomicBoolean(false)
-    private val jitter = AudioJitterBuffer(
-        if (away) AudioJitterBuffer.AWAY_TARGET_MS else AudioJitterBuffer.WIFI_TARGET_MS,
-        sampleRate,
-    )
+    private val jitter = AudioJitterBuffer(target(away), sampleRate)
     private val renderFrames = sampleRate / 100
     private val renderBuffer = ShortArray(renderFrames * channels)
     private var playState = PlayState.Playing
@@ -302,6 +299,10 @@ internal class AudioPlayer(
         }
         if (lost) onStop()
     }
+
+    fun follow(away: Boolean) = lock.withLock { jitter.minTargetMs = target(away) }
+
+    private fun target(away: Boolean) = if (away) AudioJitterBuffer.AWAY_TARGET_MS else AudioJitterBuffer.WIFI_TARGET_MS
 
     fun accept(packet: StreamPacket) {
         if (closed.get()) return

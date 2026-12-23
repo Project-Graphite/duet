@@ -94,29 +94,40 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
             "notificationApps" -> {
                 muted = body.decode<NotificationApps>().apps.filterValues { it == "off" }.keys.take(MAX_APPS).toSet()
                 filter.edit { putStringSet(MUTED, muted) }
+                mirrorCurrent()
             }
         }
     }
 
+    private fun mirrorCurrent() {
+        if (!host.settings.isOn(MIRROR) || quietNow()) return
+        val current = listener?.activeNotifications ?: return
+        host.post(CurrentNotifications(current.sortedByDescending { it.postTime }.asSequence().mapNotNull(::mirrored).take(MAX_CURRENT).toList()))
+    }
+
     fun mirrorPosted(notification: StatusBarNotification) {
-        if (!host.settings.isOn(MIRROR) || notification.packageName == context.packageName || notification.packageName in muted) return
+        if (host.settings.isOn(MIRROR) && !quietNow()) mirrored(notification)?.let { host.post(it) }
+    }
+
+    private fun mirrored(notification: StatusBarNotification): NotificationPosted? {
+        if (notification.packageName == context.packageName || notification.packageName in muted) return null
         val flags = notification.notification.flags
-        if (notification.isOngoing || flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (notification.isOngoing || flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
         val extras = notification.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().take(MAX_TITLE)
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty().take(MAX_TEXT)
-        if (title.isBlank() && text.isBlank() || quietNow() || mentionsKeyword(_keywords.value, title, text)) return
+        if (title.isBlank() && text.isBlank() || mentionsKeyword(_keywords.value, title, text)) return null
         val app = context.packageManager.let { pm ->
             runCatching { pm.getApplicationLabel(pm.getApplicationInfo(notification.packageName, 0)).toString() }.getOrDefault(notification.packageName)
         }.take(MAX_APP)
-        if (iconsSent.add(notification.packageName)) iconOf(notification.packageName)?.let { host.post(AppIcon(notification.packageName, it)) }
+        if (!host.savingData && iconsSent.add(notification.packageName)) iconOf(notification.packageName)?.let { host.post(AppIcon(notification.packageName, it)) }
         if (shown.size >= MAX_SHOWN) shown.keys.firstOrNull()?.let(shown::remove)
         shown[notification.key] = notification.notification
         val buttons = notification.notification.actions.orEmpty().take(MAX_BUTTONS).mapIndexed { index, action ->
             NotificationButton(index.toString(), action.title?.toString().orEmpty().take(MAX_BUTTON_TITLE), !action.remoteInputs.isNullOrEmpty())
         }
         val conversation = notification.notification.category == Notification.CATEGORY_MESSAGE || extras.containsKey(Notification.EXTRA_MESSAGES)
-        host.post(NotificationPosted(notification.key, notification.packageName, app, title, text, notification.postTime, buttons, conversation = conversation))
+        return NotificationPosted(notification.key, notification.packageName, app, title, text, notification.postTime, buttons, conversation = conversation)
     }
 
     fun mirrorRemoved(notification: StatusBarNotification) {
@@ -190,6 +201,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
         const val MAX_APP = 200
         const val MAX_APPS = 500
         const val MAX_SHOWN = 200
+        const val MAX_CURRENT = 50
         const val MAX_BUTTONS = 3
         const val MAX_BUTTON_TITLE = 40
         const val MAX_REPLY = 2_000

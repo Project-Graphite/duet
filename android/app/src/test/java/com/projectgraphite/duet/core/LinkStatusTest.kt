@@ -31,6 +31,24 @@ class LinkStatusTest {
     }
 
     @Test
+    fun savingMobileDataShowsOnlyWhileAway() {
+        val away = linkStatus(waiting.copy(route = RouteKind.Away, saving = true))
+        assertEquals(UiText(R.string.link_away_saving_detail), away.detail)
+        assertEquals(R.string.away_saving_note, away.limits)
+        assertEquals(R.string.away_capped_note, linkStatus(waiting.copy(route = RouteKind.Away)).limits)
+        assertEquals(LinkStatus(LinkState.Connected, RouteKind.WiFi), linkStatus(waiting.copy(route = RouteKind.WiFi, saving = true)))
+        assertEquals(null, linkStatus(waiting.copy(route = RouteKind.WiFi, saving = true)).limits)
+    }
+
+    @Test
+    fun switchingStaysConnectedUnderItsOwnWord() {
+        val status = linkStatus(waiting.copy(route = RouteKind.WiFi, switching = true))
+        assertEquals(LinkState.Connected, status.state)
+        assertEquals(UiText(R.string.link_switching), status.label)
+        assertEquals(null, status.unavailable)
+    }
+
+    @Test
     fun everyOtherStateHasItsOwnWordAndReason() {
         assertEquals(LinkStatus(LinkState.NotPaired), linkStatus(waiting.copy(paired = false)))
         assertEquals(LinkStatus(LinkState.Pairing), linkStatus(waiting.copy(paired = false, pairing = true)))

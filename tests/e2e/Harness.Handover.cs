@@ -52,10 +52,10 @@ namespace Duet.E2E
             if (fake == null) await FakePair();
             var told = new List<int>();
             var ended = 0;
-            var moved = 0;
+            var limits = new List<StreamLimits>();
             link.On("e2eNote", message => told.Add(message.Int("n").Value));
             link.PcScreenSessionEnded += () => ended++;
-            link.RouteChanged += () => moved++;
+            link.LimitsChanged += () => limits.Add(link.Limits);
             var previousConnectOver = link.Settings.ConnectOver;
             link.Settings.ConnectOver = ConnectOver.Auto;
             link.ApplyConnectOver();
@@ -95,11 +95,12 @@ namespace Duet.E2E
                 await Hear("the rest of the burst", message => message.Str("t") == "e2eBurst" && message.Int("n") == 499);
                 Expect(Heard("e2eBurst").SequenceEqual(Enumerable.Range(0, 500)), "every message of the burst once and in order, got " + Heard("e2eBurst").Length);
                 await Until("the notes sent over the new route", () => told.Count == 20, 5);
-                Expect(link.OverAway && !link.Switching && LinkText.State(link) == "Connected · Away" && ended == 0 && moved == 1 && toasts.Count == popups,
-                    "one quiet move to Away, got " + LinkText.State(link) + ", " + ended + " ends and " + moved + " moves");
+                Expect(link.OverAway && !link.Switching && LinkText.State(link) == "Connected · Away" && ended == 0 && limits.SequenceEqual(new[] { StreamLimits.Away }) && toasts.Count == popups,
+                    "one quiet move to Away, got " + LinkText.State(link) + ", " + ended + " ends and " + limits.Count + " moves");
 
                 await HandoverStreams(away, () => { fake.ResumeWiFi(); paused = false; }, told);
-                Expect(link.Route.Kind == RouteKind.WiFi && ended == 0 && moved == 2 && toasts.Count == popups, "one quiet move back to Wi-Fi, got " + ended + " ends and " + moved + " moves");
+                Expect(link.Route.Kind == RouteKind.WiFi && ended == 0 && limits.SequenceEqual(new[] { StreamLimits.Away, StreamLimits.Saving, StreamLimits.Local }) && !link.SavingData && toasts.Count == popups,
+                    "one quiet move back to Wi-Fi that ends saving, got " + ended + " ends and " + limits.Count + " moves");
                 Expect(told.SequenceEqual(Enumerable.Range(0, 40)), "every note once and in order, got " + string.Join(" ", told));
 
                 fakeSession.Write(Json.Message("ending"));
@@ -160,7 +161,7 @@ namespace Duet.E2E
             var channel = link.OpenStream("screen", new Dictionary<string, object> { ["maxSize"] = 1920, ["fps"] = 60, ["bitrate"] = 8000000 }, screen);
             var (screenTransport, screenPipe, screenOpening) = await AwayPipe(away, "screen");
             var id = screenOpening.Str("stream");
-            Expect(id?.Length == 32 && !screenOpening.ContainsKey("rejoin") && screenOpening.Int("fps") == StreamQuality.AwayFps, "a new stream with an id and Away's limits, got " + Json.Write(screenOpening));
+            Expect(id?.Length == 32 && !screenOpening.ContainsKey("rejoin") && screenOpening.Int("fps") == StreamLimits.Away.Fps, "a new stream with an id and Away's limits, got " + Json.Write(screenOpening));
             WritePcFrame(screenPipe, ScreenReady(1280, 720, true));
             WritePcFrame(screenPipe, StreamRecorder.Encode(PacketFlags.KeyFrame, 1, new byte[] { 1 }));
 
@@ -175,6 +176,11 @@ namespace Duet.E2E
             await Until("the first PC frame to be accepted", () => !outgoing.Push(PacketFlags.KeyFrame, 1, new byte[] { 1 }), 5);
             Expect((await ReadPcPacket(pcPipe)).Flags == PacketFlags.Config && (await ReadPcPacket(pcPipe)).Payload.Single() == 1, "PC frames over the first route");
             await Until("the first phone frame", () => screen.Packets.Length == 1, 5);
+
+            fakeSession.Write(Json.Message("saver", "on", true));
+            var saving = await ReadPcOpening(screenPipe);
+            Expect(saving.Str("t") == "bitrate" && saving.Int("value") == StreamLimits.Saving.Bitrate, "a running stream to use less mobile data, got " + Json.Write(saving));
+            await Until("the PC to save mobile data", () => link.SavingData && LinkText.Detail(link) == "Directly over the internet. Saving mobile data.", 5);
 
             var picture = Enumerable.Range(0, 200000).Select(value => (byte)(value * 7)).ToArray();
             var fetching = Task.Run(() => PhoneTransfer.FetchBytes(link, Json.Message("mediaGet", "id", "handover", "variant", "full"), 1 << 20));
@@ -196,13 +202,13 @@ namespace Duet.E2E
             old.Write(Json.Message("reachable", "host", "127.0.0.1", "port", fake.Nearby.WiFi.Route.Port));
             var (local, hello) = await accepting;
             Expect(hello.Str("session") == Kept && old.EndReason == null, "the PC to come over Wi-Fi while Away still carries the conversation");
-            var counted = (int)hello.Long("received");
+            var notesCounted = (int)hello.Long("received") - new[] { "saver", "reachable" }.Length;
             Say("e2eNote", 20, 30);
             await Until("the notes that still came over Away", () => told.Count == 30, 5);
             Tell("e2eMove", 5, 10);
             fakeSession = local;
             local.Write(KeepingWelcome(heardFromPc.Count));
-            Say("e2eNote", counted - 1, 40);
+            Say("e2eNote", notesCounted, 40);
             await Hear("messages after the move", message => message.Str("t") == "e2eMove" && message.Int("n") == 9);
             Expect(Heard("e2eMove").SequenceEqual(Enumerable.Range(0, 10)), "every message around the move once and in order, got " + string.Join(" ", Heard("e2eMove")));
             await Until("the repeated notes to be left out", () => told.Count >= 40, 5);

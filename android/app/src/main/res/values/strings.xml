@@ -29,9 +29,11 @@
     <string name="link_reason_nearby_off">Nearby devices is off</string>
     <string name="link_reason_wifi_off">Wi-Fi is off</string>
     <string name="link_away_detail">Directly over the internet. May use mobile data.</string>
+    <string name="link_away_saving_detail">Directly over the internet. Saving mobile data.</string>
     <string name="link_unavailable_reason">%1$s: %2$s</string>
     <string name="needs_local">Needs the same network</string>
     <string name="away_capped_note">Away mode · Capped at 1280p, 30 fps · May use mobile data.</string>
+    <string name="away_saving_note">Saving mobile data, so the picture is smaller and less smooth.</string>
     <string name="notif_channel_connection">Connection</string>
     <string name="notif_tap_to_allow">Tap to allow</string>
     <string name="notif_action_disconnect">Disconnect</string>
@@ -232,6 +234,9 @@
     <string name="settings_only_selected_detail">Everything else is switched off and removed from Duet on this phone and on your PC.</string>
     <string name="settings_paired_pc">Paired PC</string>
     <string name="settings_permissions">Permissions</string>
+    <string name="settings_save_mobile">Save mobile data</string>
+    <string name="settings_save_mobile_detail">On mobile data, Duet shows a smaller picture, checks in less often and doesn\'t send album art, app icons or copied images by itself.</string>
+    <string name="settings_save_mobile_used">Used this month: %1$s</string>
     <string name="settings_security">Security and permissions</string>
     <string name="settings_shown_in_notification">Shown in Duet\'s notification.</string>
     <string name="settings_stay_available">Stay available</string>

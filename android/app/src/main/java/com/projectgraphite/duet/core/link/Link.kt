@@ -75,6 +75,7 @@ import com.projectgraphite.duet.core.protocol.PROTOCOL_VERSION
 import com.projectgraphite.duet.core.protocol.Pace
 import com.projectgraphite.duet.core.protocol.Pong
 import com.projectgraphite.duet.core.protocol.Rejected
+import com.projectgraphite.duet.core.protocol.Saver
 import com.projectgraphite.duet.core.protocol.Unpaired
 import com.projectgraphite.duet.core.protocol.SESSION_PORT
 import com.projectgraphite.duet.core.protocol.decode
@@ -208,6 +209,8 @@ class Link(
     private val settingStore = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val statusScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val awayPermitted = combine(preferences.awayOnMetered.state, localNetworks.defaultMetered, ::awayAllowed).stateIn(statusScope, SharingStarted.Eagerly, true)
+    private val saver = combine(preferences.saveMobileData.state, localNetworks.defaultMetered, Boolean::and).stateIn(statusScope, SharingStarted.Eagerly, false)
+    override val savingData get() = saves(_connectedRoute.value)
     private var reconnectWindow: Job? = null
     private var holding: Job? = null
     @Volatile private var tearingDown: Job? = null
@@ -242,7 +245,7 @@ class Link(
             listOf(up, stay, pcs.isNotEmpty(), pending != null, handshakes > 0)
         },
         combine(
-            combine(_connectedRoute, switching, ::Pair),
+            combine(_connectedRoute, switching, saver, ::Triple),
             reconnecting, preferences.disconnected.state, disconnectedOnPc.state,
         ) { transport, dropped, disconnected, byPc ->
             Triple(transport, dropped, if (!disconnected) null else if (byPc) DisconnectedOn.Pc else DisconnectedOn.Phone)
@@ -251,7 +254,7 @@ class Link(
             listOf(network, radio == BluetoothState.Ready && bonded, nearby, choices.values.any { it.dialEndpoints().isNotEmpty() })
         },
     ) { (up, stay, paired, pending, handshaking), (transport, dropped, disconnectedOn), (network, bluetoothReady, nearby, away) ->
-        linkStatus(LinkFacts(up, stay, paired, pending, handshaking, transport.first, dropped, disconnectedOn, network, bluetoothReady, nearby, away, transport.second))
+        linkStatus(LinkFacts(up, stay, paired, pending, handshaking, transport.first, dropped, disconnectedOn, network, bluetoothReady, nearby, away, transport.second, transport.third))
     }.stateIn(statusScope, SharingStarted.Eagerly, LinkStatus(LinkState.Stopped))
 
     private val composition = compose(this)
@@ -405,6 +408,12 @@ class Link(
         linkScope.launch {
             combine(localNetworks.address, session) { address, active -> address?.takeIf { active != null && active.route != RouteKind.WiFi } }
                 .distinctUntilChanged().filterNotNull().collect { conversation.value?.post(Reachable(it, server.localPort)) }
+        }
+        linkScope.launch {
+            combine(conversation, _connectedRoute, saver) { active, _, _ -> active to savingData }.distinctUntilChanged().collect { (active, saving) ->
+                active?.post(Saver(saving))
+                session.value?.takeIf { it.route == RouteKind.Away }?.silenceMillis = sessionTimeout(RouteKind.Away)
+            }
         }
         linkScope.launch {
             awayPermitted.collect { permitted ->
@@ -944,8 +953,13 @@ class Link(
         active.post(Pace(idle))
     }
 
-    private fun sessionTimeout(route: RouteKind) =
-        if (route == RouteKind.Away) AWAY_SESSION_TIMEOUT_MILLIS else SESSION_TIMEOUT_MILLIS
+    private fun saves(route: RouteKind?) = route == RouteKind.Away && saver.value
+
+    private fun sessionTimeout(route: RouteKind) = when {
+        saves(route) -> SAVING_SESSION_TIMEOUT_MILLIS
+        route == RouteKind.Away -> AWAY_SESSION_TIMEOUT_MILLIS
+        else -> SESSION_TIMEOUT_MILLIS
+    }
 
     private fun linkSettings() = listOf(
         toggle("link.stopOnLock", context.getString(R.string.link_setting_stop_on_lock), Owner.Pc, false),
@@ -963,6 +977,7 @@ class Link(
         const val SESSION_TIMEOUT_MILLIS = 15_000
         const val IDLE_SESSION_TIMEOUT_MILLIS = 60_000
         const val AWAY_SESSION_TIMEOUT_MILLIS = 105_000
+        const val SAVING_SESSION_TIMEOUT_MILLIS = 210_000
         const val SHOW_SWITCHING_MILLIS = 2_000L
         const val RECONNECT_MILLIS = 45_000L
         const val MAX_UNIDENTIFIED = 8

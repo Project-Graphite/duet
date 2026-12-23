@@ -23,6 +23,9 @@ While Away mode is on, the PC also asks the router, through UPnP, to forward one
 | Video frame rate | 1 to 120 | Accepted range |
 | Video bitrate | 100000 to 50000000 bits per second | Accepted range |
 | Away video limits | 1280 pixels, 30 frames a second, 3 Mbit/s | Applied on the Away route |
+| Mobile data limits | 960 pixels, 20 frames a second, 1 Mbit/s | Applied on the Away route while **Save mobile data** is in effect |
+| Conversation hold | 30 seconds on the PC, 40 seconds on the phone | How long a dropped session waits for another route |
+| Kept messages | 4 MiB on each side | Messages kept until the other side confirms them |
 | Away preface | 93 bytes | Time, nonce and HMAC-SHA256. Rejected beyond 120 seconds of clock difference or on a nonce seen in the last five minutes |
 | Maximum download | 4 GiB | Largest file the PC accepts |
 | Transfer header | 64 KiB | Largest transfer header line |

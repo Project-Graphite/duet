@@ -134,6 +134,9 @@ data class Continue(val received: Long, val t: String = "continue")
 data class Pong(val t: String = "pong")
 
 @Serializable
+data class Saver(val on: Boolean, val t: String = "saver")
+
+@Serializable
 data class Pace(val relaxed: Boolean, val t: String = "pace")
 
 @Serializable

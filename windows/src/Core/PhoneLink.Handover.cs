@@ -16,14 +16,29 @@ namespace Duet
         volatile Delivery delivery;
         object hold;
         Route heldRoute;
+        bool saver;
 
         public bool Switching { get; private set; }
 
-        public event Action RouteChanged;
+        public StreamLimits Limits => LimitsOver(Route);
+        public bool SavingData => Limits == StreamLimits.Saving;
+
+        public event Action LimitsChanged;
 
         bool Held => hold != null;
         bool Seeking => State == LinkState.Searching || Held;
         object Conversation => delivery ?? (object)session;
+
+        StreamLimits LimitsOver(Route route) => route?.Kind != RouteKind.Away ? StreamLimits.Local : saver ? StreamLimits.Saving : StreamLimits.Away;
+
+        void Save(bool on)
+        {
+            if (saver == on) return;
+            saver = session.Saving = on;
+            foreach (var stream in streams) stream.Adjust();
+            LimitsChanged?.Invoke();
+            Notify();
+        }
 
         void Hold(PhoneSession dropped, string reason)
         {
@@ -76,6 +91,7 @@ namespace Duet
                 nextSession = null;
                 ForgetHold();
                 next.Delivery = delivery;
+                if (saver) next.Saving = true;
                 delivery.Continue(next, welcome.Long("received"), next.Told);
                 foreach (var stream in streams) stream.Move();
                 outgoing.RemoveAll(stream => stream.IsClosed);

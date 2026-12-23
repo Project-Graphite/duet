@@ -147,6 +147,7 @@ namespace Duet
             On("disconnect", message => OnPhoneDisconnected());
             On("received", message => delivery?.Confirm(message.Long("count")));
             On("reachable", message => MoveToWiFi(message.Str("host"), message.Int("port", 1, 65535)));
+            On("saver", message => Save(message.Bool("on")));
             On("ending", message => EndSession(session, "the phone ended the session"));
             On("unpaired", message =>
             {
@@ -279,7 +280,7 @@ namespace Duet
             var firstLine = Json.Message(kind, "pcId", trust.PcId, "token", Phone?.Token);
             foreach (var parameter in parameters) firstLine[parameter.Key] = parameter.Value;
             streams.RemoveAll(stream => stream.HasEnded);
-            var opened = new StreamChannel(kind, firstLine, IsConnected ? Route : null, StreamOpener(kind), delivery == null ? null : (Action<string>)EndStream, receiver);
+            var opened = new StreamChannel(kind, firstLine, IsConnected ? Route : null, StreamOpener(kind), LimitsOver, delivery == null ? null : (Action<string>)EndStream, receiver);
             streams.Add(opened);
             return opened;
         }
@@ -860,12 +861,13 @@ namespace Duet
             if (session.Delivery != null)
             {
                 Log.Write("session continued over " + session.Route);
-                RouteChanged?.Invoke();
+                LimitsChanged?.Invoke();
                 Notify();
                 return;
             }
             State = LinkState.Connected;
             ConnectionProblem = null;
+            saver = false;
             if (message.Str("session") is string id) session.Delivery = delivery = new Delivery(id, session);
             PublishAwayEndpoints();
             connected.Run(owner => owner == null || Includes(owner));

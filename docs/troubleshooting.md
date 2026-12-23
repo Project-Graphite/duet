@@ -12,6 +12,7 @@ This page lists problems that Duet reports or that follow from its design, with 
 | "Duet could not listen on TCP port 47824." | The Away listener did not start | Check `duet.log` and the Windows Firewall rule `Duet Away` that setup adds |
 | "Your router did not open a port. Forward TCP port 47824 to this PC." | UPnP is off or unsupported on the router | Enable UPnP, or forward TCP port 47824 to the PC by hand, or enter a custom address |
 | "Your internet provider gives this network no public address, so Away mode cannot work here." | The network has no public IPv4 address | Use a network with a public address, or a custom address that is reachable |
+| The picture is small or less smooth away from home | **Save mobile data** is on and the phone uses mobile data | Turn **Save mobile data** off on the phone under Settings, **Connection** |
 | Pairing, scrcpy, hands-free setup or updates do not work in Away mode | These need the same local network | Connect both devices to the same network |
 | PC screen is not available on the phone | **Allow this phone to view and control this PC** is off, which is the default | Switch it on at the PC |
 | PC screen ends when the PC locks | Sessions end on lock, sleep or a secure desktop unless the lock screen option is on | Switch on **Also at the lock screen and administrator prompts** if required (sleep still ends the session) |

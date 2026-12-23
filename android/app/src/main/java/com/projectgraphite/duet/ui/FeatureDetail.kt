@@ -172,7 +172,7 @@ fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, 
     val module = modules.firstOrNull() ?: return
     val card = module.card
     card?.let { StatusCard(it, entry.icon, plain) }
-    if (status.away && (entry.id == "screen" || entry.id == "camera")) Text(stringResource(R.string.away_capped_note), style = TypeScale.small, color = Duet.colors.textMuted)
+    status.limits?.takeIf { entry.id == "screen" || entry.id == "camera" }?.let { Text(stringResource(it), style = TypeScale.small, color = Duet.colors.textMuted) }
     val advertised by link.settings.advertised.collectAsState()
     val audioUsesScrcpy = values[AUDIO_OVER]?.contentOrNull == AUDIO_OVER_SCRCPY
     val settings = link.settingsOf(module.id).filter {

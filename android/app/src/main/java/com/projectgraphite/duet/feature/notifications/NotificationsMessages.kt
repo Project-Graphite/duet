@@ -21,6 +21,9 @@ data class NotificationPosted(
 )
 
 @Serializable
+data class CurrentNotifications(val current: List<NotificationPosted>, val t: String = "notifications")
+
+@Serializable
 data class NotificationRemoved(val key: String, val t: String = "notificationRemoved")
 
 @Serializable

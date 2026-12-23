@@ -25,7 +25,7 @@ namespace Duet
         public static string Detail(PhoneLink link)
         {
             var name = link.Phone?.Name ?? "your phone";
-            return link.State == LinkState.Connected ? (link.OverAway ? "Directly over the internet. May use mobile data." : link.OverBluetooth ? "Some features need Wi-Fi." : null)
+            return link.State == LinkState.Connected ? (link.OverAway ? link.SavingData ? "Directly over the internet. Saving mobile data." : "Directly over the internet. May use mobile data." : link.OverBluetooth ? "Some features need Wi-Fi." : null)
                 : link.PhoneReinstalled ? "Duet on " + name + " was reinstalled or reset, so it no longer knows this PC."
                 : link.State == LinkState.Disconnected ? (link.DisconnectedHere == null && link.Settings.Away ? "Connect on both devices while away." : "Connect again here or on the phone.")
                 : link.Failure == "refused" ? name + " refused the connection. Open Duet on it."

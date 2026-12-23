@@ -108,7 +108,7 @@ namespace Duet
 
         void OfferImage(BitmapSource image, bool manual, bool isPrivate, Action<bool> finished)
         {
-            if (image == null || !Link.IsConnected || (!manual && !PcSends)) return;
+            if (image == null || !Link.IsConnected || (!manual && (!PcSends || Link.SavingData))) return;
             Task.Run(() => ClipboardImage.Encode(image, MaxPngBytes)).ContinueWith(encoded => Link.OnUi(() =>
             {
                 if (encoded.IsFaulted)

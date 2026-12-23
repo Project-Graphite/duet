@@ -17,6 +17,7 @@ namespace Duet
     sealed class NotificationsFeature : Feature
     {
         const int MaxApps = 500;
+        const int MaxItems = 100;
 
         readonly Dictionary<string, ImageSource> icons = new Dictionary<string, ImageSource>();
         readonly Dictionary<string, Task<string>> iconFiles = new Dictionary<string, Task<string>>();
@@ -27,6 +28,7 @@ namespace Duet
         public NotificationsFeature(PhoneLink link) : base(link)
         {
             link.On("notification", OnNotification);
+            link.On("notifications", OnCurrent);
             link.On("notificationRemoved", OnRemoved);
             link.On("appIcon", OnAppIcon);
             link.Forgotten += () =>
@@ -121,14 +123,24 @@ namespace Duet
             Notify();
         }
 
-        void OnNotification(Dictionary<string, object> message)
+        void OnCurrent(Dictionary<string, object> message)
         {
-            if (!Link.Settings.MirrorNotifications) return;
-            var key = message.Str("key", 500);
+            if (!Link.Settings.MirrorNotifications || !(message.TryGetValue("current", out var sent) && sent is object[] current)) return;
+            Items.Clear();
+            foreach (var notification in current.OfType<Dictionary<string, object>>().Take(MaxItems).Select(Read).Where(item => ModeOf(item.Package) != "off"))
+            {
+                Items.Add(notification);
+                ShowIcon(notification);
+            }
+            Notify();
+        }
+
+        PhoneNotification Read(Dictionary<string, object> message)
+        {
             var package = message.Str("package", 200);
             var notification = new PhoneNotification
             {
-                Key = key,
+                Key = message.Str("key", 500),
                 Package = package,
                 IconPackage = message.Str("icon", 200) ?? package,
                 App = message.Str("app", 200) ?? package ?? "Phone",
@@ -142,13 +154,20 @@ namespace Duet
             };
             foreach (var action in notification.Actions) action.Notification = notification;
             if (package != null && (Apps.ContainsKey(package) || Apps.Count < MaxApps)) Apps[package] = notification.App;
-            var mode = ModeOf(package);
-            var removed = Items.Where(item => item.Key == key).ToList();
+            return notification;
+        }
+
+        void OnNotification(Dictionary<string, object> message)
+        {
+            if (!Link.Settings.MirrorNotifications) return;
+            var notification = Read(message);
+            var mode = ModeOf(notification.Package);
+            var removed = Items.Where(item => item.Key == notification.Key).ToList();
             foreach (var old in removed) Items.Remove(old);
             if (mode != "off")
             {
                 Items.Insert(0, notification);
-                while (Items.Count > 100) Items.RemoveAt(Items.Count - 1);
+                while (Items.Count > MaxItems) Items.RemoveAt(Items.Count - 1);
                 ShowIcon(notification);
                 if (removed.Count == 0 && mode == "banner") Announce(notification);
             }

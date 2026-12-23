@@ -38,6 +38,20 @@ class AudioJitterBufferTest {
     }
 
     @Test
+    fun targetFollowsTheRouteUpAtOnceAndDownSlowly() {
+        val buffer = AudioJitterBuffer(AudioJitterBuffer.WIFI_TARGET_MS)
+        val out = ShortArray(chunkFrames * AUDIO_CHANNELS)
+        buffer.minTargetMs = AudioJitterBuffer.AWAY_TARGET_MS
+        assertEquals(AudioJitterBuffer.AWAY_TARGET_MS, buffer.targetMs)
+        buffer.push(pcm(3360, 1000), nowMs = 0L)
+        buffer.pull(out, chunkFrames, nowMs = 10L)
+        buffer.minTargetMs = AudioJitterBuffer.WIFI_TARGET_MS
+        assertEquals(AudioJitterBuffer.AWAY_TARGET_MS, buffer.targetMs)
+        buffer.pull(out, chunkFrames, nowMs = 5_010L)
+        assertEquals(AudioJitterBuffer.AWAY_TARGET_MS - AudioJitterBuffer.DECAY_STEP_MS, buffer.targetMs)
+    }
+
+    @Test
     fun underrunStepsTargetUpToMaxWithoutDoubleCountingDuringRefill() {
         val buffer = AudioJitterBuffer(AudioJitterBuffer.WIFI_TARGET_MS)
         val out = ShortArray(chunkFrames * AUDIO_CHANNELS)

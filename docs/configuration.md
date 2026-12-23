@@ -76,6 +76,7 @@ Interface settings (**Appearance**: System, Light or Dark; **Interface size**: 9
 | **Only selected features** | Off | Removes every feature not chosen from both apps and switches it off |
 | **Safe for banking apps** | On | Keeps the Duet control accessibility service off unless the PC is controlling the phone. Automatic phone-to-PC clipboard copying is off while it is on |
 | **Use Away on mobile data** | On | Turn off to keep Away from connecting over mobile data or other metered networks |
+| **Save mobile data** | On | Uses less data while Away runs over mobile data or another metered network. See [Features](features.md#save-mobile-data) |
 
 Android permissions are requested the first time a feature needs them. See [Features](features.md) and [PRIVACY.md](https://github.com/Project-Graphite/duet/blob/main/PRIVACY.md) for the list.
 

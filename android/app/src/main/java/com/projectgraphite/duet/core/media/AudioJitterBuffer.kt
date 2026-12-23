@@ -5,9 +5,14 @@ internal const val AUDIO_CHANNELS = 2
 internal const val AUDIO_FRAME_BYTES = 4
 
 internal class AudioJitterBuffer(
-    private val minTargetMs: Int,
+    minTargetMs: Int,
     private val sampleRate: Int = AUDIO_SAMPLE_RATE,
 ) {
+    var minTargetMs: Int = minTargetMs
+        set(value) {
+            field = value
+            targetMs = targetMs.coerceAtLeast(value)
+        }
     private val framesPerMs = sampleRate / 1_000
     private val ringFrames = sampleRate / 2
     private val rampFrames = RAMP_MS * framesPerMs

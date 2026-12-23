@@ -55,7 +55,7 @@ namespace Duet
 
         public bool Stop(string reason) => Stop(current, reason);
 
-        public void RouteChanged()
+        public void LimitsChanged()
         {
             if (State == StreamState.On && current.Away != link.OverAway) Capture(current);
         }

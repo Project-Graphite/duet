@@ -28,6 +28,8 @@ class AppPreferences(context: Context) {
 
     val awayOnMetered = flag("awayOnMetered", true)
 
+    val saveMobileData = flag("saveMobileData", true)
+
     val appearance = AppearancePreference(prefs)
 
     var features: FeatureSelection

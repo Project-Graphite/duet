@@ -25,7 +25,7 @@ enum class LinkReason(@StringRes val text: Int) {
     WifiOff(R.string.link_reason_wifi_off),
 }
 
-data class LinkStatus(val state: LinkState, val route: RouteKind? = null, val reason: LinkReason? = null, val switching: Boolean = false) {
+data class LinkStatus(val state: LinkState, val route: RouteKind? = null, val reason: LinkReason? = null, val switching: Boolean = false, val saving: Boolean = false) {
     val label: UiText get() = when {
         switching -> UiText(R.string.link_switching)
         state == LinkState.Connected && route != null -> UiText(R.string.link_connected_route, listOf(UiText(route.label)))
@@ -36,9 +36,15 @@ data class LinkStatus(val state: LinkState, val route: RouteKind? = null, val re
     val away: Boolean get() = state == LinkState.Connected && route == RouteKind.Away
 
     val detail: UiText? get() = when {
-        away -> UiText(R.string.link_away_detail)
+        away -> UiText(if (saving) R.string.link_away_saving_detail else R.string.link_away_detail)
         state == LinkState.CouldNotConnect -> reason?.let { UiText(it.text) }
         else -> null
+    }
+
+    @get:StringRes val limits: Int? get() = when {
+        !away -> null
+        saving -> R.string.away_saving_note
+        else -> R.string.away_capped_note
     }
 
     val unavailable: UiText? get() = if (state == LinkState.Connected) null else detail?.let { UiText(R.string.link_unavailable_reason, listOf(label, it)) } ?: label
@@ -59,12 +65,13 @@ data class LinkFacts(
     val nearbyAllowed: Boolean,
     val awayEnabled: Boolean = false,
     val switching: Boolean = false,
+    val saving: Boolean = false,
 )
 
 fun linkStatus(facts: LinkFacts): LinkStatus = when {
     facts.pairing -> LinkStatus(LinkState.Pairing)
     !facts.paired -> LinkStatus(LinkState.NotPaired)
-    facts.route != null -> LinkStatus(LinkState.Connected, facts.route, switching = facts.switching)
+    facts.route != null -> LinkStatus(LinkState.Connected, facts.route, switching = facts.switching, saving = facts.saving && facts.route == RouteKind.Away)
     facts.disconnectedOn == DisconnectedOn.Phone -> LinkStatus(LinkState.Disconnected, reason = LinkReason.OnThisPhone)
     facts.disconnectedOn == DisconnectedOn.Pc -> LinkStatus(LinkState.Disconnected, reason = LinkReason.OnThePc)
     !facts.running && !facts.stayAvailable -> LinkStatus(LinkState.Stopped)

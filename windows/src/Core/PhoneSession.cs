@@ -20,6 +20,7 @@ namespace Duet
         long nextPingTicks;
         long acknowledged;
         int relaxed;
+        int saving;
         bool pairing;
 
         public TimeSpan SilenceLimit
@@ -43,9 +44,14 @@ namespace Duet
         public byte[] Certificate => channel.Certificate;
         public string Fingerprint => channel.Fingerprint;
         bool Relaxed => Volatile.Read(ref relaxed) != 0 && Route.Kind == RouteKind.WiFi;
+        public bool Saving
+        {
+            get => Volatile.Read(ref saving) != 0;
+            set => Pace(ref saving, value);
+        }
         TimeSpan CheckEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 1 : 5);
-        TimeSpan PingEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 45 : Relaxed ? 20 : 5);
-        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? 105 : Route.Kind == RouteKind.Bluetooth ? 30 : Relaxed ? 60 : 15);
+        TimeSpan PingEvery => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? Saving ? 90 : 45 : Relaxed ? 20 : 5);
+        public TimeSpan NormalSilenceLimit => TimeSpan.FromSeconds(Route.Kind == RouteKind.Away ? Saving ? 210 : 105 : Route.Kind == RouteKind.Bluetooth ? 30 : Relaxed ? 60 : 15);
 
         public void Start()
         {
@@ -119,9 +125,9 @@ namespace Duet
             }
         }
 
-        void Pace(bool slow)
+        void Pace(ref int slower, bool slow)
         {
-            Volatile.Write(ref relaxed, slow ? 1 : 0);
+            Volatile.Write(ref slower, slow ? 1 : 0);
             Interlocked.Exchange(ref nextPingTicks, (DateTime.UtcNow + PingEvery).Ticks);
             Send(Json.Message("ping"));
         }
@@ -148,7 +154,7 @@ namespace Duet
                 {
                     var message = Json.Read(line);
                     if (message == null) continue;
-                    if (message.Str("t") == "pace") Pace(message.TryGetValue("relaxed", out var sent) && true.Equals(sent));
+                    if (message.Str("t") == "pace") Pace(ref relaxed, message.TryGetValue("relaxed", out var sent) && true.Equals(sent));
                     Received?.Invoke(message);
                 }
                 Close("phone closed the connection");

@@ -2,7 +2,9 @@ package com.projectgraphite.duet.ui
 
 import android.app.KeyguardManager
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
+import android.text.format.Formatter
 import com.projectgraphite.duet.DuetApp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -17,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.projectgraphite.duet.core.Appearance
@@ -28,6 +31,7 @@ import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.core.SharedSetting
 import com.projectgraphite.duet.core.link.AwayChoice
+import com.projectgraphite.duet.core.mobileBytesThisMonth
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
@@ -53,6 +57,8 @@ import com.projectgraphite.duet.ui.design.StatusLine
 import com.projectgraphite.duet.ui.design.TwoColumns
 import com.projectgraphite.duet.ui.design.ToggleRow
 import com.projectgraphite.duet.ui.design.TypeScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
@@ -71,6 +77,10 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
     val connected = status.state == LinkState.Connected
     val awayChoices by link.away.all.collectAsState()
     val awayOnMetered by link.preferences.awayOnMetered.state.collectAsState()
+    val saveMobileData by link.preferences.saveMobileData.state.collectAsState()
+    val mobileUsed by produceState<Long?>(null, resumeCount) {
+        value = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) null else withContext(Dispatchers.IO) { mobileBytesThisMonth(context) }
+    }
     var forgetting by remember { mutableStateOf<PairedPc?>(null) }
     val chosen by link.selection.collectAsState()
 
@@ -125,6 +135,16 @@ fun SettingsScreen(link: Link, resumeCount: Int, open: (String) -> Unit) {
                         awayOnMetered,
                         pcs.any { awayChoices[it.id]?.on == true },
                     ) { link.preferences.awayOnMetered.set(it) }
+                }
+                add {
+                    ToggleRow(
+                        stringResource(R.string.settings_save_mobile),
+                        listOfNotNull(
+                            stringResource(R.string.settings_save_mobile_detail),
+                            mobileUsed?.let { stringResource(R.string.settings_save_mobile_used, Formatter.formatShortFileSize(context, it)) },
+                        ).joinToString("\n"),
+                        saveMobileData,
+                    ) { link.preferences.saveMobileData.set(it) }
                 }
             }
             pcs.forEach { paired -> add { ActionRow(stringResource(R.string.settings_forget, paired.name), danger = true) { forgetting = paired } } }
