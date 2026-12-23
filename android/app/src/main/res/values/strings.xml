@@ -499,6 +499,8 @@
     <string name="beacon_last_seen">Your PC isn\'t connected. This is what it last showed.</string>
     <string name="beacon_not_installed">Beacon isn\'t installed on your PC</string>
     <string name="beacon_not_installed_hint">Install Beacon on your PC to see its agents here.</string>
+    <string name="beacon_needs_update">Duet on your PC needs an update</string>
+    <string name="beacon_needs_update_hint">Your PC has a newer Beacon than this Duet understands. Update Duet on the PC.</string>
     <string name="beacon_not_running">Beacon isn\'t running on your PC</string>
     <string name="beacon_not_running_hint">Start Beacon on your PC and its agents appear here.</string>
     <string name="beacon_no_sessions">No sessions</string>

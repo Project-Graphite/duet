@@ -20,7 +20,7 @@ namespace Duet
         public override void Render()
         {
             var reason = beacon.Reason;
-            Text("BeaconState", (reason == "off" ? "Off" : reason == "not-installed" ? "Needs Beacon or Lattice on this PC" : reason == "not-running" ? "Open Beacon or Lattice to see sessions" : "Beacon is running")
+            Text("BeaconState", (reason == "off" ? "Off" : reason == "not-installed" ? "Needs Beacon or Lattice on this PC" : reason == "not-running" ? "Open Beacon or Lattice to see sessions" : reason == "needs-update" ? "This version of Beacon needs a newer Duet" : "Beacon is running")
                 + (beacon.Enabled && beacon.Watching ? " · your phone is watching" : ""));
         }
     }

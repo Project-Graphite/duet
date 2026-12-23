@@ -439,6 +439,12 @@ namespace Duet.E2E
                     window.Close();
                 }
 
+                var endpoint = Path.Combine(Environment.GetEnvironmentVariable("BEACON_HOME"), "endpoint");
+                File.AppendAllText(endpoint, "2");
+                await PcSent("a Beacon that is newer than Duet understands", message => message.Str("t") == "beacon" && message.Str("reason") == "needs-update");
+                File.WriteAllLines(endpoint, File.ReadAllLines(endpoint).Take(2).ToArray());
+                await PcSent("Beacon again", message => message.Str("t") == "beacon" && message.Bool("available"));
+
                 beacon.SetEnabled(false);
                 var stopped = await PcSent("beacon off after switching off", message => message.Str("t") == "beacon");
                 Expect(!stopped.Bool("available") && stopped.Str("reason") == "off", "available:false with reason off after switching off, got " + Json.Write(stopped));
@@ -447,6 +453,15 @@ namespace Duet.E2E
                 var log = File.Exists(logFile) ? File.ReadAllText(logFile) : "";
                 Expect(!log.Contains(server.Token) && !log.Contains("e2e prompt words") && !log.Contains("raw-secret") && !log.Contains("Fix the build"), "nothing from the Beacon relay in the log");
             }
+
+            beacon.SetEnabled(true);
+            await PcSent("Beacon removed from the PC", message => message.Str("t") == "beacon" && message.Str("reason") == "not-installed");
+            beacon.SetEnabled(false);
+            var hook = Directory.CreateDirectory(Path.Combine(Environment.GetEnvironmentVariable("BEACON_HOME"), "bin", "codex"));
+            File.WriteAllText(Path.Combine(hook.FullName, "beacon-hook.exe"), "");
+            beacon.SetEnabled(true);
+            await PcSent("Beacon installed but closed", message => message.Str("t") == "beacon" && message.Str("reason") == "not-running");
+            beacon.SetEnabled(false);
             fakeSession.Write(Json.Message("beaconWatch", "on", false));
         }
     }

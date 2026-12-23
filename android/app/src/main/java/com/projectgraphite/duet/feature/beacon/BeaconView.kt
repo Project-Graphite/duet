@@ -233,6 +233,7 @@ fun failure(error: String?): UiText = when (error) {
     "off" -> UiText(R.string.beacon_failure_off)
     "not-installed" -> UiText(R.string.beacon_failure_not_installed)
     "not-running" -> UiText(R.string.beacon_failure_not_running)
+    "needs-update" -> UiText(R.string.beacon_needs_update_hint)
     "unknown" -> UiText(R.string.beacon_failure_unknown)
     "invalid" -> UiText(R.string.beacon_failure_invalid)
     "not-allowed" -> UiText(R.string.beacon_failure_not_allowed)

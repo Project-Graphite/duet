@@ -99,6 +99,7 @@ private fun AgentList(feature: BeaconFeature, back: (() -> Unit)?, selected: Str
             !connected && sessions.isEmpty() -> item("offline") { EmptyState(DuetIcons.link, link.label.asString(), stringResource(R.string.beacon_offline_hint)) }
             connected && !beacon.available -> item("off") {
                 if (beacon.reason == "not-installed") EmptyState(DuetIcons.download, stringResource(R.string.beacon_not_installed), stringResource(R.string.beacon_not_installed_hint))
+                else if (beacon.reason == "needs-update") EmptyState(DuetIcons.download, stringResource(R.string.beacon_needs_update), stringResource(R.string.beacon_needs_update_hint))
                 else EmptyState(DuetIcons.power, stringResource(R.string.beacon_not_running), stringResource(R.string.beacon_not_running_hint))
             }
             beacon.visibleSessions.isEmpty() && beacon.pending.isEmpty() -> item("empty") { EmptyState(DuetIcons.sparkle, stringResource(R.string.beacon_no_sessions), stringResource(R.string.beacon_no_sessions_hint)) }

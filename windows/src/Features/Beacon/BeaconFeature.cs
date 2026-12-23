@@ -86,14 +86,12 @@ namespace Duet
                 if (Watching) return unavailable;
                 if (DateTime.UtcNow - probedAt > TimeSpan.FromSeconds(5))
                 {
-                    probed = Problem(BeaconPipe.Find());
+                    probed = BeaconPipe.Problem(BeaconPipe.Find());
                     probedAt = DateTime.UtcNow;
                 }
                 return probed;
             }
         }
-
-        static string Problem(BeaconPipe pipe) => pipe == null ? (Directory.Exists(BeaconPipe.Home) ? "not-running" : "not-installed") : pipe.Running ? null : "not-running";
 
         public override System.Windows.FrameworkElement CreateExtension() => new BeaconExtension(Link, this);
 
@@ -122,10 +120,11 @@ namespace Duet
         void Subscribe()
         {
             var pipe = BeaconPipe.Find();
-            unavailable = Problem(pipe);
+            unavailable = BeaconPipe.Problem(pipe);
             WatchEndpoint();
             if (unavailable != null)
             {
+                snapshot = null;
                 retry.Start();
                 Publish();
                 Notify();
@@ -533,9 +532,9 @@ namespace Duet
         void Relay(int? request, Func<BeaconPipe, Task<Dictionary<string, object>>> ask, Action<Dictionary<string, object>, Dictionary<string, object>> fill = null)
         {
             var pipe = BeaconPipe.Find();
-            if (pipe == null)
+            if (BeaconPipe.Problem(pipe) is string problem)
             {
-                Refuse(request, "not-installed");
+                Refuse(request, problem);
                 return;
             }
             ask(pipe).ContinueWith(asked => Link.OnUi(() =>

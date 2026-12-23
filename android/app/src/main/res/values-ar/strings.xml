@@ -512,6 +512,8 @@
     <string name="beacon_last_seen">الكمبيوتر غير متصل. هذا آخر ما ظهر عليه.</string>
     <string name="beacon_not_installed">Beacon غير مثبّت على الكمبيوتر</string>
     <string name="beacon_not_installed_hint">ثبّت Beacon على الكمبيوتر لتظهر وكلاؤه هنا.</string>
+    <string name="beacon_needs_update">يحتاج Duet على الكمبيوتر إلى تحديث</string>
+    <string name="beacon_needs_update_hint">إصدار Beacon على الكمبيوتر أحدث مما يفهمه Duet هذا. حدّث Duet على الكمبيوتر.</string>
     <string name="beacon_not_running">Beacon لا يعمل على الكمبيوتر</string>
     <string name="beacon_not_running_hint">شغّل Beacon على الكمبيوتر وسيظهر وكلاؤه هنا.</string>
     <string name="beacon_no_sessions">لا توجد جلسات</string>

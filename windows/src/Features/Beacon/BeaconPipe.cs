@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -13,23 +14,37 @@ namespace Duet
     sealed class BeaconPipe
     {
         const string PipePrefix = @"\\.\pipe\";
+        const string Hook = "beacon-hook.exe";
         static readonly Encoding Utf8 = new UTF8Encoding(false);
 
         readonly string name;
         readonly string token;
+        readonly int version;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool WaitNamedPipe(string name, int timeout);
 
-        BeaconPipe(string name, string token)
+        BeaconPipe(string name, string token, int version)
         {
             this.name = name;
             this.token = token;
+            this.version = version;
         }
 
         public static string Home => string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BEACON_HOME"))
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Beacon")
             : Environment.GetEnvironmentVariable("BEACON_HOME");
+
+        static bool Installed
+        {
+            get
+            {
+                var bin = new DirectoryInfo(Path.Combine(Home, "bin"));
+                return bin.Exists && bin.EnumerateDirectories().Prepend(bin).Any(folder => File.Exists(Path.Combine(folder.FullName, Hook)));
+            }
+        }
+
+        public static string Problem(BeaconPipe pipe) => pipe?.version > 1 ? "needs-update" : pipe?.Running == true ? null : Installed ? "not-running" : "not-installed";
 
         public static BeaconPipe Find()
         {
@@ -43,10 +58,10 @@ namespace Duet
                 return null;
             }
             if (lines.Length < 2 || !lines[0].StartsWith(PipePrefix) || lines[1].Trim().Length != 64) return null;
-            return new BeaconPipe(lines[0].Substring(PipePrefix.Length).Trim(), lines[1].Trim());
+            return new BeaconPipe(lines[0].Substring(PipePrefix.Length).Trim(), lines[1].Trim(), lines.Length > 2 && int.TryParse(lines[2], out var version) ? version : 1);
         }
 
-        public bool Running => WaitNamedPipe(PipePrefix + name, 1) || Marshal.GetLastWin32Error() != 2;
+        bool Running => WaitNamedPipe(PipePrefix + name, 1) || Marshal.GetLastWin32Error() != 2;
 
         public async Task Subscribe(Action<Dictionary<string, object>> snapshot, CancellationToken cancel)
         {
