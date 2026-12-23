@@ -75,6 +75,12 @@ namespace Duet
             {
                 feature.Changed += Refresh;
                 feature.Toast += ShowToast;
+                feature.PhoneNeeded += () =>
+                {
+                    if (Popups.Allows(link.Settings, PopupKind.Errors) || System.Windows.Application.Current.Windows.OfType<MainWindow>().Any(window => window.IsVisible)) return;
+                    open();
+                    feature.RequestOpen();
+                };
                 feature.RichToast += toast =>
                 {
                     if (Popups.Allows(link.Settings, toast.Kind) && !Toasts.Show(toast, System.Windows.Threading.Dispatcher.CurrentDispatcher)) ShowToast(toast.Kind, toast.Title, toast.Text, null);

@@ -179,6 +179,7 @@ namespace Duet
                 usb = value;
                 usb.Changed += Notify;
                 usb.RecordingFinished = ScrcpyRecordingSaved;
+                usb.StartFailed = () => scrcpyRecordPath = usb.RecordPath = null;
             }
         }
         public bool UsingUsb => Usb.Chosen;
@@ -339,8 +340,8 @@ namespace Duet
 
         void ScreenshotSaved(BitmapSource image, BitmapSource thumbnail, byte[] png, string path)
         {
-            var copied = ClipboardImage.TrySet(new ClipImage { Png = png, Image = image });
-            CaptureToast.Show(thumbnail, "Screenshot saved", (copied ? "Copied to the clipboard · " : "") + Path.GetFileName(path), path);
+            var clip = new ClipImage { Png = png, Image = image };
+            Link.Retry(() => ClipboardImage.TrySet(clip), copied => CaptureToast.Show(thumbnail, "Screenshot saved", (copied ? "Copied to the clipboard · " : "") + Path.GetFileName(path), path));
         }
 
         public override System.Windows.FrameworkElement CreateView() => new ScreenView(Link, this);
@@ -440,6 +441,7 @@ namespace Duet
 
         void WirelessFailed(StreamFailure failure)
         {
+            scrcpyRecordPath = null;
             Set(StreamState.Idle, null, failure.Code);
             ReportError(failure.Code == "needs-extras" ? "Hands-free extras needed"
                 : failure.Code == "needs-wifi" ? "Showing the screen needs Wi-Fi"
@@ -471,8 +473,8 @@ namespace Duet
             Notify();
             if (reason == toasted) return;
             toasted = reason;
-            if (reason == "tap") ShowToast(PopupKind.Errors, "Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to show its screen here.");
-            else if (reason == "consent") ShowToast(PopupKind.Errors, "Allow screen sharing on " + Link.Phone.Name, "Start sharing in the dialog on the phone.");
+            if (reason == "tap") AskForPhone("Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to show its screen here.");
+            else if (reason == "consent") AskForPhone("Allow screen sharing on " + Link.Phone.Name, "Start sharing in the dialog on the phone.");
         }
 
         void OnReady(ScreenStream from, string problem)

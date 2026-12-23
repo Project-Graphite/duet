@@ -46,10 +46,13 @@ namespace Duet
         public event Action<PopupKind, string, string, string> Toast;
         public event Action<Toast> RichToast;
         public event Action OpenRequested;
+        public event Action PhoneNeeded;
 
         public bool Included => Link.Includes(this);
 
         public virtual bool HoldsRoute => false;
+
+        public virtual bool Offered => true;
 
         public virtual string Title => null;
 
@@ -126,6 +129,12 @@ namespace Duet
         protected void ShowToast(PopupKind kind, string title, string text, string path = null)
         {
             if (Included) Toast?.Invoke(kind, title, text, path);
+        }
+
+        protected void AskForPhone(string title, string text)
+        {
+            ShowToast(PopupKind.Errors, title, text);
+            PhoneNeeded?.Invoke();
         }
 
         protected void ShowToast(Toast toast)

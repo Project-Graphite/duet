@@ -33,6 +33,7 @@ namespace Duet
         public bool Running => engine.Running;
         public string RecordPath { get; set; }
         public System.Action<string> RecordingFinished { get; set; }
+        public System.Action StartFailed { get; set; }
 
         public bool Available => Link.Phone != null && !Link.OverAway;
         public bool Chosen => Link.Settings.ScreenUsb && Available;
@@ -95,7 +96,9 @@ namespace Duet
                     Notify();
                 }
             }
-            if (problem != null && current == attempt) ReportError(title, problem);
+            if (problem == null || current != attempt) return;
+            StartFailed?.Invoke();
+            ReportError(title, problem);
         }
         public void Stop()
         {

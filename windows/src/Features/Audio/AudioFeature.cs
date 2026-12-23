@@ -183,9 +183,9 @@ namespace Duet
             Notify();
             if (reason == toasted) return;
             toasted = reason;
-            if (reason == "tap") ShowToast(PopupKind.Errors, "Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to share its audio with this PC.");
-            else if (reason == "consent") ShowToast(PopupKind.Errors, "Allow audio sharing on " + Link.Phone.Name, "Approve the Android dialog to share phone audio.");
-            else if (reason == "permission") ShowToast(PopupKind.Errors, "Allow audio recording on " + Link.Phone.Name, "Open Duet on the phone and allow it to record audio, so it can share what plays.");
+            if (reason == "tap") AskForPhone("Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to share its audio with this PC.");
+            else if (reason == "consent") AskForPhone("Allow audio sharing on " + Link.Phone.Name, "Approve the Android dialog to share phone audio.");
+            else if (reason == "permission") AskForPhone("Allow audio recording on " + Link.Phone.Name, "Open Duet on the phone and allow it to record audio, so it can share what plays.");
         }
 
         void OnReady(AudioStream from, string problem)

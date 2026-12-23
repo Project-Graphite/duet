@@ -342,6 +342,13 @@ static class Program
                     Expect(screen.MainAction.Label == "Show phone screen", "Show phone screen again after stopping");
                     engine.ResetExitSignal();
 
+                    File.WriteAllText(Path.Combine(engine.Dir, "adb-connected.txt"), "");
+                    usb.RecordPath = Path.Combine(engine.Dir, "never.mp4");
+                    usb.Start();
+                    await Until("the USB mirror to give up without a cable", () => !usb.Starting, 5);
+                    Expect(usb.RecordPath == null, "a recording that never started to be forgotten");
+                    File.WriteAllText(Path.Combine(engine.Dir, "adb-connected.txt"), "USBFAKE01");
+
                     screen.MainAction.Run();
                     await Until("the USB mirror to start again", () => usb.Running, 5);
                     adbMark = engine.AdbCalls().Length;
