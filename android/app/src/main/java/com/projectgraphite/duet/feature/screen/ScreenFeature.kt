@@ -133,6 +133,8 @@ class ScreenFeature(private val host: FeatureHost) : Feature {
         scope?.let { wireless.sessionConnected(host.connectedPc.value?.id, route, it) }
     }
 
+    override fun moved(route: RouteKind) = connected(route)
+
     override fun disconnected() {
         _state.value = ScreenState("idle")
         needsNetworkAllow.value = false

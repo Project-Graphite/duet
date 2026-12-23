@@ -85,6 +85,7 @@ namespace Duet.E2E
             ["settings-compat"] = SettingsCompat,
             ["fake-reinstalled"] = FakeReinstalled,
             ["fake-away"] = FakeAwayRoute,
+            ["fake-handover"] = FakeHandover,
             ["phone-pair-decline"] = PhonePairDecline,
             ["phone-pair-busy"] = PhonePairBusy,
             ["phone-pair-cancel"] = PhonePairCancel,
@@ -118,6 +119,7 @@ namespace Duet.E2E
             ["ui-gallery"] = UiGallery,
             ["ui-scale"] = UiScale,
             ["phone-away"] = PhoneAway,
+            ["phone-handover"] = PhoneHandover,
             ["phone-pc-screen"] = PhonePcScreen,
             ["phone-pc-remote"] = PhonePcRemote,
             ["shutdown"] = Shutdown

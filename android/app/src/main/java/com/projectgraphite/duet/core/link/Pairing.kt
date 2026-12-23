@@ -31,7 +31,7 @@ import java.util.Base64
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
 
-data class PendingPairing(val pcId: String, val pcName: String, val code: String) {
+data class PendingPairing(val pcId: String, val pcName: String, val code: String, val handover: Boolean = false) {
     val formattedCode: String get() = code.chunked(3).joinToString(" ")
 }
 
@@ -70,7 +70,7 @@ class Pairing(private val context: Context, private val trust: TrustStore) {
             ?.let { (_, body) -> runCatching { Base64.getDecoder().decode(body.decode<PairReveal>().nonce) }.getOrNull() }
             ?.takeIf { PairingCode.revealMatches(commit, it) }
             ?: return malformed(request, "no reveal matching the commit")
-        return PendingPairing(request.pcId, request.pcName, PairingCode.compute(TlsIdentity.certificate.encoded, pcNonce, phoneNonce))
+        return PendingPairing(request.pcId, request.pcName, PairingCode.compute(TlsIdentity.certificate.encoded, pcNonce, phoneNonce), request.handover)
     }
 
     suspend fun pair(socket: SSLSocket, input: InputStream, output: OutputStream, pending: PendingPairing): Boolean {

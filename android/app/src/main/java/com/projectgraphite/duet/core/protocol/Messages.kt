@@ -54,7 +54,7 @@ data class Announce(
 )
 
 @Serializable
-data class PairRequest(val v: Int, val pcId: String, val pcName: String, val commit: String? = null)
+data class PairRequest(val v: Int, val pcId: String, val pcName: String, val commit: String? = null, val handover: Boolean = false)
 
 @Serializable
 data class PairNonce(val nonce: String, val t: String = "pairNonce")
@@ -63,7 +63,10 @@ data class PairNonce(val nonce: String, val t: String = "pairNonce")
 data class PairReveal(val nonce: String)
 
 @Serializable
-data class Hello(val v: Int, val pcId: String, val pcName: String, val token: String, val app: String = "", val resume: Boolean = false)
+data class Hello(
+    val v: Int, val pcId: String, val pcName: String, val token: String, val app: String = "", val resume: Boolean = false,
+    val handover: Boolean = false, val session: String? = null, val received: Long = 0,
+)
 
 @Serializable
 data class Credentials(val pcId: String, val token: String)
@@ -99,9 +102,27 @@ data class Welcome(
     val android: String,
     val sdk: Int,
     val app: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val session: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val resumed: Boolean = false,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val received: Long = 0,
     val v: Int = PROTOCOL_VERSION,
     val t: String = "welcome",
 )
+
+@Serializable
+data class Received(val count: Long, val t: String = "received")
+
+@Serializable
+data class Ending(val t: String = "ending")
+
+@Serializable
+data class Reachable(val host: String, val port: Int, val t: String = "reachable")
+
+@Serializable
+data class StreamOpening(val stream: String? = null, val rejoin: Boolean = false)
+
+@Serializable
+data class StreamEnd(val stream: String)
 
 @Serializable
 data class Pong(val t: String = "pong")

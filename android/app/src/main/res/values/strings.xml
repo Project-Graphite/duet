@@ -18,6 +18,7 @@
     <string name="link_pairing">Pairing…</string>
     <string name="link_connected">Connected</string>
     <string name="link_reconnecting">Reconnecting…</string>
+    <string name="link_switching">Switching networks…</string>
     <string name="link_disconnected">Disconnected</string>
     <string name="link_could_not_connect">Couldn\'t connect</string>
     <string name="link_stopped">Stopped</string>

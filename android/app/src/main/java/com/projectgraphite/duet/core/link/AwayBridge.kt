@@ -9,6 +9,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import android.net.Network
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -19,7 +20,7 @@ import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
 
 internal class AwayBridge {
-    class Pipe(val pcId: String, val type: String? = null, val control: Session? = null) {
+    class Pipe(val pcId: String, val type: String? = null, val control: Session? = null, val network: Network? = null) {
         @Volatile var established = false
 
         fun matches(type: String, pcId: String, active: Session?) =

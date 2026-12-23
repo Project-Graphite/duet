@@ -23,6 +23,23 @@ namespace Duet
 
         public static int Bitrate(string size, int fps, string quality, double displays = 1) => Math.Max(1000000, Math.Min(50000000, (int)(BaseBitrates[size] * Math.Max(0.5, fps / 60.0) * Scale[quality] * displays)));
 
+        public static Dictionary<string, object> Fit(Dictionary<string, object> opening, RouteKind route)
+        {
+            var fitted = new Dictionary<string, object>(opening);
+            var kind = fitted.Str("t");
+            if (route != RouteKind.Away || kind != "screen" && kind != "camera") return fitted;
+            fitted["fps"] = Math.Min(fitted.Int("fps") ?? AwayFps, AwayFps);
+            fitted["bitrate"] = Math.Min(fitted.Int("bitrate") ?? AwayBitrate, AwayBitrate);
+            if (kind == "screen") fitted["maxSize"] = Math.Min(fitted.Int("maxSize") ?? AwaySize, AwaySize);
+            else if (fitted.Int("width", 1) is int width && fitted.Int("height", 1) is int height)
+            {
+                var scale = Math.Min(1.0, AwaySize / (double)Math.Max(width, height));
+                fitted["width"] = Math.Max(2, (int)(width * scale) & ~1);
+                fitted["height"] = Math.Max(2, (int)(height * scale) & ~1);
+            }
+            return fitted;
+        }
+
         public static readonly Dictionary<string, double> Scale = new Dictionary<string, double> { ["saver"] = 0.5, ["balanced"] = 1, ["high"] = 2 };
     }
 }

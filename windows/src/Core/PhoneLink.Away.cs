@@ -84,7 +84,7 @@ namespace Duet
                 UpdateAwayEndpoints();
                 if (previous != null)
                 {
-                    OnClosed(previous, "Away turned off");
+                    EndSession(previous, "Away turned off");
                     previous.Finish(AwayEndpointsMessage(), "Away turned off");
                 }
                 else if (hadEndpoints && IsConnected) PublishAwayEndpoints();
@@ -183,20 +183,6 @@ namespace Duet
 
         void PublishAwayEndpoints() => Send(AwayEndpointsMessage());
 
-        static void CapAwayVideo(Dictionary<string, object> opening)
-        {
-            opening["fps"] = Math.Min(opening.Int("fps") ?? StreamQuality.AwayFps, StreamQuality.AwayFps);
-            opening["bitrate"] = Math.Min(opening.Int("bitrate") ?? StreamQuality.AwayBitrate, StreamQuality.AwayBitrate);
-            if (opening.Str("t") == "screen")
-                opening["maxSize"] = Math.Min(opening.Int("maxSize") ?? StreamQuality.AwaySize, StreamQuality.AwaySize);
-            else if (opening.Int("width", 1) is int width && opening.Int("height", 1) is int height)
-            {
-                var scale = Math.Min(1.0, StreamQuality.AwaySize / (double)Math.Max(width, height));
-                opening["width"] = Math.Max(2, (int)(width * scale) & ~1);
-                opening["height"] = Math.Max(2, (int)(height * scale) & ~1);
-            }
-        }
-
         Action<NetworkStream> AdmitAway(AwayListener listener, AwayPreface preface)
         {
             var phone = Phone;
@@ -216,7 +202,7 @@ namespace Duet
                     else if (!pipe.Transport.TrySetResult(transport)) transport.Dispose();
                 };
             }
-            if (session != null || connecting || awayOpening != null
+            if (delivery == null && (session != null || connecting) || awayOpening != null
                 || phone.Disconnected && DisconnectedHere != false || !RememberAwayNonce(preface.Nonce, now)) return null;
             var attempt = awayOpening = new object();
             var epoch = linkEpoch;

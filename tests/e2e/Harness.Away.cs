@@ -13,6 +13,13 @@ namespace Duet.E2E
             typeof(PhoneLink).GetMethod("Detach", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(link, new object[] { "harness: local route cut", null });
         }
 
+        async Task LoseLocalRoute()
+        {
+            await phone.RunAsync("emu redir del tcp:47821");
+            await phone.RunAsync("emu redir del udp:47822");
+            ((PhoneSession)typeof(PhoneLink).GetField("session", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(link)).Close("harness: local route lost");
+        }
+
         async Task RestoreLocalRoute()
         {
             var redirects = await phone.RunAsync("emu redir list");
@@ -61,6 +68,65 @@ namespace Duet.E2E
             await Until("the session to move back to Wi-Fi", () => LinkText.State(link) == "Connected · Wi-Fi" && !link.OverAway, 60);
             await phone.LaunchAsync();
             await phone.WaitForAsync("Connected · Wi-Fi on the phone", n => n.Text == "Connected · Wi-Fi", 15);
+        }
+
+        async Task PhoneHandover()
+        {
+            StartPhoneAway();
+            var ended = 0;
+            var moved = 0;
+            Action end = () => ended++;
+            Action move = () => moved++;
+            link.PcScreenSessionEnded += end;
+            link.RouteChanged += move;
+            try
+            {
+                await phone.LaunchAsync();
+                await phone.TapAsync("Settings");
+                await phone.WaitForAsync("Away mode on the phone", n => n.Text == "Away mode", 15);
+                await AllowNotificationAccess();
+                await AgreeToDisclosure();
+                await ToBackground();
+                var recorder = new StreamRecorder(dispatcher);
+                var channel = link.OpenStream("screen", ScreenParameters(), recorder);
+                await WithStream(recorder, channel, async () =>
+                {
+                    await Until("the stream to ask for a tap or become ready", () => recorder.PendingReasons.Length > 0 || recorder.ReadyParameters != null || recorder.EndReason != null, 15);
+                    if (recorder.PendingReasons.Contains("tap"))
+                        await TapNotification(n => n.Text == ScreenRequestTitle, "the screen request notification");
+                    await AllowCaptureUnless(() => recorder.ReadyParameters != null);
+                    await Until("the first frame", () => Frames(recorder.Packets).Length > 0 || recorder.EndReason != null, 20);
+                    Expect(link.Route.Kind == RouteKind.WiFi, "the stream to start on Wi-Fi");
+                    ended = 0;
+                    foreach (var toAway in new[] { true, false, true, false })
+                    {
+                        var moves = moved;
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        if (toAway) await LoseLocalRoute();
+                        else await RestoreLocalRoute();
+                        var note = "handover-" + moves;
+                        await phone.ShellAsync("cmd notification post -t " + note + " " + note + " text");
+                        await Until("the PC to continue " + (toAway ? "over Away" : "over Wi-Fi"), () => moved == moves + 1 && link.OverAway == toAway, 25);
+                        var control = clock.ElapsedMilliseconds;
+                        var frames = Frames(recorder.Packets).Length;
+                        await phone.ShellAsync("am start -W -a android.settings.SETTINGS");
+                        await phone.ShellAsync("input keyevent KEYCODE_HOME");
+                        await Until("the same screen stream to continue", () => Frames(recorder.Packets).Length > frames || recorder.EndReason != null, 20);
+                        Console.WriteLine("  to " + (toAway ? "Away" : "Wi-Fi") + ": control after " + control + " ms, picture after " + clock.ElapsedMilliseconds + " ms");
+                        await Until("the notification posted during the switch", () => Of<NotificationsFeature>().Items.Any(item => item.Title == note), 10);
+                        Expect(recorder.EndReason == null && ended == 0 && link.IsConnected, "nothing to stop, got stream end " + recorder.EndReason + " and " + ended + " ended sessions");
+                        await Until("both sides to settle", () => !link.Switching, 5);
+                    }
+                    Expect(recorder.PendingReasons.Count(reason => reason == "tap") <= 1, "no second request to share the screen");
+                });
+            }
+            finally
+            {
+                link.PcScreenSessionEnded -= end;
+                link.RouteChanged -= move;
+                StopPhoneAway();
+                await RestoreLocalRoute();
+            }
         }
 
         async Task PhoneAway()

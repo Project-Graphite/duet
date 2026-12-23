@@ -25,7 +25,7 @@ import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_BITRATE
 import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_FPS
 import com.projectgraphite.duet.core.link.AWAY_MAX_VIDEO_SIDE
-import com.projectgraphite.duet.core.link.Session
+import com.projectgraphite.duet.core.link.Conversation
 import com.projectgraphite.duet.core.link.SessionStreamFeature
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.media.AndroidAudioFocus
@@ -78,7 +78,7 @@ internal data class PcScreenStatus(
     val together get() = advertisement?.multi == true
 }
 
-internal class PcScreenAuthorization(val peer: Session, val monitors: List<PcMonitor>, private val pairing: String) {
+internal class PcScreenAuthorization(val peer: Conversation, val monitors: List<PcMonitor>, private val pairing: String) {
     val shown get() = monitors.map { it.id }
 
     fun samePc(other: PcScreenAuthorization) = peer.pcId == other.peer.pcId && pairing == other.pairing
@@ -101,7 +101,7 @@ internal class PcScreenFeature(
     val pcName get() = host.connectedPc.value?.name
     private val hiddenDisplays = host.context.getSharedPreferences("pcScreen", Context.MODE_PRIVATE)
     private var scope: CoroutineScope? = null
-    private var peer: Session? = null
+    private var peer: Conversation? = null
     private var lastRequest = 0L
     private var stoppedLocally = 0L
     private var lastAudioRequest = 0L
@@ -186,7 +186,7 @@ internal class PcScreenFeature(
     }
 
     @Synchronized
-    override fun sessionChanged(session: Session?, canResume: Boolean) {
+    override fun sessionChanged(session: Conversation?, canResume: Boolean) {
         if (peer === session) return
         if (canResume) lost(notifyPc = false)
         else finish("connection-lost", notifyPc = false)
@@ -197,7 +197,12 @@ internal class PcScreenFeature(
     }
 
     @Synchronized
-    override fun receive(session: Session, type: String, body: JsonObject) {
+    override fun moved(route: RouteKind) {
+        status.value = status.value.copy(away = route == RouteKind.Away)
+    }
+
+    @Synchronized
+    override fun receive(session: Conversation, type: String, body: JsonObject) {
         if (peer !== session) return
         if (type == "pcAudioState") {
             receiveAudio(body.decode())
@@ -349,7 +354,7 @@ internal class PcScreenFeature(
     }
 
     @Synchronized
-    override fun pipeWanted(session: Session, type: String) = when (type) {
+    override fun pipeWanted(session: Conversation, type: String) = when (type) {
         "pcScreen" -> peer === session && current?.stream == null && current != null
         "pcAudio" -> pcAudioPipeWanted(
             sameSession = peer === session,
@@ -360,7 +365,7 @@ internal class PcScreenFeature(
         else -> false
     }
 
-    override fun stream(session: Session, type: String, body: JsonObject): suspend (Stream) -> Unit {
+    override fun stream(session: Conversation, type: String, body: JsonObject): suspend (Stream) -> Unit {
         if (type == "pcAudio") {
             val request = body.decode<PcAudioOpen>()
             return { serveAudio(session, it, request) }
@@ -369,7 +374,7 @@ internal class PcScreenFeature(
         return { serve(session, it, request) }
     }
 
-    private suspend fun serve(session: Session, stream: Stream, request: PcScreenOpen): Unit = decoderSlot.withLock {
+    private suspend fun serve(session: Conversation, stream: Stream, request: PcScreenOpen): Unit = decoderSlot.withLock {
         if (session.route == RouteKind.Away && request.bitrate > AWAY_MAX_VIDEO_BITRATE) return@withLock stream.reject("unavailable")
         val viewing = synchronized(this) {
             current?.takeIf {
@@ -519,7 +524,7 @@ internal class PcScreenFeature(
         val viewing = current ?: return
         current = null
         viewing.timeout.cancel()
-        viewing.authorization.peer.cancelPipes("pcScreen")
+        viewing.authorization.peer.session?.cancelPipes("pcScreen")
         if (notifyPc) {
             stoppedLocally = viewing.id
             viewing.authorization.peer.enqueue(DuetJson.encodeToString(PcScreenStop(viewing.id)))
@@ -570,7 +575,7 @@ internal class PcScreenFeature(
         status.value = status.value.copy(audioLine = null, audioActive = true)
     }
 
-    private suspend fun serveAudio(session: Session, stream: Stream, request: PcAudioOpen): Unit = audioSlot.withLock {
+    private suspend fun serveAudio(session: Conversation, stream: Stream, request: PcAudioOpen): Unit = audioSlot.withLock {
         val (refusal, target) = synchronized(this) {
             val error = pcAudioStreamRefusal(
                 route = session.route,
@@ -682,7 +687,7 @@ internal class PcScreenFeature(
         status.value = status.value.copy(audioLine = line, audioActive = false)
         if (active == null) return
         active.timeout.cancel()
-        active.viewing.authorization.peer.cancelPipes("pcAudio")
+        active.viewing.authorization.peer.session?.cancelPipes("pcAudio")
         if (notifyPc) {
             stoppedAudioLocally = active.id
             active.viewing.authorization.peer.enqueue(DuetJson.encodeToString(PcAudioRequest(active.id, false)))

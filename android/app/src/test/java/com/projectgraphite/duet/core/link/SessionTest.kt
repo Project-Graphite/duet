@@ -51,9 +51,10 @@ class SessionTest {
         val replacement = Session(SSLSocketFactory.getDefault().createSocket() as SSLSocket, ByteArrayOutputStream(), "7f3c", RouteKind.WiFi, scope)
         val oldScreen = stream("old")
         val newScreen = stream("new")
-        val streams = mapOf(oldScreen to session, newScreen to replacement)
-        streams.ownedBy(session).forEach { it.close("replaced by a new session") }
-        assertEquals(setOf(oldScreen), streams.ownedBy(session))
+        val replaced = Conversation("7f3c", null, session)
+        val streams = mapOf(oldScreen to replaced, newScreen to Conversation("7f3c", null, replacement))
+        streams.ownedBy(replaced).forEach { it.close("replaced by a new session") }
+        assertEquals(setOf(oldScreen), streams.ownedBy(replaced))
         assertEquals(listOf("old"), closed)
     }
 

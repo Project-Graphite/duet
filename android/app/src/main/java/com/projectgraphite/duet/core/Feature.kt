@@ -101,6 +101,8 @@ interface Feature {
 
     fun connected(route: RouteKind) = Unit
 
+    fun moved(route: RouteKind) = Unit
+
     fun disconnected() = Unit
 
     fun receive(type: String, body: JsonObject) = Unit

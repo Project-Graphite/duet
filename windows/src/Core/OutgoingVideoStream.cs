@@ -22,8 +22,12 @@ namespace Duet
         long congestedAt;
         volatile string closed;
         readonly CancellationTokenSource dialling = new CancellationTokenSource();
+        string id;
+        Action<string> tellEnd;
         TlsChannel channel;
+        TlsChannel dropped;
         bool established;
+        bool rejoining;
         Action<string> ended;
 
         public OutgoingVideoStream(bool audio = false)
@@ -34,10 +38,12 @@ namespace Duet
 
         public bool IsClosed => closed != null;
 
-        public void Start(Dictionary<string, object> opening, Func<CancellationToken, TlsChannel> open, Action ready,
+        public void Start(Dictionary<string, object> opening, Func<CancellationToken, TlsChannel> open, Action<string> tellEnd, Action ready,
             Action<Dictionary<string, object>> input, Action<string> ended)
         {
             this.ended = ended;
+            this.tellEnd = tellEnd;
+            if (tellEnd != null) opening["stream"] = id = Guid.NewGuid().ToString("N");
             new Thread(() => Run(opening, open, ready, input))
                 { IsBackground = true, Name = audio ? "PC audio stream" : "PC screen stream" }.Start();
         }
@@ -52,6 +58,7 @@ namespace Duet
             lock (gate)
             {
                 if (closed != null) return false;
+                if (rejoining && flags != PacketFlags.Config && flags != PacketFlags.CursorShape) return false;
                 if (audio)
                 {
                     if (flags != PacketFlags.Config && packets.Count >= 25)
@@ -112,6 +119,19 @@ namespace Duet
             }
         }
 
+        public void Move()
+        {
+            lock (gate)
+                if (id != null && established && !rejoining) Drop(channel);
+        }
+
+        void Drop(TlsChannel lost)
+        {
+            dropped = lost;
+            lost.Dispose();
+            Monitor.Pulse(gate);
+        }
+
         public void Close(string reason)
         {
             TlsChannel active;
@@ -131,6 +151,7 @@ namespace Duet
                 if (waiting) active.Dispose();
                 else Task.Delay(1000).ContinueWith(_ => active.Dispose());
             }
+            if (id != null) tellEnd(id);
             ended?.Invoke(reason);
         }
 
@@ -139,32 +160,19 @@ namespace Duet
         {
             try
             {
-                using (var channel = open(dialling.Token))
+                if (!Serve(opening, open, ready, input)) return;
+                opening["rejoin"] = true;
+                for (var until = DateTime.UtcNow + StreamChannel.RejoinFor; ;)
                 {
-                    lock (gate)
+                    try
                     {
-                        if (closed != null) return;
-                        this.channel = channel;
+                        if (!Serve(opening, open, null, input)) return;
+                        until = DateTime.UtcNow + StreamChannel.RejoinFor;
                     }
-                    channel.Stream.ReadTimeout = 5000;
-                    channel.Stream.WriteTimeout = 3000;
-                    channel.WriteLine(opening);
-                    var reply = Json.Read(channel.ReadLine(4096) ?? "{}");
-                    if (reply?.Str("t") != "streamReady")
+                    catch (Exception error) when (DateTime.UtcNow < until && (error is IOException && (error as TransferRefused)?.Final != true || error is SocketException || error is AuthenticationException || error is ObjectDisposedException))
                     {
-                        var reason = reply?.Str("reason");
-                        Close(reason == "declined" || reason == "timeout" || reason == "needs-stream-route" || reason == "no-session" || reason == "busy" ? reason : "unavailable");
-                        return;
+                        Thread.Sleep(300);
                     }
-                    lock (gate)
-                    {
-                        if (closed != null) return;
-                        established = true;
-                    }
-                    channel.Stream.ReadTimeout = Timeout.Infinite;
-                    ready();
-                    new Thread(() => ReadControls(channel, input)) { IsBackground = true, Name = audio ? "PC audio controls" : "PC screen controls" }.Start();
-                    WritePackets(channel);
                 }
             }
             catch (TransferRefused error)
@@ -182,6 +190,67 @@ namespace Duet
             {
                 Close("connection-lost");
             }
+        }
+
+        bool Serve(Dictionary<string, object> opening, Func<CancellationToken, TlsChannel> open, Action ready, Action<Dictionary<string, object>> input)
+        {
+            using (var channel = open(dialling.Token))
+            {
+                lock (gate)
+                {
+                    if (closed != null) return false;
+                    this.channel = channel;
+                }
+                channel.Stream.ReadTimeout = 5000;
+                channel.Stream.WriteTimeout = 3000;
+                channel.WriteLine(opening);
+                var reply = Json.Read(channel.ReadLine(4096) ?? "{}");
+                if (reply?.Str("t") != "streamReady")
+                {
+                    var reason = reply?.Str("reason");
+                    if (ready == null && StreamErrors.Early(reason)) throw new IOException("the phone is still changing routes");
+                    Close(reason == "declined" || reason == "timeout" || reason == "needs-stream-route" || reason == "no-session" || reason == "busy" ? reason : "unavailable");
+                    return false;
+                }
+                lock (gate)
+                {
+                    if (closed != null) return false;
+                    established = true;
+                    rejoining = false;
+                }
+                channel.Stream.ReadTimeout = Timeout.Infinite;
+                ready?.Invoke();
+                new Thread(() => ReadControls(channel, input)) { IsBackground = true, Name = audio ? "PC audio controls" : "PC screen controls" }.Start();
+                try
+                {
+                    WritePackets(channel);
+                    return false;
+                }
+                catch (Exception error) when (id != null && closed == null && (error is IOException || error is ObjectDisposedException))
+                {
+                    Log.Write((audio ? "PC audio" : "PC screen") + " stream: looking for another route");
+                }
+                lock (gate)
+                {
+                    rejoining = true;
+                    packets.Clear();
+                    recovering = !audio;
+                    congestedAt = 0;
+                }
+                input?.Invoke(Json.Message("pointer", "action", "cancel"));
+                return true;
+            }
+        }
+
+        void Lost(TlsChannel channel)
+        {
+            if (id == null)
+            {
+                Close("connection-lost");
+                return;
+            }
+            lock (gate)
+                if (closed == null && this.channel == channel) Drop(channel);
         }
 
         void ReadControls(TlsChannel channel, Action<Dictionary<string, object>> input)
@@ -208,10 +277,10 @@ namespace Duet
             }
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is SocketException || error is InvalidDataException || error is InvalidOperationException)
             {
-                Close("connection-lost");
+                Lost(channel);
                 return;
             }
-            Close("connection-lost");
+            Lost(channel);
         }
 
         void WritePackets(TlsChannel channel)
@@ -222,11 +291,12 @@ namespace Duet
                 string reason;
                 lock (gate)
                 {
-                    while (closed == null && packets.Count == 0 && cursorShape == null)
+                    while (closed == null && packets.Count == 0 && cursorShape == null && dropped != channel)
                     {
                         congestedAt = 0;
                         Monitor.Wait(gate);
                     }
+                    if (closed == null && dropped == channel) throw new IOException("the route was lost");
                     reason = closed;
                     next = reason == null ? cursorShape ?? packets.Dequeue() : Frame(PacketFlags.End, 0, Encoding.UTF8.GetBytes(reason));
                     cursorShape = null;

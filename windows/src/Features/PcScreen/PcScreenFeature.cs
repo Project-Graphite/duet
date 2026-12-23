@@ -88,6 +88,15 @@ namespace Duet
                 RefreshMonitors();
                 audio.Connected();
             };
+            link.RouteChanged += () =>
+            {
+                if (current is Session session && State == StreamState.On && session.Away != link.OverAway)
+                {
+                    session.Release();
+                    Capture(session);
+                }
+                audio.RouteChanged();
+            };
             link.SessionEnding += () => Stop(current, "connection-lost");
             link.PcScreenSessionEnded += () => Stop(current, "connection-lost");
             link.Forgotten += () => { Stop(current, "disabled"); RefreshMonitors(); };
@@ -242,11 +251,15 @@ namespace Duet
             var scale = Math.Min(1.0, size / (double)side);
             var width = Math.Max(2, (int)(area.Width * scale) & ~1);
             var height = Math.Max(2, (int)(area.Height * scale) & ~1);
-            var fps = Math.Min(away ? StreamQuality.AwayFps : 120, Math.Min(maxFps.Value, Fps.Value is int rate ? rate : Math.Max(1, chosen.Max(monitor => monitor.Native.Refresh))));
-            var bitrate = StreamQuality.Bitrate(Link.Settings.PcScreenSize, fps, Link.Settings.PcScreenQuality,
-                chosen.Sum(monitor => (double)monitor.Width * monitor.Height) / chosen.Max(monitor => (double)monitor.Width * monitor.Height));
-            if (away) bitrate = Math.Min(bitrate, StreamQuality.AwayBitrate);
-            var session = new Session(request, chosen, host.Input(), Link.CurrentStreamSession());
+            var fullFps = Math.Min(Math.Min(120, maxFps.Value), Fps.Value is int rate ? rate : Math.Max(1, chosen.Max(monitor => monitor.Native.Refresh)));
+            var displays = chosen.Sum(monitor => (double)monitor.Width * monitor.Height) / chosen.Max(monitor => (double)monitor.Width * monitor.Height);
+            var session = new Session(request, chosen, host.Input(), Link.CurrentStreamSession(), width, height, overAway =>
+            {
+                var routeFps = overAway ? Math.Min(fullFps, StreamQuality.AwayFps) : fullFps;
+                var routeBitrate = StreamQuality.Bitrate(Link.Settings.PcScreenSize, routeFps, Link.Settings.PcScreenQuality, displays);
+                return Tuple.Create(routeFps, overAway ? Math.Min(routeBitrate, StreamQuality.AwayBitrate) : routeBitrate);
+            });
+            var pace = session.Pace(away);
             error = session.Check();
             if (error != null)
             {
@@ -260,14 +273,14 @@ namespace Duet
             var opening = new Dictionary<string, object>
             {
                 ["request"] = request, ["monitor"] = chosen[0].Id, ["codec"] = "h264",
-                ["width"] = width, ["height"] = height, ["fps"] = fps, ["bitrate"] = bitrate
+                ["width"] = width, ["height"] = height, ["fps"] = pace.Item1, ["bitrate"] = pace.Item2
             };
             if (chosen.Length > 1) opening["monitors"] = chosen.Select(monitor => monitor.Id).ToArray();
-            Link.OpenOutgoingVideo(session.Stream, opening, () => Link.OnUi(() => Ready(session, width, height, fps, bitrate)), session.Control,
+            Link.OpenOutgoingVideo(session.Stream, opening, () => Link.OnUi(() => Ready(session)), session.Control,
                 reason => Link.OnUi(() => Stop(session, reason)));
         }
 
-        void Ready(Session session, int width, int height, int fps, int bitrate)
+        void Ready(Session session)
         {
             if (current != session || session.Stream.IsClosed) return;
             var reason = DesktopError() ?? session.Check();
@@ -277,12 +290,22 @@ namespace Duet
                 return;
             }
             session.Indicator = host.ShowIndicator(Link.Phone.Name, () => Stop(session, null));
-            Task.Run(() => host.Start(session.Sink, session.Monitors, width, height, fps, bitrate, session.Stream.Push,
-                ended => Link.OnUi(() => Stop(session, DesktopError() ?? ended)))).ContinueWith(started => Link.OnUi(() =>
+            Capture(session);
+        }
+
+        void Capture(Session session)
+        {
+            var away = session.Away = Link.OverAway;
+            var pace = session.Pace(away);
+            Task.Run(() => host.Start(session.Sink, session.Monitors, session.Width, session.Height, pace.Item1, pace.Item2, session.Stream.Push,
+                ended => Link.OnUi(() =>
+                {
+                    if (session.Away == away) Stop(session, DesktopError() ?? ended);
+                }))).ContinueWith(started => Link.OnUi(() =>
             {
                 if (started.IsFaulted) Log.Write("PC screen: " + Log.Describe(started.Exception));
                 var capture = started.IsFaulted ? null : started.Result;
-                if (current != session)
+                if (current != session || session.Away != away)
                 {
                     if (capture != null) Task.Run(new Action(capture.Dispose));
                     return;
@@ -295,6 +318,9 @@ namespace Duet
                 session.Begin(capture);
                 State = StreamState.On;
                 Publish(session.Request);
+                if (away == Link.OverAway) return;
+                session.Release();
+                Capture(session);
             }));
         }
 
@@ -306,6 +332,7 @@ namespace Duet
             session.Revoke(reason);
             audio.Stop(reason);
             session.Release();
+            session.Indicator?.Dispose();
             if (!Enabled) monitors = new PcScreenMonitor[0];
             else if (reason == "monitor-lost") monitors = host.Monitors();
             State = StreamState.Idle;
@@ -344,10 +371,16 @@ namespace Duet
             public readonly IPcScreenInputSink Sink;
             public readonly bool Elevated;
             public readonly OutgoingVideoStream Stream = new OutgoingVideoStream();
+            public readonly int Width, Height;
+            public readonly Func<bool, Tuple<int, int>> Pace;
             public IDisposable Indicator;
+            public bool Away;
 
-            public Session(long request, PcScreenMonitor[] monitors, IPcScreenInputSink sink, Func<bool> isCurrent)
+            public Session(long request, PcScreenMonitor[] monitors, IPcScreenInputSink sink, Func<bool> isCurrent, int width, int height, Func<bool, Tuple<int, int>> pace)
             {
+                Width = width;
+                Height = height;
+                Pace = pace;
                 Request = request;
                 Monitors = monitors;
                 Sink = sink;
@@ -414,8 +447,13 @@ namespace Duet
 
             public void Release()
             {
-                capture?.Dispose();
-                Indicator?.Dispose();
+                IPcScreenCapture last;
+                lock (gate)
+                {
+                    last = capture;
+                    capture = null;
+                }
+                last?.Dispose();
             }
         }
     }

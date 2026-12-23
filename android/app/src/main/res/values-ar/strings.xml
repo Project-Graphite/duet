@@ -16,6 +16,7 @@
     <string name="link_pairing">جارٍ الاقتران…</string>
     <string name="link_connected">متصل</string>
     <string name="link_reconnecting">جارٍ إعادة الاتصال…</string>
+    <string name="link_switching">جارٍ تبديل الشبكة…</string>
     <string name="link_disconnected">انقطع الاتصال</string>
     <string name="link_could_not_connect">تعذّر الاتصال</string>
     <string name="link_stopped">متوقف</string>

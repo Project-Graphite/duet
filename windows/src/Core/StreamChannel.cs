@@ -24,6 +24,8 @@ namespace Duet
 
         public static string For(string reason) => Reported.Contains(reason) ? reason : reason == "busy" ? "unavailable" : null;
 
+        public static bool Early(string reason) => reason == "needs-stream-route" || reason == "no-session";
+
         static string Known(string reason, string[] known, string otherwise) => known.Contains(reason) ? reason : otherwise;
 
         public static string PendingReason(string reason) => Known(reason, Pending, "other");
@@ -48,11 +50,17 @@ namespace Duet
         public const int MaxPacket = 4 * 1024 * 1024;
         const int HandshakeTimeoutMs = 75000;
         const int PacketTimeoutMs = 15000;
+        const int RejoinTimeoutMs = 5000;
+        public static readonly TimeSpan RejoinFor = TimeSpan.FromSeconds(30);
 
         readonly string kind;
+        readonly string id;
+        readonly Dictionary<string, object> firstLine;
+        readonly Func<CancellationToken, TlsChannel> open;
+        readonly Action<string> tellEnd;
         readonly IStreamReceiver receiver;
         readonly object gate = new object();
-        CancellationTokenSource opening;
+        readonly CancellationTokenSource stopping = new CancellationTokenSource();
         readonly LinkedList<Dictionary<string, object>> outgoing = new LinkedList<Dictionary<string, object>>();
         TlsChannel channel;
         volatile TlsChannel writable;
@@ -60,17 +68,20 @@ namespace Duet
         string closeReason;
         int ended;
 
-        public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, Func<CancellationToken, TlsChannel> open, IStreamReceiver receiver)
+        public StreamChannel(string kind, Dictionary<string, object> firstLine, Route route, Func<CancellationToken, TlsChannel> open, Action<string> tellEnd, IStreamReceiver receiver)
         {
             this.kind = kind;
+            this.firstLine = firstLine;
+            this.open = open;
+            this.tellEnd = tellEnd;
             this.receiver = receiver;
-            if (route?.Kind == RouteKind.Away) opening = new CancellationTokenSource();
-            new Thread(() => Run(firstLine, route, open)) { IsBackground = true, Name = "stream " + kind }.Start();
+            if (tellEnd != null) firstLine["stream"] = id = Guid.NewGuid().ToString("N");
+            new Thread(() => Run(route)) { IsBackground = true, Name = "stream " + kind }.Start();
         }
 
         public bool HasEnded => ended == 1;
 
-        void Run(Dictionary<string, object> firstLine, Route route, Func<CancellationToken, TlsChannel> open)
+        void Run(Route route)
         {
             if (route == null || route.Kind == RouteKind.Bluetooth)
             {
@@ -80,7 +91,7 @@ namespace Duet
             TlsChannel opened;
             try
             {
-                opened = open(opening?.Token ?? CancellationToken.None);
+                opened = open(stopping.Token);
             }
             catch (TransferRefused error)
             {
@@ -91,14 +102,6 @@ namespace Duet
             {
                 End(closeReason ?? "connect-failed", error.Message);
                 return;
-            }
-            finally
-            {
-                lock (gate)
-                {
-                    opening?.Dispose();
-                    opening = null;
-                }
             }
             lock (gate)
             {
@@ -112,7 +115,7 @@ namespace Duet
             }
             try
             {
-                End(Receive(firstLine), null);
+                End(Receive(), null);
             }
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidDataException || error is ArgumentException || error is InvalidCastException || error is FormatException || error is OverflowException)
             {
@@ -124,10 +127,10 @@ namespace Duet
             }
         }
 
-        string Receive(Dictionary<string, object> firstLine)
+        string Receive()
         {
             channel.Stream.ReadTimeout = HandshakeTimeoutMs;
-            channel.WriteLine(firstLine);
+            channel.WriteLine(StreamQuality.Fit(firstLine, channel.Route.Kind));
             writable = channel;
             while (true)
             {
@@ -142,6 +145,67 @@ namespace Duet
                     break;
                 }
             }
+            while (true)
+            {
+                try
+                {
+                    return Packets();
+                }
+                catch (Exception error) when (id != null && closeReason == null && (error is IOException || error is ObjectDisposedException))
+                {
+                    Log.Write("stream " + kind + ": looking for another route");
+                }
+                if (Rejoin() is string reason) return reason;
+            }
+        }
+
+        string Rejoin()
+        {
+            writable = null;
+            channel.Dispose();
+            for (var until = DateTime.UtcNow + RejoinFor; ;)
+            {
+                try
+                {
+                    var next = open(stopping.Token);
+                    lock (gate)
+                    {
+                        channel = next;
+                        if (closeReason != null) throw new IOException("closed");
+                    }
+                    next.Stream.ReadTimeout = RejoinTimeoutMs;
+                    var line = StreamQuality.Fit(firstLine, next.Route.Kind);
+                    line["rejoin"] = true;
+                    next.WriteLine(line);
+                    var reply = Json.Read(next.ReadLine() ?? throw new IOException("the phone closed the stream before it rejoined"));
+                    if (reply.Str("t") == "rejected")
+                    {
+                        if (StreamErrors.Early(reply.Str("reason"))) throw new IOException("the phone is still changing routes");
+                        return Reason(reply.Str("reason"), StreamErrors.Ending);
+                    }
+                    writable = next;
+                    if (line.Int("bitrate") is int bitrate) Send(Json.Message("bitrate", "value", bitrate));
+                    Send(Json.Message("keyframe"));
+                    return null;
+                }
+                catch (Exception error) when (closeReason == null && DateTime.UtcNow < until && (error is IOException && (error as TransferRefused)?.Final != true || error is SocketException || error is AuthenticationException || error is ObjectDisposedException))
+                {
+                    Thread.Sleep(300);
+                }
+                catch (TransferRefused error)
+                {
+                    return closeReason ?? (error.Reason == "needs-wifi" ? error.Reason : "connection-lost");
+                }
+            }
+        }
+
+        public void Move()
+        {
+            lock (gate) if (id != null && writable != null) channel.Dispose();
+        }
+
+        string Packets()
+        {
             channel.Stream.ReadTimeout = PacketTimeoutMs;
             var header = new byte[13];
             var payload = new byte[0];
@@ -187,6 +251,7 @@ namespace Duet
         {
             if (Interlocked.Exchange(ref ended, 1) == 1) return;
             Log.Write("stream " + kind + " ended: " + reason + (detail == null ? "" : " (" + StreamErrors.Bounded(detail) + ")"));
+            tellEnd?.Invoke(id);
             receiver.Ended(reason);
         }
 
@@ -213,9 +278,10 @@ namespace Duet
             while (true)
             {
                 Dictionary<string, object> next;
+                var target = writable;
                 lock (outgoing)
                 {
-                    if (outgoing.Count == 0 || HasEnded)
+                    if (outgoing.Count == 0 || HasEnded || target == null)
                     {
                         outgoing.Clear();
                         writing = false;
@@ -226,11 +292,11 @@ namespace Duet
                 }
                 try
                 {
-                    writable.WriteLine(next);
+                    target.WriteLine(next);
                 }
                 catch (Exception error) when (error is IOException || error is ObjectDisposedException)
                 {
-                    writable.Dispose();
+                    target.Dispose();
                     lock (outgoing)
                     {
                         outgoing.Clear();
@@ -247,7 +313,7 @@ namespace Duet
             {
                 if (closeReason != null || HasEnded) return;
                 closeReason = reason;
-                if (channel == null && opening != null) opening.Cancel();
+                stopping.Cancel();
                 channel?.Dispose();
             }
         }

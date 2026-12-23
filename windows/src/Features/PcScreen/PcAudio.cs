@@ -55,6 +55,11 @@ namespace Duet
 
         public bool Stop(string reason) => Stop(current, reason);
 
+        public void RouteChanged()
+        {
+            if (State == StreamState.On && current.Away != link.OverAway) Capture(current);
+        }
+
         void Publish(long? request = null, string reason = null)
         {
             if (!link.IsConnected) return;
@@ -88,14 +93,13 @@ namespace Duet
                 return;
             }
 
-            var bitrate = link.OverAway ? AwayBitrate : WiFiBitrate;
             var parameters = new Dictionary<string, object>
             {
                 ["request"] = request,
                 ["codec"] = "aac",
                 ["sampleRate"] = 48000,
                 ["channels"] = 2,
-                ["bitrate"] = bitrate
+                ["bitrate"] = Bitrate
             };
 
             var session = new AudioSession(request);
@@ -103,11 +107,13 @@ namespace Duet
             State = StreamState.Connecting;
             Publish(request);
             link.OpenOutgoingAudio(session.Stream, parameters,
-                () => link.OnUi(() => Ready(session, bitrate)),
+                () => link.OnUi(() => Ready(session)),
                 reason => link.OnUi(() => Stop(session, reason)));
         }
 
-        void Ready(AudioSession session, int bitrate)
+        int Bitrate => link.OverAway ? AwayBitrate : WiFiBitrate;
+
+        void Ready(AudioSession session)
         {
             if (current != session || session.Stream.IsClosed) return;
             var reason = !enabled() ? "disabled"
@@ -118,9 +124,19 @@ namespace Duet
                 Stop(session, reason);
                 return;
             }
-            var capture = host.Start(bitrate,
+            Capture(session);
+        }
+
+        void Capture(AudioSession session)
+        {
+            var away = session.Away = link.OverAway;
+            session.Release();
+            var capture = host.Start(Bitrate,
                 (flags, pts, payload) => session.Stream.Push(flags, pts, payload),
-                ended => link.OnUi(() => Stop(session, ended)));
+                ended => link.OnUi(() =>
+                {
+                    if (session.Away == away) Stop(session, ended);
+                }));
             if (capture == null)
             {
                 Stop(session, "unavailable");
@@ -149,6 +165,7 @@ namespace Duet
 
             public readonly long Request;
             public readonly OutgoingVideoStream Stream = new OutgoingVideoStream(audio: true);
+            public bool Away;
 
             public AudioSession(long request)
             {
@@ -168,17 +185,25 @@ namespace Duet
                 }
             }
 
+            public void Release()
+            {
+                IDisposable last;
+                lock (gate)
+                {
+                    last = capture;
+                    capture = null;
+                }
+                last?.Dispose();
+            }
+
             public void Stop(string reason)
             {
-                IDisposable active;
                 lock (gate)
                 {
                     stopped = true;
-                    active = capture;
-                    capture = null;
                     Stream.Close(reason ?? "stopped-on-pc");
                 }
-                active?.Dispose();
+                Release();
             }
         }
     }

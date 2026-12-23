@@ -6,6 +6,7 @@ namespace Duet
 
         public static string State(PhoneLink link) =>
             link.Phone == null ? (link.State == LinkState.Pairing ? "Pairing…" : "No phone paired")
+            : link.Switching ? "Switching networks…"
             : link.State == LinkState.Connected ? "Connected · " + (link.OverAway ? "Away" : link.OverBluetooth ? "Bluetooth" : "Wi-Fi")
             : link.State == LinkState.Pairing ? "Pairing…"
             : link.PhoneReinstalled ? "Reinstalled on the phone"
@@ -16,7 +17,7 @@ namespace Duet
             : "Looking for your phone";
 
         public static string Tone(PhoneLink link) =>
-            link.State == LinkState.Connected ? "Positive"
+            link.State == LinkState.Connected && !link.Switching ? "Positive"
             : link.Phone != null && (link.PhoneReinstalled || link.Failure != null) && link.State != LinkState.Pairing ? "Danger"
             : link.Phone == null || link.State == LinkState.Disconnected ? "TextMuted"
             : "Warning";

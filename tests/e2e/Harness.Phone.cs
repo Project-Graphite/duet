@@ -178,13 +178,18 @@ namespace Duet.E2E
             }
         }
 
-        async Task PhoneNotification()
+        async Task AllowNotificationAccess()
         {
             var listener = (await phone.ShellAsync("cmd package query-services --brief -a android.service.notification.NotificationListenerService"))
                 .Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith(Phone.Package + "/"));
             Expect(listener != null, "the phone app to declare a notification listener");
             await phone.ShellAsync("cmd notification allow_listener " + listener);
             await Task.Delay(3000);
+        }
+
+        async Task PhoneNotification()
+        {
+            await AllowNotificationAccess();
             var text = "duet-e2e-" + Guid.NewGuid().ToString("N");
             await phone.ShellAsync("cmd notification post -t DuetE2E duet-e2e " + text);
             await Until("the notification to reach the PC", () => Of<NotificationsFeature>().Items.Any(n => n.Text == text && n.Title == "DuetE2E"), 20);

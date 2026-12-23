@@ -18,6 +18,7 @@ namespace Duet
         int closed;
         string finishReason;
         long nextPingTicks;
+        long acknowledged;
         int relaxed;
         bool pairing;
 
@@ -35,6 +36,8 @@ namespace Duet
             this.channel = channel;
         }
 
+        public Delivery Delivery { get; set; }
+        public long Told { get; set; }
         public bool IsClosed => Volatile.Read(ref closed) != 0;
         public Route Route => channel.Route;
         public byte[] Certificate => channel.Certificate;
@@ -64,12 +67,28 @@ namespace Duet
                 Log.Write("session: refused to send, " + Log.Describe(error));
                 return false;
             }
+            return Send(frame);
+        }
+
+        public bool Send(byte[] frame)
+        {
             lock (outbox)
             {
                 if (outbox.IsAddingCompleted) return false;
                 outbox.Add(frame);
             }
             return true;
+        }
+
+        public void Acknowledge(int atLeast)
+        {
+            lock (outbox)
+            {
+                var received = Delivery?.Received ?? 0;
+                if (received - acknowledged < atLeast) return;
+                acknowledged = received;
+                Send(Json.Message("received", "count", received));
+            }
         }
 
         public void Finish(Dictionary<string, object> message, string reason)
@@ -94,7 +113,10 @@ namespace Duet
             }
             var due = Interlocked.Read(ref nextPingTicks);
             if (now.Ticks + CheckEvery.Ticks / 2 >= due && Interlocked.CompareExchange(ref nextPingTicks, (now + PingEvery).Ticks, due) == due)
+            {
                 Send(Json.Message("ping"));
+                Acknowledge(1);
+            }
         }
 
         void Pace(bool slow)

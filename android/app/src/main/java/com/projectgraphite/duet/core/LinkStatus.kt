@@ -25,8 +25,9 @@ enum class LinkReason(@StringRes val text: Int) {
     WifiOff(R.string.link_reason_wifi_off),
 }
 
-data class LinkStatus(val state: LinkState, val route: RouteKind? = null, val reason: LinkReason? = null) {
+data class LinkStatus(val state: LinkState, val route: RouteKind? = null, val reason: LinkReason? = null, val switching: Boolean = false) {
     val label: UiText get() = when {
+        switching -> UiText(R.string.link_switching)
         state == LinkState.Connected && route != null -> UiText(R.string.link_connected_route, listOf(UiText(route.label)))
         state == LinkState.Disconnected && reason != null -> UiText(reason.text)
         else -> UiText(state.label)
@@ -57,12 +58,13 @@ data class LinkFacts(
     val bluetoothReady: Boolean,
     val nearbyAllowed: Boolean,
     val awayEnabled: Boolean = false,
+    val switching: Boolean = false,
 )
 
 fun linkStatus(facts: LinkFacts): LinkStatus = when {
     facts.pairing -> LinkStatus(LinkState.Pairing)
     !facts.paired -> LinkStatus(LinkState.NotPaired)
-    facts.route != null -> LinkStatus(LinkState.Connected, facts.route)
+    facts.route != null -> LinkStatus(LinkState.Connected, facts.route, switching = facts.switching)
     facts.disconnectedOn == DisconnectedOn.Phone -> LinkStatus(LinkState.Disconnected, reason = LinkReason.OnThisPhone)
     facts.disconnectedOn == DisconnectedOn.Pc -> LinkStatus(LinkState.Disconnected, reason = LinkReason.OnThePc)
     !facts.running && !facts.stayAvailable -> LinkStatus(LinkState.Stopped)

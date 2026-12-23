@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.core.link
 
+import android.net.Network
 import android.util.Log
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.LOG_TAG
@@ -20,13 +21,21 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLSocket
 
 internal interface SessionStreamFeature : Feature {
-    fun sessionChanged(session: Session?, canResume: Boolean = true)
-    fun receive(session: Session, type: String, body: JsonObject)
-    fun stream(session: Session, type: String, body: JsonObject): suspend (Stream) -> Unit
-    fun pipeWanted(session: Session, type: String): Boolean
+    fun sessionChanged(session: Conversation?, canResume: Boolean = true)
+    fun receive(session: Conversation, type: String, body: JsonObject)
+    fun stream(session: Conversation, type: String, body: JsonObject): suspend (Stream) -> Unit
+    fun pipeWanted(session: Conversation, type: String): Boolean
 }
 
-internal class Session(private val socket: SSLSocket, private val output: OutputStream, val pcId: String, val route: RouteKind, scope: CoroutineScope) {
+internal fun frameOf(line: String): ByteArray? = "$line\n".toByteArray(Charsets.UTF_8).takeIf { bytes ->
+    (bytes.size <= MAX_LINE_BYTES).also { fits ->
+        if (!fits) Log.i(LOG_TAG, "Dropped a message of ${bytes.size - 1} bytes that does not fit on one line")
+    }
+}
+
+internal class Session(
+    private val socket: SSLSocket, private val output: OutputStream, val pcId: String, val route: RouteKind, scope: CoroutineScope, val network: Network? = null,
+) {
     private val outbox = Channel<ByteArray>(Channel.UNLIMITED)
     private val cause = AtomicReference<String?>(null)
 
@@ -64,29 +73,22 @@ internal class Session(private val socket: SSLSocket, private val output: Output
             if (!socket.isClosed) socket.soTimeout = value
         }
 
-    init {
-        scope.launch {
-            try {
-                for (line in outbox) {
-                    output.write(line)
-                    output.flush()
-                }
-            } catch (failed: IOException) {
-                record("write error ${failed.summary()}")
-            } finally {
-                socket.close()
+    val sent = scope.launch {
+        try {
+            for (line in outbox) {
+                output.write(line)
+                output.flush()
             }
+        } catch (failed: IOException) {
+            record("write error ${failed.summary()}")
+        } finally {
+            socket.close()
         }
     }
 
-    fun enqueue(line: String): Boolean {
-        val bytes = "$line\n".toByteArray(Charsets.UTF_8)
-        if (bytes.size > MAX_LINE_BYTES) {
-            Log.i(LOG_TAG, "Dropped a message of ${bytes.size - 1} bytes that does not fit on one line")
-            return false
-        }
-        return outbox.trySend(bytes).isSuccess
-    }
+    fun enqueue(line: String): Boolean = frameOf(line)?.let(::send) == true
+
+    fun send(frame: ByteArray): Boolean = outbox.trySend(frame).isSuccess
 
     fun record(cause: String) {
         this.cause.compareAndSet(null, cause)
@@ -104,4 +106,4 @@ internal class Session(private val socket: SSLSocket, private val output: Output
     }
 }
 
-internal fun Map<Stream, Session>.ownedBy(session: Session) = filterValues { it === session }.keys
+internal fun Map<Stream, Conversation>.ownedBy(session: Conversation) = filterValues { it === session }.keys

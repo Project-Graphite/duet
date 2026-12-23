@@ -20,6 +20,7 @@ namespace Duet
         }
 
         public string Reason { get; }
+        public bool Final { get; set; }
     }
 
     static class PhoneTransfer

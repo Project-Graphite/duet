@@ -78,6 +78,8 @@ class UpdatesFeature(private val host: FeatureHost) : Feature {
         if (route == RouteKind.Away) stalled(context.getString(R.string.needs_local))
     }
 
+    override fun moved(route: RouteKind) = connected(route)
+
     override fun disconnected() = stalled(context.getString(R.string.not_connected_to_pc))
 
     override fun receive(type: String, body: JsonObject) {
