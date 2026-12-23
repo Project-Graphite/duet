@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Threading;
 
 namespace Duet.E2E
@@ -41,7 +42,11 @@ namespace Duet.E2E
                 }
             }));
             Dispatcher.Run();
+            TerminateProcess(new IntPtr(-1), exitCode);
             return exitCode;
         }
+
+        [DllImport("kernel32.dll")]
+        static extern bool TerminateProcess(IntPtr process, int exitCode);
     }
 }
