@@ -197,6 +197,7 @@ class Link(
 
     private val running = MutableStateFlow(false)
     private val connecting = MutableStateFlow(0)
+    private val transfers = MutableStateFlow(0)
     private val reconnecting = MutableStateFlow(false)
     private val nearbyAllowed = MutableStateFlow(nearbyGranted())
     private val disconnectedOnPc = preferences.flag("disconnectedOnPc", false)
@@ -252,6 +253,7 @@ class Link(
     private val sessionStreamFeatures = features.filterIsInstance<SessionStreamFeature>()
     private val registry = MessageRegistry(features)
     val ongoing: Flow<List<Ongoing>> = selected(features.map { it.ongoing }, null).map { it.filterNotNull() }.shared()
+    val busy: Flow<Boolean> = combine(ongoing, transfers) { ongoing, transfers -> ongoing.isNotEmpty() || transfers > 0 }
     val quickAction: Flow<QuickAction?> = combine(settings.values, selection) { values, _ ->
         features.filter(::included).flatMap { it.quickActions }.firstOrNull { it.id == values[NOTIFICATION_BUTTON]?.contentOrNull }
     }.distinctUntilChanged().shared()
@@ -601,7 +603,12 @@ class Link(
                         if (refusal != null) return output.writeMessage(Rejected(refusal))
                         if (!included(owner)) return output.writeMessage(Rejected("unavailable"))
                         if (session.value !== active) return output.writeMessage(Rejected("no-session"))
-                        owner.serve(type, body)(Connection(socket, input, output, pc, route))
+                        transfers.update { it + 1 }
+                        try {
+                            owner.serve(type, body)(Connection(socket, input, output, pc, route))
+                        } finally {
+                            transfers.update { it - 1 }
+                        }
                     }
                     registry.streams[type]?.let { owner ->
                         val pc = authenticated(body) ?: return

@@ -15,13 +15,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+suspend fun Flow<Boolean>.whenUnneededFor(millis: Long, stop: () -> Unit) = distinctUntilChanged().collectLatest { needed ->
+    if (!needed) {
+        delay(millis)
+        stop()
+    }
+}
 
 class LinkService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     @Volatile private lateinit var notification: Notification
+    private var lastStart = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -39,9 +53,14 @@ class LinkService : Service() {
                 getSystemService(NotificationManager::class.java).notify(DuetNotifications.LINK_ID, it)
             }
         }
+        scope.launch {
+            combine(visibleUi, link.preferences.stayAvailable.state, link.busy) { visible, stay, busy -> visible.isNotEmpty() || stay || busy }
+                .whenUnneededFor(LINGER_MILLIS) { stopSelf(lastStart) }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         intent?.let(link::perform)
         return START_STICKY
     }
@@ -60,20 +79,17 @@ class LinkService : Service() {
     )
 
     companion object {
-        private val visibleUi = mutableSetOf<Activity>()
+        private const val LINGER_MILLIS = 10_000L
+        private val visibleUi = MutableStateFlow(emptySet<Activity>())
 
         fun showUi(activity: Activity) {
-            if (visibleUi.add(activity)) start(activity)
+            if (activity in visibleUi.value) return
+            visibleUi.update { it + activity }
+            start(activity)
         }
 
-        fun hideUi(activity: Activity) {
-            if (visibleUi.remove(activity) && visibleUi.isEmpty() && !activity.isChangingConfigurations &&
-                !activity.link.preferences.stayAvailable.state.value
-            ) stop(activity)
-        }
+        fun hideUi(activity: Activity) = visibleUi.update { it - activity }
 
         fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java))
-
-        fun stop(context: Context) = context.stopService(Intent(context, LinkService::class.java))
     }
 }

@@ -232,7 +232,7 @@
     <string name="settings_security">Security and permissions</string>
     <string name="settings_shown_in_notification">Shown in Duet\'s notification.</string>
     <string name="settings_stay_available">Stay available</string>
-    <string name="settings_stay_available_detail">Keeps Duet reachable in the background.</string>
+    <string name="settings_stay_available_detail">Keeps Duet connected in the background. When off, it disconnects after you leave Duet and any transfer or stream ends.</string>
     <string name="settings_title">Settings</string>
     <string name="settings_turn_off">Turn off</string>
     <string name="settings_updates">Updates</string>

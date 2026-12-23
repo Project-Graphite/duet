@@ -229,7 +229,7 @@
     <string name="settings_security">الأمان والأذونات</string>
     <string name="settings_shown_in_notification">يظهر في إشعار Duet.</string>
     <string name="settings_stay_available">البقاء متاحًا</string>
-    <string name="settings_stay_available_detail">يُبقي Duet متاحًا في الخلفية.</string>
+    <string name="settings_stay_available_detail">يُبقي Duet متصلًا في الخلفية. عند إيقافه، ينقطع الاتصال بعد مغادرتك Duet وانتهاء أي نقل أو بث.</string>
     <string name="settings_title">الإعدادات</string>
     <string name="settings_turn_off">إيقاف</string>
     <string name="settings_updates">التحديثات</string>
