@@ -4,29 +4,26 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Duet
 {
     partial class Settings
     {
-        public List<string> DashboardOrder = new List<string>();
-        public List<string> DashboardHidden = new List<string>();
-        public Dictionary<string, string> DashboardSizes = new Dictionary<string, string>();
         public List<string> HandsFreeCardDismissed = new List<string>();
     }
 
     sealed class OverviewPage : Page
     {
-        const string Layout = @"
-<duet:PageColumn>
-  <DockPanel Height='40' Margin='0,0,0,20'>
-    <ToggleButton x:Name='ArrangeButton' DockPanel.Dock='Right' Style='{DynamicResource IconTile}' duet:Design.Glyph='{DynamicResource Icon.Edit}' ToolTip='Arrange Home' AutomationProperties.Name='Arrange'/>
-    <TextBlock Style='{DynamicResource Title}' Text='Home' VerticalAlignment='Center'/>
-  </DockPanel>
-  <Border x:Name='LinkCard' Style='{DynamicResource Panel}'>
+        const double RoomForShelves = 640;
+        const double RoomForPairs = 600;
+        const double WidestFeed = 1100;
+        const double ShelfGap = 24;
+        const double Bar = 12;
+
+        static readonly string Layout = @"
+<DockPanel x:Name='Board'>
+  <Border x:Name='LinkCard' DockPanel.Dock='Top' Style='{DynamicResource Panel}'>
     <DockPanel>
       <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center' Margin='16,0,0,0'>
         <Button x:Name='ConnectButton' Style='{DynamicResource AccentButton}' Content='Connect'/>
@@ -38,7 +35,7 @@ namespace Duet
       </StackPanel>
     </DockPanel>
   </Border>
-  <Border x:Name='HandsFreeCard' Style='{DynamicResource Panel}' Visibility='Collapsed'>
+  <Border x:Name='HandsFreeCard' DockPanel.Dock='Top' Style='{DynamicResource Panel}' Visibility='Collapsed'>
     <DockPanel>
       <StackPanel DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center' Margin='16,0,0,0'>
         <Button x:Name='HandsFreeSetUp' Style='{DynamicResource AccentButton}' Content='Set up'/>
@@ -50,41 +47,42 @@ namespace Duet
       </StackPanel>
     </DockPanel>
   </Border>
-  <ContentControl x:Name='ActionBar' Margin='0,0,0,12' Focusable='False'/>
-  <TextBlock x:Name='ArrangeHint' Style='{DynamicResource Muted}' Margin='0,0,0,12' Visibility='Collapsed' Text='Drag widgets or use the arrows. The resize button cycles small, wide, tall and large. The eye shows or hides one.'/>
-  <duet:DashboardPanel x:Name='Widgets'/>
-</duet:PageColumn>";
+  <ContentControl x:Name='ActionBar' DockPanel.Dock='Top' Margin='0,0,0,12' Focusable='False'/>
+  <ScrollViewer x:Name='Side' DockPanel.Dock='Right' Style='{DynamicResource Scroller}' Margin='20,0,0,0' Padding='0,0,12,0'><WrapPanel x:Name='Shelves'/></ScrollViewer>
+  <Grid>
+    <ContentControl x:Name='Quiet' Style='{DynamicResource Empty}' VerticalAlignment='Center' duet:Design.Glyph='{DynamicResource Icon.Bell}' Visibility='Collapsed'/>
+    <StackPanel x:Name='FeedSkeleton' Margin='12,8' Visibility='Collapsed'>"
+            + string.Concat(Enumerable.Repeat(@"
+      <DockPanel Margin='0,0,0,20'>
+        <Border DockPanel.Dock='Left' Style='{DynamicResource Skeleton}' Width='36' Height='36' CornerRadius='18' Margin='0,0,12,0'/>
+        <StackPanel VerticalAlignment='Center'><Border Style='{DynamicResource Skeleton}' Width='140' Height='12' HorizontalAlignment='Left' Margin='0,0,0,8'/><Border Style='{DynamicResource Skeleton}' Width='220' Height='10' HorizontalAlignment='Left' Margin='0'/></StackPanel>
+      </DockPanel>", 6)) + @"
+    </StackPanel>
+    <ScrollViewer x:Name='Stream' Style='{DynamicResource Scroller}' Padding='0,0,12,0' AutomationProperties.Name='What is new'/>
+  </Grid>
+</DockPanel>";
 
-        static readonly string[] Sizes = { "small", "wide", "tall", "large" };
-
-        sealed class Widget
+        sealed class Shelf
         {
-            public string Id;
             public Feature Feature;
-            public string Title;
-            public string DefaultSize;
-            public Func<bool> Shown;
-            public Func<bool> Loading;
-            public Func<string> Empty;
-            public WidgetFrame Frame;
             public Page Body;
-            public ToggleButton Visible;
+            public FrameworkElement Frame;
+            public TextBlock Status;
         }
 
-        readonly List<Widget> widgets = new List<Widget>();
         readonly Settings settings;
+        readonly Feature[] features;
+        readonly FeedList feed = new FeedList();
+        readonly List<Shelf> shelves = new List<Shelf>();
         readonly List<Tuple<Feature, Button>> quick = new List<Tuple<Feature, Button>>();
         readonly SetupFeature setup;
         readonly Action openSetup;
-        bool arranging;
         bool watchingUsb;
 
         public OverviewPage(PhoneLink link, Feature[] features, Func<Feature, bool> hasPage, Action<Feature> open) : base(link, features, Layout)
         {
+            this.features = features;
             settings = link.Settings;
-            if (settings.DashboardOrder == null) settings.DashboardOrder = new List<string>();
-            if (settings.DashboardHidden == null) settings.DashboardHidden = new List<string>();
-            if (settings.DashboardSizes == null) settings.DashboardSizes = new Dictionary<string, string>();
             if (settings.HandsFreeCardDismissed == null) settings.HandsFreeCardDismissed = new List<string>();
             setup = features.OfType<SetupFeature>().FirstOrDefault();
             if (setup != null && hasPage(setup)) openSetup = () => open(setup);
@@ -97,18 +95,9 @@ namespace Duet
             });
             On("ConnectButton", link.Reconnect);
             On("PairAgainButton", link.PairAgain);
-            var arrange = Find<ToggleButton>("ArrangeButton");
-            arrange.Click += (s, e) =>
-            {
-                arranging = arrange.IsChecked == true;
-                Refresh();
-            };
+            Find<ScrollViewer>("Stream").Content = feed;
             foreach (var feature in features)
-            {
-                if (!(feature.CreateWidget() is Page body)) continue;
-                var opener = hasPage(feature) ? () => open(feature) : (Action)null;
-                widgets.Add(Build(new Widget { Id = feature.Id, Feature = feature, Title = feature.WidgetTitle, DefaultSize = feature.WidgetSize, Shown = () => feature.WidgetShown, Loading = () => feature.WidgetLoading, Empty = () => feature.WidgetEmpty, Body = body }, feature.Glyph, opener));
-            }
+                if (feature.CreateShelf() is Page body) shelves.Add(Build(feature, body, () => open(feature)));
             var actions = new ActionRow(Look("Chip"));
             Find<ContentControl>("ActionBar").Content = actions;
             foreach (var feature in features.Where(feature => feature.Title != null))
@@ -119,89 +108,49 @@ namespace Duet
                 actions.Add(chip);
                 quick.Add(Tuple.Create(feature, chip));
             }
-            Order();
+            Fill(Find<FrameworkElement>("Board"));
+            SizeChanged += (s, e) =>
+            {
+                if (e.WidthChanged) ShowSides();
+            };
         }
 
-        Widget Build(Widget widget, string glyph, Action open)
+        Shelf Build(Feature feature, Page body, Action open)
         {
-            widget.Frame = new WidgetFrame(widget.Title, glyph, open, widget.Body);
-            widget.Visible = new ToggleButton { Style = Look("IconButton"), ToolTip = "Show on the dashboard" };
-            AutomationProperties.SetName(widget.Visible, "Show " + widget.Title);
-            widget.Visible.Click += (s, e) =>
-            {
-                settings.DashboardHidden.Remove(widget.Id);
-                if (widget.Visible.IsChecked != true) settings.DashboardHidden.Add(widget.Id);
-                settings.Save();
-                Refresh();
-            };
-            var resize = new Button { Style = Look("IconButton"), ToolTip = "Change the size" };
-            Design.SetGlyph(resize, (Geometry)Design.Shared["Icon.Resize"]);
-            AutomationProperties.SetName(resize, "Resize " + widget.Title);
-            resize.Click += (s, e) =>
-            {
-                settings.DashboardSizes[widget.Id] = Sizes[(Array.IndexOf(Sizes, SizeOf(widget)) + 1) % Sizes.Length];
-                settings.Save();
-                DashboardPanel.SetSpan(widget.Frame, SizeOf(widget));
-            };
-            foreach (var tool in new UIElement[] { Mover("Icon.ArrowUp", "Move earlier", widget, -1), Mover("Icon.ArrowDown", "Move later", widget, 1), resize, widget.Visible }) widget.Frame.Tools.Children.Add(tool);
-            DashboardPanel.SetSpan(widget.Frame, SizeOf(widget));
-            widget.Frame.MouseMove += (s, e) =>
-            {
-                if (arranging && e.LeftButton == MouseButtonState.Pressed) DragDrop.DoDragDrop(widget.Frame, widget.Id, DragDropEffects.Move);
-            };
-            widget.Frame.Drop += (s, e) =>
-            {
-                if (!(e.Data.GetData(typeof(string)) is string moved) || moved == widget.Id) return;
-                e.Handled = true;
-                var order = Ordered().Select(item => item.Id).ToList();
-                order.Remove(moved);
-                order.Insert(order.IndexOf(widget.Id), moved);
-                Save(order);
-            };
-            return widget;
+            var heading = new Button { Content = feature.Title, Style = Look("LinkHeading"), ToolTip = "Open " + feature.Title };
+            AutomationProperties.SetName(heading, "Open " + feature.Title);
+            heading.Click += (s, e) => open();
+            var status = new TextBlock { Style = Look("Muted"), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(status, Dock.Right);
+            var frame = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 10), Children = { status, heading } }, body } };
+            Find<Panel>("Shelves").Children.Add(frame);
+            return new Shelf { Feature = feature, Body = body, Frame = frame, Status = status };
         }
 
-        string SizeOf(Widget widget) => settings.DashboardSizes.TryGetValue(widget.Id, out var size) && Sizes.Contains(size) ? size : widget.DefaultSize;
+        bool Roomy => ActualWidth == 0 || ActualWidth >= RoomForShelves;
 
-        Button Mover(string glyph, string label, Widget widget, int step)
+        void ShowSides()
         {
-            var button = new Button { Style = Look("IconButton"), ToolTip = label };
-            Design.SetGlyph(button, (Geometry)Design.Shared[glyph]);
-            AutomationProperties.SetName(button, label + ": " + widget.Title);
-            button.Click += (s, e) =>
+            var side = Find<ScrollViewer>("Side");
+            side.Visibility = Roomy ? Visibility.Visible : Visibility.Collapsed;
+            var width = Math.Floor(Math.Max(240, Math.Max(Math.Min(320, ActualWidth * 0.38), Math.Min(900, ActualWidth - WidestFeed))));
+            side.Width = width;
+            var offered = shelves.Where(shelf => shelf.Feature.Included).ToList();
+            for (var index = 0; index < offered.Count; index++)
             {
-                var order = Ordered().Select(item => item.Id).ToList();
-                var index = order.IndexOf(widget.Id);
-                order.RemoveAt(index);
-                order.Insert(Math.Max(0, Math.Min(order.Count, index + step)), widget.Id);
-                Save(order);
-            };
-            return button;
+                var paired = width >= RoomForPairs && index >= offered.Count % 2;
+                offered[index].Frame.Width = paired ? Math.Floor((width - Bar - ShelfGap) / 2) : width - Bar;
+                offered[index].Frame.Margin = new Thickness(0, 0, paired && (index - offered.Count % 2) % 2 == 0 ? ShelfGap : 0, ShelfGap);
+            }
+            Find<UIElement>("ActionBar").Visibility = Link.IsConnected && !Roomy ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        List<Widget> Ordered() => widgets.OrderBy(widget =>
-        {
-            var index = settings.DashboardOrder.IndexOf(widget.Id);
-            return index < 0 ? settings.DashboardOrder.Count + widgets.IndexOf(widget) : index;
-        }).ToList();
-
-        void Save(List<string> order)
-        {
-            settings.DashboardOrder = order;
-            settings.Save();
-            Order();
-        }
-
-        void Order()
-        {
-            var host = Find<DashboardPanel>("Widgets");
-            host.Children.Clear();
-            foreach (var widget in Ordered()) host.Children.Add(widget.Frame);
-        }
+        protected override IEnumerable<UIElement> Arriving() => feed.Children.Cast<UIElement>().Concat(shelves.Select(shelf => shelf.Frame));
 
         protected override void Shown()
         {
-            foreach (var widget in widgets) widget.Body.Attach();
+            foreach (var shelf in shelves) shelf.Body.Attach();
+            foreach (var feature in features.Where(feature => feature.Included)) feature.LoadFeed();
         }
 
         void WatchUsb(bool watching)
@@ -214,7 +163,7 @@ namespace Duet
         protected override void Hidden()
         {
             if (setup != null) WatchUsb(false);
-            foreach (var widget in widgets) widget.Body.Detach();
+            foreach (var shelf in shelves) shelf.Body.Detach();
         }
 
         public override void Render()
@@ -224,33 +173,32 @@ namespace Duet
             Show("LinkCard", !connected || Link.OverBluetooth || Link.OverAway);
             Show("ConnectButton", Link.State == LinkState.Disconnected && !reinstalled);
             Show("PairAgainButton", reinstalled);
-            Show("ActionBar", connected);
+            Text("LinkTitle", LinkText.State(Link));
+            Text("LinkText", LinkText.Detail(Link) ?? "");
             var handsFree = openSetup != null && setup.Included && connected && !Link.OverAway && Link.Grants?.Complete == false && !settings.HandsFreeCardDismissed.Contains(Link.Phone.Id);
             if (openSetup != null) WatchUsb(handsFree);
             Show("HandsFreeCard", handsFree && (setup.Usb == UsbState.NeedsAllow || setup.Usb == UsbState.Ready));
-            Show("ArrangeHint", arranging);
-            var accented = false;
+            ShowSides();
             foreach (var item in quick)
             {
                 var action = item.Item1.Included ? item.Item1.MainAction ?? item.Item1.Quick : null;
-                item.Item2.Style = Look(action != null && !accented ? "AccentButton" : "Chip");
-                accented |= action != null;
                 item.Item2.Content = action?.Label;
                 item.Item2.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
                 AutomationProperties.SetName(item.Item2, action?.Label ?? "");
             }
-            Text("LinkTitle", LinkText.State(Link));
-            Text("LinkText", LinkText.Detail(Link) ?? "");
-            foreach (var widget in widgets)
+            foreach (var shelf in shelves)
             {
-                var hidden = settings.DashboardHidden.Contains(widget.Id);
-                Design.Reveal(widget.Frame, widget.Feature.Included && (arranging || (!hidden && widget.Shown())));
-                widget.Frame.Opacity = arranging && (hidden || !widget.Shown()) ? 0.5 : 1;
-                widget.Frame.Arranging(arranging);
-                widget.Frame.Present(connected && widget.Loading?.Invoke() == true, connected ? widget.Empty?.Invoke() : null);
-                widget.Visible.IsChecked = !hidden;
-                Design.SetGlyph(widget.Visible, (Geometry)Design.Shared[hidden ? "Icon.EyeOff" : "Icon.Eye"]);
+                Design.Reveal(shelf.Frame, shelf.Feature.Included);
+                shelf.Status.Text = shelf.Feature.Status ?? "";
             }
+            var included = features.Where(feature => feature.Included).ToList();
+            feed.Show(included.SelectMany(feature => feature.Feed()));
+            var loading = feed.Count == 0 && connected && included.Any(feature => feature.FeedLoading);
+            Show("FeedSkeleton", loading);
+            Show("Quiet", feed.Count == 0 && !loading);
+            var quiet = Find<ContentControl>("Quiet");
+            quiet.Content = connected ? "All caught up" : "Nothing here yet";
+            quiet.Tag = connected ? "New texts, calls and notifications show up here." : "Texts, calls and notifications show up here once your phone connects.";
         }
     }
 }

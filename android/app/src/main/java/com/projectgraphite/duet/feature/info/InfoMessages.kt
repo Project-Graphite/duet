@@ -1,5 +1,9 @@
+@file:OptIn(ExperimentalSerializationApi::class)
+
 package com.projectgraphite.duet.feature.info
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 
@@ -53,5 +57,6 @@ data class PhoneInfo(
     val network: PhoneNetwork,
     val uptimeSeconds: Long,
     val app: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val wallpaper: List<String>? = null,
     val t: String = "phoneInfo",
 )

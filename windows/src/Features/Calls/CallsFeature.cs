@@ -18,6 +18,9 @@ namespace Duet
         public string Title => string.IsNullOrEmpty(Name) ? Number : Name;
         public bool IsMissed => Type == "missed" || Type == "rejected";
         public string CallLabel => "Call " + Title;
+        public string Kind => string.Join(" · ", new[] { Type == "missed" ? "Missed call" : Type == "rejected" ? "Declined call" : Type == "outgoing" ? "You called" : "Called you", Length }.Where(part => part != null));
+
+        string Length => DurationSec <= 0 ? null : DurationSec >= 60 ? DurationSec / 60 + " min" : DurationSec + " s";
 
         public override string ToString() => Title + ", " + Detail;
 
@@ -26,8 +29,7 @@ namespace Duet
             get
             {
                 var label = Type == "incoming" ? "Incoming" : Type == "outgoing" ? "Outgoing" : Type == "missed" ? "Missed" : Type == "rejected" ? "Declined" : "Call";
-                var length = DurationSec <= 0 ? null : DurationSec >= 60 ? DurationSec / 60 + " min" : DurationSec + " s";
-                return string.Join(" · ", new[] { label, length, PhoneTimes.Short(Date) }.Where(part => part != null));
+                return string.Join(" · ", new[] { label, Length, PhoneTimes.Short(Date) }.Where(part => part != null));
             }
         }
     }
@@ -106,8 +108,6 @@ namespace Duet
 
         public override string Title => "Calls";
         public override string Glyph => "Call";
-        public override string WidgetSize => "small";
-        public override string WidgetEmpty => History.Count == 0 && !LoadingLog && State == "idle" ? "No recent calls" : null;
         public override bool Active => State != "idle";
         public override string Status => State == "ringing" ? "Ringing · " + Caller : State == "active" ? "On a call · " + Caller : null;
 
@@ -132,7 +132,38 @@ namespace Duet
 
         public override System.Windows.FrameworkElement CreateView() => new CallsView(Link, this);
 
-        public override System.Windows.FrameworkElement CreateWidget() => new CallsWidget(Link, this);
+        public override bool FeedLoading => LoadingLog && History.Count == 0;
+
+        public override void LoadFeed() => _ = LoadLog();
+
+        public override IEnumerable<FeedItem> Feed()
+        {
+            if (State != "idle")
+                yield return new FeedItem
+                {
+                    Key = "call",
+                    Now = true,
+                    Time = DateTime.Now,
+                    Title = Caller,
+                    Kind = State == "ringing" ? "Incoming call" : "On a call",
+                    Glyph = Glyph,
+                    Picture = Photo,
+                    Actions = State == "ringing" ? new[] { new FeatureAction("Answer", Answer), new FeatureAction("Decline", End) } : new[] { new FeatureAction("End", End) },
+                    Open = RequestOpen
+                };
+            foreach (var entry in History.GroupBy(entry => entry.Number).Select(group => group.First()))
+                yield return new FeedItem
+                {
+                    Key = "call " + entry.Number,
+                    Time = entry.Date,
+                    Alert = entry.IsMissed,
+                    Title = entry.Title,
+                    Kind = entry.Kind,
+                    Glyph = Glyph,
+                    Actions = entry.Number.Length == 0 ? new FeatureAction[0] : new[] { new FeatureAction(entry.Type == "outgoing" ? "Call again" : "Call back", () => Dial(entry.Number)) },
+                    Open = RequestOpen
+                };
+        }
 
         public bool LoadingLog { get; private set; }
         public string PendingNumber { get; private set; }

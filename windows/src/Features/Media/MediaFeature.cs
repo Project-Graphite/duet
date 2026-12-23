@@ -39,15 +39,9 @@ namespace Duet
 
         public override string Glyph => "Music";
 
-        public override string WidgetSize => "wide";
-
-        public override bool WidgetShown => Link.IsConnected && Present;
-
         public override string Status => Present ? Track : null;
 
         public override FeatureAction Quick => Present ? new FeatureAction(Playing ? "Pause phone media" : "Play phone media", TogglePlay) : null;
-
-        public override System.Windows.FrameworkElement CreateWidget() => new MediaWidget(Link, this);
 
         public override System.Windows.FrameworkElement CreateView() => new MediaView(Link, this);
 

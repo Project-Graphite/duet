@@ -9,20 +9,27 @@ namespace Duet
         public readonly string Glyph;
         public readonly Feature[] Features;
         public readonly Func<Page> Create;
+        public readonly string Short;
+        public readonly Feature Lead;
+        public readonly Func<FeatureAction> Primary;
 
-        public RailPage(string title, string glyph, Feature[] features, Func<Page> create)
+        public RailPage(string title, string glyph, Feature[] features, Func<Page> create, string shortName = null, Feature lead = null, Func<FeatureAction> primary = null)
         {
             Title = title;
             Glyph = glyph;
             Features = features;
             Create = create;
+            Short = shortName;
+            Lead = lead;
+            Primary = primary;
         }
     }
 
     sealed class Features
     {
         public readonly Feature[][] Groups;
-        public readonly RailPage[][] Rail;
+        public readonly RailPage[] Tabs;
+        public readonly RailPage[] PhonePages;
         public readonly HotkeysFeature Hotkeys;
 
         public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null)
@@ -91,7 +98,7 @@ namespace Duet
             audio.Changed += pcScreen.OnPhoneAudioChanged;
             screen.Usb = scrcpy;
             RailPage Alone(string title, Feature feature) => new RailPage(title, feature.Glyph, new[] { feature }, () => (Page)feature.CreateView());
-            RailPage Merged(string title, string glyph, Feature primaryFeature, Func<FeatureAction> primary, params Feature[] parts) => new RailPage(title, glyph, parts, () => new ComposedPage(link, title, primary, primaryFeature, parts));
+            RailPage Merged(string title, string shortName, string glyph, Feature primaryFeature, Func<FeatureAction> primary, params Feature[] parts) => new RailPage(title, glyph, parts, () => new ComposedPage(link, title, primary, primaryFeature, parts), shortName, primaryFeature, primary);
             link.Offer(new[]
             {
                 new FeatureChoice("screen", "Phone screen", new Feature[] { screen, scrcpy }),
@@ -110,26 +117,20 @@ namespace Duet
                 new FeatureChoice("pcRemote", "PC media and Open on PC", new Feature[] { pcRemote }),
                 new FeatureChoice("agents", "Agents", new Feature[] { beacon })
             });
-            Rail = new[]
+            Tabs = new[]
             {
-                new[]
-                {
-                    Merged("Screens", "Screen", screen, () => screen.MainAction, screen, scrcpy, pcScreen),
-                    Merged("Audio", "Speaker", audio, () => audio.MainAction, audio, media),
-                    Merged("Camera", "Camera", camera, () => camera.PageAction, camera)
-                },
-                new[]
-                {
-                    Alone("Messages", messages),
-                    Alone("Calls", calls),
-                    Alone("Notifications", notifications)
-                },
-                new[]
-                {
-                    Alone("Photos", photos),
-                    Alone("Files", files),
-                    Merged("Phone", "Phone", ring, () => ring.PageAction, clipboard, status, ring, setup, info)
-                }
+                Alone("Messages", messages),
+                Alone("Calls", calls),
+                Alone("Notifications", notifications),
+                Alone("Photos", photos),
+                Alone("Files", files)
+            };
+            PhonePages = new[]
+            {
+                Merged("Screens", "Screen", "Screen", screen, () => screen.MainAction, screen, scrcpy, pcScreen),
+                Merged("Audio", "Sound", "Speaker", audio, () => audio.MainAction, audio, media),
+                Merged("Camera", "Camera", "Camera", camera, () => camera.PageAction, camera),
+                Merged("Phone", "Ring", "Phone", ring, () => ring.PageAction, clipboard, status, ring, setup, info)
             };
         }
 

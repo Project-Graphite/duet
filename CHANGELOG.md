@@ -3,6 +3,36 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.19.0 - 2026-12-23
+
+### Added
+
+- **A new Duet for Windows:** your phone is on the left, in its own shape and wallpaper colours, with
+  its clock, signal, battery, Do Not Disturb and what is playing. Click it to show its screen.
+- **One list on Home:** texts, calls and notifications together, newest first. Read, reply, call back
+  or dismiss without leaving Home. The newest unread text opens ready for a reply.
+- **Beside the list:** the latest photos, file transfers with their progress, and the last thing
+  copied on either device. Drop files anywhere in the window to send them.
+- **Screen, Sound, Camera and Ring** start with one click under the phone.
+
+### Changed
+
+- Messages, Calls, Notifications, Photos and Files are tabs at the top, and pages use the full height
+  of the window. The settings of the screen, sound, camera and phone open from the dots under each
+  button.
+- The window adapts from small to very large displays: the phone folds into a strip of icons when
+  there is little room, and grows with the photos when there is a lot.
+- Rows, pages and the phone move smoothly when something changes, and stay still when Windows'
+  animation effects are off.
+
+### Removed
+
+- Arranging, resizing and hiding the cards on Home. The list replaces the cards.
+
+### Fixed
+
+- The Phone page no longer opens with "Your phone is ringing this PC" while nothing rings.
+
 ## 2.18.0 - 2026-12-23
 
 ### Added

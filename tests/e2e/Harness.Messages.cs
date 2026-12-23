@@ -157,24 +157,27 @@ namespace Duet.E2E
                 fakeSession.Write(Json.Message("smsMessages", "request", reopened.Int("request"), "threadId", "t1", "items", new object[0]));
 
                 Navigate(window, "Home");
-                var widget = Descendants<MessagesWidget>(CurrentPage(window)).Single();
-                Expect(messages.WidgetSize == "tall" && PageInner<TextBlock>(widget, "Name0").Text == "Ada Lovelace" && PageInner<TextBlock>(widget, "Snippet0").Text == "On my way" && PageInner<TextBlock>(widget, "Name1").Text == "+15550102" && PageInner<FrameworkElement>(widget, "Row2").Visibility == Visibility.Visible, "the widget's three conversations");
-                Expect(PageInner<Grid>(widget, "Reply0").Visibility == Visibility.Collapsed, "the reply box hidden until hover or focus");
-                PageInner<TextBox>(widget, "Box0").Text = "From the widget";
-                Click(PageInner<Button>(widget, "Send0"));
+                var talks = Descendants<FeedList>(CurrentPage(window)).Single().Rows.Where(shown => shown.ItemKey.StartsWith("thread ")).ToList();
+                var row = Fed(window, "thread t1");
+                Expect(talks.Count == 3 && talks[0] == row && row.TitleText.Text == "Ada Lovelace" && row.DetailText.Text == "On my way" && talks[1].TitleText.Text == "+15550102", "the feed's three conversations");
+                Expect(row.Body.Visibility == Visibility.Collapsed, "the reply box hidden until the conversation is opened");
+                Click(row.OpenButton);
+                Expect(row.Body.Visibility == Visibility.Visible, "a click to open the conversation in the feed");
+                row.ReplyBox.Text = "From the widget";
+                Click(row.SendButton);
                 var viaWidget = await PcSent("smsSend from the widget", message => message.Str("t") == "smsSend" && message.Str("text") == "From the widget");
                 Expect(viaWidget.Str("to") == "+15550101", "the widget reply to the conversation's number, got " + Json.Write(viaWidget));
                 fakeSession.Write(Json.Message("smsResult", "request", viaWidget.Int("request"), "ok", true));
                 await Until("the widget reply sent", () => messages.Threads[0].Snippet == "From the widget", 5);
-                PageInner<TextBox>(widget, "Box0").Text = "Blocked reply";
-                Click(PageInner<Button>(widget, "Send0"));
+                row.ReplyBox.Text = "Blocked reply";
+                Click(row.SendButton);
                 var blocked = await PcSent("a failing smsSend from the widget", message => message.Str("t") == "smsSend" && message.Str("text") == "Blocked reply");
                 fakeSession.Write(Json.Message("smsResult", "request", blocked.Int("request"), "ok", false, "error", "blocked"));
-                await Until("the widget to show the failure", () => PageInner<TextBlock>(widget, "Problem").Text == "Not sent to Ada Lovelace: blocked" && PageInner<TextBlock>(widget, "Problem").Visibility == Visibility.Visible, 5);
+                await Until("the widget to show the failure", () => row.ProblemText.Text == "Not sent to Ada Lovelace: blocked" && row.ProblemText.Visibility == Visibility.Visible, 5);
                 SnapshotThemes(window, "messages-dashboard");
                 Design.Use("light");
 
-                Click(PageInner<Button>(widget, "Open1"));
+                Click(Chip(Fed(window, "thread t2"), "Open"));
                 Expect(CurrentPage(window) is MessagesView && messages.OpenThreadId == "t2", "a tap on a widget conversation opens it in the view");
                 var tapped = await PcSent("smsThread t2", message => message.Str("t") == "smsThread" && message.Str("threadId") == "t2");
                 fakeSession.Write(Json.Message("smsMessages", "request", tapped.Int("request"), "threadId", "t2", "items", new object[0]));

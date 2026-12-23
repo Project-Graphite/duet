@@ -44,8 +44,6 @@ namespace Duet
         public override string Glyph => "Locate";
         public override bool Active => Ringing || PcRinging;
         public override int Unread => PcRinging ? 1 : 0;
-        public override bool WidgetShown => PcRinging;
-        public override string WidgetSize => "small";
         public override string Status => PcRinging ? "This PC is ringing" : !Link.IsConnected ? null : Ringing ? "Ringing the phone" : "Ready";
 
         public override IEnumerable<FeatureAction> TrayItems()
@@ -61,7 +59,11 @@ namespace Duet
             yield return new PageSection(null, new RingBanner(Link, this));
         }
 
-        public override FrameworkElement CreateWidget() => new RingWidget(Link, this);
+        public override IEnumerable<FeedItem> Feed()
+        {
+            if (PcRinging) yield return new FeedItem { Key = "ring pc", Now = true, Time = DateTime.Now, Title = Link.Phone?.Name + " is ringing this PC", Kind = "Someone is looking for this PC", Glyph = Glyph, Actions = new[] { new FeatureAction("Stop ringing", StopRingPc) }, Open = RequestOpen };
+            if (Ringing) yield return new FeedItem { Key = "ring phone", Now = true, Time = DateTime.Now, Title = "Ringing " + Link.Phone?.Name, Kind = "It rings even when it is silenced", Glyph = Glyph, Actions = new[] { new FeatureAction("Stop ringing", Ring) }, Open = RequestOpen };
+        }
 
         public override FeatureAction Quick => new FeatureAction("Ring phone", Ring);
 

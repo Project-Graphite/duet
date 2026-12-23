@@ -18,8 +18,12 @@ namespace Duet
         readonly List<Action> refreshers = new List<Action>();
         readonly List<Page> inside = new List<Page>();
         FrameworkElement filled;
+        DockPanel strip;
+        Panel home;
         Func<bool> fills;
         ScrollViewer scroller;
+
+        public event Action Refreshed;
 
         protected Page(PhoneLink link, Feature[] watched, string content)
         {
@@ -42,9 +46,11 @@ namespace Duet
 
         public void Arrive()
         {
-            var top = (root as Border)?.Child as Panel;
-            if (top != null) Design.Cascade(top.Children.Cast<UIElement>().SelectMany(child => child is SectionFlow || child is DashboardPanel ? ((Panel)child).Children.Cast<UIElement>() : new[] { child }));
+            Design.Cascade(Arriving());
         }
+
+        protected virtual IEnumerable<UIElement> Arriving() =>
+            ((root as Border)?.Child as Panel)?.Children.Cast<UIElement>().SelectMany(child => child is SectionFlow flow ? flow.Children.Cast<UIElement>() : new[] { child }) ?? Enumerable.Empty<UIElement>();
 
         public void Detach()
         {
@@ -89,6 +95,7 @@ namespace Duet
             Render();
             foreach (var refresh in refreshers) refresh();
             foreach (var inner in inside) inner.Refresh();
+            Refreshed?.Invoke();
         }
 
         public abstract void Render();
@@ -99,6 +106,37 @@ namespace Duet
 
         protected virtual void Hidden()
         {
+        }
+
+        public void Untitle()
+        {
+            strip = Find<DockPanel>("TitleRow");
+            if (strip == null) return;
+            home = (Panel)strip.Parent;
+            Find<UIElement>("TitleText").Visibility = Visibility.Collapsed;
+        }
+
+        public double StripWidth
+        {
+            get
+            {
+                if (strip == null) return 0;
+                var shown = strip.Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).ToList();
+                foreach (var button in shown) button.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return shown.Sum(button => button.DesiredSize.Width);
+            }
+        }
+
+        public void PlaceStrip(Panel header)
+        {
+            if (strip == null) return;
+            strip.Visibility = StripWidth > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var host = header ?? home;
+            if (strip.Parent == host) return;
+            ((Panel)strip.Parent).Children.Remove(strip);
+            strip.Margin = header == null ? new Thickness(0, 0, 0, 20) : new Thickness(0, 0, 12, 0);
+            host.Children.Insert(0, strip);
+            if (IsLoaded && header != null) Design.Enter(strip);
         }
 
         public void Embed() => Find<UIElement>("TitleRow")?.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);

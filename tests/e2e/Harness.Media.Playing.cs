@@ -27,14 +27,14 @@ namespace Duet.E2E
             var art = Picture(Colors.MediumPurple, true, 256);
             Func<bool, long, Dictionary<string, object>> playing = (isPlaying, position) =>
                 Json.Message("nowPlaying", "app", "Tunes", "title", "Blue Hour", "artist", "Nova", "album", "Dusk", "durationMs", 200000, "positionMs", position, "playing", isPlaying, "art", art);
-            Expect(!media.Present && !media.WidgetShown && media.Quick == null, "nothing shown before the phone reports music");
+            Expect(!media.Present && media.Quick == null, "nothing shown before the phone reports music");
             var window = new MainWindow(link, features);
             try
             {
                 fakeSession.Write(playing(true, 30000));
                 await Until("now playing with its art decoded", () => media.Present && media.Art != null, 5);
-                Expect(media.WidgetShown && media.Quick.Label == "Pause phone media", "the widget shown and Quick to pause while playing");
-                var widget = Descendants<MediaWidget>(CurrentPage(window)).Single();
+                Expect(media.Quick.Label == "Pause phone media", "the widget shown and Quick to pause while playing");
+                var widget = Descendants<MediaWidget>(Root(window)).Single();
                 var frame = (FrameworkElement)((FrameworkElement)widget.Parent).Parent;
                 await Until("the widget to show the track", () => Named<TextBlock>(widget, "TrackTitle").Text == "Blue Hour" && Named<Border>(widget, "ArtTile").Background is ImageBrush, 5);
                 Expect(Named<TextBlock>(widget, "TrackSubtitle").Text == "Nova · Tunes" && frame.Visibility == Visibility.Visible, "the widget to show artist and app, and be visible");
@@ -73,7 +73,7 @@ namespace Duet.E2E
 
                 fakeSession.Write(Json.Message("nowPlaying"));
                 await Until("nothing playing", () => !media.Present, 5);
-                Expect(!media.WidgetShown && media.Quick == null && Named<UIElement>(view, "NothingPlaying").Visibility == Visibility.Visible
+                Expect(media.Quick == null && Named<UIElement>(view, "NothingPlaying").Visibility == Visibility.Visible
                     && Named<UIElement>(view, "Player").Visibility == Visibility.Collapsed, "an empty nowPlaying to hide the player and show the empty view");
                 Snapshot(window, "m-empty-view");
                 await RenderStates("media-empty", "Audio");

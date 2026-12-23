@@ -149,7 +149,7 @@ namespace Duet
             return Put(link.TransferOpener(phone, first.Str("t")), first, source);
         }
 
-        public static Dictionary<string, object> Put(TransferRoute route, Dictionary<string, object> first, Stream source)
+        public static Dictionary<string, object> Put(TransferRoute route, Dictionary<string, object> first, Stream source, Action<long> moved = null)
         {
             if (route.Continues) first["transfer"] = Guid.NewGuid().ToString("N");
             var kept = 0L;
@@ -173,6 +173,7 @@ namespace Duet
                         TransferRoute.Locally(() => read = source.Read(buffer, 0, buffer.Length));
                         if (read == 0) break;
                         channel.Stream.Write(buffer, 0, read);
+                        moved?.Invoke(source.Position);
                     }
                     channel.Stream.Flush();
                 }

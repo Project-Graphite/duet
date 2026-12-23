@@ -14,7 +14,7 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
-  <Border x:Name='JoinRow' Style='{DynamicResource SettingRow}'>
+  <Border x:Name='JoinRow' Style='{DynamicResource SettingRow}' BorderThickness='0,1,0,0'>
     <StackPanel>
       <TextBlock Style='{DynamicResource SettingLabel}' Text='Join a relay'/>
       <TextBlock Style='{DynamicResource Muted}' Text='A relay connects your phone and PC from any network, without opening a port on your router. The person who runs it has to invite you.'/>
@@ -27,7 +27,7 @@ namespace Duet
     </StackPanel>
   </Border>
   <StackPanel x:Name='JoinedPanel'>
-    <Border Style='{DynamicResource SettingRow}'>
+    <Border Style='{DynamicResource SettingRow}' BorderThickness='0,1,0,0'>
       <DockPanel>
         <Button x:Name='LeaveButton' DockPanel.Dock='Right' Style='{DynamicResource Button}' Margin='12,0,0,0' VerticalAlignment='Center' Content='Leave'/>
         <StackPanel VerticalAlignment='Center'>
@@ -39,7 +39,7 @@ namespace Duet
     </Border>
     <StackPanel x:Name='OwnerPanel'>
       <StackPanel x:Name='People'/>
-      <Border Style='{DynamicResource SettingRow}'>
+      <Border Style='{DynamicResource SettingRow}' BorderThickness='0,1,0,0'>
         <StackPanel>
           <TextBlock Style='{DynamicResource SettingLabel}' Text='Invite someone'/>
           <TextBlock Style='{DynamicResource Muted}' Text='They get their own access. They can use the relay, but not see you or your devices.'/>
@@ -231,7 +231,7 @@ namespace Duet
             text.Children.Add(new TextBlock { Style = Look("SettingLabel"), Text = person.Name });
             text.Children.Add(new TextBlock { Style = Look("Muted"), Text = (person.Online ? "Online" : "Last online " + person.Seen.ToString("d MMM, HH:mm")) + ". " + FileTransfer.FormatSize(person.Used) + " this month." });
             row.Children.Add(text);
-            return new Border { Style = Look("SettingRow"), Child = row };
+            return new Border { Style = Look("SettingRow"), BorderThickness = new Thickness(0, 1, 0, 0), Child = row };
         }
 
         public override void Render()

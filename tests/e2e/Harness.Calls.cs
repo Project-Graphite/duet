@@ -89,14 +89,13 @@ namespace Duet.E2E
                 await PcSent("callEnd from the view", message => message.Str("t") == "callEnd");
 
                 Navigate(window, "Home");
-                var widget = Descendants<CallsWidget>(CurrentPage(window)).Single();
-                Expect(calls.WidgetSize == "small" && PageInner<FrameworkElement>(widget, "CallPanel").Visibility == Visibility.Visible && PageInner<FrameworkElement>(widget, "AnswerChip").Visibility == Visibility.Visible && PageInner<FrameworkElement>(widget, "DeclineChip").Visibility == Visibility.Visible, "the widget shows the ringing call with Answer and Decline");
-                Click(PageInner<Button>(widget, "AnswerChip"));
-                await PcSent("callAnswer from the widget", message => message.Str("t") == "callAnswer");
+                Expect(Fed(window, "call").TitleText.Text == "Grace Hopper" && Chip(Fed(window, "call"), "Answer") != null && Chip(Fed(window, "call"), "Decline") != null, "the feed shows the ringing call with Answer and Decline");
+                Click(Chip(Fed(window, "call"), "Answer"));
+                await PcSent("callAnswer from the feed", message => message.Str("t") == "callAnswer");
 
                 fakeSession.Write(Json.Message("callState", "state", "active", "number", "+15550103", "name", "Grace Hopper"));
                 await Until("the active call", () => calls.State == "active", 5);
-                Expect(PageInner<FrameworkElement>(widget, "EndChip").Visibility == Visibility.Visible && PageInner<FrameworkElement>(widget, "AnswerChip").Visibility == Visibility.Collapsed, "the widget shows End for an active call");
+                Expect(Chip(Fed(window, "call"), "End") != null && Chip(Fed(window, "call"), "Answer") == null, "the feed shows End for an active call");
                 Navigate(window, "Calls");
                 Expect(OnPage<FrameworkElement>(window, "EndButton").Visibility == Visibility.Visible && OnPage<FrameworkElement>(window, "AnswerButton").Visibility == Visibility.Collapsed && OnPage<TextBlock>(window, "CallText").Text == "On a call", "the view shows End for an active call");
                 Click(OnPage<Button>(window, "EndButton"));
@@ -108,10 +107,10 @@ namespace Duet.E2E
                 await PcSent("callLog after the call ends", message => message.Str("t") == "callLog");
 
                 Navigate(window, "Home");
-                Expect(PageInner<FrameworkElement>(widget, "IdlePanel").Visibility == Visibility.Visible && PageInner<TextBlock>(widget, "RecentName0").Text == "Ada Lovelace" && PageInner<TextBlock>(widget, "RecentName1").Text == "+15550102" && PageInner<TextBlock>(widget, "RecentName2").Text == "Grace Hopper", "the widget's call-back chips, one per number");
-                Click(PageInner<Button>(widget, "Recent1"));
+                Expect(Fed(window, "call") == null && Descendants<FeedList>(CurrentPage(window)).Single().Rows.Where(row => row.ItemKey.StartsWith("call ")).Select(row => row.TitleText.Text).SequenceEqual(new[] { "Ada Lovelace", "+15550102", "Grace Hopper" }), "the feed's calls, one per number");
+                Click(Descendants<Button>(Fed(window, "call +15550102")).Single(button => button.Content is string label && label.StartsWith("Call ")));
                 await PcSent("call from a widget chip", message => message.Str("t") == "call" && message.Str("number") == "+15550102");
-                Click(Descendants<Button>(CurrentPage(window)).First(button => System.Windows.Automation.AutomationProperties.GetName(button) == "Open Calls"));
+                Click(Fed(window, "call +15550102").OpenButton);
                 Expect(CurrentPage(window) is CallsView, "the widget heading opens the view");
 
                 Navigate(window, "Calls");

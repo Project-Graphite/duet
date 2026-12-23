@@ -150,17 +150,32 @@ namespace Duet
 
         public override string Title => "Messages";
         public override string Glyph => "Message";
-        public override string WidgetSize => "tall";
+        public override bool FeedLoading => LoadingThreads && Threads.Count == 0;
 
-        public override string WidgetEmpty => Threads.Count == 0 && !LoadingThreads ? "No conversations" : null;
+        public override void LoadFeed() => _ = LoadThreads();
+
+        public override IEnumerable<FeedItem> Feed() => Threads.Select(thread => new FeedItem
+        {
+            Key = "thread " + (thread.ThreadId ?? thread.Address),
+            Time = thread.Date,
+            Title = thread.Title,
+            Kind = "Text message",
+            Text = thread.Snippet,
+            Glyph = Glyph,
+            Unread = thread.Unread,
+            Reply = text => Send(thread.Address, text),
+            Open = () =>
+            {
+                OpenThread(thread);
+                RequestOpen();
+            }
+        });
 
         public override int Unread => Link.IsConnected ? Threads.Sum(thread => thread.Unread) : 0;
 
         public override string Status => Unread > 0 ? Unread + " unread" : null;
 
         public override System.Windows.FrameworkElement CreateView() => new MessagesView(Link, this);
-
-        public override System.Windows.FrameworkElement CreateWidget() => new MessagesWidget(Link, this);
 
         public override IEnumerable<PaletteEntry> Search(string query)
         {

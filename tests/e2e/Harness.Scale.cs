@@ -143,10 +143,11 @@ namespace Duet.E2E
                 Expect(fill.ActualHeight > 1000, "the Photos area to fill after a snapshot, got " + fill.ActualHeight);
 
                 Navigate(window, "Home");
-                Lay(window, 1024, 768);
-                var narrowDashboard = Columns(OnPage<DashboardPanel>(window, "Widgets"));
+                Lay(window, 900, 768);
+                var side = OnPage<ScrollViewer>(window, "Side");
+                Expect(side.Visibility == Visibility.Collapsed, "Home to keep one column on a narrow window");
                 Lay(window, 2560, 1440);
-                Expect(Columns(OnPage<DashboardPanel>(window, "Widgets")) > narrowDashboard, "the dashboard to use more columns on a wide window");
+                Expect(side.Visibility == Visibility.Visible && side.ActualWidth >= 240, "Home to use more columns on a wide window");
 
                 foreach (var page in new[] { "Settings", "Screens" })
                 {

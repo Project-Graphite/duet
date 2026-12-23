@@ -157,9 +157,11 @@ namespace Duet
             yield return new PageSection("Settings", new CameraView(Link, this));
         }
 
-        public override System.Windows.FrameworkElement CreateWidget() => new CameraWidget(Link, this);
-
-        public override bool WidgetShown => State == CameraState.Streaming;
+        public override IEnumerable<FeedItem> Feed()
+        {
+            if (State == CameraState.Streaming)
+                yield return new FeedItem { Key = "camera", Now = true, Time = DateTime.Now, Title = "This PC is using the phone's camera", Kind = Status, Glyph = Glyph, Actions = new[] { new FeatureAction("Switch camera", () => Facing.Set(FacingInUse == "front" ? "back" : "front")), PageAction }, Open = RequestOpen };
+        }
 
         public void ApplyEnabled()
         {

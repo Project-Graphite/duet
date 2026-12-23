@@ -1,4 +1,4 @@
-![Duet for Windows: Home with quick actions, status, messages, calls, photos and notifications](.images/windows-home.png)
+![Duet for Windows: the phone on the left, one list of texts, calls and notifications, and photos, files and the clipboard beside it](.images/windows-home.png)
 
 # Duet
 

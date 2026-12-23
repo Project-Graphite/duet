@@ -3,7 +3,7 @@ namespace Duet
     sealed class BeaconExtension : Page
     {
         const string Layout = @"
-<StackPanel Margin='0,12,0,0'>
+<StackPanel Margin='0,12'>
   <ToggleButton x:Name='BeaconSwitch' Style='{DynamicResource Switch}' Margin='0' Content='Agent sessions on your phone (Beacon)'/>
   <TextBlock Style='{DynamicResource Muted}' Margin='0,8,0,0' TextWrapping='Wrap' Text='Your phone can read your agents&#8217; conversations, answer their requests, and continue or start Claude Code and Codex on this PC.'/>
   <TextBlock x:Name='BeaconState' Style='{DynamicResource Muted}' Margin='0,8,0,0'/>

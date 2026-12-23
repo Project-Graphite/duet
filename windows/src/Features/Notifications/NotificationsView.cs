@@ -39,7 +39,7 @@ namespace Duet
       <ListBox x:Name='NotificationList' Style='{DynamicResource List}' AutomationProperties.Name='Notifications'>
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <Grid MaxWidth='760'>
+            <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>" + Tile + @"
               <StackPanel Grid.Column='1'>
                 <DockPanel>

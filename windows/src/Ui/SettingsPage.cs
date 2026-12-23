@@ -64,9 +64,11 @@ namespace Duet
         </WrapPanel>
       </StackPanel>") + @"
   <TextBlock Style='{DynamicResource Section}' Text='Use Duet anywhere'/>"
-            + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail) + @"
-      <ContentControl x:Name='RelaySectionHost' Focusable='False'/>"
+            + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail, true) + @"
+      <ContentControl x:Name='RelaySectionHost' Focusable='False'/>
+      <Border x:Name='DirectRow' BorderBrush='{DynamicResource Outline}' BorderThickness='0,1,0,0'>"
             + ViewFrame.SwitchRow("DirectSwitch", "Connect directly too", "Faster when it works. Opens one port on your router.", true) + @"
+      </Border>
       <StackPanel x:Name='AwayDetails'>
       <TextBlock x:Name='AwayReachability' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
       <TextBlock Style='{DynamicResource Muted}' Margin='0,0,0,8' Text='If your home address changes while you are away, your phone cannot learn the new address until it connects at home again. If Duet is closed unexpectedly, the port can stay open on your router until Duet next runs.'/>
@@ -86,7 +88,7 @@ namespace Duet
             + ViewFrame.Sheet(ViewFrame.SwitchRow("OnlySwitch", "Only selected features", OnlyDetail, true, "<StackPanel x:Name='FeatureSwitches' Margin='0,8,0,0'/>")) + @"
   <TextBlock Style='{DynamicResource Section}' Text='Pop-ups'/>
   <Border Style='{DynamicResource SettingsSheet}'>
-    <StackPanel>
+    <StackPanel Margin='0,12'>
       <DockPanel Margin='0,0,0,12'>
         <Button x:Name='PopupsOffButton' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='All off' Margin='12,0,0,0' VerticalAlignment='Top'/>
         <StackPanel>
@@ -284,7 +286,7 @@ namespace Duet
             Text("AwayNote", "Enter a host name or IP address, with an optional port.");
             Show("AwayNote", !valid);
             Find<ToggleButton>("DirectSwitch").IsChecked = Link.Settings.AwayDirect;
-            Find<UIElement>("DirectSwitch").SetValue(VisibilityProperty, Link.Settings.Away && Link.Relay.Joined ? Visibility.Visible : Visibility.Collapsed);
+            Show("DirectRow", Link.Settings.Away && Link.Relay.Joined);
             Show("AwayDetails", Link.Settings.Away && (Link.Settings.AwayDirect || !Link.Relay.Joined));
         }
     }

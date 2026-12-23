@@ -15,7 +15,7 @@ namespace Duet
         {
             var shown = InternalChildren.Cast<UIElement>().Where(child => child.Visibility != Visibility.Collapsed).ToList();
             var limit = double.IsInfinity(available.Width) ? EmptyWidth : available.Width;
-            var flow = shown.FirstOrDefault(child => child is SectionFlow || child is DashboardPanel);
+            var flow = shown.FirstOrDefault(child => child is SectionFlow);
             if (flow != null) flow.Measure(new Size(limit, double.PositiveInfinity));
             width = flow != null ? flow.DesiredSize.Width : Math.Min(EmptyWidth, limit);
             var height = 0.0;

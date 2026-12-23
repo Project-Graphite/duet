@@ -51,11 +51,6 @@ namespace Duet
 
         public override string Title => "Notifications";
         public override string Glyph => "Bell";
-        public override string WidgetSize => "tall";
-
-        public override bool WidgetShown => Link.IsConnected && Items.Count > 0;
-
-        public override string WidgetEmpty => Items.Count > 0 ? null : Link.Settings.MirrorNotifications ? "Nothing new" : "Off";
 
         public override int Unread => Link.IsConnected && Link.Settings.MirrorNotifications ? Items.Count : 0;
 
@@ -66,7 +61,24 @@ namespace Duet
 
         public override System.Windows.FrameworkElement CreateView() => new NotificationsView(Link, this);
 
-        public override System.Windows.FrameworkElement CreateWidget() => new NotificationsWidget(Link, this);
+        public override IEnumerable<FeedItem> Feed() => Items.Select(notification => new FeedItem
+        {
+            Key = "notification " + notification.Key,
+            Time = notification.Time,
+            Title = notification.Title.Length > 0 ? notification.Title : notification.App,
+            Kind = notification.App,
+            Text = notification.Text,
+            Glyph = Glyph,
+            Picture = notification.Icon,
+            Actions = notification.Chips.Select(action => new FeatureAction(action.Title, () => Run(action))).ToArray(),
+            Reply = notification.HasReply ? text =>
+            {
+                Run(notification.ReplyAction, text);
+                return Task.FromResult<string>(null);
+            } : (Func<string, Task<string>>)null,
+            Open = RequestOpen,
+            Dismiss = () => Dismiss(notification)
+        });
 
         public string ModeOf(string package) => package != null && Link.Settings.NotificationApps.TryGetValue(package, out var mode) ? mode : "banner";
 

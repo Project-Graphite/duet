@@ -35,7 +35,7 @@ namespace Duet
             }
         }
 
-        public static string Fetch(PairedPhone phone, string pcId, TransferRoute route, string id, string name, long size)
+        public static string Fetch(PairedPhone phone, string pcId, TransferRoute route, string id, string name, long size, Action<long> moved)
         {
             lock (OneAtATime)
             {
@@ -59,6 +59,7 @@ namespace Duet
                                 if (got == start && Rejection(buffer, read) is string reason) throw new TransferRefused(reason);
                                 TransferRoute.Locally(() => file.Write(buffer, 0, read));
                                 got += read;
+                                moved(got);
                             }
                             return got;
                         });
@@ -74,14 +75,14 @@ namespace Duet
             }
         }
 
-        public static string Send(PairedPhone phone, string pcId, TransferRoute route, string path)
+        public static string Send(PairedPhone phone, string pcId, TransferRoute route, string path, Action<long> moved)
         {
             lock (OneAtATime)
             {
                 var info = new FileInfo(path);
                 using (var file = info.OpenRead())
                 {
-                    var reply = PhoneTransfer.Put(route, Json.Message("filePut", "pcId", pcId, "token", phone.Token, "name", info.Name, "size", info.Length, "mime", System.Web.MimeMapping.GetMimeMapping(info.Name)), file);
+                    var reply = PhoneTransfer.Put(route, Json.Message("filePut", "pcId", pcId, "token", phone.Token, "name", info.Name, "size", info.Length, "mime", System.Web.MimeMapping.GetMimeMapping(info.Name)), file, moved);
                     var reason = reply?.Str("t") == "fileSaved" ? null : reply?.Str("reason") ?? "no answer";
                     if (reason == "disconnected" || reason == "no-session") throw new TransferRefused(reason);
                     if (reason == "storage-permission") throw new IOException("Allow Storage for Duet on the phone, then send " + info.Name + " again.");

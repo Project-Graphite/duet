@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -49,6 +51,9 @@ namespace Duet
         }
 
         public Dictionary<string, object> Phone { get; private set; }
+
+        public string[] Wallpaper => Phone != null && Phone.TryGetValue("wallpaper", out var sent) && sent is object[] shades && shades.Length >= 1 && shades.Length <= 3 && shades.All(shade => shade is string text && Regex.IsMatch(text, "^#[0-9A-Fa-f]{6}$"))
+            ? shades.Cast<string>().ToArray() : null;
 
         public override string Title => "Phone";
         public override string Glyph => "Phone";

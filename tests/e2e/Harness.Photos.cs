@@ -207,9 +207,9 @@ namespace Duet.E2E
                 Snapshot(window, "photos-view-dark");
                 Navigate(window, "Home");
                 await Task.Delay(300);
-                Snapshot(window, "photos-dashboard-dark");
+                Snapshot(window, "photos-dashboard-dark", 1240, 800);
                 await Until("the dashboard strip thumbnails", () => TilesIn(Root(window)).Distinct().Count(tile => tile.Ready) == 4, 5);
-                Snapshot(window, "photos-dashboard-dark");
+                Snapshot(window, "photos-dashboard-dark", 1240, 800);
 
                 var count = richToasts.Count;
                 fakeSession.Write(Json.Message("photoNew", "id", "p8", "screenshot", false));

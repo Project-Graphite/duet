@@ -158,13 +158,19 @@ namespace Duet
             + "<BeginStoryboard><Storyboard><ObjectAnimationUsingKeyFrames Storyboard.TargetName='body' Storyboard.TargetProperty='Visibility' FillBehavior='Stop' Duration='" + Span(DesignTokens.Motion.Normal)
             + "'><DiscreteObjectKeyFrame KeyTime='0%' Value='{x:Static Visibility.Visible}'/></ObjectAnimationUsingKeyFrames></Storyboard></BeginStoryboard></Trigger.ExitActions>";
 
-        public static void Glide(IAnimatable target, DependencyProperty property, double to, bool animate)
+        public static void Glide(IAnimatable target, DependencyProperty property, double to, bool animate, Action done = null)
         {
-            if (animate && Animates) target.BeginAnimation(property, new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(DesignTokens.Motion.Normal), KeyFrames = { new SplineDoubleKeyFrame(to, KeyTime.FromPercent(1), Curve) } });
+            if (animate && Animates)
+            {
+                var glide = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(DesignTokens.Motion.Normal), KeyFrames = { new SplineDoubleKeyFrame(to, KeyTime.FromPercent(1), Curve) } };
+                if (done != null) glide.Completed += (s, e) => done();
+                target.BeginAnimation(property, glide);
+            }
             else
             {
                 target.BeginAnimation(property, null);
                 ((DependencyObject)target).SetValue(property, to);
+                done?.Invoke();
             }
         }
 
@@ -324,10 +330,10 @@ namespace Duet
     <Style x:Key='Pill' TargetType='ContentControl'>
       <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Focusable' Value='False'/><Setter Property='HorizontalAlignment' Value='Left'/><Setter Property='VerticalAlignment' Value='Center'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContentControl'>
-        <StackPanel Orientation='Horizontal'>
-          <Ellipse Width='6' Height='6' Margin='0,1,8,0' VerticalAlignment='Center' Fill='{TemplateBinding Foreground}'/>
-          <ContentPresenter VerticalAlignment='Center' TextElement.FontSize='13' TextElement.FontWeight='Medium' TextElement.Foreground='{TemplateBinding Foreground}'/>
-        </StackPanel>
+        <DockPanel>
+          <Ellipse DockPanel.Dock='Left' Width='6' Height='6' Margin='0,1,8,0' VerticalAlignment='Center' Fill='{TemplateBinding Foreground}'/>
+          <ContentPresenter VerticalAlignment='Center' TextElement.FontSize='13' TextElement.FontWeight='Medium' TextElement.Foreground='{TemplateBinding Foreground}'><ContentPresenter.Resources><Style TargetType='TextBlock'><Setter Property='TextTrimming' Value='CharacterEllipsis'/></Style></ContentPresenter.Resources></ContentPresenter>
+        </DockPanel>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key='Icon' TargetType='Path'>
@@ -435,6 +441,19 @@ namespace Duet
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key='Bare' TargetType='Button'>
+      <Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
+        <Grid x:Name='r' Background='Transparent'><ContentPresenter/></Grid>
+        <ControlTemplate.Triggers>"
+            + Press() + @"
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key='FeedRow' TargetType='Border'>
+      <Setter Property='CornerRadius' Value='" + Number(DesignTokens.Radius.M) + @"'/><Setter Property='Padding' Value='12,8'/><Setter Property='Margin' Value='0,0,0,2'/><Setter Property='Background' Value='Transparent'/>
+      <Style.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter Property='Background' Value='{DynamicResource Surface}'/></Trigger></Style.Triggers>
+    </Style>
     <Style x:Key='SegmentItem' TargetType='RadioButton'>
       <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RadioButton'>
@@ -458,27 +477,103 @@ namespace Duet
       <Setter Property='Background' Value='{DynamicResource SurfaceRaised}'/><Setter Property='CornerRadius' Value='" + Number(DesignTokens.Radius.S) + @"'/><Setter Property='Padding' Value='3'/>
       <Setter Property='HorizontalAlignment' Value='Left'/><Setter Property='Margin' Value='0,8,0,0'/><Setter Property='duet:Design.Slides' Value='True'/>
     </Style>
+    <Style x:Key='PhoneGlass' TargetType='Button'>
+      <Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
+        <Grid x:Name='r' Background='Transparent'>
+          <Border x:Name='h' CornerRadius='24' Background='{DynamicResource Scrim}' Opacity='0' IsHitTestVisible='False'>
+            <Border Background='White' CornerRadius='18' Padding='16,8' HorizontalAlignment='Center' VerticalAlignment='Center'><ContentPresenter TextElement.Foreground='#0C0C0E' TextElement.FontSize='13' TextElement.FontWeight='SemiBold'/></Border>
+          </Border>
+        </Grid>
+        <ControlTemplate.Triggers>"
+            + Hover() + Press() + @"
+          <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='h' Property='Opacity' Value='1'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key='GlassToggle' TargetType='ToggleButton'>
+      <Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ToggleButton'>
+        <Grid x:Name='r' Background='Transparent' Width='24' Height='24'>
+          <Border x:Name='h' CornerRadius='12' Background='White' Opacity='0' IsHitTestVisible='False'/>
+          <Viewbox x:Name='sign' Width='14' Height='14' Opacity='0.6'><Path x:Name='line' Data='{Binding (duet:Design.Glyph), RelativeSource={RelativeSource TemplatedParent}}' Style='{StaticResource Icon}' Stroke='White'/></Viewbox>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='h' Property='Opacity' Value='0.2'/><Setter TargetName='sign' Property='Opacity' Value='1'/></Trigger>
+          <Trigger Property='IsChecked' Value='True'><Setter TargetName='h' Property='Opacity' Value='1'/><Setter TargetName='sign' Property='Opacity' Value='1'/><Setter TargetName='line' Property='Stroke' Value='#0C0C0E'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key='RailItem' TargetType='RadioButton'>
-      <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/><Setter Property='Margin' Value='0,0,0,2'/>
+      <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RadioButton'>
-        <Grid x:Name='r'>
+        <Grid x:Name='r' Background='Transparent' Width='40' Height='36'>
           <Border x:Name='h' Background='{DynamicResource SurfaceRaised}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
           <Border x:Name='sel' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
-          <Border Background='Transparent' Padding='10,5'>
-            <StackPanel Orientation='Horizontal'>
-              <Path Data='{Binding (duet:Design.Glyph), RelativeSource={RelativeSource TemplatedParent}}' Style='{StaticResource Icon}' Stroke='{TemplateBinding Foreground}'/>
-              <Grid Margin='12,0,0,0' VerticalAlignment='Center' Visibility='{DynamicResource RailLabels}'><ContentPresenter TextElement.FontSize='14' TextElement.FontWeight='SemiBold' Visibility='Hidden'/><ContentPresenter x:Name='label' TextElement.FontSize='14'/></Grid>
-            </StackPanel>
+          <Path Data='{Binding (duet:Design.Glyph), RelativeSource={RelativeSource TemplatedParent}}' Style='{StaticResource Icon}' Stroke='{TemplateBinding Foreground}' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+          <Border x:Name='count' Background='{DynamicResource Accent}' CornerRadius='7' MinWidth='14' Height='14' Padding='3,0' HorizontalAlignment='Right' VerticalAlignment='Top' IsHitTestVisible='False'>
+            <TextBlock Text='{Binding (duet:Design.Badge), RelativeSource={RelativeSource TemplatedParent}}' FontSize='9' FontWeight='SemiBold' Foreground='{DynamicResource OnAccent}' VerticalAlignment='Center' HorizontalAlignment='Center'/>
           </Border>
-          <Border x:Name='count' Background='{DynamicResource Accent}' CornerRadius='8' MinWidth='16' Height='16' Padding='4,0' HorizontalAlignment='Right' VerticalAlignment='Center' Margin='0,0,10,0' IsHitTestVisible='False'>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property='duet:Design.Badge' Value='{x:Null}'><Setter TargetName='count' Property='Visibility' Value='Collapsed'/></Trigger>"
+            + Hover("h", "<Setter Property='Foreground' Value='{DynamicResource Text}'/>") + Press() + @"
+          <Trigger Property='IsChecked' Value='True'><Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter TargetName='sel' Property='Opacity' Value='1'/>" + Transition("Trigger", "sel", "Opacity", 0, 1) + @"</Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key='Tab' TargetType='RadioButton'>
+      <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RadioButton'>
+        <Grid x:Name='r' Background='Transparent'>
+          <Border x:Name='h' Background='{DynamicResource SurfaceRaised}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
+          <StackPanel Orientation='Horizontal' Margin='{DynamicResource TabPadding}'>
+            <Path Data='{Binding (duet:Design.Glyph), RelativeSource={RelativeSource TemplatedParent}}' Style='{StaticResource Icon}' Stroke='{TemplateBinding Foreground}' Visibility='{DynamicResource TabGlyphs}'/>
+            <Grid x:Name='words' MinHeight='24' Margin='{DynamicResource TabLabelMargin}' VerticalAlignment='Center' Visibility='{DynamicResource TabLabels}'><ContentPresenter TextElement.FontSize='14' TextElement.FontWeight='SemiBold' Visibility='Hidden' VerticalAlignment='Center'/><ContentPresenter x:Name='label' TextElement.FontSize='14' TextElement.FontWeight='Medium' VerticalAlignment='Center'/></Grid>
+            <Border x:Name='count' Background='{DynamicResource Accent}' CornerRadius='8' MinWidth='16' Height='16' Padding='4,0' Margin='{DynamicResource TabCountMargin}' VerticalAlignment='Center' IsHitTestVisible='False'>
+              <TextBlock Text='{Binding (duet:Design.Badge), RelativeSource={RelativeSource TemplatedParent}}' FontSize='10' FontWeight='SemiBold' Foreground='{DynamicResource OnAccent}' VerticalAlignment='Center' HorizontalAlignment='Center'/>
+            </Border>
+          </StackPanel>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property='duet:Design.Badge' Value='{x:Null}'><Setter TargetName='count' Property='Visibility' Value='Collapsed'/></Trigger>"
+            + Hover("h", "<Setter Property='Foreground' Value='{DynamicResource Text}'/>") + Press() + @"
+          <Trigger Property='IsChecked' Value='True'><Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter TargetName='label' Property='TextElement.FontWeight' Value='SemiBold'/><Setter TargetName='words' Property='Visibility' Value='{DynamicResource TabChosenLabel}'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key='TileAction' TargetType='Button'>
+      <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='Background' Value='Transparent'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
+        <Grid x:Name='r' Background='Transparent' RenderTransformOrigin='0.5,0.5'><Grid.RenderTransform><ScaleTransform x:Name='press'/></Grid.RenderTransform>
+          <Border x:Name='h' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.M) + @"' Opacity='0' IsHitTestVisible='False'/>
+          <Border Background='{TemplateBinding Background}' CornerRadius='" + Number(DesignTokens.Radius.M) + @"'/>
+          <StackPanel Margin='0,10,0,9'>
+            <Path Data='{Binding (duet:Design.Glyph), RelativeSource={RelativeSource TemplatedParent}}' Style='{StaticResource Icon}' Stroke='{TemplateBinding Foreground}' HorizontalAlignment='Center'/>
+            <ContentPresenter HorizontalAlignment='Center' Margin='0,4,0,0' TextElement.FontSize='12' TextElement.FontWeight='Medium'/>
+          </StackPanel>
+        </Grid>
+        <ControlTemplate.Triggers>"
+            + Hover() + Press("r", true) + @"
+          <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key='TileMore' TargetType='RadioButton'>
+      <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/><Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RadioButton'>
+        <Grid x:Name='r' Background='Transparent' Height='26'>
+          <Border x:Name='h' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Margin='4,2,4,4' Opacity='0' IsHitTestVisible='False'/>
+          <Border x:Name='sel' Background='{DynamicResource SurfaceOverlay}' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Margin='4,2,4,4' Opacity='0' IsHitTestVisible='False'/>
+          <Viewbox x:Name='dots' Width='18' Height='18' Margin='0,0,0,2'><Path Data='{DynamicResource Icon.More}' Style='{StaticResource Icon}' Stroke='{TemplateBinding Foreground}'/></Viewbox>
+          <Border x:Name='count' Background='{DynamicResource Accent}' CornerRadius='8' MinWidth='16' Height='16' Padding='4,0' Margin='0,0,0,2' HorizontalAlignment='Center' VerticalAlignment='Center' IsHitTestVisible='False'>
             <TextBlock Text='{Binding (duet:Design.Badge), RelativeSource={RelativeSource TemplatedParent}}' FontSize='10' FontWeight='SemiBold' Foreground='{DynamicResource OnAccent}' VerticalAlignment='Center' HorizontalAlignment='Center'/>
           </Border>
         </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property='duet:Design.Badge' Value='{x:Null}'><Setter TargetName='count' Property='Visibility' Value='Collapsed'/></Trigger>
-"
+          <Trigger Property='IsChecked' Value='True'><Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter TargetName='sel' Property='Opacity' Value='1'/>" + Transition("Trigger", "sel", "Opacity", 0, 1) + "</Trigger>"
             + Hover("h", "<Setter Property='Foreground' Value='{DynamicResource Text}'/>") + Press() + @"
-          <Trigger Property='IsChecked' Value='True'><Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter TargetName='sel' Property='Opacity' Value='1'/><Setter TargetName='label' Property='TextElement.FontWeight' Value='SemiBold'/>" + Transition("Trigger", "sel", "Opacity", 0, 1) + "</Trigger>" + @"
+          <Trigger Property='duet:Design.Badge' Value='{x:Null}'><Setter TargetName='count' Property='Visibility' Value='Collapsed'/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
@@ -675,7 +770,12 @@ namespace Duet
                 geometry.Freeze();
                 dictionary["Icon." + field.Name] = geometry;
             }
-            dictionary["RailLabels"] = Visibility.Visible;
+            dictionary["TabLabels"] = Visibility.Visible;
+            dictionary["TabGlyphs"] = Visibility.Collapsed;
+            dictionary["TabChosenLabel"] = Visibility.Visible;
+            dictionary["TabLabelMargin"] = new Thickness();
+            dictionary["TabPadding"] = new Thickness(10, 6, 10, 6);
+            dictionary["TabCountMargin"] = new Thickness(6, 1, 0, 0);
             Apply(dictionary);
             SystemEvents.UserPreferenceChanged += (s, e) =>
             {

@@ -83,7 +83,11 @@ namespace Duet
         public override void Render()
         {
             ShowAction("MainButton", primaryFeature.Included ? primary() : null);
-            foreach (var section in sections) section.Item2.Visibility = section.Item1.Included ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var section in sections)
+            {
+                section.Item2.Visibility = section.Item1.Included ? Visibility.Visible : Visibility.Collapsed;
+                if (section.Item1.Included) section.Item2.Render();
+            }
             foreach (var entry in actions)
             {
                 var action = entry.Item1.Included ? entry.Item1.HeaderActions().FirstOrDefault() : null;

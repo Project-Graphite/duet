@@ -6,8 +6,16 @@ This page describes the behaviour, limits and settings of each Duet feature. Eac
 
 | App | Layout |
 | :--- | :--- |
-| Duet for Windows | Pages: Home, Screens, Audio, Camera, Messages, Calls, Notifications, Photos, Files, Phone and Settings. Home shows quick actions, the phone's battery, Wi-Fi and Bluetooth state, Do Not Disturb, and recent messages, calls, photos and notifications |
+| Duet for Windows | The phone is on the left with its clock, signal, battery, Do Not Disturb and what is playing; a click on it shows its screen. Below it, **Screen**, **Sound**, **Camera** and **Ring** start with one click, and the dots under each open its page. Tabs: Home, Messages, Calls, Notifications, Photos and Files. Settings is at the top right |
 | Duet for Android | Tabs: Home, PC, Files and Settings. Home has quick actions and a Features list. The PC tab controls the PC |
+
+### Home on the PC
+
+- One list of texts, calls and notifications, newest first. A ringing call, a ringing device and a camera in use stay at the top with their buttons.
+- Click a text or notification to read all of it, reply or use its buttons. The newest unread text opens by itself, ready for a reply.
+- The latest photos, file transfers and the clipboard are beside the list, or left out in a narrow window. Drop files anywhere in the window to send them.
+- The phone is drawn in its own shape, in the colours of its wallpaper on Android 8.1 or later. Only the colours are sent, not the picture.
+- Below 900 pixels the phone folds into a strip of icons. On large displays the phone and the photos grow with the window.
 
 ## Phone screen
 

@@ -8,7 +8,7 @@ namespace Duet
 <Border Style='{DynamicResource SettingsSheet}'>
   <StackPanel Margin='0,12'>
     <Border Style='{DynamicResource SegmentGroup}' HorizontalAlignment='Stretch' Margin='0'><UniformGrid x:Name='DndOptions' Rows='1'/></Border>
-    <TextBlock Style='{DynamicResource Muted}' Margin='0,10,0,0' Text='The same setting as on Home and on the phone.'/>
+    <TextBlock Style='{DynamicResource Muted}' Margin='0,10,0,0' Text='The same setting as on the phone.'/>
   </StackPanel>
 </Border>";
 

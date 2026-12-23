@@ -60,17 +60,15 @@ namespace Duet
 
         public virtual string Glyph => "Dashboard";
 
-        public virtual System.Windows.FrameworkElement CreateWidget() => null;
+        public virtual IEnumerable<FeedItem> Feed() => Enumerable.Empty<FeedItem>();
 
-        public virtual string WidgetSize => "small";
+        public virtual bool FeedLoading => false;
 
-        public virtual bool WidgetShown => Link.IsConnected;
+        public virtual void LoadFeed()
+        {
+        }
 
-        public virtual bool WidgetLoading => false;
-
-        public virtual string WidgetTitle => Title;
-
-        public virtual string WidgetEmpty => null;
+        public virtual System.Windows.FrameworkElement CreateShelf() => null;
 
         public virtual string Status => null;
 

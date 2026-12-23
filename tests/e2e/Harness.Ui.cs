@@ -46,7 +46,11 @@ namespace Duet.E2E
         }
 
         static RadioButton[] NavItems(MainWindow window) =>
-            ((Panel)Root(window).FindName("Nav")).Children.OfType<RadioButton>().Concat(new[] { (RadioButton)Root(window).FindName("SettingsNav") }).ToArray();
+            ((Panel)Root(window).FindName("Nav")).Children.OfType<RadioButton>().Concat(Descendants<RadioButton>((DependencyObject)Root(window).FindName("PhoneNav"))).Concat(new[] { (RadioButton)Root(window).FindName("SettingsNav") }).ToArray();
+
+        static FeedRow Fed(MainWindow window, string key) => Descendants<FeedList>(CurrentPage(window)).Single().Row(key);
+
+        static Button Chip(FeedRow row, string label) => Descendants<Button>(row).SingleOrDefault(button => Equals(button.Content, label));
 
         static void Navigate(MainWindow window, string label)
         {
@@ -62,8 +66,8 @@ namespace Duet.E2E
 
         void ShowRail(MainWindow window, double width)
         {
-            window.ShowRailLabels(width / Design.Zoom.ScaleX);
-            Remeasure((DependencyObject)Root(window).FindName("Rail"));
+            window.Fit(width / Design.Zoom.ScaleX, Root(window).ActualHeight);
+            foreach (var part in new[] { "Rail", "Header" }) Remeasure((DependencyObject)Root(window).FindName(part));
         }
 
         static void Remeasure(DependencyObject node)

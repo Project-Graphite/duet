@@ -120,6 +120,7 @@ namespace Duet.E2E
             ["phone-crosscheck-2"] = PhoneCrossCheck2,
             ["perf"] = Perf,
             ["ui-gallery"] = UiGallery,
+            ["ui-live"] = UiLive,
             ["ui-scale"] = UiScale,
             ["phone-away"] = PhoneAway,
             ["phone-handover"] = PhoneHandover,
