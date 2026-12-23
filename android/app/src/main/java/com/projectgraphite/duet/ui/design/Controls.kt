@@ -268,7 +268,6 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
     val colors = Duet.colors
     val slot = (width - TRACK_INSET * (options.size + 1)) / options.size
     val position by animateFloatAsState(selected.toFloat(), motion(), label = "segment")
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Column {
             Text(title, style = TypeScale.bodyStrong, color = if (enabled) colors.text else colors.textFaint)
@@ -277,7 +276,7 @@ private fun Segments(title: String, detail: String?, options: List<String>, sele
         Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(Shapes.small).background(colors.surfaceRaised).padding(TRACK_INSET)) {
             if (selected >= 0) Box(
                 Modifier
-                    .offset { IntOffset(((slot + TRACK_INSET).toPx() * position).roundToInt() * if (rtl) -1 else 1, 0) }
+                    .offset { IntOffset(((slot + TRACK_INSET).toPx() * position).roundToInt(), 0) }
                     .width(slot)
                     .fillMaxHeight()
                     .graphicsLayer { alpha = if (enabled) 1f else DISABLED_FILL }
@@ -469,7 +468,6 @@ private fun DuetSwitch(checked: Boolean, enabled: Boolean) {
     val rim by animateColorAsState(if (lit) colors.accent else colors.textFaint, motion(Motion.fast), label = "rim")
     val thumb by animateColorAsState(if (lit) colors.onAccent else colors.textMuted, motion(Motion.fast), label = "thumb")
     val position by animateDpAsState(if (checked) 22.dp else 4.dp, motion(), label = "position")
-    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     Box(
         Modifier
             .size(width = 44.dp, height = 26.dp)
@@ -478,7 +476,7 @@ private fun DuetSwitch(checked: Boolean, enabled: Boolean) {
             .background(track)
             .border(2.dp, rim, CircleShape),
     ) {
-        Box(Modifier.offset { IntOffset(position.roundToPx() * direction, 4.dp.roundToPx()) }.size(18.dp).background(thumb, CircleShape))
+        Box(Modifier.offset { IntOffset(position.roundToPx(), 4.dp.roundToPx()) }.size(18.dp).background(thumb, CircleShape))
     }
 }
 
