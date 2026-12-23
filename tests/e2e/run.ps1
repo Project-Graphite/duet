@@ -2,7 +2,7 @@ param([switch]$Phone, [string[]]$Scenarios, [string[]]$Except, [string]$Serial =
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path (Split-Path $PSScriptRoot)
-$work = Join-Path $env:TEMP "duet-e2e"
+$work = Join-Path $env:TEMP $(if ($Phone) { "duet-e2e" } else { "duet-e2e-$PID" })
 $data = Join-Path $work ("data-" + [Guid]::NewGuid().ToString("N"))
 $driver = Join-Path $work "DuetE2E.exe"
 if (-not $Scenarios) {

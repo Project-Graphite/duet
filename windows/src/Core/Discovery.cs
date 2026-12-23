@@ -118,7 +118,7 @@ namespace Duet
             {
                 try
                 {
-                    udp.Send(probe, probe.Length, new IPEndPoint(address, Port));
+                    udp.Send(probe, probe.Length, new IPEndPoint(address, LoopbackPort ?? Port));
                     lock (failing) failing.Remove(address);
                 }
                 catch (SocketException error)
@@ -134,11 +134,11 @@ namespace Duet
             }
         }
 
-        public static bool LoopbackOnly { get; set; }
+        public static int? LoopbackPort { get; set; }
 
         IPAddress[] BroadcastAddresses()
         {
-            if (LoopbackOnly) return new[] { IPAddress.Loopback };
+            if (LoopbackPort != null) return new[] { IPAddress.Loopback };
             return broadcasts ?? (broadcasts = ListBroadcastAddresses());
         }
 

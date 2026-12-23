@@ -23,7 +23,7 @@ namespace Duet.E2E
             Expect(link.State == LinkState.NotPaired, "state NotPaired, not " + link.State);
         }
 
-        Task DiscoveryStarted() => Until("a discover broadcast from this PC on UDP " + Discovery.Port, () => relay.LastHeard != DateTime.MinValue, 10);
+        Task DiscoveryStarted() => Until("a discover broadcast from this PC", () => relay.LastHeard != DateTime.MinValue, 10);
 
         async Task FakeBadNonce()
         {

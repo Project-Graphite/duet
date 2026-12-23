@@ -13,7 +13,7 @@ namespace Duet.E2E
 
         readonly string pcId;
         readonly bool forward;
-        readonly UdpClient host = new UdpClient();
+        readonly UdpClient host = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         readonly UdpClient emulator = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         volatile IPEndPoint pc;
 
@@ -21,8 +21,7 @@ namespace Duet.E2E
         {
             this.pcId = pcId;
             this.forward = forward;
-            host.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, !forward);
-            host.Client.Bind(new IPEndPoint(IPAddress.Any, Discovery.Port));
+            Discovery.LoopbackPort = ((IPEndPoint)host.Client.LocalEndPoint).Port;
             new Thread(FromPc) { IsBackground = true, Name = "relay from PC" }.Start();
             if (forward) new Thread(FromEmulator) { IsBackground = true, Name = "relay from emulator" }.Start();
         }

@@ -19,7 +19,8 @@ function Get-Argb($hex) {
 }
 function Write-Utf8($path, $lines) {
     New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
-    [IO.File]::WriteAllText($path, (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
+    $text = ($lines -join "`n") + "`n"
+    if (-not (Test-Path $path) -or [IO.File]::ReadAllText($path) -cne $text) { [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding $false)) }
 }
 
 $colorNames = Get-Entries $tokens.color.dark | ForEach-Object Name

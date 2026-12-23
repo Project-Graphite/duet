@@ -12,7 +12,7 @@ namespace Duet.E2E
             var options = Enumerable.Range(0, args.Length / 2).ToDictionary(i => args[2 * i].TrimStart('-'), i => args[2 * i + 1]);
             Log.DataDir = options["data"];
             NativeMedia.Headless = true;
-            Discovery.LoopbackOnly = true;
+            Discovery.LoopbackPort = Discovery.Port;
             UpdateFeature.Source = new UpdateSource { Api = "http://127.0.0.1:9/", Scheme = "http", AssetHosts = new[] { "127.0.0.1" }, Installed = "1.3.1" };
             UpdateFeature.Starter = info => throw new InvalidOperationException("a test tried to start " + info.FileName);
             Environment.SetEnvironmentVariable("BEACON_HOME", System.IO.Path.Combine(options["data"], "beacon"));

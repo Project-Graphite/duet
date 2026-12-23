@@ -44,7 +44,7 @@ Duet is built with its own PowerShell scripts for Windows and Gradle for Android
 | `tests\e2e\run.ps1 -Scenarios a,b` | Runs only the named scenarios |
 | `tests\e2e\run.ps1 -Except a,b` | Runs the default scenarios without the named ones |
 | `tests\e2e\run.ps1 -Phone` | Runs the phone scenarios against the debug APK in an Android emulator (`emulator-5554` unless `-Serial` is given). Clears the app's data there |
-| `tests\e2e\run.ps1 -Keep` | Keeps the work folder `%TEMP%\duet-e2e` |
+| `tests\e2e\run.ps1 -Keep` | Keeps the work folder and prints its path |
 | `tests\e2e\run.ps1 -Renders <folder>` | Saves pictures of the window to the folder |
 
 Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Gradle command stops Gradle and Kotlin leaving background processes running.
@@ -53,7 +53,7 @@ Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Grad
 
 - The offline scenarios run the real Windows code against a fake phone on loopback, with data in a temporary folder and never `%LOCALAPPDATA%\Duet`. Discovery is limited to loopback. The Beacon scenario uses a fake Beacon.
 - The screen, audio and camera scenarios use `DuetMedia.dll` and the test tools from `windows\native\bin`. Build the native components first.
-- The default scenarios are listed at the top of `tests\e2e\run.ps1`.
+- The default scenarios are listed at the top of `tests\e2e\run.ps1`. Several offline runs can go side by side, each with its own `-Scenarios`. Phone runs share the emulator, so run those one at a time.
 - Android unit tests are in `android/app/src/test`.
 
 ## Continuous integration

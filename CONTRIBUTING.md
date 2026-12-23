@@ -36,8 +36,9 @@ network, and the Beacon scenario uses a fake Beacon. The default scenarios are l
 `run.ps1`. The screen, audio and camera scenarios use `DuetMedia.dll` and the test tools from
 `windows\native\bin`, so build the native components first; the native build also makes
 `DuetCameraTest.dll`, which listens on its own test pipe so tests never feed the installed Duet
-camera. `-Scenarios a,b` runs only the scenarios you name, `-Keep` keeps the work folder
-`%TEMP%\duet-e2e`, and `-Renders <folder>` saves pictures of the window there.
+camera. `-Scenarios a,b` runs only the scenarios you name, `-Keep` keeps the work folder and prints
+its path, and `-Renders <folder>` saves pictures of the window there. Several offline runs can go
+side by side.
 
 `tests\e2e\run.ps1 -Phone` runs the phone scenarios against the debug APK installed in an Android
 emulator (`emulator-5554` unless you pass `-Serial`). It clears the app's data on that emulator.
