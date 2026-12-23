@@ -228,13 +228,16 @@ class CallsFeature(private val host: FeatureHost) : Feature {
         val error = when {
             lastState != "ringing" -> "no-call"
             !notifications.isNotificationPolicyAccessGranted -> "no-access"
+            audio.ringerMode == AudioManager.RINGER_MODE_NORMAL && !silenceRinger() -> "failed"
             else -> null
         }
-        if (error == null && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
-            calls.edit { putInt(SILENCED, audio.ringerMode) }
-            audio.ringerMode = AudioManager.RINGER_MODE_SILENT
-        }
         host.post(CallResult("silence", error == null, error))
+    }
+
+    private fun silenceRinger(): Boolean {
+        calls.edit { putInt(SILENCED, audio.ringerMode) }
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        return (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL).also { if (!it) calls.edit { remove(SILENCED) } }
     }
 
     private fun restoreRinger() {

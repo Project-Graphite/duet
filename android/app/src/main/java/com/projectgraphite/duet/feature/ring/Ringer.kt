@@ -10,7 +10,9 @@ import android.os.Looper
 import android.provider.Settings
 import java.io.IOException
 
-class Ringer(private val context: Context, private val onChange: (Boolean) -> Unit) {
+fun alarmRaised(before: Int, after: Int, max: Int) = after == max || after > before
+
+class Ringer(private val context: Context, private val onChange: (ringing: Boolean, error: String?) -> Unit) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = Runnable { silence() }
@@ -29,7 +31,9 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
     private fun play() {
         if (player != null) return
         previousVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
-        audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
+        val loudest = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, loudest, 0)
+        if (!alarmRaised(previousVolume, audio.getStreamVolume(AudioManager.STREAM_ALARM), loudest)) return onChange(false, "blocked")
         val next = MediaPlayer()
         try {
             next.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -44,13 +48,13 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
         } catch (unplayable: IOException) {
             next.release()
             audio.setStreamVolume(AudioManager.STREAM_ALARM, previousVolume, 0)
-            onChange(false)
+            onChange(false, "no-sound")
             return
         }
         next.start()
         player = next
         handler.postDelayed(timeout, RING_MILLIS)
-        onChange(true)
+        onChange(true, null)
     }
 
     private fun silence() {
@@ -60,7 +64,7 @@ class Ringer(private val context: Context, private val onChange: (Boolean) -> Un
         current.release()
         player = null
         audio.setStreamVolume(AudioManager.STREAM_ALARM, previousVolume, 0)
-        onChange(false)
+        onChange(false, null)
     }
 
     private companion object {

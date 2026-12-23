@@ -33,10 +33,10 @@ class RingFeature(private val host: FeatureHost) : Feature {
     private val _pcRinging = MutableStateFlow(false)
     val phoneRinging: StateFlow<Boolean> = _phoneRinging.asStateFlow()
     val pcRinging: StateFlow<Boolean> = _pcRinging.asStateFlow()
-    private val ringer = Ringer(context) { ringing ->
+    private val ringer = Ringer(context) { ringing, error ->
         if (ringing) showRinging() else notifications.cancel(RING_ID)
         _phoneRinging.value = ringing
-        host.post(RingState(ringing))
+        host.post(RingState(ringing, error))
     }
 
     override val messageTypes = setOf("ring", "stopRing", "pcRingState")
