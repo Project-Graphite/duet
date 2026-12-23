@@ -16,6 +16,7 @@ import com.projectgraphite.duet.core.DashWidget
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
+import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.link.NotificationMirror
@@ -27,7 +28,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import java.io.ByteArrayOutputStream
 
-class MediaFeature(private val host: FeatureHost) : Feature {
+class MediaFeature(private val host: FeatureHost, private val access: Need) : Feature {
     private val context = host.context
     private val main = Handler(Looper.getMainLooper())
     private val sessions = context.getSystemService(MediaSessionManager::class.java)
@@ -75,7 +76,7 @@ class MediaFeature(private val host: FeatureHost) : Feature {
     }
 
     override val home: Flow<FeatureHome> = playing.map { now ->
-        FeatureHome(widgets = if (now == null) emptyList() else listOf(DashWidget("media", context.getString(R.string.media_phone_media)) { NowPlayingWidget(this) }))
+        FeatureHome(needs = listOf(access), widgets = if (now == null) emptyList() else listOf(DashWidget("media", context.getString(R.string.media_phone_media)) { NowPlayingWidget(this) }))
     }
 
     private fun choose(controllers: List<MediaController>) {

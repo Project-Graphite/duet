@@ -58,6 +58,13 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
 
     override val module = Module("notifications", context.getString(R.string.notifications_title))
 
+    val accessNeed = Need(
+        context.getString(R.string.notifications_need_title),
+        context.getString(R.string.notifications_need_why),
+        granted = { NotificationManagerCompat.getEnabledListenerPackages(it).contains(it.packageName) },
+        open = { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+    )
+
     override val settings = listOf(
         toggle(MIRROR, context.getString(R.string.notifications_mirror), Owner.Pc, true),
         toggle(QUIET, context.getString(R.string.notifications_quiet), Owner.Phone, false, phoneOnly = true),
@@ -134,18 +141,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
                     else -> Tone.Live
                 },
             ),
-            needs = if (mirroring) {
-                listOf(
-                    Need(
-                        context.getString(R.string.notifications_need_title),
-                        context.getString(R.string.notifications_need_why),
-                        granted = { NotificationManagerCompat.getEnabledListenerPackages(it).contains(it.packageName) },
-                        open = { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
-                    ),
-                )
-            } else {
-                emptyList()
-            },
+            needs = if (mirroring) listOf(accessNeed) else emptyList(),
         )
     }
 

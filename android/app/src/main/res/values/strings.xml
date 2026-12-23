@@ -813,7 +813,7 @@
     <string name="notifications_needs_access">Needs access</string>
     <string name="notifications_on">On</string>
     <string name="notifications_need_title">Notification access</string>
-    <string name="notifications_need_why">Find Duet in the list and turn it on.</string>
+    <string name="notifications_need_why">Shows phone notifications and media on your PC. Find Duet in the list and turn it on.</string>
     <string name="notifications_keywords_title">Mute by keyword</string>
     <string name="notifications_keywords_hint">Notifications that contain any of these words stay on the phone. Separate words with commas.</string>
     <string name="notifications_keywords_example">For example: verification code, promo</string>

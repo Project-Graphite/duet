@@ -92,7 +92,7 @@ fun rememberNeeds(link: Link, resumeCount: Int, homes: List<FeatureHome>): Needs
             granted = { bluetooth != BluetoothState.Off && (bluetooth != BluetoothState.Ready || pairedWithComputer) },
             open = { Intent(Settings.ACTION_BLUETOOTH_SETTINGS) },
         ),
-    ) + homes.flatMap(FeatureHome::needs) }
+    ) + homes.flatMap(FeatureHome::needs).distinct() }
     val missing = remember(resumeCount, answered, all) { all.filterNot { it.granted(context) } }
     val asking = missing.filter { it.wanted && it.permissions.isNotEmpty() && !denied(it) }
     LaunchedEffect(asking.map(Need::title)) {

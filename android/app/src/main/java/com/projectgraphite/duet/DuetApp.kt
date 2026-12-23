@@ -63,6 +63,7 @@ class DuetApp : Application() {
             val pcRemote = FeatureChoice("pcRemote", R.string.choice_pc_remote, listOf(OpenOnPcActivity::class.java, PcMediaWidgetReceiver::class.java))
             val agents = FeatureChoice("agents", R.string.choice_agents)
             val phoneAudio = audio.offer(host) { AudioFeature(it) }
+            val mirroring = notifications.offer(host) { NotificationsFeature(it) }
             Composition(
                 listOf(screen, pcScreen, audio, media, camera, messages, calls, notifications, photos, files, clipboard, ring, dnd, pcRemote, agents),
                 listOf(
@@ -71,11 +72,11 @@ class DuetApp : Application() {
                     screen.offer(host) { ScreenFeature(it) },
                     phoneAudio,
                     camera.offer(host) { CameraFeature(it) },
-                    media.offer(host) { MediaFeature(it) },
+                    media.offer(host) { MediaFeature(it, mirroring.feature.accessNeed) },
                     Offered(InfoFeature(host)),
                     files.offer(host) { FilesFeature(it) },
                     clipboard.offer(host) { ClipboardFeature(it) },
-                    notifications.offer(host) { NotificationsFeature(it) },
+                    mirroring,
                     ring.offer(host) { RingFeature(it) },
                     pcRemote.offer(host) { PcRemoteFeature(it) },
                     Offered(GrantsFeature(host)),

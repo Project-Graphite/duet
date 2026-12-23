@@ -840,7 +840,7 @@
     <string name="notifications_needs_access">يتطلب إذنًا</string>
     <string name="notifications_on">قيد التشغيل</string>
     <string name="notifications_need_title">الوصول إلى الإشعارات</string>
-    <string name="notifications_need_why">ابحث عن Duet في القائمة وفعّله.</string>
+    <string name="notifications_need_why">يعرض إشعارات الهاتف ووسائطه على الكمبيوتر. ابحث عن Duet في القائمة وفعّله.</string>
     <string name="notifications_keywords_title">كتم حسب الكلمات المفتاحية</string>
     <string name="notifications_keywords_hint">تبقى الإشعارات التي تحتوي على أي من هذه الكلمات على الهاتف. افصل بين الكلمات بفواصل.</string>
     <string name="notifications_keywords_example">مثال: رمز التحقق، عرض ترويجي</string>
