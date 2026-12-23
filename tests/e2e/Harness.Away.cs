@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -70,6 +71,34 @@ namespace Duet.E2E
             await phone.WaitForAsync("Connected · Wi-Fi on the phone", n => n.Text == "Connected · Wi-Fi", 15);
         }
 
+        sealed class SlowStream : Stream
+        {
+            readonly Stream inner;
+
+            public SlowStream(Stream inner) { this.inner = inner; }
+
+            public override bool CanRead => true;
+            public override bool CanSeek => true;
+            public override bool CanWrite => true;
+            public override long Length => inner.Length;
+            public override long Position { get => inner.Position; set => inner.Position = value; }
+            public override void Flush() => inner.Flush();
+            public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+            public override void SetLength(long value) => inner.SetLength(value);
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                System.Threading.Thread.Sleep(50);
+                return inner.Read(buffer, offset, count);
+            }
+
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                System.Threading.Thread.Sleep(count / 2000);
+                inner.Write(buffer, offset, count);
+            }
+        }
+
         async Task PhoneHandover()
         {
             StartPhoneAway();
@@ -85,6 +114,7 @@ namespace Duet.E2E
                 await phone.TapAsync("Settings");
                 await phone.WaitForAsync("Away mode on the phone", n => n.Text == "Away mode", 15);
                 await AllowNotificationAccess();
+                await phone.ShellAsync("appops set " + Phone.Package + " MANAGE_EXTERNAL_STORAGE allow");
                 await AgreeToDisclosure();
                 await ToBackground();
                 var recorder = new StreamRecorder(dispatcher);
@@ -98,8 +128,18 @@ namespace Duet.E2E
                     await Until("the first frame", () => Frames(recorder.Packets).Length > 0 || recorder.EndReason != null, 20);
                     Expect(link.Route.Kind == RouteKind.WiFi, "the stream to start on Wi-Fi");
                     ended = 0;
+                    var bytes = new byte[24 * 1024 * 1024];
+                    new Random(7).NextBytes(bytes);
+                    var file = "/Download/duet-handover-" + Guid.NewGuid().ToString("N") + ".bin";
+                    var copied = new MemoryStream();
+                    Task transfer = Task.Run(() => Expect(PhoneTransfer.Put(link, Json.Message("fsPut", "path", file, "size", bytes.Length), new SlowStream(new MemoryStream(bytes))).Str("t") == "fsSaved", "the phone to save the upload"));
                     foreach (var toAway in new[] { true, false, true, false })
                     {
+                        if (toAway && moved == 2)
+                        {
+                            await transfer;
+                            transfer = Task.Run(() => PhoneTransfer.Fetch(link, Json.Message("fsGet", "path", file), new SlowStream(copied), bytes.Length));
+                        }
                         var moves = moved;
                         var clock = System.Diagnostics.Stopwatch.StartNew();
                         if (toAway) await LoseLocalRoute();
@@ -118,6 +158,9 @@ namespace Duet.E2E
                         await Until("both sides to settle", () => !link.Switching, 5);
                     }
                     Expect(recorder.PendingReasons.Count(reason => reason == "tap") <= 1, "no second request to share the screen");
+                    await transfer;
+                    await phone.ShellAsync("rm /sdcard" + file);
+                    Expect(copied.ToArray().SequenceEqual(bytes), "a file sent over two switches and copied back over two more to be unchanged");
                 });
             }
             finally

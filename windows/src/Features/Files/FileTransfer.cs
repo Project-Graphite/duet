@@ -35,7 +35,7 @@ namespace Duet
             }
         }
 
-        public static string Fetch(PairedPhone phone, string pcId, Func<TlsChannel> open, string id, string name, long size)
+        public static string Fetch(PairedPhone phone, string pcId, TransferRoute route, string id, string name, long size)
         {
             lock (OneAtATime)
             {
@@ -46,21 +46,22 @@ namespace Duet
                 var partial = target + ".part";
                 try
                 {
+                    long got = 0;
                     using (file)
-                    using (var channel = open())
-                    {
-                        channel.WriteLine(Json.Message("fileGet", "pcId", pcId, "token", phone.Token, "id", id));
-                        var buffer = new byte[81920];
-                        long remaining = size;
-                        while (remaining > 0)
+                        route.Run(() => got, (channel, again) =>
                         {
-                            var read = channel.Stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
-                            if (read <= 0) throw new IOException(remaining == size ? "The phone no longer has " + name + " ready. Share it again from the phone." : "The phone stopped sending " + name + " with " + remaining + " bytes left");
-                            if (remaining == size && Rejection(buffer, read) is string reason) throw new TransferRefused(reason);
-                            file.Write(buffer, 0, read);
-                            remaining -= read;
-                        }
-                    }
+                            channel.WriteLine(Json.Message("fileGet", "pcId", pcId, "token", phone.Token, "id", id, "from", got));
+                            var buffer = new byte[81920];
+                            for (var start = got; got < size;)
+                            {
+                                var read = channel.Stream.Read(buffer, 0, (int)Math.Min(buffer.Length, size - got));
+                                if (read <= 0) throw new IOException(got == 0 ? "The phone no longer has " + name + " ready. Share it again from the phone." : "The phone stopped sending " + name + " with " + (size - got) + " bytes left");
+                                if (got == start && Rejection(buffer, read) is string reason) throw new TransferRefused(reason);
+                                TransferRoute.Locally(() => file.Write(buffer, 0, read));
+                                got += read;
+                            }
+                            return got;
+                        });
                     File.Move(partial, target);
                     FileSafety.MarkFromInternet(target);
                     return target;
@@ -73,17 +74,14 @@ namespace Duet
             }
         }
 
-        public static string Send(PairedPhone phone, string pcId, Func<TlsChannel> open, string path)
+        public static string Send(PairedPhone phone, string pcId, TransferRoute route, string path)
         {
             lock (OneAtATime)
             {
                 var info = new FileInfo(path);
-                using (var channel = open())
+                using (var file = info.OpenRead())
                 {
-                    channel.WriteLine(Json.Message("filePut", "pcId", pcId, "token", phone.Token, "name", info.Name, "size", info.Length, "mime", System.Web.MimeMapping.GetMimeMapping(info.Name)));
-                    using (var file = info.OpenRead()) file.CopyTo(channel.Stream, 81920);
-                    channel.Stream.Flush();
-                    var reply = Json.Read(channel.ReadLine() ?? "{}");
+                    var reply = PhoneTransfer.Put(route, Json.Message("filePut", "pcId", pcId, "token", phone.Token, "name", info.Name, "size", info.Length, "mime", System.Web.MimeMapping.GetMimeMapping(info.Name)), file);
                     var reason = reply?.Str("t") == "fileSaved" ? null : reply?.Str("reason") ?? "no answer";
                     if (reason == "disconnected" || reason == "no-session") throw new TransferRefused(reason);
                     if (reason == "storage-permission") throw new IOException("Allow Storage for Duet on the phone, then send " + info.Name + " again.");

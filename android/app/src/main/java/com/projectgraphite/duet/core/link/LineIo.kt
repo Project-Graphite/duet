@@ -28,6 +28,15 @@ inline fun <reified T> OutputStream.writeMessage(message: T) {
     flush()
 }
 
+fun InputStream.skipExactly(size: Long) {
+    var remaining = size
+    while (remaining > 0) {
+        val skipped = skip(remaining)
+        if (skipped == 0L && read() == -1) throw IOException("The source ended with $remaining bytes left to skip")
+        remaining -= maxOf(skipped, 1)
+    }
+}
+
 fun copyExactly(input: InputStream, output: OutputStream, size: Long) {
     val buffer = ByteArray(64 * 1024)
     var remaining = size

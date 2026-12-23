@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -79,6 +80,9 @@ namespace Duet
                 foreach (var stream in streams) stream.Move();
                 outgoing.RemoveAll(stream => stream.IsClosed);
                 foreach (var stream in outgoing) stream.Move();
+                TlsChannel[] left;
+                lock (running) left = running.Where(entry => entry.Value.Transfer && entry.Value.Source != next).Select(entry => entry.Key).ToArray();
+                foreach (var channel in left) channel.Dispose();
             }
             else if (Held) EndSession(null, "the phone started a new session");
             else
@@ -123,6 +127,12 @@ namespace Duet
         {
             if (!AllowsWiFi || connecting || port == null || !CanMoveTo(RouteKind.WiFi) || !IPAddress.TryParse(address, out var host) || IsOwnAddress(host)) return;
             Connect(Route.WiFi(host, port.Value), true, false);
+        }
+
+        sealed class RunningChannel
+        {
+            public PhoneSession Source;
+            public bool Transfer;
         }
 
         void EndStream(string id) => Send(Json.Message("streamEnd", "stream", id));

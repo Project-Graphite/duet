@@ -176,6 +176,18 @@ namespace Duet.E2E
             Expect((await ReadPcPacket(pcPipe)).Flags == PacketFlags.Config && (await ReadPcPacket(pcPipe)).Payload.Single() == 1, "PC frames over the first route");
             await Until("the first phone frame", () => screen.Packets.Length == 1, 5);
 
+            var picture = Enumerable.Range(0, 200000).Select(value => (byte)(value * 7)).ToArray();
+            var fetching = Task.Run(() => PhoneTransfer.FetchBytes(link, Json.Message("mediaGet", "id", "handover", "variant", "full"), 1 << 20));
+            var (getTransport, getPipe, getOpening) = await AwayPipe(away, "mediaGet");
+            Expect(!getOpening.ContainsKey("from"), "a download to start at the beginning");
+            WritePcFrame(getPipe, Line(new Dictionary<string, object> { ["size"] = picture.Length, ["mime"] = "image/png" }));
+            WritePcFrame(getPipe, picture.Take(70000).ToArray());
+            var sending = Task.Run(() => PhoneTransfer.Put(link, Json.Message("fsPut", "path", "/handover.bin", "size", picture.Length), new MemoryStream(picture)));
+            var (putTransport, putPipe, putOpening) = await AwayPipe(away, "fsPut");
+            var transfer = putOpening.Str("transfer");
+            Expect(transfer?.Length == 32 && !putOpening.ContainsKey("rejoin"), "an upload with an id");
+            Expect((await Task.Run(() => ReadPcBytes(putPipe, 50000))).SequenceEqual(picture.Take(50000)), "the first part of the upload");
+
             var old = fakeSession;
             resumeWiFi();
             Tell("e2eMove", 0, 5);
@@ -195,23 +207,25 @@ namespace Duet.E2E
             Expect(Heard("e2eMove").SequenceEqual(Enumerable.Range(0, 10)), "every message around the move once and in order, got " + string.Join(" ", Heard("e2eMove")));
             await Until("the repeated notes to be left out", () => told.Count >= 40, 5);
             await Until("the Away session to close", () => old.EndReason != null, 5);
-            screenTransport.Dispose();
-            pcTransport.Dispose();
-            await RejoinOverWiFi(screen, channel, id, outgoing, pcOpening.Str("stream"));
+            foreach (var transport in new[] { screenTransport, pcTransport, getTransport, putTransport }) transport.Dispose();
+            await RejoinOverWiFi(screen, channel, id, outgoing, pcOpening.Str("stream"), picture, transfer);
+            Expect((await fetching).SequenceEqual(picture), "the download to be complete and unchanged");
+            Expect((await sending).Str("t") == "fsSaved", "the upload to end with the phone's answer");
             Expect(outgoingEnd == "stopped-on-pc" && controls.SequenceEqual(new[] { "pointer cancel", "keyframe " }), "the outgoing stream to end once, with held buttons let go at the move, got " + outgoingEnd + " and " + string.Join(", ", controls));
         }
 
-        async Task RejoinOverWiFi(StreamRecorder screen, StreamChannel channel, string screenId, OutgoingVideoStream outgoing, string outgoingId)
+        async Task RejoinOverWiFi(StreamRecorder screen, StreamChannel channel, string screenId, OutgoingVideoStream outgoing, string outgoingId, byte[] picture, string transfer)
         {
             var refused = false;
             var rejoined = new HashSet<string>();
-            while (rejoined.Count < 2)
+            while (rejoined.Count < 4)
             {
                 var (transport, pipe) = await fake.AcceptRawAsync(10);
                 pipe.ReadTimeout = 8000;
                 var opening = await ReadPcOpening(pipe);
                 var kind = opening.Str("t");
-                Expect(opening.Bool("rejoin") && opening.Str("stream") == (kind == "screen" ? screenId : outgoingId) && opening.Str("token") == fake.Token, "the " + kind + " stream to continue with its id, got " + Json.Write(opening));
+                Expect(opening.Str("token") == fake.Token && (kind == "mediaGet" ? opening.Long("from") > 0 : opening.Bool("rejoin") && (kind == "fsPut" ? opening.Str("transfer") == transfer : opening.Str("stream") == (kind == "screen" ? screenId : outgoingId))),
+                    kind + " to continue where it was, got " + Json.Write(opening));
                 if (!refused)
                 {
                     refused = true;
@@ -221,7 +235,20 @@ namespace Duet.E2E
                     continue;
                 }
                 rejoined.Add(kind);
-                if (kind == "screen")
+                if (kind == "mediaGet")
+                {
+                    var from = (int)opening.Long("from");
+                    Expect(from == 70000, "the download to continue from the last byte, got " + from);
+                    WritePcFrame(pipe, Line(new Dictionary<string, object> { ["size"] = picture.Length, ["mime"] = "image/png" }));
+                    WritePcFrame(pipe, picture.Skip(from).ToArray());
+                }
+                else if (kind == "fsPut")
+                {
+                    WritePcFrame(pipe, Line(Json.Message("continue", "received", 50000)));
+                    Expect((await Task.Run(() => ReadPcBytes(pipe, picture.Length - 50000))).SequenceEqual(picture.Skip(50000)), "the upload to continue from the last byte the phone kept");
+                    WritePcFrame(pipe, Line(Json.Message("fsSaved")));
+                }
+                else if (kind == "screen")
                 {
                     WritePcFrame(pipe, ScreenReady(1280, 720, true));
                     var bitrate = await ReadPcOpening(pipe);

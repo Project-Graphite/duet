@@ -46,7 +46,7 @@ interface FeatureHost {
 
 inline fun <reified T> FeatureHost.post(message: T): Boolean = send(DuetJson.encodeToString(message))
 
-class Connection(val socket: SSLSocket, val input: InputStream, val output: OutputStream, val pc: PairedPc, val route: RouteKind)
+class Connection(val socket: SSLSocket, val input: InputStream, val output: OutputStream, val pc: PairedPc, val route: RouteKind, val from: Long = 0)
 
 class NotificationControls(val page: String, val actions: List<Pair<String, String>>)
 

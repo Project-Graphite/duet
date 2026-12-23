@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.core
 
 import com.projectgraphite.duet.core.link.copyExactly
+import com.projectgraphite.duet.core.link.skipExactly
 import com.projectgraphite.duet.core.link.writeMessage
 import kotlinx.serialization.Serializable
 import java.io.InputStream
@@ -14,7 +15,10 @@ data class BytesError(val error: String)
 fun Connection.sendBytes(mime: String, size: Long, source: InputStream) {
     socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
     output.writeMessage(BytesHeader(size, mime))
-    source.use { copyExactly(it, output, size) }
+    source.use {
+        it.skipExactly(from)
+        copyExactly(it, output, size - from)
+    }
     output.flush()
 }
 

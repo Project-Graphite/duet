@@ -4,6 +4,8 @@ import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.Hello
 import com.projectgraphite.duet.core.protocol.Received
 
+internal const val HOLD_MILLIS = 40_000L
+
 internal class Conversation(val pcId: String, val id: String?, first: Session) {
     private val kept = ArrayDeque<ByteArray>()
     private var keptBytes = 0

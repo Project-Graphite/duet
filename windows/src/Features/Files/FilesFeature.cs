@@ -59,9 +59,9 @@ namespace Duet
             var name = message.Str("name") ?? "file";
             var size = message.TryGetValue("size", out var given) && (given is int || given is long) ? Convert.ToInt64(given) : -1;
             if (size < 0) return;
-            var open = Link.TransferOpener(phone, "fileGet");
+            var route = Link.TransferOpener(phone, "fileGet");
             ReportDone("Receiving from " + phone.Name + "…", name);
-            Task.Run(() => FileTransfer.Fetch(phone, Link.PcId, open, message.Str("id"), name, size)).ContinueWith(fetched => Link.OnUi(() =>
+            Task.Run(() => FileTransfer.Fetch(phone, Link.PcId, route, message.Str("id"), name, size)).ContinueWith(fetched => Link.OnUi(() =>
             {
                 if (fetched.IsFaulted)
                 {
@@ -80,7 +80,6 @@ namespace Duet
                 return;
             }
             var phone = Link.Phone;
-            var route = Link.Route;
             var chosen = paths.ToList();
             var files = chosen.Where(File.Exists).ToList();
             var skipped = chosen.Where(Directory.Exists).Select(folder => Path.GetFileName(folder.TrimEnd('\\')) + ": Duet sends files, not folders.").ToList();
@@ -90,15 +89,15 @@ namespace Duet
                 return;
             }
             ReportDone(files.Count == 1 ? "Sending " + Path.GetFileName(files[0]) + " to " + phone.Name + "…" : "Sending " + files.Count + " files to " + phone.Name + "…",
-                route.Kind == RouteKind.Bluetooth ? "Files travel slowly over Bluetooth. Duet tells you when they're on your phone." : "Duet tells you when they're on your phone.");
-            var open = Link.TransferOpener(phone, "filePut");
+                Link.OverBluetooth ? "Files travel slowly over Bluetooth. Duet tells you when they're on your phone." : "Duet tells you when they're on your phone.");
+            var route = Link.TransferOpener(phone, "filePut");
             Task.Run(() =>
             {
                 foreach (var file in files)
                 {
                     try
                     {
-                        FileTransfer.Send(phone, Link.PcId, open, file);
+                        FileTransfer.Send(phone, Link.PcId, route, file);
                     }
                     catch (Exception error)
                     {

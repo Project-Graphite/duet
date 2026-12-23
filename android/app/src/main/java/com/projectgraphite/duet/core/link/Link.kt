@@ -45,6 +45,7 @@ import com.projectgraphite.duet.core.TlsIdentity
 import com.projectgraphite.duet.core.TrustStore
 import com.projectgraphite.duet.core.linkStatus
 import com.projectgraphite.duet.core.toggle
+import com.projectgraphite.duet.core.TRANSFER_TIMEOUT_MILLIS
 import com.projectgraphite.duet.ui.ShareActivity
 import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.choice
@@ -56,6 +57,7 @@ import kotlinx.serialization.json.contentOrNull
 import com.projectgraphite.duet.core.capture.ScreenCapture
 import com.projectgraphite.duet.core.protocol.Bluetooth
 import com.projectgraphite.duet.core.protocol.BluetoothState
+import com.projectgraphite.duet.core.protocol.Continue
 import com.projectgraphite.duet.core.protocol.Credentials
 import com.projectgraphite.duet.core.protocol.DISCOVERY_PORT
 import com.projectgraphite.duet.core.protocol.Disconnect
@@ -64,6 +66,7 @@ import com.projectgraphite.duet.core.protocol.Reachable
 import com.projectgraphite.duet.core.protocol.Received
 import com.projectgraphite.duet.core.protocol.StreamEnd
 import com.projectgraphite.duet.core.protocol.StreamOpening
+import com.projectgraphite.duet.core.protocol.TransferOpening
 import com.projectgraphite.duet.core.protocol.Discover
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.Hello
@@ -196,7 +199,8 @@ class Link(
 
     private val running = MutableStateFlow(false)
     private val connecting = MutableStateFlow(0)
-    private val transfers = MutableStateFlow(0)
+    private val transfers = MutableStateFlow(emptyMap<SSLSocket, Conversation>())
+    private val uploads = Uploads()
     private val reconnecting = MutableStateFlow(false)
     private val switching = MutableStateFlow(false)
     private val nearbyAllowed = MutableStateFlow(nearbyGranted())
@@ -256,7 +260,7 @@ class Link(
     private val sessionStreamFeatures = features.filterIsInstance<SessionStreamFeature>()
     private val registry = MessageRegistry(features)
     val ongoing: Flow<List<Ongoing>> = selected(features.map { it.ongoing }, null).map { it.filterNotNull() }.shared()
-    val busy: Flow<Boolean> = combine(ongoing, transfers) { ongoing, transfers -> ongoing.isNotEmpty() || transfers > 0 }
+    val busy: Flow<Boolean> = combine(ongoing, transfers) { ongoing, transfers -> ongoing.isNotEmpty() || transfers.isNotEmpty() }
     val quickAction: Flow<QuickAction?> = combine(settings.values, selection) { values, _ ->
         features.filter(::included).flatMap { it.quickActions }.firstOrNull { it.id == values[NOTIFICATION_BUTTON]?.contentOrNull }
     }.distinctUntilChanged().shared()
@@ -603,12 +607,12 @@ class Link(
                         )
                         if (refusal != null) return output.writeMessage(Rejected(refusal))
                         if (!included(owner)) return output.writeMessage(Rejected("unavailable"))
-                        if (conversation.value !== active) return output.writeMessage(Rejected("no-session"))
-                        transfers.update { it + 1 }
+                        if (active == null || conversation.value !== active) return output.writeMessage(Rejected("no-session"))
+                        transfers.update { it + (socket to active) }
                         try {
-                            owner.serve(type, body)(Connection(socket, input, output, pc, route))
+                            serveTransfer(owner, type, body, active, Connection(socket, input, output, pc, route))
                         } finally {
-                            transfers.update { it - 1 }
+                            transfers.update { it - socket }
                         }
                     }
                     registry.streams[type]?.let { owner ->
@@ -648,6 +652,25 @@ class Link(
         } catch (malformed: SerializationException) {
             Log.i(LOG_TAG, "Connection rejected as malformed: its first line is missing a field or has a wrong type")
             output.writeMessage(Rejected("malformed"))
+        }
+    }
+
+    private suspend fun serveTransfer(owner: Feature, type: String, body: JsonObject, active: Conversation, connection: Connection) {
+        val opening = body.decode<TransferOpening>()
+        val id = opening.transfer ?: return owner.serve(type, body)(
+            Connection(connection.socket, connection.input, connection.output, connection.pc, connection.route, opening.from.coerceAtLeast(0)),
+        )
+        val wire = Stream.Wire(connection.input, connection.output, connection.socket, connection.route)
+        if (opening.rejoin) {
+            connection.socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
+            uploads.find(id, active)?.let { return it.rejoin(wire) }
+            connection.output.writeMessage(Continue(0))
+        }
+        val upload = uploads.open(id, active, wire)
+        try {
+            owner.serve(type, body)(Connection(connection.socket, upload.input, upload.output, connection.pc, connection.route))
+        } finally {
+            upload.finish()
         }
     }
 
@@ -775,6 +798,8 @@ class Link(
         }
         session.value = next
         left?.close("moved to ${next.route}")
+        val cut = transfers.value.filterValues { it === active }.keys
+        scope?.launch { cut.forEach(SSLSocket::close) }
         settled()
         _connectedRoute.value = next.route
         if (routed) features.filter(::included).forEach { it.moved(next.route) }
@@ -818,6 +843,7 @@ class Link(
         _connectedPc.value = null
         _connectedPcApp.value = null
         _connectedRoute.value = null
+        uploads.over(active)
         val ending = streams.of(active)
         ending.forEach { scope?.launch { it.stop("session with the PC ended") } }
         features.filter(::included).forEach { it.disconnected() }
@@ -937,7 +963,6 @@ class Link(
         const val SESSION_TIMEOUT_MILLIS = 15_000
         const val IDLE_SESSION_TIMEOUT_MILLIS = 60_000
         const val AWAY_SESSION_TIMEOUT_MILLIS = 105_000
-        const val HOLD_MILLIS = 40_000L
         const val SHOW_SWITCHING_MILLIS = 2_000L
         const val RECONNECT_MILLIS = 45_000L
         const val MAX_UNIDENTIFIED = 8

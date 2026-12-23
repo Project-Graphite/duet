@@ -125,6 +125,12 @@ data class StreamOpening(val stream: String? = null, val rejoin: Boolean = false
 data class StreamEnd(val stream: String)
 
 @Serializable
+data class TransferOpening(val transfer: String? = null, val rejoin: Boolean = false, val from: Long = 0)
+
+@Serializable
+data class Continue(val received: Long, val t: String = "continue")
+
+@Serializable
 data class Pong(val t: String = "pong")
 
 @Serializable

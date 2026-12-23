@@ -286,23 +286,28 @@ namespace Duet
 
         Func<CancellationToken, TlsChannel> ChannelOpener(PhoneSession source, string fingerprint, string kind, bool transfer)
         {
-            return stop => source.Route.Kind == RouteKind.Away
-                ? OpenAwayPipe(source, kind, fingerprint, stop)
-                : TlsChannel.Open(source.Route, transfer ? Route.TransferService : Route.SessionService, fingerprint, transfer ? 10000 : 4000, stop);
+            return stop =>
+            {
+                var channel = source.Route.Kind == RouteKind.Away
+                    ? OpenAwayPipe(source, kind, fingerprint, stop)
+                    : TlsChannel.Open(source.Route, transfer ? Route.TransferService : Route.SessionService, fingerprint, transfer ? 10000 : 4000, stop);
+                lock (running) running.Add(channel, new RunningChannel { Source = source, Transfer = transfer });
+                channel.OnClosed(() => { lock (running) running.Remove(channel); });
+                return channel;
+            };
         }
 
-        public Func<TlsChannel> TransferOpener(PairedPhone phone, string kind, CancellationToken stop = default(CancellationToken))
+        public TransferRoute TransferOpener(PairedPhone phone, string kind, CancellationToken stop = default(CancellationToken))
         {
-            var source = session;
-            if (Phone != phone || source == null || !IsConnected || source.IsClosed) throw new IOException("The phone is not connected");
-            var open = ChannelOpener(source, phone.Fingerprint, kind, true);
-            return () =>
+            var conversation = Conversation;
+            if (Phone != phone || !IsConnected || conversation == null || delivery == null && session.IsClosed) throw new IOException("The phone is not connected");
+            return new TransferRoute(() =>
             {
-                var channel = open(stop);
+                var channel = ChannelOpener(Carrying(conversation, stop), phone.Fingerprint, kind, true)(stop);
                 channel.Stream.ReadTimeout = 30000;
                 channel.Stream.WriteTimeout = 30000;
                 return channel;
-            };
+            }, delivery != null);
         }
 
         void CloseStreams(string reason)

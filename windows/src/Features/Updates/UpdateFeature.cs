@@ -106,7 +106,7 @@ namespace Duet
             var file = apk;
             var phone = Link.Phone;
             var pcId = Link.PcId;
-            var open = Link.TransferOpener(phone, "appUpdateGet");
+            var open = Link.TransferOpener(phone, "appUpdateGet").Open;
             Task.Run(() => Serve(file, phone, pcId, open)).ContinueWith(served =>
             {
                 if (served.IsFaulted) Log.Write("phone update: " + Log.Describe(served.Exception));

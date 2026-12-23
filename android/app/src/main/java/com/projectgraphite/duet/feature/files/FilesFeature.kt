@@ -34,6 +34,7 @@ import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.LinkService
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.link.copyExactly
+import com.projectgraphite.duet.core.link.skipExactly
 import com.projectgraphite.duet.core.link.writeMessage
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.Rejected
@@ -50,6 +51,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLSocket
 
 class FilesFeature(private val host: FeatureHost) : Feature {
@@ -76,7 +78,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     override fun serve(type: String, body: JsonObject): suspend (Connection) -> Unit {
         if (type == "fileGet") {
             val request = body.decode<FileGet>()
-            return { serveFile(it.socket, it.output, request) }
+            return { serveFile(it, request) }
         }
         val request = body.decode<FilePut>()
         return { receiveFile(it.socket, it.input, it.output, request) }
@@ -148,8 +150,8 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         return true
     }
 
-    private fun serveFile(socket: SSLSocket, output: OutputStream, request: FileGet) {
-        val offer = offers.remove(request.id) ?: return
+    private fun serveFile(connection: Connection, request: FileGet) {
+        val offer = offers[request.id] ?: return
         val file = try {
             context.contentResolver.openInputStream(offer.uri)
         } catch (denied: SecurityException) {
@@ -157,10 +159,13 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         } catch (gone: FileNotFoundException) {
             null
         } ?: return host.feedback(context.getString(R.string.files_cant_read))
-        socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
-        file.use { copyExactly(it, output, offer.size) }
-        output.flush()
-        record(Transfer(offer.name, true, System.currentTimeMillis(), null))
+        connection.socket.soTimeout = TRANSFER_TIMEOUT_MILLIS
+        file.use {
+            it.skipExactly(connection.from)
+            copyExactly(it, connection.output, offer.size - connection.from)
+        }
+        connection.output.flush()
+        if (offer.recorded.compareAndSet(false, true)) record(Transfer(offer.name, true, System.currentTimeMillis(), null))
     }
 
     private fun receiveFile(socket: SSLSocket, input: InputStream, output: OutputStream, request: FilePut) {
@@ -233,7 +238,9 @@ class FilesFeature(private val host: FeatureHost) : Feature {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
-    private class Offer(val id: String, val uri: Uri, val name: String, val size: Long, val mime: String)
+    private class Offer(val id: String, val uri: Uri, val name: String, val size: Long, val mime: String) {
+        val recorded = AtomicBoolean()
+    }
 
     private object Discard : OutputStream() {
         override fun write(byte: Int) = Unit

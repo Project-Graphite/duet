@@ -28,7 +28,7 @@ namespace Duet
         readonly IPEndPoint awayBind;
         readonly Func<int, string[]> ipv6Endpoints;
         readonly Dictionary<string, AwayPipe> awayPipes = new Dictionary<string, AwayPipe>();
-        readonly Dictionary<TlsChannel, PhoneSession> runningAwayPipes = new Dictionary<TlsChannel, PhoneSession>();
+        readonly Dictionary<TlsChannel, RunningChannel> running = new Dictionary<TlsChannel, RunningChannel>();
         readonly HashSet<string> awayNonces = new HashSet<string>();
         readonly Queue<KeyValuePair<string, long>> awayNonceOrder = new Queue<KeyValuePair<string, long>>();
         bool AwayWanted => Settings.Away && Settings.ConnectOver == ConnectOver.Auto;
@@ -284,12 +284,7 @@ namespace Duet
                     using (stop.Register(transport.Dispose))
                     {
                         var channel = AuthenticateAway(transport, fingerprint);
-                        if (session == source && !source.IsClosed)
-                        {
-                            lock (runningAwayPipes) runningAwayPipes.Add(channel, source);
-                            channel.OnClosed(() => { lock (runningAwayPipes) runningAwayPipes.Remove(channel); });
-                            return channel;
-                        }
+                        if (session == source && !source.IsClosed) return channel;
                         channel.Dispose();
                         throw new TransferRefused("disconnected");
                     }
@@ -311,13 +306,13 @@ namespace Duet
 
         bool AwayPipesRunning
         {
-            get { lock (runningAwayPipes) return runningAwayPipes.Count != 0; }
+            get { lock (running) return running.Values.Any(channel => channel.Source.Route.Kind == RouteKind.Away); }
         }
 
         void CloseAwayPipes(PhoneSession source)
         {
-            lock (runningAwayPipes)
-                foreach (var channel in runningAwayPipes.Where(entry => entry.Value == source).Select(entry => entry.Key).ToArray()) runningAwayPipes.Remove(channel);
+            lock (running)
+                foreach (var channel in running.Where(entry => entry.Value.Source == source).Select(entry => entry.Key).ToArray()) running.Remove(channel);
             foreach (var pipe in awayPipes.Values.Where(pipe => pipe.Source == source))
                 pipe.Transport.TrySetException(new TransferRefused("disconnected"));
         }
