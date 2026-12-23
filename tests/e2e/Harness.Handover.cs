@@ -119,6 +119,15 @@ namespace Duet.E2E
                 fakeSession.Write(KeepingWelcome());
                 await Until("the PC to connect after the phone app started again", () => link.State == LinkState.Connected, 10);
 
+                ended = 0;
+                fakeSession.Write(Json.Message("moving"));
+                fakeSession.Dispose();
+                (fakeSession, hello) = await fake.AcceptHelloAsync(25);
+                Expect(hello.Str("session") == Kept && ended == 0, "a phone that lost its Wi-Fi to continue the conversation, got session " + hello.Str("session") + " after " + ended + " ends");
+                fakeSession.Write(KeepingWelcome(0));
+                Say("e2eNote", 40, 41);
+                await Until("a note over the new connection", () => told.Count == 41, 5);
+
                 fake.PauseWiFi();
                 paused = true;
                 ended = 0;

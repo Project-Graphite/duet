@@ -62,6 +62,7 @@ import com.projectgraphite.duet.core.protocol.Credentials
 import com.projectgraphite.duet.core.protocol.DISCOVERY_PORT
 import com.projectgraphite.duet.core.protocol.Disconnect
 import com.projectgraphite.duet.core.protocol.Ending
+import com.projectgraphite.duet.core.protocol.Moving
 import com.projectgraphite.duet.core.protocol.Reachable
 import com.projectgraphite.duet.core.protocol.Received
 import com.projectgraphite.duet.core.protocol.StreamEnd
@@ -401,7 +402,13 @@ class Link(
         }
         linkScope.launch {
             localNetworks.available.collect { available ->
-                if (!available) session.value?.takeIf { it.route == RouteKind.WiFi }?.close("Wi-Fi was lost")
+                if (!available) session.value?.takeIf { it.route == RouteKind.WiFi }?.let { lost ->
+                    lost.post(Moving())
+                    lost.record("Wi-Fi was lost")
+                    lost.finish()
+                    delay(300)
+                    lost.close("Wi-Fi was lost")
+                }
             }
         }
         linkScope.launch { awayDialer.watch(server.localPort) }

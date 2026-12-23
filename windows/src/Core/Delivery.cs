@@ -6,7 +6,7 @@ namespace Duet
     sealed class Delivery
     {
         const int KeptBytes = 4 * 1024 * 1024;
-        static readonly HashSet<string> Uncounted = new HashSet<string> { "hello", "welcome", "rejected", "ping", "pong", "pace", "received", "awayPipe", "awayPipeRefused" };
+        static readonly HashSet<string> Uncounted = new HashSet<string> { "hello", "welcome", "rejected", "ping", "pong", "pace", "received", "moving", "awayPipe", "awayPipeRefused" };
 
         readonly Queue<byte[]> kept = new Queue<byte[]>();
         PhoneSession carrier;

@@ -116,6 +116,9 @@ data class Received(val count: Long, val t: String = "received")
 data class Ending(val t: String = "ending")
 
 @Serializable
+data class Moving(val t: String = "moving")
+
+@Serializable
 data class Reachable(val host: String, val port: Int, val t: String = "reachable")
 
 @Serializable

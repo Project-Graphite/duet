@@ -149,6 +149,7 @@ namespace Duet
 
         void ReadLoop()
         {
+            var goodbye = ClosedByPhone;
             try
             {
                 string line;
@@ -157,13 +158,14 @@ namespace Duet
                     var message = Json.Read(line);
                     if (message == null) continue;
                     if (message.Str("t") == "pace") Pace(ref relaxed, message.TryGetValue("relaxed", out var sent) && true.Equals(sent));
+                    if (message.Str("t") == "moving") goodbye = "the phone is moving to another network";
                     Received?.Invoke(message);
                 }
-                Close(ClosedByPhone);
+                Close(goodbye);
             }
             catch (Exception error) when (error is IOException || error is ObjectDisposedException || error is InvalidOperationException || error is InvalidDataException || error is ArgumentException)
             {
-                Close((error.InnerException as SocketException)?.SocketErrorCode == SocketError.ConnectionReset ? ClosedByPhone : error is ArgumentException ? "unreadable line: " + Log.Describe(error) : error.Message);
+                Close((error.InnerException as SocketException)?.SocketErrorCode == SocketError.ConnectionReset ? goodbye : error is ArgumentException ? "unreadable line: " + Log.Describe(error) : error.Message);
             }
         }
 

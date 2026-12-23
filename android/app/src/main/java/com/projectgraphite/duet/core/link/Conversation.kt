@@ -77,6 +77,6 @@ internal class Conversation(val pcId: String, val id: String?, first: Session) {
     private companion object {
         const val KEPT_BYTES = 4 * 1024 * 1024
         const val TELL_EVERY = 32
-        val UNCOUNTED = setOf("hello", "welcome", "rejected", "ping", "pong", "pace", "received", "awayPipe", "awayPipeRefused")
+        val UNCOUNTED = setOf("hello", "welcome", "rejected", "ping", "pong", "pace", "received", "moving", "awayPipe", "awayPipeRefused")
     }
 }

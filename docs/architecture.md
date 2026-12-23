@@ -56,7 +56,7 @@ An Away connection starts with a 93-byte preface: a time, a random nonce and an 
 The session is one lasting conversation that moves between routes. When the phone leaves or joins a network, the next route takes over and nothing restarts.
 
 - Both sides number the messages they send and keep them, up to 4 MiB, until the other side confirms them with `received`. The connection that takes over says how many it received, and each side sends what the other is missing.
-- A connection that drops without a goodbye is held for 30 seconds on the PC and 40 seconds on the phone. Both show **Switching networks…** after 2 seconds. A deliberate end is announced with `ending` and takes effect at once. The PC also ends the session at once when the phone closes its Wi-Fi connection, because that means its app was stopped.
+- A connection that drops without a goodbye is held for 30 seconds on the PC and 40 seconds on the phone. Both show **Switching networks…** after 2 seconds. A deliberate end is announced with `ending` and takes effect at once. The PC also ends the session at once when the phone closes its Wi-Fi connection, because that means its app was stopped. A phone that closes the connection because it lost Wi-Fi says `moving` first, so the PC waits for the next route.
 - When the phone gets a local address while it is connected over another route, it sends `reachable`, and the PC connects over Wi-Fi before it lets go of the old route.
 - Streams have an id. The PC opens a stream again with `rejoin`, asks for a complete picture and sets the bitrate for the new route. A stream that still waits for an answer on the phone moves the same way, so a permission dialog stays open.
 - File transfers continue from the last byte that arrived.
