@@ -42,6 +42,7 @@ Duet is built with its own PowerShell scripts for Windows and Gradle for Android
 | `android\gradlew.bat testDebugUnitTest` | Runs the Android unit tests |
 | `tests\e2e\run.ps1` | Runs the offline end-to-end scenarios |
 | `tests\e2e\run.ps1 -Scenarios a,b` | Runs only the named scenarios |
+| `tests\e2e\run.ps1 -Except a,b` | Runs the default scenarios without the named ones |
 | `tests\e2e\run.ps1 -Phone` | Runs the phone scenarios against the debug APK in an Android emulator (`emulator-5554` unless `-Serial` is given). Clears the app's data there |
 | `tests\e2e\run.ps1 -Keep` | Keeps the work folder `%TEMP%\duet-e2e` |
 | `tests\e2e\run.ps1 -Renders <folder>` | Saves pictures of the window to the folder |
@@ -59,7 +60,7 @@ Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Grad
 
 | Workflow | Trigger | Steps |
 | :--- | :--- | :--- |
-| `quality.yml` | Pull requests and pushes to `main` | Windows: `windows/build.ps1 -Setup`, then the offline scenarios. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21, then the release APK signed with a throwaway key and started on an emulator |
+| `quality.yml` | Pull requests and pushes to `main` | Windows: `windows/build.ps1 -Setup`, then the offline scenarios except `fake-screen` and `fake-audio`, which need a desktop with a graphics card and a sound output. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21, then the release APK signed with a throwaway key and started on an emulator |
 | `release.yml` | Tags matching `v*` | Builds `Duet-Setup-<version>.exe` and `Duet-<version>.apk`, attests them and publishes the release through the organisation's reusable release workflow |
 
 ## Release

@@ -1,4 +1,4 @@
-param([switch]$Phone, [string[]]$Scenarios, [string]$Serial = "emulator-5554", [switch]$Keep, [string]$Renders)
+param([switch]$Phone, [string[]]$Scenarios, [string[]]$Except, [string]$Serial = "emulator-5554", [switch]$Keep, [string]$Renders)
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path (Split-Path $PSScriptRoot)
@@ -14,6 +14,7 @@ if (-not $Scenarios) {
         "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-pc-screen", "fake-pc-audio", "fake-pc-remote", "fake-lock-service", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "ui-scale", "perf", "fake-beacon", "fake-update", "fake-popups", "fake-features", "fake-malformed", "fake-away", "fake-reinstalled", "shutdown"
     }
 }
+$Scenarios = $Scenarios | Where-Object { $_ -notin $Except }
 
 & (Join-Path $repo "tools\generate-design.ps1") -Kotlin "" -CSharp (Join-Path $repo "windows\src\Ui\Design\DesignTokens.g.cs") -Namespace Duet
 . (Join-Path $repo "windows\compiler.ps1")

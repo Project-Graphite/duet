@@ -27,7 +27,7 @@ jobs:
 
       - name: Run the offline scenarios
         shell: powershell
-        run: ./tests/e2e/run.ps1
+        run: ./tests/e2e/run.ps1 -Except fake-screen,fake-audio
 
   android:
     name: android
@@ -71,11 +71,10 @@ jobs:
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-35;google_apis;x86_64"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          yes | "$tools/sdkmanager" --install emulator "$image" > /dev/null || true
+          yes | "$tools/sdkmanager" --install emulator "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name start --package "$image"
           "$ANDROID_HOME/emulator/emulator" -avd start -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
-          timeout 420 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 480 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb install app/build/outputs/apk/release/app-release.apk
           adb shell am start -W -n com.projectgraphite.duet/.ui.MainActivity
           sleep 15
