@@ -136,12 +136,14 @@ namespace Duet.E2E
     {
         readonly IDisposable transport;
         readonly SslStream stream;
+        readonly StreamReader reader;
         readonly BlockingCollection<Dictionary<string, object>> inbox = new BlockingCollection<Dictionary<string, object>>();
 
         public FakeSession(IDisposable transport, SslStream stream)
         {
             this.transport = transport;
             this.stream = stream;
+            reader = new StreamReader(stream, Encoding.UTF8);
             new Thread(ReadLoop) { IsBackground = true, Name = "fake phone" }.Start();
         }
 
@@ -151,7 +153,6 @@ namespace Duet.E2E
         {
             try
             {
-                var reader = new StreamReader(stream, Encoding.UTF8);
                 string line;
                 while ((line = reader.ReadLine()) != null)
                 {
