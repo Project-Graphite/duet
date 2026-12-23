@@ -51,7 +51,13 @@ namespace Duet.E2E
                 results.SelectedIndex = 1;
                 Expect(number.Text == "+1 555 0102" && results.SelectedItem == null, "a contact result filling the number field");
 
-                OnPage<ListBox>(window, "HistoryList").SelectedIndex = 1;
+                var history = OnPage<ListBox>(window, "HistoryList");
+                history.SelectedIndex = 0;
+                history.SelectedIndex = 1;
+                await Task.Delay(300);
+                Expect(calls.Placing == "+15550188", "moving through the history calls no one, got " + calls.Placing);
+                LayoutAt(window);
+                Click(Visuals<Button>(history.ItemContainerGenerator.ContainerFromIndex(1)).Single());
                 await PcSent("a call back from a history row", message => message.Str("t") == "call" && message.Str("number") == "+15550102");
 
                 var silent = richToasts.Count;

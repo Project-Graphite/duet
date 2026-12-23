@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -19,8 +20,8 @@ namespace Duet
   <StackPanel.Resources>
     <DataTemplate x:Key='CallRow'>
       <DockPanel>
-        <Path DockPanel.Dock='Right' Style='{DynamicResource Icon}' Data='{DynamicResource Icon.Call}' Margin='12,0,0,0' VerticalAlignment='Center'/>
-        <StackPanel>
+        <Button DockPanel.Dock='Right' Style='{DynamicResource IconButton}' duet:Design.Glyph='{DynamicResource Icon.Call}' Margin='12,0,0,0' VerticalAlignment='Center' ToolTip='{Binding CallLabel}' AutomationProperties.Name='{Binding CallLabel}'/>
+        <StackPanel VerticalAlignment='Center'>
           <TextBlock Text='{Binding Title}' Style='{DynamicResource BodyStrong}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
           <TextBlock Text='{Binding Detail}' FontSize='13' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'>
             <TextBlock.Style>
@@ -134,12 +135,13 @@ namespace Duet
             On("AnswerButton", calls.Answer);
             On("DeclineButton", calls.End);
             On("EndButton", calls.End);
-            Find<ListBox>("HistoryList").SelectionChanged += (s, e) =>
+            Find<ListBox>("HistoryList").AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((s, e) =>
             {
-                var list = Find<ListBox>("HistoryList");
-                if (!(list.SelectedItem is CallEntry entry)) return;
-                list.SelectedItem = null;
-                calls.Dial(entry.Number);
+                if ((e.OriginalSource as FrameworkElement)?.DataContext is CallEntry entry) calls.Dial(entry.Number);
+            }));
+            Find<ListBox>("HistoryList").KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Enter && e.OriginalSource is ListBoxItem row && row.DataContext is CallEntry entry) calls.Dial(entry.Number);
             };
             Find<ListBox>("Results").SelectionChanged += (s, e) =>
             {
