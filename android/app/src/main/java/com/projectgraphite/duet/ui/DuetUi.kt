@@ -74,7 +74,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.ABOUT
 import com.projectgraphite.duet.core.FeatureHome
+import com.projectgraphite.duet.core.SHARING
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.files.FilesFeature
 import com.projectgraphite.duet.feature.updates.CHANGELOG
@@ -306,9 +308,7 @@ fun rememberExpanded(key: String): Pair<Boolean, (Boolean) -> Unit> {
 }
 
 const val PC = "pc"
-const val SHARING = "sharing"
 const val SETTINGS = "settings"
-const val ABOUT = "about"
 const val DISCLOSURE = "disclosure"
 const val TEXT = "text:"
 const val PERMISSIONS = "permissions"

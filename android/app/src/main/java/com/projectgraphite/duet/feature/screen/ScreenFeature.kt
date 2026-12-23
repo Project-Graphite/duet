@@ -6,9 +6,9 @@ import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.RouteKind
+import com.projectgraphite.duet.core.SHARING
 import com.projectgraphite.duet.core.Waiting
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -30,12 +30,14 @@ import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.Ongoing
 import com.projectgraphite.duet.core.Tone
+import com.projectgraphite.duet.core.WirelessResult
+import com.projectgraphite.duet.core.WirelessSettingsOwner
 import com.projectgraphite.duet.core.choice
+import com.projectgraphite.duet.core.media.screenQualitySettings
 import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
-import com.projectgraphite.duet.ui.SHARING
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -344,18 +346,3 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
         const val MIRROR_HOLDER = "mirror"
     }
 }
-
-internal fun screenQualitySettings(context: Context, prefix: String) = listOf(
-    pick(
-        "$prefix.fps", context.getString(R.string.screen_smoothness), choice("auto", context.getString(R.string.screen_auto)),
-        choice("auto", context.getString(R.string.screen_auto)), choice(30, "30"), choice(60, "60"), choice(90, "90"), choice(120, "120"),
-    ),
-    pick(
-        "$prefix.size", context.getString(R.string.screen_sharpness), choice(1920, "1920"),
-        choice(1280, "1280"), choice(1920, "1920"), choice(2560, "2560"), choice("native", context.getString(R.string.screen_native)),
-    ),
-    pick(
-        "$prefix.quality", context.getString(R.string.screen_quality), choice("balanced", context.getString(R.string.screen_quality_balanced)),
-        choice("saver", context.getString(R.string.screen_quality_saver)), choice("balanced", context.getString(R.string.screen_quality_balanced)), choice("high", context.getString(R.string.screen_quality_high)),
-    ),
-)

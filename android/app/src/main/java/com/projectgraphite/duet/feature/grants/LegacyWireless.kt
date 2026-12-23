@@ -1,7 +1,7 @@
 package com.projectgraphite.duet.feature.grants
 
-import com.projectgraphite.duet.feature.screen.WirelessDebuggingController
-import com.projectgraphite.duet.feature.screen.WirelessResult
+import com.projectgraphite.duet.core.WirelessDebuggingController
+import com.projectgraphite.duet.core.WirelessResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

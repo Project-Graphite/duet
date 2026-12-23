@@ -17,6 +17,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Check that features stay apart
+        shell: powershell
+        run: ./tools/check-modules.ps1
+
       - name: Install Inno Setup
         shell: powershell
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }

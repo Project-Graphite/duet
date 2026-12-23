@@ -12,6 +12,9 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
+import com.projectgraphite.duet.core.BANKING_SAFE
+import com.projectgraphite.duet.core.CLIPBOARD_MODE
+import com.projectgraphite.duet.core.ClipboardMode
 import com.projectgraphite.duet.core.Control
 import com.projectgraphite.duet.core.Copied
 import com.projectgraphite.duet.core.Extra
@@ -22,8 +25,6 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.OneTimeGrants
-import com.projectgraphite.duet.feature.clipboard.CLIPBOARD_MODE
-import com.projectgraphite.duet.feature.clipboard.ClipboardMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow

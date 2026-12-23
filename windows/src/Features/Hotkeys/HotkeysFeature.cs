@@ -106,14 +106,14 @@ namespace Duet
 
         public override System.Windows.FrameworkElement CreateSettingsSection() => new HotkeysSettings(Link, this);
 
-        public void Bind(Feature[] all)
+        public void Bind(Feature[] all, Action screenshot, Action toggleRecording)
         {
             HotkeyBinding Quick(string id, string label, string chord)
             {
                 var feature = all.First(candidate => candidate.Id == id);
                 return new HotkeyBinding(id, label, chord, feature, () => feature.Quick?.Run());
             }
-            var screen = all.OfType<ScreenFeature>().First();
+            var screen = all.First(candidate => candidate.Id == "Screen");
             Bindings = new[]
             {
                 Quick("Screen", "Show phone screen", "Ctrl+Alt+P"),
@@ -121,8 +121,8 @@ namespace Duet
                 Quick("Media", "Play or pause phone media", "Ctrl+Alt+M"),
                 Quick("Clipboard", "Send clipboard", "Ctrl+Alt+V"),
                 Quick("Ring", "Ring phone", "Ctrl+Alt+F"),
-                new HotkeyBinding("Screenshot", "Screenshot of the phone screen", "Ctrl+Alt+S", screen, screen.Screenshot),
-                new HotkeyBinding("Recording", "Start or stop recording the phone screen", "Ctrl+Alt+R", screen, screen.ToggleRecording)
+                new HotkeyBinding("Screenshot", "Screenshot of the phone screen", "Ctrl+Alt+S", screen, screenshot),
+                new HotkeyBinding("Recording", "Start or stop recording the phone screen", "Ctrl+Alt+R", screen, toggleRecording)
             };
         }
 

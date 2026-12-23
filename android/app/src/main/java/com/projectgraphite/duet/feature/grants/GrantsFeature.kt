@@ -16,8 +16,8 @@ import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.OneTimeGrants
+import com.projectgraphite.duet.core.WirelessSettingsOwner
 import com.projectgraphite.duet.core.post
-import com.projectgraphite.duet.feature.screen.WirelessSettingsOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

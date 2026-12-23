@@ -1,6 +1,6 @@
 package com.projectgraphite.duet.feature.control
 
-import com.projectgraphite.duet.feature.clipboard.ClipboardMode
+import com.projectgraphite.duet.core.ClipboardMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

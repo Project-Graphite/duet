@@ -8,6 +8,7 @@ import com.projectgraphite.duet.core.Composition
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.Offered
+import com.projectgraphite.duet.core.WirelessSettingsOwner
 import com.projectgraphite.duet.core.offer
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.audio.AudioFeature
@@ -27,7 +28,6 @@ import com.projectgraphite.duet.feature.pcremote.OpenOnPcActivity
 import com.projectgraphite.duet.feature.pcremote.PcRemoteFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
 import com.projectgraphite.duet.feature.screen.ScreenTileService
-import com.projectgraphite.duet.feature.screen.WirelessSettingsOwner
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.feature.media.MediaFeature
 import com.projectgraphite.duet.feature.status.StatusFeature
@@ -46,7 +46,7 @@ import com.projectgraphite.duet.ui.ShareActivity
 
 class DuetApp : Application() {
     val link: Link by lazy {
-        Link(this) { host ->
+        Link(this, ShareActivity::class.java) { host ->
             val screen = FeatureChoice("screen", R.string.choice_screen, listOf(ScreenTileService::class.java))
             val pcScreen = FeatureChoice("pcScreen", R.string.choice_pc_screen, listOf(PcScreenTileService::class.java))
             val audio = FeatureChoice("audio", R.string.choice_audio, listOf(AudioTileService::class.java))

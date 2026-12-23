@@ -83,7 +83,7 @@ namespace Duet
         <TextBlock Style='{DynamicResource Caption}' Foreground='{DynamicResource TextMuted}' Text='Recent' Margin='2,16,0,6'/>
       </StackPanel>
       <Grid Grid.Row='1'>"
-            + MessagesView.Skeletons("HistorySkeleton", 5) + @"
+            + Skeletons.Rows("HistorySkeleton", 5) + @"
         <ContentControl x:Name='NoHistory' Style='{DynamicResource Empty}'/>
         <ListBox x:Name='HistoryList' Style='{DynamicResource List}' ItemTemplate='{StaticResource CallRow}' AutomationProperties.Name='Recent calls'/>
       </Grid>

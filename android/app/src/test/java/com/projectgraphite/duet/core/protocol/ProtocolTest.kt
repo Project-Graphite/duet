@@ -1,5 +1,6 @@
 package com.projectgraphite.duet.core.protocol
 
+import com.projectgraphite.duet.core.media.AudioState
 import com.projectgraphite.duet.feature.battery.Battery
 import com.projectgraphite.duet.feature.clipboard.Clipboard
 import com.projectgraphite.duet.feature.files.FileOffer
@@ -8,7 +9,6 @@ import com.projectgraphite.duet.feature.notifications.NotificationPosted
 import com.projectgraphite.duet.feature.notifications.NotificationRemoved
 import com.projectgraphite.duet.feature.ring.RingState
 import com.projectgraphite.duet.feature.audio.AudioRequest
-import com.projectgraphite.duet.feature.audio.AudioState
 import com.projectgraphite.duet.feature.grants.AdbPort
 import com.projectgraphite.duet.feature.screen.ScreenRequest
 import kotlinx.serialization.SerializationException

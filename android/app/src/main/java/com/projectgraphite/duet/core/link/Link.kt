@@ -46,7 +46,6 @@ import com.projectgraphite.duet.core.TrustStore
 import com.projectgraphite.duet.core.linkStatus
 import com.projectgraphite.duet.core.toggle
 import com.projectgraphite.duet.core.TRANSFER_TIMEOUT_MILLIS
-import com.projectgraphite.duet.ui.ShareActivity
 import com.projectgraphite.duet.core.QuickAction
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick
@@ -182,6 +181,7 @@ internal fun awayPipeRefusal(route: RouteKind, type: String, known: Boolean, wan
 
 class Link(
     override val context: Context,
+    private val shareEntry: Class<*>,
     compose: (FeatureHost) -> Composition,
 ) : FeatureHost {
     override val preferences = AppPreferences(context)
@@ -353,7 +353,7 @@ class Link(
                 .setIntent(Intent(shortcut.action).setComponent(launcher))
                 .build()
         }
-        val shares = if (entryPoints(choices, _selection.value)[ShareActivity::class.java] == true) {
+        val shares = if (entryPoints(choices, _selection.value)[shareEntry] == true) {
             ShareTargets.shortcuts(context, trust.pcs.value, launcher).take((shortcuts.maxShortcutCountPerActivity - own.size).coerceAtLeast(0))
         } else {
             emptyList()

@@ -1,7 +1,6 @@
 package com.projectgraphite.duet.core
 
 import com.projectgraphite.duet.core.protocol.parseMessage
-import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import com.projectgraphite.duet.feature.control.bankingSafeSetting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -13,6 +13,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.edit
 import com.projectgraphite.duet.BuildConfig
 import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.ABOUT
 import com.projectgraphite.duet.core.ActionReceiver
 import com.projectgraphite.duet.core.Connection
 import com.projectgraphite.duet.core.DuetNotifications
@@ -23,7 +24,6 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
-import com.projectgraphite.duet.ui.ABOUT
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

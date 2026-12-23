@@ -40,6 +40,9 @@ class Extra(val title: String, val state: ExtraState, val detail: String, val ac
 
 class LocalToggle(val label: String, val preference: BooleanPreference)
 
+const val SHARING = "sharing"
+const val ABOUT = "about"
+
 class PageNavigation(val argument: String?, val open: (String) -> Unit, val back: (() -> Unit)?)
 
 class Module(val id: String, val title: String)

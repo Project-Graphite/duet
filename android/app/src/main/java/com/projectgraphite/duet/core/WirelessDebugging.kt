@@ -1,4 +1,4 @@
-package com.projectgraphite.duet.feature.screen
+package com.projectgraphite.duet.core
 
 import android.content.Context
 import android.net.nsd.NsdManager

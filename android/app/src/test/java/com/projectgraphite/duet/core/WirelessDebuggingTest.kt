@@ -1,4 +1,4 @@
-package com.projectgraphite.duet.feature.screen
+package com.projectgraphite.duet.core
 
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.RouteKind

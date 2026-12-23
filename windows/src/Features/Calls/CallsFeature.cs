@@ -56,15 +56,17 @@ namespace Duet
         const int MaxMissed = 10;
 
         readonly PhoneRequests requests;
-        readonly MessagesFeature messages;
+        readonly Func<string, string, PopupKind, Task> reply;
+        readonly Action<string> openMessages;
         readonly Dictionary<string, ContactNumber> known = new Dictionary<string, ContactNumber>();
         CallCard card;
         string photoNumber;
         bool wanted;
 
-        public CallsFeature(PhoneLink link, MessagesFeature messages) : base(link)
+        public CallsFeature(PhoneLink link, Func<string, string, PopupKind, Task> reply, Action<string> openMessages) : base(link)
         {
-            this.messages = messages;
+            this.reply = reply;
+            this.openMessages = openMessages;
             requests = new PhoneRequests(link, "contactList", "callLogList");
             link.On("callState", OnState);
             link.On("callMissed", OnMissed);
@@ -258,7 +260,7 @@ namespace Duet
         public void Reply(string text)
         {
             if (string.IsNullOrWhiteSpace(Number)) return;
-            _ = messages.Reply(Number, text, PopupKind.Calls);
+            _ = reply(Number, text, PopupKind.Calls);
             End();
         }
 
@@ -266,8 +268,7 @@ namespace Duet
 
         public void Message(MissedCall missed)
         {
-            messages.OpenNumber(missed.Number);
-            messages.RequestOpen();
+            openMessages(missed.Number);
             Dismiss(missed);
         }
 

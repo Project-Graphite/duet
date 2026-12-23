@@ -71,7 +71,11 @@ namespace Duet
                 new Feature[]
                 {
                     messages = new MessagesFeature(link),
-                    calls = new CallsFeature(link, messages)
+                    calls = new CallsFeature(link, messages.Reply, number =>
+                    {
+                        messages.OpenNumber(number);
+                        messages.RequestOpen();
+                    })
                 },
                 new Feature[]
                 {
@@ -94,7 +98,7 @@ namespace Duet
                     new UpdateFeature(link)
                 }
             };
-            Hotkeys.Bind(All);
+            Hotkeys.Bind(All, screen.Screenshot, screen.ToggleRecording);
             audio.Changed += pcScreen.OnPhoneAudioChanged;
             screen.Usb = scrcpy;
             RailPage Alone(string title, Feature feature) => new RailPage(title, feature.Glyph, new[] { feature }, () => (Page)feature.CreateView());

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.ABOUT
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LinkState

@@ -19,6 +19,7 @@ Duet is built with its own PowerShell scripts for Windows and Gradle for Android
 | `tests/e2e` | End-to-end harness and `run.ps1` |
 | `design` | Design tokens (`tokens.json`) and icons (`icons.json`) |
 | `tools/generate-design.ps1` | Generates design tokens for both apps |
+| `tools/check-modules.ps1` | Checks that no feature uses another and that the core uses none |
 | `legal`, `NOTICE` | Third-party licences |
 | `.images` | Screenshots used by the root README |
 
@@ -61,7 +62,7 @@ Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Grad
 
 | Workflow | Trigger | Steps |
 | :--- | :--- | :--- |
-| `quality.yml` | Pull requests and pushes to `main` | Windows: `windows/build.ps1 -Setup`, then the offline scenarios except `fake-screen` and `fake-audio`, which need a desktop with a graphics card and a sound output. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21, then the release APK signed with a throwaway key and started on an emulator. Relay: its tests in its own container image |
+| `quality.yml` | Pull requests and pushes to `main` | Windows: `tools/check-modules.ps1`, `windows/build.ps1 -Setup`, then the offline scenarios except `fake-screen` and `fake-audio`, which need a desktop with a graphics card and a sound output. Android: `./gradlew --no-daemon assembleDebug testDebugUnitTest` on JDK 21, then the release APK signed with a throwaway key and started on an emulator. Relay: its tests in its own container image |
 | `release.yml` | Tags matching `v*` | Builds `Duet-Setup-<version>.exe` and `Duet-<version>.apk`, attests them and publishes the release through the organisation's reusable release workflow |
 
 ## Release
@@ -70,7 +71,7 @@ Pushing a `vX.Y.Z` tag builds both apps and publishes a release. Update `CHANGEL
 
 ## Conventions
 
-- A feature depends on the core only. Removing a feature means removing its folder, its line in the feature list and, on Android, its manifest entries and any entry point in `link`.
+- A feature depends on the core only, which `tools\check-modules.ps1` checks. What two features share goes into the core, or is passed in at the composition point. Removing a feature means removing its folder, its line in the feature list and, on Android, its manifest entries and any entry point in `link`.
 - Each app has one composition point: `windows\src\App\Features.cs` and `DuetApp.kt`.
 - Do not weaken, skip or delete a test to make a change pass.
 - Use the same user-facing words on both apps.

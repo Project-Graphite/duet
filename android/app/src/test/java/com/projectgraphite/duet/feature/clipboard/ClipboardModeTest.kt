@@ -1,6 +1,7 @@
 package com.projectgraphite.duet.feature.clipboard
 
 import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.ClipboardMode
 import com.projectgraphite.duet.core.SharedSettings
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.pick

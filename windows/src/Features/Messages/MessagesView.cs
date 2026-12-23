@@ -10,12 +10,6 @@ namespace Duet
 {
     sealed class MessagesView : Page
     {
-        static string SkeletonLine(int width, string height) => "<Grid><Grid.ColumnDefinitions><ColumnDefinition Width='" + width + "*'/><ColumnDefinition Width='" + (260 - width) + "*'/></Grid.ColumnDefinitions><Border Style='{DynamicResource Skeleton}'" + height + "/></Grid>";
-
-        public static string Skeletons(string name, int rows) => "<StackPanel x:Name='" + name + "' Visibility='Collapsed'>"
-            + string.Concat(Enumerable.Range(0, rows).Select(i => "<StackPanel Margin='10,8,10,6'>" + SkeletonLine(120 + i * 17 % 60, "") + SkeletonLine(180 + i * 23 % 70, " Height='10'") + "</StackPanel>"))
-            + "</StackPanel>";
-
         static readonly string Layout = ViewFrame.Xaml("Messages", @"
 <Grid x:Name='Panes' Height='520'>
   <Grid.Resources>
@@ -97,7 +91,7 @@ namespace Duet
         <TextBox x:Name='NewNumber' Style='{DynamicResource Field}' Tag='Number' AutomationProperties.Name='Number to message'/>
       </DockPanel>
       <ListBox x:Name='Conversations' Grid.Row='1' Style='{DynamicResource List}' ItemTemplate='{StaticResource ThreadRow}' AutomationProperties.Name='Conversations'/>"
-            + "<Grid Grid.Row='1'>" + Skeletons("ConversationSkeleton", 6) + @"</Grid>
+            + "<Grid Grid.Row='1'>" + Skeletons.Rows("ConversationSkeleton", 6) + @"</Grid>
 
       <ContentControl x:Name='NoConversations' Grid.Row='1' Style='{DynamicResource Empty}' VerticalAlignment='Top'/>
     </Grid>

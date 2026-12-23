@@ -1,10 +1,10 @@
 package com.projectgraphite.duet.feature.control
 
+import com.projectgraphite.duet.core.BANKING_SAFE
+import com.projectgraphite.duet.core.ClipboardMode
 import com.projectgraphite.duet.core.Owner
 import com.projectgraphite.duet.core.toggle
-import com.projectgraphite.duet.feature.clipboard.ClipboardMode
 
-const val BANKING_SAFE = "phone.bankingSafe"
 internal fun bankingSafeSetting(label: String) = toggle(BANKING_SAFE, label, Owner.Phone, true, phoneOnly = true)
 
 data class ControlPolicy(val serviceOn: Boolean, val watchCopies: Boolean)

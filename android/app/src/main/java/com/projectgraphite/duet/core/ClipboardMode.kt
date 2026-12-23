@@ -1,13 +1,13 @@
-package com.projectgraphite.duet.feature.clipboard
+package com.projectgraphite.duet.core
 
 import androidx.annotation.StringRes
 import com.projectgraphite.duet.R
-import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 
 const val CLIPBOARD_MODE = "clipboard.mode"
+const val BANKING_SAFE = "phone.bankingSafe"
 
 fun Map<String, JsonPrimitive>.phoneToPcIsManual() = this[BANKING_SAFE]?.booleanOrNull == true && this[CLIPBOARD_MODE]?.let(ClipboardMode::of)?.toPc == true
 

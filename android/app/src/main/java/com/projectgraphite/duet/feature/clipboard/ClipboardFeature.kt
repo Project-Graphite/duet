@@ -10,6 +10,9 @@ import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import androidx.core.graphics.scale
+import com.projectgraphite.duet.core.BANKING_SAFE
+import com.projectgraphite.duet.core.CLIPBOARD_MODE
+import com.projectgraphite.duet.core.ClipboardMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -40,7 +43,6 @@ import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.replacing
-import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

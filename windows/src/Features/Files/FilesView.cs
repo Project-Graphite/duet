@@ -67,7 +67,7 @@ namespace Duet
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>"
-            + "<Grid VerticalAlignment='Top' IsHitTestVisible='False'>" + MessagesView.Skeletons("StorageSkeleton", 8) + @"</Grid>
+            + "<Grid VerticalAlignment='Top' IsHitTestVisible='False'>" + Skeletons.Rows("StorageSkeleton", 8) + @"</Grid>
       <ContentControl x:Name='EmptyFolder' Style='{DynamicResource Empty}' VerticalAlignment='Center' IsHitTestVisible='False'/>
     </Grid>
   </DockPanel>

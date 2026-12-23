@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.projectgraphite.duet.R
+import com.projectgraphite.duet.core.ABOUT
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.projectgraphite.duet.core.Appearance
+import com.projectgraphite.duet.core.BANKING_SAFE
 import com.projectgraphite.duet.core.ExtraState
 import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.LinkState
@@ -27,12 +29,11 @@ import com.projectgraphite.duet.core.LocalToggle
 import com.projectgraphite.duet.core.OneTimeGrants
 import com.projectgraphite.duet.core.PairedPc
 import com.projectgraphite.duet.core.SharedSetting
+import com.projectgraphite.duet.core.phoneToPcIsManual
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.link.NOTIFICATION_BUTTON
 import com.projectgraphite.duet.feature
 import com.projectgraphite.duet.feature.clipboard.ClipboardFeature
-import com.projectgraphite.duet.feature.clipboard.phoneToPcIsManual
-import com.projectgraphite.duet.feature.control.BANKING_SAFE
 import com.projectgraphite.duet.feature.control.ControlFeature
 import com.projectgraphite.duet.feature.updates.UpdateRow
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
