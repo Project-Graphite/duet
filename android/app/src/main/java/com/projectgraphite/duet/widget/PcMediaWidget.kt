@@ -31,8 +31,8 @@ class PcMediaGlanceWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(DpSize(180.dp, 56.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val presence = context.link.presence()
-        provideContent { PcMediaContent(presence) }
+        val link = context.link
+        provideContent { PcMediaContent(link.currentPresence()) }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent { PcMediaContent(SAMPLE_PRESENCE) }

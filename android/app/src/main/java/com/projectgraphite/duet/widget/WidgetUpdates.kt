@@ -22,10 +22,7 @@ object WidgetUpdates {
     fun watch(context: Context, link: Link) {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) publishPreviews(context, link)
-            combine(
-                combine(link.status, link.connectedPc, link.trust.pcs, link.connectedRoute) { status, pc, pcs, route -> presence(status, pc, pcs, route) },
-                link.selection,
-            ) { presence, selection -> presence to selection }
+            combine(link.presences(), link.selection) { presence, selection -> presence to selection }
                 .distinctUntilChanged()
                 .debounce(SETTLE_MILLIS)
                 .collect {

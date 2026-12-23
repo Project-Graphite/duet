@@ -2,6 +2,9 @@ package com.projectgraphite.duet.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
@@ -38,9 +41,10 @@ class QuickActionsWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val link = context.link
-        val presence = link.presence()
-        val actions = link.widgetActions()
-        provideContent { QuickActionsContent(presence, actions) }
+        provideContent {
+            val selection by link.selection.collectAsState()
+            QuickActionsContent(link.currentPresence(), remember(selection) { link.widgetActions() })
+        }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent { QuickActionsContent(SAMPLE_PRESENCE, sampleActions(context)) }

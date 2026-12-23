@@ -40,8 +40,8 @@ class StatusWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(DpSize(110.dp, 56.dp), DpSize(180.dp, 110.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val presence = context.link.presence()
-        provideContent { StatusContent(presence) }
+        val link = context.link
+        provideContent { StatusContent(link.currentPresence()) }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent { StatusContent(SAMPLE_PRESENCE) }
