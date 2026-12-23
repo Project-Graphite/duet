@@ -3,6 +3,49 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.15.5 - 2026-12-23
+
+### Added
+
+- **Files** on the PC: `Enter` opens the selection, `F2` renames it and `Delete` moves it to the
+  recycle folder.
+
+### Fixed
+
+On the PC:
+
+- **Calls:** clicking a row in the history only selects it. Its call button, or `Enter`, calls.
+- **Messages:** a text reply that couldn't be sent waits in the conversation, and Duet says why it
+  wasn't sent.
+- **Files:** when one file can't be sent, the others still go, and Duet names the ones left out.
+  Folders are named too, because Duet sends files only.
+- **Notifications:** **Clear all** also clears the notifications on the phone.
+- The window no longer freezes while another app holds the clipboard or while remote desktop
+  starts.
+- With pop-ups off, Duet opens when the phone needs a tap to share its screen or sound.
+- **Ring phone** says when the phone couldn't ring.
+- Shortcuts are only taken from other apps for the parts of Duet you use.
+- Duet uses less processor time in the background and while the phone views a PC screen that isn't
+  changing.
+- Uninstalling removes Duet's start-up and **Send to** entries for every Windows account.
+
+On the phone:
+
+- **Stay available** off: Duet stays connected until a transfer, a stream or a file pick finishes.
+- **Ring phone** works on Android 17 while Duet is in the background, and the phone reports when it
+  can't ring or can't silence a call.
+- **Agents:** a request stays on the phone until the PC confirms your answer, and says why if the
+  answer didn't go through. Agents shows in the phone's settings only when the PC offers it.
+- The PC screen resumes when you come back to it, and copying a large picture no longer freezes the
+  app.
+- **Do Not Disturb** on the PC shows the phone's real state.
+- The phone says when locking it stopped screen or sound sharing.
+- Files show as sent only once the PC has them, and files that can't be read are named.
+- Phone media asks for notification access itself, home screen widgets stay current, and launcher
+  shortcuts wait for the connection.
+- **Lock Duet** hides the app's preview in Recents on Android 13 and later.
+- Switches and segmented choices move the right way in Arabic.
+
 ## 2.15.4 - 2026-12-13
 
 ### Removed
