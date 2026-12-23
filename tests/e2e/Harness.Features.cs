@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,6 +23,19 @@ namespace Duet.E2E
             Click(toggle);
         }
 
+        [DllImport("user32.dll")]
+        static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+
+        [DllImport("user32.dll")]
+        static extern bool UnregisterHotKey(IntPtr window, int id);
+
+        static bool Taken(Chord chord)
+        {
+            if (!RegisterHotKey(IntPtr.Zero, 1, chord.Modifiers, (uint)chord.VirtualKey)) return true;
+            UnregisterHotKey(IntPtr.Zero, 1);
+            return false;
+        }
+
         async Task FakeFeatures()
         {
             if (fake == null) await FakePair();
@@ -36,6 +51,12 @@ namespace Duet.E2E
                 var choices = switches.Children.OfType<ToggleButton>().ToArray();
                 Expect(only.IsChecked == false && switches.Visibility == Visibility.Collapsed && choices.Select(choice => (string)choice.Content).SequenceEqual(link.Choices.Select(choice => choice.Title)),
                     "the switch off and one hidden switch per feature");
+
+                Expect(choices.Single(choice => (string)choice.Content == "Agents").Visibility == Visibility.Collapsed, "no switch for Agents while its extension is off");
+                var keys = features.Hotkeys.Bindings;
+                for (var index = 0; index < keys.Length; index++) link.Settings.Hotkeys[keys[index].Id] = "Ctrl+Alt+Shift+F" + (13 + index);
+                features.Hotkeys.Start();
+                Expect(keys.All(key => key.Problem == null && Taken(features.Hotkeys.ChordOf(key))), "every shortcut registered while every feature is on, got " + string.Join(" ", keys.Select(key => key.Problem)));
 
                 Flip(only, true);
                 var first = await PcFeatures("after the switch", 0);
@@ -62,6 +83,8 @@ namespace Duet.E2E
                     "only the pop-up kinds of selected features, got " + string.Join(", ", popups));
                 Expect(OnPage<TextBlock>(window, "NoExtensions").Visibility == Visibility.Visible, "the Agents extension removed from Settings");
                 Snapshot(window, "features-limited-settings");
+
+                Expect(keys.Where(key => Taken(features.Hotkeys.ChordOf(key))).Select(key => key.Id).SequenceEqual(new[] { "Audio" }), "only the selected feature's shortcut kept, got " + string.Join(", ", keys.Where(key => Taken(features.Hotkeys.ChordOf(key))).Select(key => key.Id)));
 
                 var notifications = Of<NotificationsFeature>().Items.Count;
                 var pressed = mediaKeys.Pressed.Count;
@@ -116,6 +139,8 @@ namespace Duet.E2E
             finally
             {
                 if (link.OnlySelected) link.LimitFeatures(false);
+                features.Hotkeys.Shutdown();
+                link.Settings.Hotkeys.Clear();
                 window.Close();
             }
         }

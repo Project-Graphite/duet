@@ -68,6 +68,8 @@ namespace Duet
 
         public bool Enabled => Link.Settings.BeaconEnabled;
 
+        public override bool Offered => Enabled;
+
         public string Reason
         {
             get
@@ -84,7 +86,7 @@ namespace Duet
             }
         }
 
-        static string Problem(BeaconPipe pipe) => pipe == null ? "not-installed" : pipe.Running ? null : "not-running";
+        static string Problem(BeaconPipe pipe) => pipe == null ? (Directory.Exists(BeaconPipe.Home) ? "not-running" : "not-installed") : pipe.Running ? null : "not-running";
 
         public override System.Windows.FrameworkElement CreateExtension() => new BeaconExtension(Link, this);
 

@@ -68,10 +68,12 @@ namespace Duet
         public readonly string Id;
         public readonly string Label;
         public readonly string Default;
+        public readonly Feature Owner;
         public readonly Action Run;
 
-        public HotkeyBinding(string id, string label, string chord, Action run)
+        public HotkeyBinding(string id, string label, string chord, Feature owner, Action run)
         {
+            Owner = owner;
             Id = id;
             Label = label;
             Default = chord;
@@ -94,6 +96,7 @@ namespace Duet
         static extern bool UnregisterHotKey(IntPtr window, int id);
 
         HwndSource source;
+        HotkeyBinding[] registered = new HotkeyBinding[0];
 
         public HotkeysFeature(PhoneLink link) : base(link)
         {
@@ -105,21 +108,21 @@ namespace Duet
 
         public void Bind(Feature[] all)
         {
-            Action Quick(string id) => () =>
+            HotkeyBinding Quick(string id, string label, string chord)
             {
                 var feature = all.First(candidate => candidate.Id == id);
-                if (feature.Included) feature.Quick?.Run();
-            };
+                return new HotkeyBinding(id, label, chord, feature, () => feature.Quick?.Run());
+            }
             var screen = all.OfType<ScreenFeature>().First();
             Bindings = new[]
             {
-                new HotkeyBinding("Screen", "Show phone screen", "Ctrl+Alt+P", Quick("Screen")),
-                new HotkeyBinding("Audio", "Play phone audio", "Ctrl+Alt+A", Quick("Audio")),
-                new HotkeyBinding("Media", "Play or pause phone media", "Ctrl+Alt+M", Quick("Media")),
-                new HotkeyBinding("Clipboard", "Send clipboard", "Ctrl+Alt+V", Quick("Clipboard")),
-                new HotkeyBinding("Ring", "Ring phone", "Ctrl+Alt+F", Quick("Ring")),
-                new HotkeyBinding("Screenshot", "Screenshot of the phone screen", "Ctrl+Alt+S", screen.Screenshot),
-                new HotkeyBinding("Recording", "Start or stop recording the phone screen", "Ctrl+Alt+R", screen.ToggleRecording)
+                Quick("Screen", "Show phone screen", "Ctrl+Alt+P"),
+                Quick("Audio", "Play phone audio", "Ctrl+Alt+A"),
+                Quick("Media", "Play or pause phone media", "Ctrl+Alt+M"),
+                Quick("Clipboard", "Send clipboard", "Ctrl+Alt+V"),
+                Quick("Ring", "Ring phone", "Ctrl+Alt+F"),
+                new HotkeyBinding("Screenshot", "Screenshot of the phone screen", "Ctrl+Alt+S", screen, screen.Screenshot),
+                new HotkeyBinding("Recording", "Start or stop recording the phone screen", "Ctrl+Alt+R", screen, screen.ToggleRecording)
             };
         }
 
@@ -150,6 +153,10 @@ namespace Duet
             source = new HwndSource(new HwndSourceParameters("DuetHotkeys") { ParentWindow = new IntPtr(-3) });
             source.AddHook(Hook);
             Apply();
+            Link.Changed += () =>
+            {
+                if (source != null && !Bindings.Where(binding => binding.Owner.Included).SequenceEqual(registered)) Apply();
+            };
             var failed = Bindings.Where(binding => binding.Problem != null).ToArray();
             if (failed.Length > 0) ReportError(failed.Length == 1 ? "A shortcut could not be set" : failed.Length + " shortcuts could not be set", string.Join(" ", failed.Select(binding => binding.Problem)) + " Change them in Settings.");
         }
@@ -169,12 +176,13 @@ namespace Duet
                 if (source != null) UnregisterHotKey(source.Handle, index);
                 Bindings[index].Problem = null;
             }
+            registered = Bindings.Where(binding => binding.Owner.Included).ToArray();
             for (var index = 0; index < Bindings.Length && source != null; index++)
             {
                 var binding = Bindings[index];
                 var chord = ChordOf(binding);
-                if (chord == null) continue;
-                var holder = Bindings.Take(index).FirstOrDefault(other => other.Problem == null && chord.Same(ChordOf(other)));
+                if (chord == null || !binding.Owner.Included) continue;
+                var holder = Bindings.Take(index).FirstOrDefault(other => other.Owner.Included && other.Problem == null && chord.Same(ChordOf(other)));
                 if (holder != null) binding.Problem = holder.Label + " in Duet already uses " + chord + ".";
                 else if (!RegisterHotKey(source.Handle, index, chord.Modifiers | NoRepeat, (uint)chord.VirtualKey))
                     binding.Problem = Marshal.GetLastWin32Error() == AlreadyRegistered ? chord + " is already used by another app or by Windows." : "Windows refused " + chord + ": " + new Win32Exception().Message;

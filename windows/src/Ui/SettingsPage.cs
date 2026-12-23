@@ -228,7 +228,11 @@ namespace Duet
             for (var index = 0; index < interfaceOptions.Count; index++) ((RadioButton)interfaceOptions[index]).IsChecked = Design.InterfaceSizes[index] == settings.InterfaceSize;
             Find<ToggleButton>("OnlySwitch").IsChecked = Link.OnlySelected;
             Show("FeatureSwitches", Link.OnlySelected);
-            foreach (var item in featureSwitches) item.Item2.IsChecked = settings.FeaturesSelected.Contains(item.Item1.Id);
+            foreach (var item in featureSwitches)
+            {
+                item.Item2.IsChecked = settings.FeaturesSelected.Contains(item.Item1.Id);
+                item.Item2.Visibility = item.Item1.Features.Any(feature => feature.Offered) ? Visibility.Visible : Visibility.Collapsed;
+            }
             foreach (var part in sections.Concat(extensions).Where(part => Link.Chooses(part.Item1))) part.Item2.Visibility = part.Item1.Included ? Visibility.Visible : Visibility.Collapsed;
             Show("NoExtensions", !extensions.Any(extension => extension.Item1.Included));
             foreach (var item in popupSwitches)
