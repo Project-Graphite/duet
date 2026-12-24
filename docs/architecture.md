@@ -93,7 +93,7 @@ The phone sends `saver` when it uses Away over a metered network and **Save mobi
 | Streams | Phone screen, phone audio, PC sound, phone camera and PC screen. Packets are limited to 4 MiB |
 | scrcpy | Phone screen over Wi-Fi or USB, and app windows over Wi-Fi, through the pinned scrcpy release and adb |
 | Local agent pipes | Beacon and Lattice on the same PC, each through its own named pipe with a token that the app writes to its data folder |
-| Stagehand | HTTP on `localhost:47820` of the same PC: its shortcuts, and whether the phone is looking at the PC's screen |
+| Stagehand | Only with its switch on. HTTP on `localhost:47820` of the same PC: its shortcuts, and whether the phone is looking at the PC's screen |
 
 ## Data flow
 

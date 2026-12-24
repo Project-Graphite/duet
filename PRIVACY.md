@@ -211,8 +211,8 @@ Only what a feature needs, and only while you use it:
 - PC media: what plays on the PC in apps that Windows shows in its own media controls (title, artist,
   playing or paused, and the cover art; no cover art while saving mobile data), and which media or
   volume key you tap on the phone. The PC presses that key, and neither side keeps a record.
-- Stagehand: while Stagehand runs on the PC, whether its lights and screens are on, which of its
-  shortcuts you tap on the phone, and the sentence it answers with.
+- Stagehand (only with its switch on at the PC, off by default): whether its lights and screens are
+  on, which of its shortcuts you tap on the phone, and the sentence it answers with.
 - Open on PC: the web link you share to "Open on PC" on the phone, and whether the PC opened it.
   The link is sent only after you tap Open in Duet's confirmation, which shows the PC's name and
   the link's address. The PC opens it in your default browser, only while it is unlocked, and the
@@ -425,8 +425,9 @@ By default, Duet connects to nothing but the paired device:
   phone when it is away.
 - With the Beacon extension on, Duet for Windows also talks to Beacon and Lattice on the same PC,
   never over the network.
-- While Stagehand runs on the same PC, Duet for Windows reads its shortcuts, presses the one you tap
-  and tells it while the phone looks at the PC's screen, never over the network.
+- With the Stagehand switch on, Duet for Windows reads the shortcuts of Stagehand on the same PC,
+  presses the one you tap and tells it while the phone looks at the PC's screen, never over the
+  network.
 - Duet's copy of adb runs a local server on this PC (port 5038) and talks to the phone over USB,
   over the local network while scrcpy over Wi-Fi shows the screen, or once over the local network
   for phones set up with Duet 1.0 or 1.1.

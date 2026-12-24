@@ -25,7 +25,10 @@ namespace Duet
         {
             name = endpoint[0].Substring(PipePrefix.Length).Trim();
             hello = greeting + endpoint[1].Trim();
+            NeedsNewerDuet = endpoint.Length > 2 && int.TryParse(endpoint[2], out var version) && version > 1;
         }
+
+        public bool NeedsNewerDuet { get; }
 
         protected static string HomeOf(string variable, string app) => string.IsNullOrEmpty(Environment.GetEnvironmentVariable(variable))
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), app)

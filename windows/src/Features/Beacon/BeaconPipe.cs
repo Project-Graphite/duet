@@ -9,9 +9,7 @@ namespace Duet
     {
         const string Hook = "beacon-hook.exe";
 
-        readonly int version;
-
-        BeaconPipe(string[] endpoint) : base("BCC1", endpoint) => version = endpoint.Length > 2 && int.TryParse(endpoint[2], out var given) ? given : 1;
+        BeaconPipe(string[] endpoint) : base("BCC1", endpoint) { }
 
         public static string Home => HomeOf("BEACON_HOME", "Beacon");
 
@@ -24,7 +22,7 @@ namespace Duet
             }
         }
 
-        public static string Problem(BeaconPipe pipe) => pipe?.version > 1 ? "needs-update" : pipe?.Running == true ? null : Installed ? "not-running" : "not-installed";
+        public static string Problem(BeaconPipe pipe) => pipe?.NeedsNewerDuet == true ? "needs-update" : pipe?.Running == true ? null : Installed ? "not-running" : "not-installed";
 
         public static BeaconPipe Find() => Endpoint(Home) is string[] endpoint ? new BeaconPipe(endpoint) : null;
 

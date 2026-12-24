@@ -102,7 +102,7 @@
     <string name="choice_clipboard">Clipboard</string>
     <string name="choice_ring">Find &amp; lock</string>
     <string name="choice_dnd">Status and Do Not Disturb</string>
-    <string name="choice_pc_remote">PC media, Open on PC and Stagehand</string>
+    <string name="choice_pc_remote">PC media and Open on PC</string>
     <string name="choice_agents">Agents</string>
     <string name="choice_apps">Apps</string>
     <string name="verbatim">%1$s</string>
@@ -821,7 +821,7 @@
     <string name="sharing_apps">Open them in their own windows on the PC</string>
     <string name="sharing_dnd">See and change Do Not Disturb</string>
     <string name="sharing_pc_screen">See and control its displays</string>
-    <string name="sharing_pc_remote">Media buttons, links opened there, and Stagehand\'s lights and screens</string>
+    <string name="sharing_pc_remote">Media buttons and links opened there</string>
     <string name="sharing_ring">Ring or lock it, and let it ring this phone</string>
     <string name="sharing_agents">Follow, answer and start coding agents</string>
     <string name="connection_open">Connection details</string>

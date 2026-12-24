@@ -172,10 +172,11 @@ private fun PcControls(link: Link, homes: List<FeatureHome>, name: String) {
     val remote = remember { context.feature<PcRemoteFeature>() }
     val stagehand = remember { context.feature<StagehandFeature>() }
     val lifecycle = LocalLifecycleOwner.current
+    val stagehandOffered by stagehand.offered.state.collectAsState()
     val chosen by link.selection.collectAsState()
     val pcApp by link.connectedPcApp.collectAsState()
     val connected = status.state == LinkState.Connected
-    if (chosen.includes(link.choiceOf(stagehand))) LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { stagehand.keepCurrent() } }
+    if (stagehandOffered) LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { stagehand.keepCurrent() } }
     Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
         ongoing.forEach { running ->
             running.describe(name)?.let { text ->

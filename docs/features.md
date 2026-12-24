@@ -25,7 +25,7 @@ Both apps show the settings that most people change. The rest is under **More op
 - An agent's waiting question comes first, with its answers.
 - **PC screen** draws the PC's displays as they stand on the desk. Tap one to open PC screen on it. With **Show small pictures of the displays on the phone** on at the PC, each one shows what is on it.
 - Four buttons send files, send the clipboard, ring the PC and lock it.
-- While Stagehand runs on the PC, its shortcuts: **Lights**, **Screens** and **Everything off**.
+- With the [Stagehand mod](#stagehand) on, its shortcuts while Stagehand runs: **Lights**, **Screens** and **Everything off**.
 - What the PC is playing, with its media buttons. The speaker button shows the volume keys.
 - Up to three agents that are at work, the last file that went across, and whether the PC is in use with its CPU, memory, drive and battery. Tap that row for the PC's details.
 
@@ -141,11 +141,10 @@ Synchronises text and pictures.
 - **Ring phone** rings the phone from the PC; **Ring PC** and **Lock PC** do the reverse from the phone. The PC's ringing window has a **Stop** button.
 - Home on Android shows whether the PC is in use, idle or locked, with its CPU, memory, drive and battery; a tap shows its free disk space, Windows version and uptime.
 
-## PC media, Open on PC and Stagehand
+## PC media and Open on PC
 
 - The phone shows the title, artist and cover of what the PC is playing, from any app that Windows shows in its own media controls.
 - The buttons beside it press the PC's media and volume keys (play or pause, next, previous, volume up, down, mute), at most 10 a second.
-- While Stagehand runs on the PC, the phone's Home has its **Lights**, **Screens** and **Everything off** shortcuts, and `Ctrl+K` on the PC finds them too. **Everything off** is also a widget action and a Quick Settings tile.
 - **Open on PC** is a share target on the phone. It shows the PC's name and the link's host, and only a tap on **Open** sends it. The PC opens `http` and `https` links of at most 2048 characters in the default browser, one attempt a second, only while it is unlocked.
 
 ## Away mode
@@ -205,11 +204,17 @@ Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Co
 
 - **Requests:** approve, deny or answer them on the page or from their notification.
 - **Conversation:** opening a Claude Code or Codex session shows its messages and the steps between them, read from the session's transcript on the PC. System text, the agent's thinking and tool output stay on the PC. For other agents the phone shows the last message and Beacon's step list. The info button shows the model, project, branch, tasks and latest steps.
-- **With Lattice:** while [Lattice](https://github.com/Project-Graphite/lattice) is open on the PC with its **Slate and Duet** mod on, agents that run in it can be messaged and stopped from the phone, whichever agent it is. The info button in a conversation has **Show in Lattice on your PC**. New and continued sessions open there, Antigravity included, and the Agents page shows the plan limits that Lattice reads.
+- **With Lattice:** while [Lattice](https://github.com/Project-Graphite/lattice) is open on the PC with its **Duet** mod on (**Slate and Duet** in Lattice 0.10 and earlier), agents that run in it can be messaged and stopped from the phone, whichever agent it is. The info button in a conversation has **Show in Lattice on your PC**. New and continued sessions open there, Antigravity included, and the Agents page shows the plan limits that Lattice reads.
 - **Messages:** a message to a Claude Code session outside Lattice goes through Beacon, which hands it over when the current turn ends. When Beacon can't wake a session, Duet continues it in a new terminal window on the PC with `claude --resume` or `codex resume`. A message written while the PC isn't connected is kept on the phone and sent when it connects.
 - **New agent:** starts Claude Code or Codex in Lattice or in a new terminal window on the PC, in the project of a session that Beacon or Lattice knows. The phone can't choose another folder or program.
 
 With **Notify me about agents** on (Settings on the phone, off by default), the phone says when a turn ends, fails or gets stuck, with **Reply** in the notification, and raises a notification for each pending request. A request from a session that Beacon reports as in view on the PC (its window in front and the PC in use) raises none; a request's notification appears when that session leaves view while the request still waits. This needs a Beacon version that reports sessions in view.
+
+## Stagehand
+
+A personal mod for [Stagehand](https://github.com/Project-Graphite/stagehand), an app for one particular PC case. Off by default; switched on at the PC under Settings, **More options**, which shows the switch only where Stagehand is installed.
+
+While Stagehand runs, the phone's Home has its **Lights**, **Screens** and **Everything off** shortcuts, and `Ctrl+K` on the PC finds them too. **Everything off** is also a widget action and a Quick Settings tile. While the switch is off, Duet doesn't look for Stagehand, and the phone shows none of this.
 
 ## Duet control (accessibility service)
 

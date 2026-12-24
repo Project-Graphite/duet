@@ -22,6 +22,15 @@ class StagehandMessagesTest {
     }
 
     @Test
+    fun thePcSaysWhetherStagehandIsOnThere() {
+        fun on(line: String) = parseMessage(line)!!.second.decode<StagehandState>().on
+        assertTrue(on("""{"t":"stagehand","on":true,"running":false}"""))
+        assertFalse(on("""{"t":"stagehand","on":false,"running":false}"""))
+        assertTrue(on("""{"t":"stagehand","running":true}"""))
+        assertFalse(on("""{"t":"stagehand","running":false}"""))
+    }
+
+    @Test
     fun aFailedPressMayComeWithoutWords() {
         assertEquals(StagehandResult(3), parseMessage("""{"t":"stagehandResult","request":3,"ok":false,"text":null}""")!!.second.decode<StagehandResult>())
     }

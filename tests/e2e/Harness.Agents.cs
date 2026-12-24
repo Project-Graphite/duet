@@ -367,6 +367,11 @@ namespace Duet.E2E
 
                     lattice.Dispose();
                     await AgentsWhere("the sessions after Lattice closed", message => !message.Bool("lattice") && List(message, "sessions").All(item => !item.Bool("canMessage")));
+
+                    lattice = new LatticeServer(agentPipe);
+                    File.AppendAllText(Path.Combine(agentPipe, "endpoint"), "2");
+                    await Until("a Lattice that is newer than Duet understands", () => beacon.LatticeNeedsNewerDuet, 10);
+                    Expect(lattice.Subscribers == 0 && !beacon.WithLattice, "Duet to leave a newer Lattice alone");
                 }
                 finally
                 {

@@ -27,6 +27,8 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.LinkState
+import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.stagehand.StagehandFeature
 import com.projectgraphite.duet.link
 
 private fun sampleActions(context: Context) = listOf(
@@ -43,7 +45,8 @@ class QuickActionsWidget : GlanceAppWidget() {
         val link = context.link
         provideContent {
             val selection by link.selection.collectAsState()
-            QuickActionsContent(link.currentPresence(), remember(selection) { link.widgetActions() })
+            val stagehand by context.feature<StagehandFeature>().offered.state.collectAsState()
+            QuickActionsContent(link.currentPresence(), remember(selection, stagehand) { link.widgetActions() })
         }
     }
 

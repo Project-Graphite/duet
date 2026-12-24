@@ -3,6 +3,17 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## Unreleased
+
+### Changed
+
+- **Stagehand has its own switch.** Its **Lights**, **Screens** and **Everything off** shortcuts are
+  now off until you turn on **Stagehand** under **More options** in Settings. Without it, Duet never
+  looks for Stagehand, and the phone has no **Everything off** button or tile. Duet offers the switch only
+  where Stagehand is installed, and an update leaves it on there.
+- **Duet says when Lattice is too new for it.** Under **Agents on your phone**, as it already did for
+  Beacon, instead of trying to talk to it.
+
 ## 2.24.1 - 2026-12-24
 
 ### Changed

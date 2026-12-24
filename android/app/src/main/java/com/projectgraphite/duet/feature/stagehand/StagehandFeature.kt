@@ -1,6 +1,8 @@
 package com.projectgraphite.duet.feature.stagehand
 
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.projectgraphite.duet.R
@@ -23,15 +25,27 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.JsonObject
 import java.util.concurrent.atomic.AtomicInteger
 
-class StagehandFeature(private val host: FeatureHost) : Feature {
+class StagehandFeature(private val host: FeatureHost, private val tile: Class<*>) : Feature {
     private val context = host.context
+    private val everythingOff = QuickAction(EVERYTHING, context.getString(R.string.stagehand_everything_off)) { ActionReceiver.intent(it, EVERYTHING_OFF) }
+    val offered = host.preferences.flag("stagehand.offered", false)
     private val requests = AtomicInteger()
     private val _state = MutableStateFlow(StagehandState())
     val state: StateFlow<StagehandState> = _state.asStateFlow()
 
     override val messageTypes = setOf("stagehand", "stagehandResult")
     override val actions = setOf(EVERYTHING_OFF)
-    override val quickActions = listOf(QuickAction(EVERYTHING, context.getString(R.string.stagehand_everything_off)) { ActionReceiver.intent(it, EVERYTHING_OFF) })
+    override val quickActions get() = if (offered.state.value) listOf(everythingOff) else emptyList()
+
+    init {
+        offerTile()
+    }
+
+    private fun offerTile() = context.packageManager.setComponentEnabledSetting(
+        ComponentName(context, tile),
+        if (offered.state.value) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+        PackageManager.DONT_KILL_APP,
+    )
 
     override fun connected(route: RouteKind) = look()
 
@@ -41,7 +55,12 @@ class StagehandFeature(private val host: FeatureHost) : Feature {
 
     override fun receive(type: String, body: JsonObject) {
         if (type == "stagehand") {
-            _state.value = body.decode()
+            val stagehand = body.decode<StagehandState>()
+            _state.value = stagehand
+            if (stagehand.on != offered.state.value) {
+                offered.set(stagehand.on)
+                offerTile()
+            }
             return
         }
         val result = body.decode<StagehandResult>()

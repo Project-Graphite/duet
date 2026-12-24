@@ -100,7 +100,7 @@
     <string name="choice_clipboard">الحافظة</string>
     <string name="choice_ring">العثور والقفل</string>
     <string name="choice_dnd">الحالة وعدم الإزعاج</string>
-    <string name="choice_pc_remote">وسائط الكمبيوتر والفتح على الكمبيوتر وStagehand</string>
+    <string name="choice_pc_remote">وسائط الكمبيوتر والفتح على الكمبيوتر</string>
     <string name="choice_agents">الوكلاء</string>
     <string name="choice_apps">التطبيقات</string>
     <string name="verbatim">%1$s</string>
@@ -836,7 +836,7 @@
     <string name="sharing_apps">افتحها في نوافذ مستقلة على الكمبيوتر</string>
     <string name="sharing_dnd">شاهد وضع عدم الإزعاج وغيّره</string>
     <string name="sharing_pc_screen">شاهد شاشاته وتحكم بها</string>
-    <string name="sharing_pc_remote">أزرار الوسائط والروابط التي تُفتح هناك وأضواء Stagehand وشاشاته</string>
+    <string name="sharing_pc_remote">أزرار الوسائط والروابط التي تُفتح هناك</string>
     <string name="sharing_ring">اجعله يرن أو اقفله، ودعه يرن على هذا الهاتف</string>
     <string name="sharing_agents">تابع وكلاء البرمجة ورد عليهم وابدأهم</string>
     <string name="connection_open">تفاصيل الاتصال</string>

@@ -23,7 +23,7 @@ namespace Duet
             var reason = beacon.Reason;
             Show("BeaconState", reason != "off");
             Text("BeaconState", (reason == "not-installed" ? "Needs Beacon or Lattice on this PC" : reason == "not-running" ? "Open Beacon or Lattice to see sessions" : reason == "needs-update" ? "This version of Beacon needs a newer Duet" : "Beacon is running")
-                + (beacon.Enabled && beacon.WithLattice ? " with Lattice" : "")
+                + (!beacon.Enabled ? "" : beacon.WithLattice ? " with Lattice" : beacon.LatticeNeedsNewerDuet ? ". This version of Lattice needs a newer Duet" : "")
                 + (beacon.Enabled && beacon.Watching ? " · your phone is watching" : ""));
         }
     }

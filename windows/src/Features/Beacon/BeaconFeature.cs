@@ -85,6 +85,8 @@ namespace Duet
 
         public bool WithLattice => lattice.Takes("say");
 
+        public bool LatticeNeedsNewerDuet => lattice.NeedsNewerDuet;
+
         public bool Enabled => Link.Settings.BeaconEnabled;
 
         public override bool Offered => Enabled;

@@ -124,7 +124,7 @@ namespace Duet
                 new FeatureChoice("clipboard", "Clipboard", new Feature[] { clipboard }),
                 new FeatureChoice("ring", "Find & lock", new Feature[] { ring, lockPc }, PopupKind.Ringing),
                 new FeatureChoice("dnd", "Status and Do Not Disturb", new Feature[] { status }),
-                new FeatureChoice("pcRemote", "PC media, Open on PC and Stagehand", new Feature[] { pcRemote, stagehand }),
+                new FeatureChoice("pcRemote", "PC media and Open on PC", new Feature[] { pcRemote }),
                 new FeatureChoice("agents", "Agents", new Feature[] { beacon }),
                 new FeatureChoice("apps", "Apps", new Feature[] { apps })
             });

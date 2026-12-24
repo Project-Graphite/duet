@@ -16,11 +16,16 @@ namespace Duet
         public static Settings Load()
         {
             var settings = Json.Load<Settings>(FilePath) ?? new Settings();
-            if (!File.Exists(FilePath) || !File.ReadAllText(FilePath).Contains("\"RelayUrl\"")) return settings;
+            if (!File.Exists(FilePath)) return settings;
+            var saved = File.ReadAllText(FilePath);
+            settings.Upgrade(saved);
+            if (!saved.Contains("\"RelayUrl\"")) return settings;
             settings.Away = false;
             settings.Save();
             return settings;
         }
+
+        partial void Upgrade(string saved);
 
         public void Save() => Json.Save(FilePath, this);
     }

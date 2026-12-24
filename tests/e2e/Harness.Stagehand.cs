@@ -7,6 +7,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace Duet.E2E
 {
@@ -95,10 +98,50 @@ namespace Duet.E2E
             return result;
         }
 
+        async Task CheckStagehandSwitch()
+        {
+            var feature = Of<StagehandFeature>();
+            stagehand.Start();
+            try
+            {
+                fakeSession.Write(Json.Message("stagehandLook"));
+                Expect(!feature.Enabled && !(await StagehandState(false)).Bool("on"), "Stagehand to be off at first, even while it runs");
+                var unasked = await PressStagehand(5, "lights");
+                await feature.View(true);
+                await feature.View(false);
+                Expect(!unasked.Bool("ok") && stagehand.Asked.IsEmpty && !feature.Search("lights").Any(), "Duet to leave Stagehand alone while its switch is off");
+
+                link.Settings.StagehandEnabled = true;
+                var window = new MainWindow(link, features);
+                try
+                {
+                    Navigate(window, "Settings");
+                    var toggle = OnPage<ToggleButton>(window, "StagehandSwitch");
+                    var line = OnPage<TextBlock>(window, "StagehandState");
+                    Expect(toggle.IsChecked == true && line.Text == "Stagehand is running", "Settings to say that Stagehand is running, got " + line.Text);
+                    Flip(toggle, false);
+                    Expect(!Settings.Load().StagehandEnabled && line.Visibility == Visibility.Collapsed, "the switch to turn Stagehand off and save it");
+                    Flip(toggle, true);
+                    Expect((await StagehandState()).Bool("on") && Settings.Load().StagehandEnabled, "the phone to learn at once that Stagehand is on");
+                    OnPage<Expander>(window, "MoreOptions").IsExpanded = true;
+                    Snapshot(window, "stagehand-switch");
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            finally
+            {
+                stagehand.Stop();
+            }
+        }
+
         async Task FakeStagehandScenario()
         {
+            await CheckStagehandSwitch();
             fakeSession.Write(Json.Message("stagehandLook"));
-            await StagehandState(false);
+            Expect((await StagehandState(false)).Bool("on"), "the phone to know that Stagehand is on while it is closed");
             var refused = await PressStagehand(1, "lights");
             Expect(!refused.Bool("ok") && refused.Str("text") == null && stagehand.Asked.IsEmpty, "a press without Stagehand to fail, got " + Json.Write(refused));
 
@@ -137,6 +180,9 @@ namespace Duet.E2E
             Expect(!Of<StagehandFeature>().Search("lights").Any(), "Ctrl+K to leave Stagehand out while it is closed");
         }
 
+        async Task<bool> PhoneOffersEverythingOff() =>
+            (await phone.ShellAsync("pm query-services --components -a android.service.quicksettings.action.QS_TILE")).Contains(Phone.Package + "/.link.EverythingOffTileService");
+
         async Task PhoneStagehand()
         {
             await PhoneHome();
@@ -144,6 +190,8 @@ namespace Duet.E2E
             stagehand.Start();
             try
             {
+                Expect(!await PhoneOffersEverythingOff(), "no Quick Settings tile for Stagehand while its switch is off");
+                Of<StagehandFeature>().SetEnabled(true);
                 await phone.WaitForAsync("the Stagehand tiles once it runs", node => node.Text == "Everything off", 15);
                 await phone.TapAsync("Lights");
                 await phone.WaitForAsync("what Stagehand did", node => node.Text == "The lights are off", 10);
@@ -151,12 +199,20 @@ namespace Duet.E2E
                 await phone.TapAsync("Everything off");
                 await Until("Everything off to reach Stagehand", () => stagehand.EverythingOff, 10);
                 Expect(stagehand.Asked.SequenceEqual(new[] { "shortcut lights", "shortcut everything" }), "one press for each tap, got " + string.Join(", ", stagehand.Asked));
+                Expect(await PhoneOffersEverythingOff(), "the Quick Settings tile once the switch is on");
             }
             finally
             {
                 stagehand.Stop();
             }
             await phone.WaitUntilGoneAsync("the tiles after Stagehand closed", node => node.Text == "Everything off", 15);
+            Expect(await PhoneOffersEverythingOff(), "the Quick Settings tile to stay while Stagehand is closed");
+            Of<StagehandFeature>().SetEnabled(false);
+            for (var deadline = DateTime.UtcNow.AddSeconds(10); await PhoneOffersEverythingOff();)
+            {
+                Expect(DateTime.UtcNow < deadline, "the Quick Settings tile to go with the switch");
+                await Task.Delay(500);
+            }
         }
 
         async Task CheckViewingInTheDark()

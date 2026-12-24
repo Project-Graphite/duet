@@ -64,7 +64,7 @@ class DuetApp : Application() {
             val clipboard = FeatureChoice("clipboard", R.string.choice_clipboard, listOf(ShareActivity::class.java, CopyToPcActivity::class.java, ClipboardTileService::class.java))
             val ring = FeatureChoice("ring", R.string.choice_ring, listOf(RingTileService::class.java))
             val dnd = FeatureChoice("dnd", R.string.choice_dnd)
-            val pcRemote = FeatureChoice("pcRemote", R.string.choice_pc_remote, listOf(OpenOnPcActivity::class.java, PcMediaWidgetReceiver::class.java, EverythingOffTileService::class.java))
+            val pcRemote = FeatureChoice("pcRemote", R.string.choice_pc_remote, listOf(OpenOnPcActivity::class.java, PcMediaWidgetReceiver::class.java))
             val agents = FeatureChoice("agents", R.string.choice_agents)
             val apps = FeatureChoice("apps", R.string.choice_apps)
             val wirelessRequests = WirelessDebuggingRequests(host)
@@ -86,7 +86,7 @@ class DuetApp : Application() {
                     mirroring,
                     ring.offer(host) { RingFeature(it) },
                     pcRemote.offer(host) { PcRemoteFeature(it) },
-                    pcRemote.offer(host) { StagehandFeature(it) },
+                    Offered(StagehandFeature(host, EverythingOffTileService::class.java)),
                     Offered(grants),
                     Offered(ControlFeature(host)),
                     agents.offer(host) { BeaconFeature(it) },

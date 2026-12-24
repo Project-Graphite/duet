@@ -12,6 +12,16 @@ using System.Windows.Threading;
 
 namespace Duet
 {
+    partial class Settings
+    {
+        public bool StagehandEnabled;
+
+        partial void Upgrade(string saved)
+        {
+            if (!saved.Contains("\"StagehandEnabled\"")) StagehandEnabled = StagehandFeature.Installed;
+        }
+    }
+
     sealed class StagehandFeature : Feature
     {
         public const int Port = 47820;
@@ -42,7 +52,21 @@ namespace Duet
 
         public override string Title => "Stagehand";
 
-        bool Running => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(listener => listener.Port == port);
+        public static bool Installed => File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Stagehand", "Stagehand.exe"));
+
+        public bool Enabled => Link.Settings.StagehandEnabled;
+
+        public bool Running => Enabled && IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(listener => listener.Port == port);
+
+        public override System.Windows.FrameworkElement CreateSettingsSection() => Installed || Enabled ? new StagehandSettings(Link, this) : null;
+
+        public void SetEnabled(bool on)
+        {
+            Link.Settings.StagehandEnabled = on;
+            Link.Settings.Save();
+            Look();
+            Notify();
+        }
 
         public Task View(bool on)
         {
@@ -65,8 +89,8 @@ namespace Duet
         async void Look()
         {
             var state = await Ask("shortcuts");
-            var message = state == null ? Json.Message("stagehand", "running", false)
-                : Json.Message("stagehand", "running", true, "lights", state.Bool("Lights"), "screens", state.Bool("Screens"), "everythingOff", state.Bool("EverythingOff"));
+            var message = state == null ? Json.Message("stagehand", "on", Enabled, "running", false)
+                : Json.Message("stagehand", "on", true, "running", true, "lights", state.Bool("Lights"), "screens", state.Bool("Screens"), "everythingOff", state.Bool("EverythingOff"));
             var line = Json.Write(message);
             if (line != sent && Link.Send(message)) sent = line;
         }
