@@ -3,6 +3,14 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.24.1 - 2026-12-24
+
+### Changed
+
+- **Pop-ups show while Do Not Disturb is on in Windows.** Do Not Disturb silences Windows' own
+  notifications, so you can leave it on and still see Duet's cards. They still wait during a
+  presentation, while the PC is locked and while its screen is off.
+
 ## 2.24.0 - 2026-12-24
 
 ### Changed
