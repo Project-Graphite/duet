@@ -113,6 +113,7 @@ namespace Duet.E2E
                 box.Text = "Too late";
                 Click(ButtonIn(list, b => AutomationProperties.GetName(b) == "Send reply"));
                 Expect(notifications.Items[0].ReplyText == "Too late" && await notifications.Feed().Single(item => item.Key == "notification n1").Reply("Too late") == "your phone isn't connected", "a reply written while the phone is away to stay and say why");
+                Expect(notifications.ResultFailed && notifications.Attention == 1, "the reply that was not sent counted on the rail item");
                 box.Text = "";
                 link.Reconnect();
                 await AcceptFakeReconnect();
@@ -122,6 +123,7 @@ namespace Duet.E2E
                 toast.Activated("reply", "from the toast");
                 var toastReply = await PcSentAction("reply");
                 Expect(toastReply.Str("key") == "n1" && toastReply.Str("text") == "from the toast", "the toast's reply to send its text, got " + Json.Write(toastReply));
+                Expect(notifications.ResultLine == null, "a reply that was sent to clear the earlier failure, got " + notifications.ResultLine);
                 toast.Activated("open", null);
                 Expect(opened == 1, "a click on the toast body to open the feed");
 

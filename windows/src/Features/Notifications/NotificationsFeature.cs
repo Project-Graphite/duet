@@ -92,9 +92,13 @@ namespace Duet
 
         void SendApps() => Link.Send(Json.Message("notificationApps", "apps", Link.Settings.NotificationApps.ToDictionary(app => app.Key, app => (object)app.Value)));
 
-        public bool Run(NotificationAction action, string text = null) =>
-            Link.Send(action.Reply ? Json.Message("notificationAction", "key", action.Notification.Key, "action", action.Id, "text", text?.Length > 2000 ? text.Substring(0, 2000) : text)
+        public bool Run(NotificationAction action, string text = null)
+        {
+            var sent = Link.Send(action.Reply ? Json.Message("notificationAction", "key", action.Notification.Key, "action", action.Id, "text", text?.Length > 2000 ? text.Substring(0, 2000) : text)
                 : Json.Message("notificationAction", "key", action.Notification.Key, "action", action.Id));
+            if (sent && action.Reply) ClearResult();
+            return sent;
+        }
 
         public void Reply(PhoneNotification notification)
         {

@@ -219,6 +219,7 @@ namespace Duet.E2E
                     screen.ClearResult();
                     apps.ClearResult();
                     link.LimitFeatures(false);
+                    link.Settings.FeaturesChanged = 0;
                     link.Settings.AppsPhone = null;
                     link.Settings.PinnedApps.Clear();
                     link.Settings.RecentApps.Clear();
