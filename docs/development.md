@@ -34,7 +34,7 @@ Duet is built with its own PowerShell scripts for Windows and Gradle for Android
 
 | Command | Description |
 | :--- | :--- |
-| `windows\build.ps1` | Builds `windows\bin`: `Duet.exe`, `DuetMedia.dll`, `camera\DuetCamera.dll`, the service, the helper and the pinned scrcpy release in `engine\` (downloaded and checked against its SHA-256) |
+| `windows\build.ps1` | Builds `windows\bin`: `Duet.exe`, `DuetMedia.dll`, `camera\DuetCamera.dll`, the service, the helper and the pinned releases of `graphite_notifications.dll` and scrcpy in `engine\` (downloaded and checked against their SHA-256) |
 | `windows\build.ps1 -Setup` | Also builds `dist\Duet-Setup-X.Y.Z.exe` |
 | `windows\build.ps1 -Version X.Y.Z` | Sets the version. Without it the latest `vX.Y.Z` tag is used |
 | `windows\build.ps1 -SkipNative` | Skips the C++ build and uses the DLLs in `windows\native\bin` |

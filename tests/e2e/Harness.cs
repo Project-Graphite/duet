@@ -86,6 +86,7 @@ namespace Duet.E2E
             ["fake-agents"] = FakeAgents,
             ["fake-update"] = FakeUpdate,
             ["fake-popups"] = FakePopups,
+            ["fake-cards"] = FakeCards,
             ["fake-features"] = FakeFeatures,
             ["settings-compat"] = SettingsCompat,
             ["fake-reinstalled"] = FakeReinstalled,

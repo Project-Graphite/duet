@@ -27,7 +27,7 @@ namespace Duet
         public static string More(string rows) =>
             "<Expander Style='{DynamicResource Disclosure}' Header='More options' Margin='0,14'><StackPanel Grid.IsSharedSizeScope='True'>" + rows + "</StackPanel></Expander>";
 
-        public static string Segments(string name) =>
-            "<Border Grid.Column='1' Style='{DynamicResource SegmentGroup}' Margin='12,0,0,0' HorizontalAlignment='Stretch' VerticalAlignment='Center'><UniformGrid x:Name='" + name + "' Rows='1'/></Border>";
+        public static string Segments(string name, int rows = 1) =>
+            "<Border Grid.Column='1' Style='{DynamicResource SegmentGroup}' Margin='12,0,0,0' HorizontalAlignment='Stretch' VerticalAlignment='Center'><UniformGrid x:Name='" + name + "' Rows='" + rows + "'/></Border>";
     }
 }

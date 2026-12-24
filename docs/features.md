@@ -94,9 +94,10 @@ Shows the phone's notifications on the PC.
 
 - Needs notification access on the phone. Ongoing notifications, notifications without a title and text, group summaries and Duet's own are not sent.
 - Each notification carries its action titles (for example Reply or Archive); an action or reply typed on the PC is run on the phone.
-- Per-app choice: `Off`, `Feed` or `Banner`. Banners are Windows notifications.
+- Per-app choice: `Off`, `Feed` or `Banner`. A banner is a pop-up on the screen with the buttons and the reply field of the notification.
 - The PC keeps the last 100 notifications, in memory only. When the devices connect, the list is matched to the notifications on the phone.
 - On the phone, **Quiet hours** and **Mute by keyword** keep matching notifications off the PC.
+- Duet does not use Windows notifications. Every pop-up is a card from [the shared notifications module](https://github.com/Project-Graphite/modules/tree/main/notifications), which Lattice, Beacon and Slate use too, so all of them share one place on the screen. Drag a card to move them, or choose the place and the time under **Settings › More options**.
 
 ## Messages
 
@@ -106,7 +107,7 @@ Reads and sends SMS from the PC. Needs the SMS permission (Android may require *
 
 Shows the call history, searches contacts and places, answers and ends calls.
 
-- An incoming call shows a card on the PC with the caller's photo, name and number and **Decline**, **Answer on phone**, **Silence ringer** and **Reply with a message**. A missed call stays on the card with **Call back** and **Message**.
+- An incoming call shows a card on the PC with the caller's photo, name and number and **Answer on phone**, **Decline**, **Silence ringer** and **Decline with a message**. A missed call stays on the card with **Call back** and **Message**.
 - **Silence ringer** needs Do Not Disturb access on the phone.
 - The call's sound stays on the phone.
 

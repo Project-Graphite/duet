@@ -3,6 +3,20 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## Unreleased
+
+### Changed
+
+- **No more Windows notifications.** Everything Duet shows on the PC is now a card on the screen that
+  looks and works the same as those of Lattice, Beacon and Slate: messages with a reply field, the
+  phone's notifications, errors, screenshots and calls.
+- **One place for all of them.** Drag a card to where you want them, also on another screen, or choose
+  the place, how long they stay and whether they show over full-screen games under **More options**.
+- The **Windows banners** switch is now **Phone notifications** in Settings, and **Pop-ups** on the
+  Notifications page.
+- **The call card** has **Decline with a message** with three ready answers. A missed call stays until
+  you close it.
+
 ## 2.23.0 - 2026-12-24
 
 ### Added

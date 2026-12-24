@@ -334,14 +334,14 @@ namespace Duet
         void RecordingSaved(string path, string note)
         {
             Notify();
-            if (File.Exists(path)) CaptureToast.Show(null, "Recording saved", note ?? Path.GetFileName(path), path);
+            if (File.Exists(path)) ScreenCapture.Announce("Recording saved", note ?? Path.GetFileName(path), path, null);
             else ReportError("Nothing was recorded", "No picture arrived from the phone before the recording stopped.");
         }
 
-        void ScreenshotSaved(BitmapSource image, BitmapSource thumbnail, byte[] png, string path)
+        void ScreenshotSaved(BitmapSource image, byte[] png, string path)
         {
             var clip = new ClipImage { Png = png, Image = image };
-            Link.Retry(() => ClipboardImage.TrySet(clip), copied => CaptureToast.Show(thumbnail, "Screenshot saved", (copied ? "Copied to the clipboard · " : "") + Path.GetFileName(path), path));
+            Link.Retry(() => ClipboardImage.TrySet(clip), copied => ScreenCapture.Announce("Screenshot saved", (copied ? "Copied to the clipboard · " : "") + Path.GetFileName(path), path, path));
         }
 
         public override System.Windows.FrameworkElement CreateView() => new ScreenView(Link, this);
@@ -589,8 +589,7 @@ namespace Duet
                     var png = ScreenCapture.Png(image);
                     var path = ScreenCapture.NewPath(ScreenCapture.PicturesFolder, "screenshot", ".png");
                     File.WriteAllBytes(path, png);
-                    var thumbnail = ScreenCapture.Thumbnail(image);
-                    feature.Link.OnUi(() => feature.ScreenshotSaved(image, thumbnail, png, path));
+                    feature.Link.OnUi(() => feature.ScreenshotSaved(image, png, path));
                 }
                 catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                 {

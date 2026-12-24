@@ -12,6 +12,24 @@ Duet for Windows itself (Duet.exe, DuetMedia.dll and, on Windows 11, camera\Duet
 Project Graphite's own code under the MIT License. It uses components of Windows and the .NET
 Framework that are part of the operating system and are not shipped with Duet.
 
+Pop-ups are drawn by graphite_notifications.dll 0.1.0, which is also Project Graphite's own code under
+the MIT License (https://github.com/Project-Graphite/modules/tree/main/notifications). It is
+written in Rust and has these libraries built in, all used under the MIT License, whose terms are in
+the file LICENSE:
+
+windows, windows-core, windows-numerics and the other windows-* crates
+  Copyright (c) Microsoft Corporation
+  Source: https://github.com/microsoft/windows-rs
+
+serde, serde_core, serde_json, itoa and zmij
+  By Erick Tryzelaar and David Tolnay
+  Source: https://github.com/serde-rs, https://github.com/dtolnay/itoa and
+  https://github.com/dtolnay/zmij
+
+memchr
+  Copyright (c) 2015 Andrew Gallant
+  Source: https://github.com/BurntSushi/memchr
+
 For USB mirroring, Duet for Windows ships the unmodified files of the scrcpy 5.0.1 release for
 64-bit Windows (https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1) in its engine folder,
 leaving out the release's two helper scripts (open_a_terminal_here.bat and

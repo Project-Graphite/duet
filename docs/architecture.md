@@ -10,6 +10,7 @@ Duet is two applications, Duet for Windows and Duet for Android, that discover e
 | :--- | :--- | :--- |
 | Duet for Windows (`Duet.exe`) | C# on .NET Framework, WPF | UI, discovery, pairing, trust store, session, features, update checks |
 | `DuetMedia.dll` | C++ | Capture, encode, decode and play audio and video; desktop capture for PC screen |
+| `graphite_notifications.dll` | Rust | The pop-ups, from [the shared notifications module](https://github.com/Project-Graphite/modules/tree/main/notifications). `Core\Toasts.cs` calls it |
 | `DuetCamera.dll` | C++ | Virtual camera registered with Windows 11 that shows the phone's camera |
 | `DuetService.exe` (`DuetHost`) | C++ | Windows service, disabled unless the lock screen option is on |
 | `DuetDesktopHost.exe` | C++ | Helper started by the service during a PC screen session to capture and inject input on secure desktops |

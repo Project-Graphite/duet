@@ -25,6 +25,8 @@ namespace Duet
     sealed class SettingsPage : Page
     {
         static readonly string[] Themes = { "system", "light", "dark" };
+        static readonly string[] Places = { "top-start", "top", "top-end", "bottom-start", "bottom", "bottom-end" };
+        static readonly int[] Seconds = { 2, 4, 8, 15 };
 
         static readonly string Layout = ViewFrame.Xaml("Settings", @"
   <TextBlock Style='{DynamicResource Section}' Text='This PC'/>"
@@ -84,7 +86,10 @@ namespace Duet
         <TextBlock x:Name='ConnectNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"
             + ViewFrame.SwitchRow("LockSwitch", "Stop when the PC locks or sleeps")
             + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Received files'/><TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' TextWrapping='Wrap'/></StackPanel>", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Margin='12,0,0,0' Content='Open folder'/>") + @"
-        <StackPanel x:Name='SectionsHost'/>
+        <StackPanel x:Name='SectionsHost'/>"
+            + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Pop-ups show at'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Or drag one anywhere. Lattice, Beacon and Slate use the same place.'/></StackPanel>", ViewFrame.Segments("PopupPlaces", 2))
+            + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='They stay at least'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Longer when there is more to read.'/></StackPanel>", ViewFrame.Segments("PopupSeconds"))
+            + ViewFrame.SwitchRow("PopupGames", "Pop-ups over full-screen games and videos") + @"
         <Border Style='{DynamicResource SettingRow}'>
           <Expander x:Name='PopupsDisclosure' Style='{DynamicResource Disclosure}' Header='Choose each pop-up'><StackPanel x:Name='PopupSwitches'/></Expander>
         </Border>"
@@ -169,6 +174,16 @@ namespace Duet
             {
                 if (value != (int)Popups.Level(settings)) Popups.Use(settings, (PopupLevel)value);
             });
+            var cards = Toasts.Settings();
+            Options("PopupPlaces", "Pop-ups show at", new[] { "Top left", "Top", "Top right", "Bottom left", "Bottom", "Bottom right" }.Select(Tuple.Create<string, int>).ToArray(), Array.IndexOf(Places, cards.Str("place")), value =>
+            {
+                if (Places[value] != Toasts.Settings().Str("place")) Toasts.Change("place", Places[value]);
+            });
+            Options("PopupSeconds", "Pop-ups stay at least", Seconds.Select(seconds => Tuple.Create(seconds + " s", seconds)).ToArray(), cards.Int("seconds") ?? 0, value =>
+            {
+                if (value != Toasts.Settings().Int("seconds")) Toasts.Change("seconds", value);
+            });
+            Toggle("PopupGames", cards.Bool("games"), on => Toasts.Change("games", on));
             On("PairOtherButton", pairAnother);
             On("FolderButton", () =>
             {
@@ -241,6 +256,12 @@ namespace Duet
             var levels = Find<Panel>("PopupLevels").Children;
             for (var index = 0; index < levels.Count; index++) ((RadioButton)levels[index]).IsChecked = (int)level == index;
             Text("PopupsNote", level == PopupLevel.Off ? "Everything waits in the app and the tray." : level == PopupLevel.Important ? "Calls, messages and your phone ringing this PC." : level == PopupLevel.All ? "Everything that happens on your phone." : "Your own choice, under More options.");
+            var cards = Toasts.Settings();
+            var places = Find<Panel>("PopupPlaces").Children;
+            for (var index = 0; index < places.Count; index++) ((RadioButton)places[index]).IsChecked = Places[index] == cards.Str("place");
+            var seconds = Find<Panel>("PopupSeconds").Children;
+            for (var index = 0; index < seconds.Count; index++) ((RadioButton)seconds[index]).IsChecked = Seconds[index] == cards.Int("seconds");
+            Find<ToggleButton>("PopupGames").IsChecked = cards.Bool("games");
             Text("PairedText", phone == null ? "No phone paired" : phone.Name + (string.IsNullOrEmpty(phone.Model) || phone.Model == phone.Name ? "" : " · " + phone.Model));
             Show("ForgetRow", phone != null && Find<UIElement>("ForgetConfirm").Visibility != Visibility.Visible);
             Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";

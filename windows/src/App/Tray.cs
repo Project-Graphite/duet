@@ -48,7 +48,6 @@ namespace Duet
         readonly Icon activeIcon;
         readonly Icon attentionIcon;
         readonly ContextMenuStrip menu = new ContextMenuStrip { ShowImageMargin = false };
-        string toastPath;
 
         public Tray(PhoneLink link, Features features, Action open, Action quit)
         {
@@ -64,11 +63,6 @@ namespace Duet
             icon = new NotifyIcon { Icon = idleIcon, Visible = true, ContextMenuStrip = menu };
             menu.Opening += (s, e) => BuildMenu();
             icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) open(); };
-            icon.BalloonTipClicked += (s, e) =>
-            {
-                if (toastPath != null) Process.Start("explorer.exe", "/select,\"" + toastPath + "\"");
-                else open();
-            };
             link.Changed += Refresh;
             link.Toast += ShowToast;
             foreach (var feature in features.All)
@@ -83,7 +77,7 @@ namespace Duet
                 };
                 feature.RichToast += toast =>
                 {
-                    if (Popups.Allows(link.Settings, toast.Kind) && !Toasts.Show(toast, System.Windows.Threading.Dispatcher.CurrentDispatcher)) ShowToast(toast.Kind, toast.Title, toast.Text, null);
+                    if (Popups.Allows(link.Settings, toast.Kind)) Toasts.Show(toast);
                 };
             }
             BuildMenu();
@@ -141,8 +135,18 @@ namespace Duet
         void ShowToast(PopupKind kind, string title, string text, string path)
         {
             if (!Popups.Allows(link.Settings, kind)) return;
-            toastPath = path;
-            icon.ShowBalloonTip(5000, title, string.IsNullOrEmpty(text) ? " " : text, ToolTipIcon.None);
+            Toasts.Show(new Toast
+            {
+                Kind = kind,
+                Tag = title,
+                Title = title,
+                Text = text,
+                Activated = (button, reply) =>
+                {
+                    if (path != null) Process.Start("explorer.exe", "/select,\"" + path + "\"");
+                    else open();
+                }
+            });
         }
 
         static Icon WithDot(Icon source, string color)

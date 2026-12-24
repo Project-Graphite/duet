@@ -9,8 +9,9 @@ Duet for Windows:
 
 - Needs Visual Studio Build Tools with the MSBuild component and the MSVC C++ x64 tools, a Windows
   SDK that has `mfvirtualcamera.h`, and Inno Setup 6 for the installer.
-- `windows\build.ps1` builds `windows\bin`: `Duet.exe`, `DuetMedia.dll`, `camera\DuetCamera.dll`
-  and the pinned scrcpy release in `engine\`, which it downloads and checks against its SHA-256.
+- `windows\build.ps1` builds `windows\bin`: `Duet.exe`, `DuetMedia.dll`, `camera\DuetCamera.dll`,
+  and the pinned releases of `graphite_notifications.dll` and scrcpy (in `engine\`), which it downloads
+  and checks against their SHA-256.
 - `windows\build.ps1 -Setup` also builds `dist\Duet-Setup-X.Y.Z.exe`. `-Version X.Y.Z` sets the
   version; without it the latest `vX.Y.Z` tag is used.
 - `windows\build.ps1 -SkipNative` skips the C++ build and takes the DLLs already in
