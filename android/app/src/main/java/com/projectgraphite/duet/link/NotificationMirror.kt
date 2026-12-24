@@ -14,6 +14,7 @@ class NotificationMirror : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         feature<NotificationsFeature>().listener = null
+        feature<MediaFeature>().stoppedListening()
     }
 
     override fun onNotificationPosted(notification: StatusBarNotification) = feature<NotificationsFeature>().mirrorPosted(notification)

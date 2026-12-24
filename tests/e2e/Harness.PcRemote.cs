@@ -9,6 +9,14 @@ namespace Duet.E2E
     {
         readonly RecordingMediaKeys mediaKeys = new RecordingMediaKeys();
         readonly RecordingLinkOpener linkOpener = new RecordingLinkOpener();
+        readonly FakeNowPlaying nowPlaying = new FakeNowPlaying();
+
+        sealed class FakeNowPlaying : INowPlaying
+        {
+            public System.Action<PcTrack> Changed { get; private set; }
+
+            public void Watch(System.Action<PcTrack> changed) => Changed = changed;
+        }
 
         sealed class RecordingMediaKeys : IMediaKeySink
         {
@@ -51,9 +59,24 @@ namespace Duet.E2E
                 "openUrl " + request + " to answer " + (error ?? "ok") + ", got " + Json.Write(result));
         }
 
+        async Task CheckPcNowPlaying()
+        {
+            nowPlaying.Changed(new PcTrack { Title = "Night drive", Artist = "The Commuters", Playing = true, Art = "AQID" });
+            var playing = await PcSent("what the PC plays", message => message.Str("t") == "pcPlaying" && message.ContainsKey("title"));
+            Expect(playing.Str("title") == "Night drive" && playing.Str("artist") == "The Commuters" && playing.Bool("playing") && playing.Str("art") == "AQID",
+                "the track the PC plays to reach the phone, got " + Json.Write(playing));
+            nowPlaying.Changed(new PcTrack { Title = "Night drive", Artist = "The Commuters", Playing = true, Art = "AQID" });
+            await PcSendsNo("pcPlaying", 500);
+            nowPlaying.Changed(new PcTrack { Title = "Night drive", Artist = "The Commuters", Art = "AQID" });
+            Expect(!(await PcSent("the paused track", message => message.Str("t") == "pcPlaying")).Bool("playing"), "a pause on the PC to reach the phone");
+            nowPlaying.Changed(null);
+            Expect(!(await PcSent("nothing playing", message => message.Str("t") == "pcPlaying")).ContainsKey("title"), "the end of the PC's media to reach the phone");
+        }
+
         async Task FakePcRemote()
         {
             if (fake == null) await FakePair();
+            await CheckPcNowPlaying();
             var keys = new[] { "playPause", "next", "previous", "volumeUp", "volumeDown", "mute" };
             foreach (var key in keys) fakeSession.Write(Json.Message("pcMediaKey", "key", key));
             await Until("the six media keys", () => mediaKeys.Pressed.Count == 6, 5);

@@ -68,6 +68,47 @@ namespace Duet.E2E
             }
         }
 
+        async Task CheckPcPictures(PcScreenFeature screen)
+        {
+            async Task<Dictionary<string, object>> Look()
+            {
+                fakeSession.Write(Json.Message("pcScreenLook"));
+                return await PcSent("a small picture of the display", message => message.Str("t") == "pcScreenPicture");
+            }
+
+            Expect(!screen.Pictures, "small pictures of the displays to be off until the PC turns them on");
+            fakeSession.Write(Json.Message("setSetting", "id", "pcScreen.pictures", "value", true));
+            fakeSession.Write(Json.Message("pcScreenLook"));
+            await PcSendsNo("pcScreenPicture", 700);
+            Expect(!screen.Pictures && pcScreenHost.PicturesTaken == 0, "the phone unable to turn the pictures on or have one taken");
+
+            screen.SetPictures(true);
+            Expect((await PcState()).Bool("pictures"), "the phone to learn that pictures are on");
+            var picture = await Look();
+            Expect(picture.Str("monitor") == TestDisplay && picture.Str("data") == "AQID", "the display's picture, got " + Json.Write(picture));
+            fakeSession.Write(Json.Message("pcScreenLook"));
+            await PcSendsNo("pcScreenPicture", 700);
+            Expect(pcScreenHost.PicturesTaken == 2, "an unchanged picture to be taken but not sent again, taken " + pcScreenHost.PicturesTaken);
+            pcScreenHost.Pictured = monitor => new byte[] { 4, 5, 6 };
+            Expect((await Look()).Str("data") == "BAUG", "a changed picture to be sent");
+
+            link.SetDesktopState(true, false);
+            fakeSession.Write(Json.Message("pcScreenLook"));
+            await PcSendsNo("pcScreenPicture", 700);
+            link.SetDesktopState(false, false);
+            pcScreenHost.SecureDesktop = true;
+            fakeSession.Write(Json.Message("pcScreenLook"));
+            await PcSendsNo("pcScreenPicture", 700);
+            pcScreenHost.SecureDesktop = false;
+            Expect(pcScreenHost.PicturesTaken == 3, "no picture taken of a locked PC or a secure desktop, taken " + pcScreenHost.PicturesTaken);
+            await Look();
+
+            screen.SetPictures(false);
+            Expect(!(await PcState()).ContainsKey("pictures"), "the phone to learn that pictures are off");
+            fakeSession.Write(Json.Message("pcScreenLook"));
+            await PcSendsNo("pcScreenPicture", 700);
+        }
+
         async Task FakePcScreen()
         {
             var screen = Of<PcScreenFeature>();
@@ -88,6 +129,7 @@ namespace Duet.E2E
                 "local permission advertises the fake display");
             await RenderPages("pcscreen-idle", "Screens");
             await CheckScreensSectionsIndependent(screen);
+            await CheckPcPictures(screen);
             fakeSession.Write(PcRequest(1));
             await CheckPcBackpressure();
             await CheckPcTeardown();
@@ -552,6 +594,14 @@ namespace Duet.E2E
             public IPcScreenInputSink Input() => Sink = new RecordingInputSink();
             public volatile bool SecureDesktop;
             public string DesktopError() => SecureDesktop ? "secure-desktop" : null;
+
+            public volatile Func<PcScreenMonitor, byte[]> Pictured = monitor => new byte[] { 1, 2, 3 };
+            public volatile int PicturesTaken;
+            public byte[] Picture(PcScreenMonitor monitor, int side)
+            {
+                PicturesTaken++;
+                return Pictured(monitor);
+            }
 
             public IDisposable ShowIndicator(string phone, Action stop)
             {

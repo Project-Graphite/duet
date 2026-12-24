@@ -23,6 +23,18 @@ class PcScreenMessagesTest {
     }
 
     @Test
+    fun picturesOfTheDisplaysDefaultOff() {
+        val (_, normal) = requireNotNull(parseMessage("""{"t":"pcScreenState","enabled":true,"state":"idle"}"""))
+        val (_, pictured) = requireNotNull(parseMessage("""{"t":"pcScreenState","enabled":true,"state":"idle","pictures":true}"""))
+        assertEquals(false, normal.decode<PcScreenState>().pictures)
+        assertTrue(pictured.decode<PcScreenState>().pictures)
+        assertEquals("""{"t":"pcScreenLook"}""", DuetJson.encodeToString(PcScreenLook()))
+        val (type, picture) = requireNotNull(parseMessage("""{"t":"pcScreenPicture","monitor":"1","data":"AQID"}"""))
+        assertEquals("pcScreenPicture", type)
+        assertEquals(PcScreenPicture("1", "AQID"), picture.decode<PcScreenPicture>())
+    }
+
+    @Test
     fun startAndStopHaveTheSpecifiedFields() {
         val (startType, start) = requireNotNull(parseMessage(DuetJson.encodeToString(PcScreenStart(7, "1", 1920, 60))))
         val (stopType, stop) = requireNotNull(parseMessage(DuetJson.encodeToString(PcScreenStop(7))))

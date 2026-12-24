@@ -11,6 +11,9 @@ import java.util.concurrent.atomic.AtomicLong
 data class PcMediaKey(val key: String, val t: String = "pcMediaKey")
 
 @Serializable
+data class PcPlaying(val title: String? = null, val artist: String? = null, val playing: Boolean = false, val art: String? = null)
+
+@Serializable
 data class OpenUrl(val request: Long, val url: String, val t: String = "openUrl")
 
 @Serializable

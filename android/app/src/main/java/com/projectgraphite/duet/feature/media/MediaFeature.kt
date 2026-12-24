@@ -45,14 +45,23 @@ class MediaFeature(private val host: FeatureHost, private val access: Need) : Fe
 
         override fun onMetadataChanged(metadata: MediaMetadata?) = publish()
 
-        override fun onSessionDestroyed() = choose(sessions.getActiveSessions(component))
+        override fun onSessionDestroyed() = listening()
     }
 
     private val changed = MediaSessionManager.OnActiveSessionsChangedListener { choose(it.orEmpty()) }
 
     fun listening() {
-        sessions.addOnActiveSessionsChangedListener(changed, component, main)
-        choose(sessions.getActiveSessions(component))
+        try {
+            sessions.addOnActiveSessionsChangedListener(changed, component, main)
+            choose(sessions.getActiveSessions(component))
+        } catch (_: SecurityException) {
+            stoppedListening()
+        }
+    }
+
+    fun stoppedListening() {
+        sessions.removeOnActiveSessionsChangedListener(changed)
+        choose(emptyList())
     }
 
     override fun connected(route: RouteKind) = send(_playing.value)

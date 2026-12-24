@@ -73,6 +73,7 @@ namespace Duet
         public bool SetEnabled(bool on) => setEnabled(on);
         public PcScreenMonitor[] Monitors() => local.Monitors();
         public string DesktopError() => local.DesktopError();
+        public byte[] Picture(PcScreenMonitor monitor, int side) => local.Picture(monitor, side);
 
         public IPcScreenInputSink Input() => Available ? new DesktopInput() : local.Input();
 

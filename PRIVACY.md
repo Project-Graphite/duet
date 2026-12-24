@@ -118,8 +118,8 @@ Only what a feature needs, and only while you use it:
 - PC status, at connection, when the PC locks or unlocks and otherwise at most every 10 seconds
   while something changed: whether the PC is locked, the time since its last mouse or keyboard
   input, processor use, memory used and total, free and total space on the Windows drive, battery
-  (if it has one) and whether it is on Ethernet, Wi-Fi or no network. The phone shows it on Home
-  and does not store it.
+  (if it has one) and whether it is on Ethernet, Wi-Fi or no network. The phone shows it on its PC
+  tab and does not store it.
 - Shared settings: the values of the settings both apps show, such as clipboard sync or which
   camera to use, and which features you kept under "Only selected features". A feature you
   switched off there sends nothing and accepts nothing.
@@ -137,6 +137,13 @@ Only what a feature needs, and only while you use it:
   connection drops, the phone tries to resume for up to 30 seconds while the viewer stays open. The
   picture is sent only to the paired phone over the same encrypted connection (at lower quality
   when away) and is not recorded or stored by Duet. In Trackpad mode the PC also sends the shape of its mouse pointer.
+- Small pictures of the PC's displays: only while PC screen is allowed and the second PC-only switch
+  "Show small pictures of the displays on the phone" is on (off by default; the phone cannot switch it
+  on). While the PC tab is open on the phone, the PC sends a picture of each display, at most 640 pixels
+  wide or high, every 4 seconds on Wi-Fi and once a minute on any other connection. **The PC shows no
+  indicator for these pictures.** None is taken while the PC is locked, asleep or shows an administrator
+  prompt. The phone keeps them in memory only, and drops them when it disconnects or the switch is
+  turned off.
 - PC sound: while a PC screen session is running and Sound is on in the phone's viewer (it is on
   by default), everything the PC plays through its default output is sent to the phone and played
   there. The PC's speakers are not muted. It has no permission of its own: it is allowed exactly
@@ -198,8 +205,9 @@ Only what a feature needs, and only while you use it:
 - Files: the files you choose to send, with their names, sizes and types.
 - Ring and lock: requests to ring the phone or the PC and to lock the PC, and whether each is
   ringing.
-- PC media: which media or volume key you tap in the phone's "PC media" row. The PC presses that
-  key and keeps no record of it.
+- PC media: what plays on the PC in apps that Windows shows in its own media controls (title, artist,
+  playing or paused, and the cover art; no cover art while saving mobile data), and which media or
+  volume key you tap on the phone. The PC presses that key, and neither side keeps a record.
 - Open on PC: the web link you share to "Open on PC" on the phone, and whether the PC opened it.
   The link is sent only after you tap Open in Duet's confirmation, which shows the PC's name and
   the link's address. The PC opens it in your default browser, only while it is unlocked, and the

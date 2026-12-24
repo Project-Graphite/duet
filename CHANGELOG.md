@@ -3,6 +3,30 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.22.0 - 2026-12-24
+
+### Added
+
+- **The PC tab on the phone shows what the PC is playing,** with its title, artist and cover above the
+  media buttons.
+- **The agents are on the PC tab.** While the Agents page is on, a card lists up to four agents and
+  what each one is doing. A tap opens the agent.
+- **Meters for the PC's CPU, memory, drive and battery.** One turns amber when it needs attention.
+- **Pictures of the PC's displays on the PC tab.** Turn on **Show small pictures of the displays on the
+  phone** under **Screens** on the PC. It is off by default, because the PC shows no notice while the
+  phone looks at these pictures. On mobile data they refresh once a minute.
+
+### Changed
+
+- An agent's waiting question is now the first thing on the PC tab.
+- The drawing of the displays takes less room while their pictures are off.
+
+### Fixed
+
+- Duet for Android could close by itself when its notification access was turned off.
+- Duet for Android could close by itself when Android refused to let it start after a restart or an
+  update. It now shows a notification that opens it.
+
 ## 2.21.0 - 2026-12-24
 
 ### Changed

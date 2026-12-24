@@ -90,6 +90,17 @@ object DuetNotifications {
             .build()
     }
 
+    fun showStartRefused(context: Context) = notify(
+        context, LINK_ID,
+        NotificationCompat.Builder(context, LINK_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_duet)
+            .setContentTitle(context.getString(R.string.notif_start_refused_title))
+            .setContentText(context.getString(R.string.notif_start_refused_text))
+            .setContentIntent(openApp(context))
+            .setAutoCancel(true)
+            .build()
+    )
+
     fun showDisclosure(context: Context) = notify(
         context, DISCLOSURE_ID,
         NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))

@@ -20,8 +20,12 @@ This page describes the behaviour, limits and settings of each Duet feature. Eac
 ### The PC tab on the phone
 
 - The PC's name and connection are at the top. Tap them for the ways to reach the PC (Wi-Fi, Bluetooth and internet), Away mode, mobile data and **Disconnect**.
-- The PC's displays are drawn as they stand on the desk. Tap one to open PC screen on it.
-- Buttons for the clipboard, sending files, and ringing and locking the PC; then the PC's media buttons, an agent's waiting question, the last files, and whether the PC is in use. Tap the last line for the PC's details.
+- An agent's waiting question comes first, with its answers.
+- The PC's displays are drawn as they stand on the desk. Tap one to open PC screen on it. With **Show small pictures of the displays on the phone** on at the PC, each one shows what is on it.
+- Buttons for sending files, the clipboard, and ringing and locking the PC; then what the PC is playing, with its media buttons.
+- While the Agents page is on, a card lists up to four agents and what each is doing. Tap one to open it.
+- Whether the PC is in use, with meters for its CPU, memory, drive and battery. A meter turns amber when it is nearly full, or the battery nearly empty. Tap the card for the PC's details.
+- The last files that went across.
 
 ### Sharing on the phone
 
@@ -46,6 +50,7 @@ Shows the PC's screen on the phone and accepts touch and keyboard input. Off by 
 - Enabled only on the PC with **Allow this phone to view and control this PC**. The setting is tied to the current pairing and cannot be written from the phone.
 - The PC shows an always-on-top indicator with a **Stop** button while the screen is viewed.
 - A session ends, and held keys and buttons are released, on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop. After a dropped connection the phone tries to resume for up to 30 seconds.
+- **Show small pictures of the displays on the phone** (off by default, only on the PC) keeps a small picture of each display on the phone's PC tab: every 4 seconds on Wi-Fi and once a minute otherwise, only while the tab is open and the PC is unlocked. The PC shows no indicator for these pictures.
 - Input modes: **Trackpad** and **Touch**. A full PC keyboard (function keys, arrows, Home, End, Page Up, Page Down) and the phone keyboard are available. **Typing** modes: **Live**, **Preview** and **Compose**.
 - All displays appear in one picture. The session menu selects a display, leaves one out or chooses **Fit all displays**. **Fit to screen** is available.
 - Defaults on a new install: **Saver** quality and 30 frames a second.
@@ -119,11 +124,12 @@ Synchronises text and pictures.
 
 - The phone's battery, charging state, Wi-Fi and mobile signal, network type, Bluetooth state and Do Not Disturb mode are shown on the PC. Do Not Disturb can be changed from either device.
 - **Ring phone** rings the phone from the PC; **Ring PC** and **Lock PC** do the reverse from the phone. The PC's ringing window has a **Stop** button.
-- The PC tab on Android shows whether the PC is in use, idle or locked, with its CPU and memory; a tap shows its free disk space, Windows version and uptime.
+- The PC tab on Android shows whether the PC is in use, idle or locked, with its CPU, memory, drive and battery; a tap shows its free disk space, Windows version and uptime.
 
 ## PC media and Open on PC
 
-- The phone's **PC media** row presses the PC's media and volume keys (play or pause, next, previous, volume up, down, mute), at most 10 a second.
+- The phone shows the title, artist and cover of what the PC is playing, from any app that Windows shows in its own media controls.
+- The buttons under it press the PC's media and volume keys (play or pause, next, previous, volume up, down, mute), at most 10 a second.
 - **Open on PC** is a share target on the phone. It shows the PC's name and the link's host, and only a tap on **Open** sends it. The PC opens `http` and `https` links of at most 2048 characters in the default browser, one attempt a second, only while it is unlocked.
 
 ## Away mode

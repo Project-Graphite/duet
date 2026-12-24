@@ -32,6 +32,18 @@ class InfoTest {
     }
 
     @Test
+    fun pcStatusBecomesMetersThatWarnWhenStrained() {
+        val meters = { battery: PcBattery?, disk: Long -> PcStatus(false, 0, 17, 9, 10, disk, 10, battery, "wifi").meters() }
+        assertEquals(
+            listOf(PcMeter(UiText(R.string.info_cpu), 17, false), PcMeter(UiText(R.string.info_memory), 90, true), PcMeter(UiText(R.string.info_drive), 40, false), PcMeter(UiText(R.string.info_battery), 15, true)),
+            meters(PcBattery(15, false), 6),
+        )
+        assertEquals(PcMeter(UiText(R.string.info_battery), 15, false), meters(PcBattery(15, true), 6).last())
+        assertEquals(PcMeter(UiText(R.string.info_drive), 100, true), meters(null, 0).last())
+        assertEquals(1, PcStatus(false, 0, 5, 0, 0, 0, 0, null, "none").meters().size)
+    }
+
+    @Test
     fun pcDetailsBecomeShortLabelledRows() {
         val rows = pcRows(parseMessage("""{"t":"pcInfo","name":"Scratch PC","windows":"Windows 11 24H2","battery":{"level":80,"charging":true},"uptimeSeconds":11100,"app":"1.3.0","note":"ignored"}""")!!.second)
         assertEquals(

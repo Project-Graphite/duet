@@ -101,6 +101,8 @@ internal fun BeaconView.sessionSections(): Map<SessionSection, List<AgentSession
     }
 }
 
+internal fun BeaconView.latest(count: Int): List<AgentSession> = sessionSections().let { sections -> SessionSection.entries.flatMap { sections[it].orEmpty() }.take(count) }
+
 val NO_BEACON = BeaconView(false, "off", emptyList(), emptyList())
 
 fun parseBeacon(body: JsonObject): BeaconView = BeaconView(

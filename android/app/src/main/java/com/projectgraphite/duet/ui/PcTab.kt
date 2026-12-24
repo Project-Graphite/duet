@@ -29,7 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.projectgraphite.duet.R
@@ -43,12 +42,14 @@ import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.Waiting
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.beacon.AgentsCard
 import com.projectgraphite.duet.feature.beacon.BeaconFeature
 import com.projectgraphite.duet.feature.beacon.WaitingAgents
 import com.projectgraphite.duet.feature.files.FilesFeature
 import com.projectgraphite.duet.feature.files.RecentFiles
 import com.projectgraphite.duet.feature.info.InfoFeature
 import com.projectgraphite.duet.feature.info.PcFacts
+import com.projectgraphite.duet.feature.info.PcStateCard
 import com.projectgraphite.duet.feature.pcremote.PcMediaCard
 import com.projectgraphite.duet.feature.pcremote.PcRemoteFeature
 import com.projectgraphite.duet.feature.pcremote.pcUnderstandsRemote
@@ -58,7 +59,6 @@ import com.projectgraphite.duet.feature.ring.RingFeature
 import com.projectgraphite.duet.feature.updates.UpdateRow
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.ui.design.ActionButton
-import com.projectgraphite.duet.ui.design.Beside
 import com.projectgraphite.duet.ui.design.BrandMark
 import com.projectgraphite.duet.ui.design.ButtonStyle
 import com.projectgraphite.duet.ui.design.Card
@@ -70,7 +70,6 @@ import com.projectgraphite.duet.ui.design.IconAction
 import com.projectgraphite.duet.ui.design.PageScaffold
 import com.projectgraphite.duet.ui.design.QuickTiles
 import com.projectgraphite.duet.ui.design.Reveal
-import com.projectgraphite.duet.ui.design.Sheet
 import com.projectgraphite.duet.ui.design.Size
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.StatusText
@@ -96,7 +95,7 @@ fun PcTab(link: Link, resumeCount: Int, open: (String) -> Unit) {
         Reveal(status.state != LinkState.Connected) { NotConnected(link, status, needs) }
         TwoColumns(listOf(
             { PcControls(link, homes, name) },
-            { FromPc(link, status.state == LinkState.Connected, open) },
+            { FromPc(link, homes, open) },
         ))
     }
     if (connection) ConnectionSheet(link, name, resumeCount) { connection = false }
@@ -128,10 +127,13 @@ private fun Requests(link: Link, homes: List<FeatureHome>, status: LinkStatus, o
     val ring = remember { context.feature<RingFeature>() }
     val ringing by ring.phoneRinging.collectAsState()
     val update by remember { context.feature<UpdatesFeature>() }.state.collectAsState()
+    val agents = remember { context.feature<BeaconFeature>() }
+    val chosen by link.selection.collectAsState()
     if (ringing) WaitingCard(Waiting(stringResource(R.string.ui_pc_ringing_this_phone), HomeAction(stringResource(R.string.ui_pc_stop_ringing)) { ring.stopRinging() }))
     capture?.let { WaitingCard(Waiting(it, HomeAction(stringResource(R.string.ui_allow)) { link.capture.allow() })) }
     if (disclosure > 0) WaitingCard(Waiting(stringResource(R.string.home_pc_asking_to_share), HomeAction(stringResource(R.string.home_read_and_agree)) { open(DISCLOSURE) }))
     homes.mapNotNull(FeatureHome::waiting).forEach { WaitingCard(it) }
+    if (chosen.includes(link.choiceOf(agents))) WaitingAgents(agents, open)
     update?.takeUnless { status.away }?.let { UpdateRow(it, card = true) { open(ABOUT) } }
 }
 
@@ -164,6 +166,9 @@ private fun PcControls(link: Link, homes: List<FeatureHome>, name: String) {
     val ongoing by link.ongoing.collectAsState(emptyList())
     val facts by remember { context.feature<InfoFeature>().facts }.collectAsState(PcFacts())
     val screen = remember { context.feature<PcScreenFeature>() }
+    val remote = remember { context.feature<PcRemoteFeature>() }
+    val chosen by link.selection.collectAsState()
+    val pcApp by link.connectedPcApp.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
         homes.getOrNull(link.features.indexOf(screen))?.card?.let { card ->
             PcDisplaysCard(screen, card, facts.locked) {
@@ -171,6 +176,7 @@ private fun PcControls(link: Link, homes: List<FeatureHome>, name: String) {
             }
         }
         QuickTiles(homes.flatMap(FeatureHome::quick))
+        if (status.state == LinkState.Connected && pcUnderstandsRemote(pcApp) && chosen.includes(link.choiceOf(remote))) PcMediaCard(remote)
         ongoing.forEach { running ->
             running.describe(name)?.let { text ->
                 Card {
@@ -187,43 +193,16 @@ private fun PcControls(link: Link, homes: List<FeatureHome>, name: String) {
 }
 
 @Composable
-private fun FromPc(link: Link, connected: Boolean, open: (String) -> Unit) {
+private fun FromPc(link: Link, homes: List<FeatureHome>, open: (String) -> Unit) {
     val context = LocalContext.current
     val chosen by link.selection.collectAsState()
-    val pcApp by link.connectedPcApp.collectAsState()
     val facts by remember { context.feature<InfoFeature>().facts }.collectAsState(PcFacts())
-    val remote = remember { context.feature<PcRemoteFeature>() }
     val agents = remember { context.feature<BeaconFeature>() }
     val files = remember { context.feature<FilesFeature>() }
     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-        if (connected && pcUnderstandsRemote(pcApp) && chosen.includes(link.choiceOf(remote))) PcMediaCard(remote)
-        if (chosen.includes(link.choiceOf(agents))) WaitingAgents(agents, open)
+        homes.flatMap(FeatureHome::pages).firstOrNull { it.id == BeaconFeature.PAGE }?.let { AgentsCard(agents, it, open) }
+        PcStateCard(facts)
         if (chosen.includes(link.choiceOf(files))) RecentFiles(files) { open(FilesFeature.FILES) }
-        FactsLine(facts)
-    }
-}
-
-@Composable
-private fun FactsLine(facts: PcFacts) {
-    val presence = facts.presence ?: return
-    var all by rememberSaveable { mutableStateOf(false) }
-    val title = stringResource(R.string.info_about_pc)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Space.s).heightIn(min = Size.touch).tapRow(Modifier.clickable(role = Role.Button, onClickLabel = title) { all = true }),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        StatusText(presence.asString(), TypeScale.small, Duet.colors.textMuted)
-        facts.load?.let { StatusText(it.asString(), TypeScale.small, Duet.colors.textMuted) }
-    }
-    if (all) Sheet(title, { all = false }) {
-        CardRows(facts.rows.map { (label, value) ->
-            {
-                Beside(Modifier.fillMaxWidth(), start = { Text(label.asString(), style = TypeScale.bodyStrong) }) {
-                    Text(value.asString(), style = TypeScale.small, color = Duet.colors.textMuted, textAlign = TextAlign.End)
-                }
-            }
-        }, plain = true)
     }
 }
 

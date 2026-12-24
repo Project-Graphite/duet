@@ -32,7 +32,7 @@ namespace Duet
         public readonly RailPage[] PhonePages;
         public readonly HotkeysFeature Hotkeys;
 
-        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null)
+        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null, INowPlaying nowPlaying = null)
         {
             AudioFeature audio = null;
             PcScreenFeature pcScreen = null;
@@ -92,7 +92,8 @@ namespace Duet
                     setup = new SetupFeature(link),
                     new BatteryFeature(link),
                     lockPc = new LockFeature(link),
-                    pcRemote = new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener()),
+                    pcRemote = new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener(),
+                        NativeMedia.Headless ? nowPlaying : new WindowsNowPlaying(link.OnUi)),
                     beacon = new BeaconFeature(link),
                     Hotkeys = new HotkeysFeature(link),
                     new UpdateFeature(link)

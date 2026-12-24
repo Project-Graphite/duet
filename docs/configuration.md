@@ -54,6 +54,7 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `PcScreenFps` | `auto`, `30`, `60`, `90`, `120` | `30` | Frame rate of the PC screen sent to the phone | Screens |
 | `PcScreenSize` | `1280`, `1920`, `2560`, `native` | `1920` | Picture size in pixels | Screens |
 | `PcScreenQuality` | `saver`, `balanced`, `high` | `saver` | Bitrate scale for the PC screen | Screens |
+| `PcScreenPictures` | bool | `false` | Show small pictures of the displays on the phone's PC tab while PC screen is allowed | Screens |
 | `AudioOver` | `WiFi`, `Bluetooth`, `Auto`, `Scrcpy` | `Auto` | How phone audio reaches the PC. `Auto` prefers paired Bluetooth and uses Wi-Fi otherwise | Audio |
 | `AudioPlaybackVolume` | int | `100` | Volume of phone audio played on the PC | Audio |
 | `CameraEnabled` | bool | `true` | Offer the phone camera to apps on the PC | Camera |

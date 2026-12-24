@@ -13,6 +13,7 @@ namespace Duet
         public string PcScreenFps = "30";
         public string PcScreenSize = "1920";
         public string PcScreenQuality = "saver";
+        public bool PcScreenPictures;
     }
 
     sealed class PcScreenMonitor
@@ -44,21 +45,24 @@ namespace Duet
         IPcScreenInputSink Input();
         string DesktopError();
         IDisposable ShowIndicator(string phone, Action stop);
+        byte[] Picture(PcScreenMonitor monitor, int side);
         IPcScreenCapture Start(IPcScreenInputSink input, PcScreenMonitor[] monitors, int width, int height, int fps, int bitrate,
             Func<PacketFlags, long, byte[], bool> packet, Action<string> ended);
     }
 
     sealed class PcScreenFeature : Feature
     {
+        const int PictureSide = 640;
         public string AwayNote => Link.SavingData ? "Saving mobile data, so the picture is smaller and less smooth." : "Away mode · Capped at 1280p, 30 fps · May use mobile data.";
         readonly IPcScreenHost host;
         readonly PcAudioController audio;
         readonly IPcScreenService service;
         readonly DispatcherTimer desktopWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        readonly Dictionary<string, byte[]> sentPictures = new Dictionary<string, byte[]>();
         PcScreenMonitor[] monitors = new PcScreenMonitor[0];
         Session current;
         string error;
-        bool locked, sleeping;
+        bool locked, sleeping, picturing;
         long lastRequest;
 
         public readonly SharedSetting Fps;
@@ -81,6 +85,7 @@ namespace Duet
             if (!Quality.Valid) link.Settings.PcScreenQuality = "saver";
 
             link.On("pcScreenRequest", Request);
+            link.On("pcScreenLook", message => SendPictures());
             link.Connected += () =>
             {
                 lastRequest = 0;
@@ -99,7 +104,11 @@ namespace Duet
             };
             link.SessionEnding += () => Stop(current, "connection-lost");
             link.PcScreenSessionEnded += () => Stop(current, "connection-lost");
-            link.Forgotten += () => { Stop(current, "disabled"); RefreshMonitors(); };
+            link.Forgotten += () =>
+            {
+                Stop(current, "disabled");
+                SetPictures(false);
+            };
             link.DesktopStateChanged += (lockState, sleepState) =>
             {
                 locked = lockState;
@@ -122,6 +131,8 @@ namespace Duet
         public override bool Active => State == StreamState.On;
         public override bool HoldsRoute => current != null;
         public bool Enabled => Link.Phone?.PcScreenAllowed == true;
+        public bool Pictures => Enabled && Link.Settings.PcScreenPictures;
+        bool PicturesNow => Pictures && !locked && !sleeping && current == null && host.DesktopError() == null;
         public bool CanSetElevated => service?.Installed == true;
         public bool Elevated => service?.Enabled == true;
         public bool ChangingElevated { get; private set; }
@@ -158,6 +169,34 @@ namespace Duet
             }
         }
 
+        public void SetPictures(bool on)
+        {
+            Save(() => Link.Settings.PcScreenPictures = on);
+            RefreshMonitors();
+        }
+
+        async void SendPictures()
+        {
+            if (picturing || !PicturesNow) return;
+            picturing = true;
+            var shown = monitors;
+            try
+            {
+                var pictures = await Task.Run(() => shown.Select(monitor => host.Picture(monitor, PictureSide)).ToArray());
+                if (!PicturesNow || monitors != shown) return;
+                for (var index = 0; index < shown.Length; index++)
+                {
+                    var id = shown[index].Id;
+                    if (pictures[index] == null || (sentPictures.TryGetValue(id, out var last) && last.SequenceEqual(pictures[index]))) continue;
+                    if (Link.Send(Json.Message("pcScreenPicture", "monitor", id, "data", Convert.ToBase64String(pictures[index])))) sentPictures[id] = pictures[index];
+                }
+            }
+            finally
+            {
+                picturing = false;
+            }
+        }
+
         public async void SetElevated(bool enabled)
         {
             if (!CanSetElevated || ChangingElevated || enabled == Elevated || (enabled && !Enabled)) return;
@@ -182,6 +221,7 @@ namespace Duet
 
         void RefreshMonitors()
         {
+            sentPictures.Clear();
             monitors = !Enabled || DesktopError() != null ? new PcScreenMonitor[0] :
                 locked && ElevatedNow && monitors.Length > 0 ? monitors : host?.Monitors() ?? new PcScreenMonitor[0];
             var session = current;
@@ -204,6 +244,7 @@ namespace Duet
                 var message = Json.Message("pcScreenState", "enabled", Enabled, "state", State.ToString().ToLowerInvariant());
                 if (Enabled && ElevatedNow) message["elevated"] = true;
                 if (Enabled) message["multi"] = true;
+                if (Pictures && !locked) message["pictures"] = true;
                 if (Enabled) message["monitors"] = monitors.Select(monitor => new
                 {
                     id = monitor.Id, name = monitor.Name, width = monitor.Width, height = monitor.Height, primary = monitor.Primary,

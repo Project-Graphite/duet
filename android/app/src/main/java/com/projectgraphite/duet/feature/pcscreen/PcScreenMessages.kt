@@ -20,7 +20,14 @@ internal data class PcScreenState(
     val error: String? = null,
     val elevated: Boolean = false,
     val multi: Boolean = false,
+    val pictures: Boolean = false,
 )
+
+@Serializable
+internal data class PcScreenLook(val t: String = "pcScreenLook")
+
+@Serializable
+internal data class PcScreenPicture(val monitor: String, val data: String)
 
 @Serializable
 internal data class PcScreenStart(

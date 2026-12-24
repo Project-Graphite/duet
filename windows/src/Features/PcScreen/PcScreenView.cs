@@ -19,6 +19,9 @@ namespace Duet
   </Border>"
             + ViewFrame.Sheet(
             ViewFrame.SwitchRow("Allow", Permission, "A small window on this PC shows while the phone is viewing. To ask for a screen lock on the phone first, turn on Lock Duet there.", true)
+            + "<StackPanel x:Name='PicturesRow' Visibility='Collapsed'>"
+            + ViewFrame.SwitchRow("Pictures", "Show small pictures of the displays on the phone", "The PC tab on the phone keeps them current while it is open. This PC shows no notice for them.", true)
+            + "</StackPanel>"
             + "<StackPanel x:Name='ElevatedRows' Visibility='Collapsed'>"
             + ViewFrame.SwitchRow("Elevated", "Also at the lock screen and administrator prompts", null, true,
                 "<Border x:Name='ElevatedCallout' Style='{DynamicResource Callout}' CornerRadius='10' Padding='14,12' Margin='0,10,0,4' Visibility='Collapsed'><TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' Foreground='{DynamicResource Text}' TextWrapping='Wrap' Visibility='Collapsed' "
@@ -37,6 +40,7 @@ namespace Duet
             this.screen = screen;
             On("StopSharing", () => screen.StopAction?.Run());
             Toggle("Allow", screen.Enabled, screen.SetEnabled);
+            Toggle("Pictures", screen.Pictures, screen.SetPictures);
             Toggle("Elevated", screen.Elevated, screen.SetElevated);
             Options("FpsOptions", "Smoothness", StreamQuality.FpsChoices, screen.Fps);
             Options("SizeOptions", "Sharpness", StreamQuality.SizeChoices, screen.Size);
@@ -48,6 +52,8 @@ namespace Duet
             var toggle = Find<ToggleButton>("Allow");
             toggle.IsEnabled = Link.Phone != null;
             toggle.IsChecked = screen.Enabled;
+            Show("PicturesRow", screen.Enabled);
+            Find<ToggleButton>("Pictures").IsChecked = screen.Pictures;
             Show("ElevatedRows", (screen.Enabled || screen.Elevated) && screen.CanSetElevated);
             Show("ElevatedWarning", screen.Elevated);
             Show("ElevatedCallout", screen.Elevated);

@@ -33,6 +33,11 @@ class ActionReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val startsLink = intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
-        if (startsLink && context.link.preferences.stayAvailable.state.value) LinkService.start(context)
+        if (!startsLink || !context.link.preferences.stayAvailable.state.value) return
+        try {
+            LinkService.start(context)
+        } catch (_: IllegalStateException) {
+            DuetNotifications.showStartRefused(context)
+        }
     }
 }

@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.content.edit
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureCard
@@ -35,7 +36,9 @@ import com.projectgraphite.duet.core.media.AvcLimits
 import com.projectgraphite.duet.core.media.AvcPackets
 import com.projectgraphite.duet.core.media.MediaCodecAacDecoder
 import com.projectgraphite.duet.core.media.VideoDecoder
+import com.projectgraphite.duet.core.media.pictureFrom
 import com.projectgraphite.duet.core.media.screenQualitySettings
+import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CancellationException
@@ -46,8 +49,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -87,6 +92,8 @@ internal class PcScreenFeature(
 ) : SessionStreamFeature {
     private val status = MutableStateFlow(PcScreenStatus())
     val state = status.asStateFlow()
+    private val _pictures = MutableStateFlow(emptyMap<String, ImageBitmap>())
+    val pictures = _pictures.asStateFlow()
     private val decoders by lazy { AvcDecoders() }
     val trackpad = host.preferences.flag("pcScreen.trackpad", true)
     val sound = host.preferences.flag("pcScreen.sound", true)
@@ -112,7 +119,7 @@ internal class PcScreenFeature(
     private val decoderSlot = Mutex()
     private val audioSlot = Mutex()
 
-    override val messageTypes = setOf("pcScreenState", "pcAudioState")
+    override val messageTypes = setOf("pcScreenState", "pcScreenPicture", "pcAudioState")
     override val streamTypes = setOf("pcScreen", "pcAudio")
     override val settings = screenQualitySettings(host.context, "pcScreen")
     override val quickActions = listOf(
@@ -168,6 +175,7 @@ internal class PcScreenFeature(
         finish("connection-lost", notifyPc = false)
         peer = null
         status.value = PcScreenStatus()
+        _pictures.value = emptyMap()
         scope = null
     }
 
@@ -180,6 +188,7 @@ internal class PcScreenFeature(
         if (recovery != null && session != null && session.pcId != recovery?.viewing?.authorization?.peer?.pcId)
             finish("connection-lost", notifyPc = false)
         status.value = status.value.copy(advertisement = null, away = session?.route == RouteKind.Away)
+        _pictures.value = emptyMap()
     }
 
     @Synchronized
@@ -195,6 +204,12 @@ internal class PcScreenFeature(
             receiveAudio(body.decode())
             return
         }
+        if (type == "pcScreenPicture") {
+            val picture = body.decode<PcScreenPicture>()
+            if (status.value.advertisement?.pictures != true || status.value.monitors.none { it.id == picture.monitor }) return
+            pictureFrom(picture.data)?.let { shown -> _pictures.update { it + (picture.monitor to shown) } }
+            return
+        }
         val wire = body.decode<PcScreenState>()
         if (wire.state !in setOf("idle", "connecting", "on")) return
         val previous = status.value
@@ -208,12 +223,22 @@ internal class PcScreenFeature(
                 else -> previous.line
             },
         )
+        _pictures.update { taken -> if (advertisement.pictures) taken.filterKeys { id -> advertisement.monitors.any { it.id == id } } else emptyMap() }
         val request = current?.id ?: recovery?.viewing?.id
         when {
             !advertisement.enabled -> finish("disabled", notifyPc = false)
             wire.request == request && wire.request != null && wire.request != stoppedLocally && (wire.error != null || wire.state == "idle") -> {
                 if (wire.error == "connection-lost") lost(notifyPc = false)
                 else finish(wire.error ?: "stopped-on-pc", notifyPc = false)
+            }
+        }
+    }
+
+    suspend fun keepPicturesCurrent() {
+        host.connectedRoute.collectLatest { route ->
+            while (true) {
+                host.post(PcScreenLook())
+                delay(if (route == RouteKind.WiFi) PICTURE_MILLIS else SAVING_PICTURE_MILLIS)
             }
         }
     }
@@ -717,5 +742,7 @@ internal class PcScreenFeature(
 
     private companion object {
         const val START_TIMEOUT_MILLIS = 20_000L
+        const val PICTURE_MILLIS = 4_000L
+        const val SAVING_PICTURE_MILLIS = 60_000L
     }
 }

@@ -17,6 +17,17 @@ namespace Duet
         void Open(string url);
     }
 
+    sealed class PcTrack
+    {
+        public string Title, Artist, Art;
+        public bool Playing;
+    }
+
+    interface INowPlaying
+    {
+        void Watch(Action<PcTrack> changed);
+    }
+
     sealed class PcRemoteFeature : Feature
     {
 
@@ -30,10 +41,27 @@ namespace Duet
         readonly Queue<long> pressed = new Queue<long>();
         readonly object gate = new object();
         long lastOpen;
+        PcTrack track;
+        bool watching;
 
-        public PcRemoteFeature(PhoneLink link, IMediaKeySink keys, ILinkOpener opener) : base(link)
+        public PcRemoteFeature(PhoneLink link, IMediaKeySink keys, ILinkOpener opener, INowPlaying nowPlaying) : base(link)
         {
             this.opener = opener;
+            link.Connected += () =>
+            {
+                if (watching)
+                {
+                    SendTrack();
+                    return;
+                }
+                watching = true;
+                nowPlaying.Watch(next =>
+                {
+                    if (next?.Title == track?.Title && next?.Artist == track?.Artist && next?.Playing == track?.Playing && next?.Art == track?.Art) return;
+                    track = next;
+                    if (Included && Link.IsConnected) SendTrack();
+                });
+            };
             link.On("pcMediaKey", message =>
             {
                 if (message.TryGetValue("key", out var name) && name is string text && MediaKeys.TryGetValue(text, out var key) && TakeKeySlot()) keys.Press(key);
@@ -46,6 +74,9 @@ namespace Duet
                     : Json.Message("openUrlResult", "request", request, "ok", false, "error", error));
             });
         }
+
+        void SendTrack() => Link.Send(string.IsNullOrWhiteSpace(track?.Title) ? Json.Message("pcPlaying")
+            : Json.Message("pcPlaying", "title", track.Title, "artist", track.Artist, "playing", track.Playing, "art", Link.SavingData ? null : track.Art));
 
         bool TakeKeySlot()
         {

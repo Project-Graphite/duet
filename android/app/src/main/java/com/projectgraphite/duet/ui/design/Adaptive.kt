@@ -4,12 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -19,6 +23,21 @@ fun fitColumns(width: Dp, min: Dp, gap: Dp, max: Int = Int.MAX_VALUE): Int = ((w
 fun balancedRowSize(count: Int, columns: Int): Int {
     val rows = ((count + columns - 1) / columns).coerceAtLeast(1)
     return ((count + rows - 1) / rows).coerceAtLeast(1)
+}
+
+@Composable
+fun <T> EvenGrid(items: List<T>, min: Dp, gap: Dp, cell: @Composable (T, Modifier) -> Unit) {
+    val fitted = min * LocalDensity.current.fontScale.coerceAtMost(MAX_SCALE)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val rows = items.chunked(balancedRowSize(items.size, fitColumns(maxWidth, fitted, gap)))
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            rows.forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { cell(it, Modifier.weight(1f).fillMaxHeight()) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -66,3 +85,4 @@ fun Beside(modifier: Modifier = Modifier, gap: Dp = Space.m, start: @Composable 
 
 val WIDE_MAX_WIDTH = 1080.dp
 private val TWO_COLUMNS_FROM = 640.dp
+private const val MAX_SCALE = 1.6f

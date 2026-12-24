@@ -41,7 +41,7 @@ model.
 
 | | | |
 | :---: | :---: | :---: |
-| ![Duet for Android: the PC tab with the PC's displays, quick buttons, media buttons and recent files](.images/android-pc.png) | ![The Sharing tab with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
+| ![Duet for Android: the PC tab with live pictures of the PC's displays, quick buttons, what the PC is playing and the running agents](.images/android-pc.png) | ![The Sharing tab with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
 | The PC tab | The Sharing tab | Viewing the PC's screen |
 
 ## Install

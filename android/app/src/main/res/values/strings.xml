@@ -42,6 +42,8 @@
     <string name="notif_action_pair">Pair</string>
     <string name="notif_capture_locked_title">Sharing stopped when your phone locked</string>
     <string name="notif_capture_locked_text">Android stops screen and sound capture on the lock screen. Play sound over Bluetooth or set up Hands-free extras to keep going.</string>
+    <string name="notif_start_refused_title">Open Duet to connect to your PC</string>
+    <string name="notif_start_refused_text">Android didn\'t let Duet start by itself</string>
     <string name="notif_disclosure_title">Your PC is asking to share</string>
     <string name="notif_disclosure_text">Open Duet to read what is shared and agree once</string>
     <string name="notif_pair_title">Pair with %1$s?</string>
@@ -844,7 +846,7 @@
     <string name="pcscreen_see_and_control">See and control it from here</string>
     <string name="info_in_use">In use</string>
     <string name="info_idle_for">Unlocked, idle %1$s</string>
-    <string name="info_load">CPU %1$d%%, memory %2$d%%</string>
+    <string name="info_drive">Drive</string>
     <string name="info_about_pc">About this PC</string>
     <string name="ring_stop_pc">Stop ringing PC</string>
     <string name="ring_pc_locked">PC locked</string>

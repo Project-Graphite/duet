@@ -48,6 +48,14 @@ class PcRemoteTest {
     }
 
     @Test
+    fun whatThePcPlaysIsRead() {
+        val playing = { line: String -> parseMessage(line)!!.second.decode<PcPlaying>() }
+        assertEquals(PcPlaying("Night drive", "The Commuters", true, "AQID"), playing("""{"t":"pcPlaying","title":"Night drive","artist":"The Commuters","playing":true,"art":"AQID"}"""))
+        assertEquals(PcPlaying("Clip", null, false, null), playing("""{"t":"pcPlaying","title":"Clip","artist":null,"playing":false,"art":null}"""))
+        assertEquals(PcPlaying(), playing("""{"t":"pcPlaying"}"""))
+    }
+
+    @Test
     fun resultsAreReadAndWorded() {
         val ok = result("""{"t":"openUrlResult","request":4,"ok":true}""")
         assertEquals(4L, ok.request)

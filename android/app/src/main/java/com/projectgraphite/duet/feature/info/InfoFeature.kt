@@ -85,7 +85,7 @@ class InfoFeature(private val host: FeatureHost) : Feature {
                 status.idleSeconds < 60 -> UiText(R.string.info_in_use)
                 else -> UiText(R.string.info_idle_for, listOf(uptime(status.idleSeconds)))
             },
-            UiText(R.string.info_load, listOf(status.cpu, status.memoryPercent() ?: 0)),
+            status.meters(),
         )
     }
 
@@ -94,7 +94,9 @@ class InfoFeature(private val host: FeatureHost) : Feature {
     }
 }
 
-class PcFacts(val rows: List<Pair<UiText, UiText>> = emptyList(), val locked: Boolean = false, val presence: UiText? = null, val load: UiText? = null)
+class PcFacts(val rows: List<Pair<UiText, UiText>> = emptyList(), val locked: Boolean = false, val presence: UiText? = null, val meters: List<PcMeter> = emptyList())
+
+data class PcMeter(val label: UiText, val percent: Int, val strained: Boolean)
 
 private val BATTERY_LABEL = UiText(R.string.info_battery)
 
@@ -132,11 +134,21 @@ private fun PcStatus.rows() = listOfNotNull(
         },
     ),
 )
+
+fun PcStatus.meters(): List<PcMeter> = listOfNotNull(
+    PcMeter(UiText(R.string.info_cpu), cpu, cpu >= STRAINED_PERCENT),
+    memoryPercent()?.let { PcMeter(UiText(R.string.info_memory), it, it >= STRAINED_PERCENT) },
+    if (diskTotal > 0) (100.0 * (diskTotal - diskFree) / diskTotal).roundToInt().let { PcMeter(UiText(R.string.info_drive), it, it >= STRAINED_PERCENT) } else null,
+    battery?.let { PcMeter(BATTERY_LABEL, it.level, it.level <= LOW_BATTERY_PERCENT && !it.charging) },
+)
+
 private fun PcStatus.memoryPercent() = if (memoryTotal > 0) (100.0 * memoryUsed / memoryTotal).roundToInt() else null
 
 private fun gb(bytes: Long) = UiText(R.string.info_gb, listOf(bytes / BYTES_PER_GB))
 
 private const val BYTES_PER_GB = 1_073_741_824.0
+private const val STRAINED_PERCENT = 90
+private const val LOW_BATTERY_PERCENT = 20
 
 private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.content?.take(MAX_VALUE)?.filter { !it.isISOControl() }?.ifEmpty { null }
 

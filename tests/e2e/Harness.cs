@@ -147,7 +147,7 @@ namespace Duet.E2E
             link = new PhoneLink(dispatcher, awayMapper, new IPEndPoint(IPAddress.Loopback, 0),
                 port => phone == null ? new[] { "[2001:db8::10]:" + port } : new string[0]);
             link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
-            features = new Features(link, LockServiceHost(), pcAudioHost, mediaKeys, linkOpener);
+            features = new Features(link, LockServiceHost(), pcAudioHost, mediaKeys, linkOpener, nowPlaying);
             startupMs = startup.Elapsed.TotalMilliseconds;
             cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;

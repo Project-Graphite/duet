@@ -164,21 +164,9 @@ private fun SessionRow(session: AgentSession, now: Long, selected: Boolean, modi
     }
 }
 
-@Composable
-fun WaitingAgents(feature: BeaconFeature, open: (String) -> Unit) {
-    val beacon by feature.view.collectAsState()
-    val outcomes by feature.outcomes.collectAsState()
-    val request = beacon.pending.firstOrNull() ?: return
-    val session = beacon.sessions.firstOrNull { it.id == request.sessionId }
-    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        RequestCard(feature, request, session, outcomes[request.id], Modifier, session?.let { { open("$AGENTS/${it.id}") } })
-        if (beacon.pending.size > 1) DuetButton(pluralStringResource(R.plurals.beacon_need_you, beacon.pending.size, beacon.pending.size), ButtonStyle.Quiet, true, compact = true) { open(AGENTS) }
-    }
-}
+internal const val AGENTS = "agents"
 
-private const val AGENTS = "agents"
-
-private const val NEW = "new"
+internal const val NEW = "new"
 
 private val SPLIT_FROM = 720.dp
 

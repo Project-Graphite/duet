@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -10,6 +13,18 @@ namespace Duet
     {
         [DllImport("user32.dll")]
         static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr GetDC(IntPtr window);
+
+        [DllImport("user32.dll")]
+        static extern int ReleaseDC(IntPtr window, IntPtr context);
+
+        [DllImport("gdi32.dll")]
+        static extern int SetStretchBltMode(IntPtr context, int mode);
+
+        [DllImport("gdi32.dll")]
+        static extern bool StretchBlt(IntPtr target, int x, int y, int width, int height, IntPtr source, int left, int top, int fromWidth, int fromHeight, uint operation);
 
         public static void ExcludeIndicator(IntPtr window) => SetWindowDisplayAffinity(window, 0x11);
 
@@ -27,6 +42,27 @@ namespace Duet
         public IPcScreenInputSink Input() => new WindowsPcScreenInput();
 
         public string DesktopError() => InputDesktop.Interactive() ? null : "secure-desktop";
+
+        public byte[] Picture(PcScreenMonitor monitor, int side)
+        {
+            var scale = Math.Min(1.0, side / (double)Math.Max(monitor.Width, monitor.Height));
+            using (var picture = new Bitmap((int)(monitor.Width * scale), (int)(monitor.Height * scale), PixelFormat.Format24bppRgb))
+            using (var jpeg = new MemoryStream())
+            {
+                using (var graphics = Graphics.FromImage(picture))
+                {
+                    var screen = GetDC(IntPtr.Zero);
+                    var target = graphics.GetHdc();
+                    SetStretchBltMode(target, 4);
+                    var drawn = StretchBlt(target, 0, 0, picture.Width, picture.Height, screen, monitor.Native.Left, monitor.Native.Top, monitor.Width, monitor.Height, 0x00CC0020);
+                    graphics.ReleaseHdc(target);
+                    ReleaseDC(IntPtr.Zero, screen);
+                    if (!drawn) return null;
+                }
+                picture.Save(jpeg, ImageFormat.Jpeg);
+                return jpeg.ToArray();
+            }
+        }
 
         public IDisposable ShowIndicator(string phone, Action stop) => PcScreenView.ShowIndicator(phone, stop);
 
