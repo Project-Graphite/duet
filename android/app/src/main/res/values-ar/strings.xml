@@ -40,6 +40,8 @@
     <string name="notif_action_pair">اقتران</string>
     <string name="notif_capture_locked_title">توقفت المشاركة عند قفل الهاتف</string>
     <string name="notif_capture_locked_text">يوقف Android التقاط الشاشة والصوت على شاشة القفل. شغّل الصوت عبر Bluetooth أو أعدّ إضافات التحكم دون لمس للمتابعة.</string>
+    <string name="notif_start_refused_title">افتح Duet للاتصال بالكمبيوتر</string>
+    <string name="notif_start_refused_text">لم يسمح Android لـ Duet بالبدء من تلقاء نفسه</string>
     <string name="notif_disclosure_title">الكمبيوتر يطلب المشاركة</string>
     <string name="notif_disclosure_text">افتح Duet لقراءة ما ستتم مشاركته ووافق عليه مرة واحدة</string>
     <string name="notif_pair_title">هل تريد الاقتران مع %1$s؟</string>
@@ -863,7 +865,7 @@
     <string name="pcscreen_see_and_control">شاهده وتحكم به من هنا</string>
     <string name="info_in_use">قيد الاستخدام</string>
     <string name="info_idle_for">غير مقفل، خامل منذ %1$s</string>
-    <string name="info_load">المعالج %1$d%%، الذاكرة %2$d%%</string>
+    <string name="info_drive">القرص</string>
     <string name="info_about_pc">عن هذا الكمبيوتر</string>
     <string name="ring_stop_pc">إيقاف رنين الكمبيوتر</string>
     <string name="ring_pc_locked">تم قفل الكمبيوتر</string>

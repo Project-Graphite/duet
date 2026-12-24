@@ -3,7 +3,7 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
-## 2.22.0 - 2026-12-24
+## 2.22.1 - 2026-12-24
 
 ### Added
 
@@ -20,6 +20,7 @@ made for each other.
 
 - An agent's waiting question is now the first thing on the PC tab.
 - The drawing of the displays takes less room while their pictures are off.
+- Version 2.22.0 was never published, because its Android build failed. This version has its changes.
 
 ### Fixed
 
