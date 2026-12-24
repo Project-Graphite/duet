@@ -69,17 +69,17 @@ namespace Duet
     <StackPanel>
       <TextBlock Style='{DynamicResource Section}' Text='Settings' Margin='20,0,0,8'/>"
             + ViewFrame.Sheet(ViewFrame.SwitchRow("NotificationsSwitch", "Show phone notifications on PC")
-                + ViewFrame.SwitchRow("BannersSwitch", "Windows banners", "A Windows banner for each app set to Banner.", true)) + @"
+                + ViewFrame.SwitchRow("BannersSwitch", "Pop-ups", "For each app set to Banner.", true)) + @"
       <Border x:Name='BannerOffer' Style='{DynamicResource Callout}' Visibility='Collapsed'>
         <DockPanel>
           <Button x:Name='BannerOfferButton' DockPanel.Dock='Right' Style='{DynamicResource Button}' Margin='12,0,0,0' VerticalAlignment='Center' Content='Turn on'/>
-          <TextBlock Style='{DynamicResource Body}' VerticalAlignment='Center' TextWrapping='Wrap' Text='Banner needs Windows banners, which are off.'/>
+          <TextBlock Style='{DynamicResource Body}' VerticalAlignment='Center' TextWrapping='Wrap' Text='Banner needs pop-ups for phone notifications, which are off.'/>
         </DockPanel>
       </Border>
       <TextBlock Style='{DynamicResource Section}' Text='Per app' Margin='20,8,0,8'/>
       <Border Style='{DynamicResource SettingsSheet}'>
         <StackPanel Margin='0,12'>
-          <TextBlock Style='{DynamicResource Muted}' Text='Off hides an app. Feed lists it here. Banner also shows a Windows banner. An app appears here once it sends a notification.'/>
+          <TextBlock Style='{DynamicResource Muted}' Text='Off hides an app. Feed lists it here. Banner also shows a pop-up. An app appears here once it sends a notification.'/>
           <StackPanel x:Name='AppFilters' Margin='0,6,0,0'/>
         </StackPanel>
       </Border>

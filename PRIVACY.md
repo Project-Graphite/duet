@@ -268,11 +268,12 @@ On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
   clipboard text, file names, message text, phone numbers, contacts, photos, Beacon content or
   tokens, or the screen, audio or camera content.
 - updates: the latest downloaded update, deleted once it is no longer newer.
-- cache: app icons, photo thumbnails, the photos and phone files you opened, and MMS pictures, kept
-  so they do not travel twice; the oldest are deleted once it passes 256 MB. The pictures, videos,
-  audio, text and PDFs you previewed are kept there too, up to 2 GB for each phone, least recently
-  used deleted first; a larger preview is deleted when you close it. Forgetting a phone deletes its
-  part of the cache. Deleting the folder is safe.
+- cache: app icons, photo thumbnails, the photos and phone files you opened, callers' contact
+  pictures and MMS pictures, kept so they do not travel twice or so a pop-up can show them; the
+  oldest are deleted once it passes 256 MB. The pictures, videos, audio, text and PDFs you previewed
+  are kept there too, up to 2 GB for each phone, least recently used deleted first; a larger preview
+  is deleted when you close it. Forgetting a phone deletes its part of the cache. Deleting the folder
+  is safe.
 - Downloads\Duet: files you receive from the phone.
 
 For everyone on the PC, written by setup and by Duet's service with administrator rights: the
@@ -280,10 +281,11 @@ Windows Firewall rule "Duet Away", the `DuetHost` service entry, and under
 `HKLM\SOFTWARE\ProjectGraphite\Duet` whether the lock screen option is on and what the service
 changed in Windows' Ctrl+Alt+Del policy so it can put it back. None of it holds personal data.
 
-Windows shows phone notifications as Windows notifications, and Windows may keep them in its own
-notification centre according to your Windows settings. Duet keeps the last 100 notifications,
-and the conversations, call history, photo list and folder listings it shows, in memory only, and
-forgets them when it quits.
+Duet draws its pop-ups itself, for phone notifications too. It does not use Windows notifications, so
+Windows does not keep them in its notification centre. Where pop-ups show and how long they stay is
+in `%LOCALAPPDATA%\Graphite\notifications.json`, which Lattice, Beacon and Slate share; it holds no
+notification. Duet keeps the last 100 notifications, and the conversations, call history, photo list
+and folder listings it shows, in memory only, and forgets them when it quits.
 
 On the phone, in Duet's private app storage:
 

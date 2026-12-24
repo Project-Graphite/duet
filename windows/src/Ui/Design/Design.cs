@@ -186,7 +186,7 @@ namespace Duet
             var items = (Panel)group.Child;
             var shift = new TranslateTransform();
             var stretch = new ScaleTransform();
-            var thumb = new Border { CornerRadius = new CornerRadius(DesignTokens.Radius.S - 3), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, RenderTransformOrigin = new Point(0, 0.5), RenderTransform = new TransformGroup { Children = { stretch, shift } } };
+            var thumb = new Border { CornerRadius = new CornerRadius(DesignTokens.Radius.S - 3), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, RenderTransformOrigin = new Point(0, 0.5), RenderTransform = new TransformGroup { Children = { stretch, shift } } };
             thumb.SetResourceReference(Border.BackgroundProperty, "Background");
             thumb.SetResourceReference(Border.BorderBrushProperty, "OutlineStrong");
             var host = new Grid();
@@ -199,7 +199,10 @@ namespace Duet
                 thumb.Visibility = chosen == null || chosen.ActualWidth == 0 ? Visibility.Hidden : Visibility.Visible;
                 if (thumb.Visibility == Visibility.Hidden) return;
                 thumb.Width = items.Children.OfType<RadioButton>().Max(radio => radio.ActualWidth);
-                Glide(shift, TranslateTransform.XProperty, chosen.TranslatePoint(new Point(), items).X, animate);
+                thumb.Height = chosen.ActualHeight;
+                var corner = chosen.TranslatePoint(new Point(), items);
+                Glide(shift, TranslateTransform.XProperty, corner.X, animate);
+                Glide(shift, TranslateTransform.YProperty, corner.Y, animate);
                 Glide(stretch, ScaleTransform.ScaleXProperty, chosen.ActualWidth / thumb.Width, animate);
             };
             host.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((s, a) => place(true)));

@@ -11,13 +11,14 @@ if (-not $Scenarios) {
         "phone-notification", "phone-screen-tier0", "phone-requests", "phone-setup", "phone-screen-tier1", "phone-audio", "phone-stop", "phone-camera",
         "phone-away", "phone-handover", "phone-relay", "phone-pc-screen", "phone-pc-remote", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
     } else {
-        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-apps", "fake-pc-screen", "fake-pc-audio", "fake-pc-remote", "fake-stagehand", "fake-lock-service", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "ui-live", "ui-scale", "perf", "fake-beacon", "fake-agents", "fake-lattice", "fake-update", "fake-popups", "fake-features", "fake-malformed", "fake-away", "fake-handover", "fake-relay", "fake-reinstalled", "shutdown"
+        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-apps", "fake-pc-screen", "fake-pc-audio", "fake-pc-remote", "fake-stagehand", "fake-lock-service", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "ui-live", "ui-scale", "perf", "fake-beacon", "fake-agents", "fake-lattice", "fake-update", "fake-popups", "fake-cards", "fake-features", "fake-malformed", "fake-away", "fake-handover", "fake-relay", "fake-reinstalled", "shutdown"
     }
 }
 $Scenarios = $Scenarios | Where-Object { $_ -notin ($Except -split ",") }
 
 & (Join-Path $repo "tools\generate-design.ps1") -Kotlin "" -CSharp (Join-Path $repo "windows\src\Ui\Design\DesignTokens.g.cs") -Namespace Duet
 . (Join-Path $repo "windows\compiler.ps1")
+. (Join-Path $repo "windows\notifications.ps1")
 $references += "System.Xml.dll", "System.Xml.Linq.dll" | ForEach-Object { "-reference:" + (Join-Path $framework $_) }
 
 New-Item -ItemType Directory -Force $data | Out-Null
@@ -29,6 +30,7 @@ if ($LASTEXITCODE) { throw "Driver build failed." }
 $adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
 $addedRedirects = @()
 $nativeTools = Join-Path $repo "windows\native\bin"
+Copy-Item $notificationsDll $work
 if (Test-Path (Join-Path $nativeTools "DuetMedia.dll")) { Copy-Item (Join-Path $nativeTools "DuetMedia.dll") $work }
 $arguments = @("--data", $data, "--scenarios", ($Scenarios -join ","), "--native", $nativeTools, "--relay", (Join-Path $repo "relay\src\main.js"))
 if ($Renders) { $arguments += "--renders", $Renders }

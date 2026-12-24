@@ -17,9 +17,9 @@ namespace Duet
     {
         public static readonly Tuple<PopupKind, string, string>[] Kinds =
         {
-            Tuple.Create(PopupKind.Banners, "Windows banners", "The phone's notifications, for the apps set to Banner on the Notifications page."),
+            Tuple.Create(PopupKind.Banners, "Phone notifications", "For the apps set to Banner on the Notifications page."),
             Tuple.Create(PopupKind.Messages, "New messages", "A text message arrives, with a reply box."),
-            Tuple.Create(PopupKind.Calls, "Incoming calls", "A card in the corner stays up while the phone rings, with Decline, Silence, Reply and Answer on the phone, and keeps missed calls until you dismiss them."),
+            Tuple.Create(PopupKind.Calls, "Incoming calls", "A card stays up while the phone rings, with Decline, Silence, Reply and Answer on the phone, and keeps missed calls until you dismiss them."),
             Tuple.Create(PopupKind.Screenshots, "New screenshots", "A screenshot was taken on the phone."),
             Tuple.Create(PopupKind.Ringing, "PC ringing window", "A window with a Stop button while the phone rings this PC. The sound plays either way."),
             Tuple.Create(PopupKind.Updates, "Updates", "A Duet update is ready to install."),
@@ -53,6 +53,8 @@ namespace Duet
             settings.Save();
             Changed?.Invoke();
         }
+
+        public static void Refresh() => Changed?.Invoke();
 
         public static void SetAll(Settings settings, bool on) => Use(settings, on ? PopupLevel.All : PopupLevel.Off);
     }

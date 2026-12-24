@@ -39,7 +39,7 @@ namespace Duet
         public string Number { get; set; }
         public string Name { get; set; }
         public DateTime Date { get; set; }
-        public ImageSource Photo { get; set; }
+        public string PhotoFile { get; set; }
         public string Title => string.IsNullOrEmpty(Name) ? Number : Name;
     }
 
@@ -54,12 +54,21 @@ namespace Duet
     sealed class CallsFeature : Feature
     {
         const int MaxMissed = 10;
+        const string CardTag = "call";
+
+        static readonly string[] QuickReplies =
+        {
+            "Can't talk right now. I'll call you back.",
+            "I'm in a meeting. Can I call you later?",
+            "Call me back in a few minutes."
+        };
 
         readonly PhoneRequests requests;
         readonly Func<string, string, PopupKind, Task> reply;
         readonly Action<string> openMessages;
         readonly Dictionary<string, ContactNumber> known = new Dictionary<string, ContactNumber>();
-        CallCard card;
+        string card;
+        string photoFile;
         string photoNumber;
         bool wanted;
 
@@ -75,6 +84,7 @@ namespace Duet
             Popups.Changed += UpdateCard;
             link.Connected += () =>
             {
+                UpdateCard();
                 if (wanted) _ = LoadLog();
             };
             link.SessionClosed += () =>
@@ -128,8 +138,7 @@ namespace Duet
         public override void Shutdown()
         {
             Popups.Changed -= UpdateCard;
-            card?.Close();
-            card = null;
+            Toasts.Dismiss(CardTag);
         }
 
         public override System.Windows.FrameworkElement CreateView() => new CallsView(Link, this);
@@ -293,30 +302,100 @@ namespace Duet
 
         void UpdateCard()
         {
-            if (NativeMedia.Headless) return;
-            if (CardWanted && card == null)
+            if (!CardWanted)
             {
-                card = new CallCard(this);
-                card.Closed += (s, e) => card = null;
-                card.Appear();
-            }
-            else if (!CardWanted && card != null)
-            {
-                var leaving = card;
+                if (card != null) Toasts.Dismiss(CardTag);
                 card = null;
-                leaving.Leave();
+                return;
             }
+            var toast = State == "ringing" ? RingingCard() : MissedCard(MissedCalls[0]);
+            var says = string.Join("\n", new[] { toast.Title, toast.Text, toast.Image }.Concat(toast.Buttons.Select(button => button.Id)));
+            if (says == card) return;
+            card = says;
+            Toasts.Show(toast);
         }
+
+        Toast RingingCard()
+        {
+            var toast = new Toast
+            {
+                Kind = PopupKind.Calls,
+                Tone = ToastTone.Asks,
+                Tag = CardTag,
+                Title = Caller,
+                Text = CardText("Incoming call", Number, Caller),
+                Image = photoFile,
+                Opens = false,
+                Lasts = true,
+                Urgent = true,
+                Choices = QuickReplies,
+                Activated = (button, reply) =>
+                {
+                    if (button == "answer") Answer();
+                    else if (button == "message") Reply(reply);
+                    else if (button == "decline") End();
+                    else
+                    {
+                        Silence();
+                        card = null;
+                        UpdateCard();
+                    }
+                }
+            };
+            toast.Buttons.Add(new ToastButton { Id = "answer", Label = "Answer on phone" });
+            toast.Buttons.Add(new ToastButton { Id = "decline", Label = "Decline" });
+            if (CanSilence) toast.Buttons.Add(new ToastButton { Id = "silence", Label = "Silence ringer" });
+            if (!string.IsNullOrEmpty(Number)) toast.Buttons.Add(new ToastButton { Id = "message", Label = "Decline with a message", SendsInput = true });
+            return toast;
+        }
+
+        Toast MissedCard(MissedCall missed)
+        {
+            var toast = new Toast
+            {
+                Kind = PopupKind.Calls,
+                Tag = CardTag,
+                Title = missed.Title.Length > 0 ? missed.Title : "Unknown number",
+                Text = CardText((MissedCalls.Count > 1 ? MissedCalls.Count + " missed calls · latest " : "Missed call · ") + PhoneTimes.Short(missed.Date), missed.Number, missed.Title),
+                Image = missed.PhotoFile,
+                Opens = false,
+                Lasts = true,
+                Closed = () => Dismiss(missed),
+                Activated = (button, reply) =>
+                {
+                    if (button == "message") Message(missed);
+                    else
+                    {
+                        card = null;
+                        CallBack(missed);
+                        UpdateCard();
+                    }
+                }
+            };
+            if (missed.Number.Length == 0) return toast;
+            if (Reachable) toast.Buttons.Add(new ToastButton { Id = "call", Label = "Call back" });
+            toast.Buttons.Add(new ToastButton { Id = "message", Label = "Message" });
+            return toast;
+        }
+
+        string CardText(string what, string number, string title) =>
+            what + (string.IsNullOrEmpty(number) || number == title ? "" : " · " + number) + (ControlError == null ? "" : "\n" + ControlError);
 
         async void LoadPhoto(string encoded, string number)
         {
             if (string.IsNullOrEmpty(encoded) || encoded.Length > 40000) return;
             try
             {
-                var image = await Images.Decode(Convert.FromBase64String(encoded), 112);
+                var bytes = Convert.FromBase64String(encoded);
+                var image = await Images.Decode(bytes, 112);
                 if (photoNumber != number) return;
                 Photo = image;
                 Notify();
+                var phoneId = Link.Phone?.Id;
+                var file = await Task.Run(() => DiskCache.Store(phoneId, "callers", number ?? "", ".img", target => target.Write(bytes, 0, bytes.Length)));
+                if (photoNumber != number) return;
+                photoFile = file;
+                UpdateCard();
             }
             catch (Exception error) when (error is FormatException || Images.Unreadable(error))
             {
@@ -332,7 +411,7 @@ namespace Duet
                 Number = number,
                 Name = message.Str("name", 200),
                 Date = PhoneTimes.Parse(message, "date") ?? DateTime.Now,
-                Photo = photoNumber == number ? Photo : null
+                PhotoFile = photoNumber == number ? photoFile : null
             });
             while (MissedCalls.Count > MaxMissed) MissedCalls.RemoveAt(MissedCalls.Count - 1);
             UpdateCard();
@@ -347,6 +426,7 @@ namespace Duet
                 : error == "no-access" ? (action == "silence" ? "Allow Do Not Disturb access for Duet on the phone to silence the ringer from this PC." : "Allow Phone for Duet on the phone to answer or decline from this PC.")
                 : error == "no-call" ? "That call is already over."
                 : "The phone could not do that.";
+            UpdateCard();
             Notify();
         }
 
@@ -377,6 +457,7 @@ namespace Duet
             {
                 photoNumber = Number;
                 Photo = null;
+                photoFile = null;
             }
             if (state == "ringing") LoadPhoto(message.Str("photo"), Number);
             UpdateCard();

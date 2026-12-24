@@ -100,6 +100,7 @@ namespace Duet
                 }
                 Toasts.Identify();
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                Toasts.Start(app.Dispatcher);
                 RegisterApplicationRestart("--background", 0);
                 app.DispatcherUnhandledException += (s, e) =>
                 {

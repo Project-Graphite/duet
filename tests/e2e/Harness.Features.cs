@@ -79,7 +79,7 @@ namespace Duet.E2E
                 Expect(VisibleNav(window).SequenceEqual(new[] { "Home", "Messages", "Audio", "Phone", "Settings" }), "only the selected pages, Phone and Settings, got " + string.Join(", ", VisibleNav(window)));
                 Expect(choices.Where(choice => choice.IsChecked == true).Select(choice => (string)choice.Content).SequenceEqual(new[] { "Phone audio", "Messages" }), "the switches to follow the phone's selection");
                 var popups = OnPage<StackPanel>(window, "PopupSwitches").Children.OfType<ToggleButton>().Where(toggle => toggle.Visibility == Visibility.Visible).Select(toggle => (string)toggle.Content).ToArray();
-                Expect(popups.Contains("New messages") && !popups.Contains("Incoming calls") && !popups.Contains("Windows banners") && !popups.Contains("New screenshots") && !popups.Contains("PC ringing window"),
+                Expect(popups.Contains("New messages") && !popups.Contains("Incoming calls") && !popups.Contains("Phone notifications") && !popups.Contains("New screenshots") && !popups.Contains("PC ringing window"),
                     "only the pop-up kinds of selected features, got " + string.Join(", ", popups));
                 Expect(OnPage<StackPanel>(window, "ExtensionsHost").Visibility == Visibility.Collapsed, "the Agents extension removed from Settings");
                 Snapshot(window, "features-limited-settings");

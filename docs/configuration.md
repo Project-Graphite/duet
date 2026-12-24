@@ -44,7 +44,7 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `AwayAddress` | string | empty | Custom address (host name or IP, optional port) the phone uses to connect directly | Settings, **Custom address** |
 | `FeaturesOnly` | bool | `false` | Only selected features | Settings, **Only selected features** |
 | `FeaturesSelected` | list of feature ids | empty | The features kept when `FeaturesOnly` is on | Settings |
-| `Popups` | map of pop-up kind to bool | empty | Which pop-up kinds are shown: banners, messages, calls, screenshots, ringing, updates, connection, phone and errors. **Important** keeps messages, calls and ringing | Settings, **Pop-ups** |
+| `Popups` | map of pop-up kind to bool | empty | Which pop-up kinds are shown: banners, messages, calls, screenshots, ringing, updates, connection, phone and errors. **Important** keeps messages, calls and ringing. Their place, time and use over full-screen games are shared with the other Graphite apps, in `%LOCALAPPDATA%\Graphite\notifications.json` | Settings, **Pop-ups** |
 | `CheckForUpdates` | bool | `true` | Check GitHub for a newer release | Settings, About |
 | `ScreenMethod` | `duet`, `scrcpy` | `duet` | How the phone's screen is shown (`scrcpy` covers Wi-Fi and USB) | Screens |
 | `ScreenFps` | `auto`, `30`, `60`, `90`, `120` | `auto` | Frame rate of the phone screen. `auto` follows the monitor refresh rate, from 30 to 120 | Screens |

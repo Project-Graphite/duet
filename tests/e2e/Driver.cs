@@ -18,6 +18,7 @@ namespace Duet.E2E
             UpdateFeature.Starter = info => throw new InvalidOperationException("a test tried to start " + info.FileName);
             Environment.SetEnvironmentVariable("BEACON_HOME", System.IO.Path.Combine(options["data"], "beacon"));
             Environment.SetEnvironmentVariable("LATTICE_DATA", System.IO.Path.Combine(options["data"], "lattice"));
+            Environment.SetEnvironmentVariable("GRAPHITE_DATA", System.IO.Path.Combine(options["data"], "graphite"));
             var dispatcher = Dispatcher.CurrentDispatcher;
             var harness = new Harness(dispatcher, options.TryGetValue("adb", out var adb) ? new Phone(adb, options["serial"], options["apk"]) : null, options["native"], options.TryGetValue("renders", out var renders) ? renders : null, options["relay"]);
             dispatcher.UnhandledException += (s, e) =>

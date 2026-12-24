@@ -70,6 +70,7 @@ Name: "shellverb"; Description: "Add Send to phone with Duet to the right-click 
 [Files]
 Source: "{#SourceDir}\Duet.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\DuetMedia.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\graphite_notifications.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion recursesubdirs
 Source: "{#SourceDir}\camera\DuetCamera.dll"; DestDir: "{app}\camera"; Tasks: camera; Flags: ignoreversion regserver
 Source: "{#SourceDir}\legal\*"; DestDir: "{app}\legal"; Flags: ignoreversion

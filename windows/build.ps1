@@ -29,6 +29,7 @@ if (-not (Test-Path $scrcpyZip) -or (Get-FileHash $scrcpyZip -Algorithm SHA256).
 
 & (Join-Path (Split-Path $PSScriptRoot) "tools\generate-design.ps1") -Kotlin "" -CSharp (Join-Path $PSScriptRoot "src\Ui\Design\DesignTokens.g.cs") -Namespace Duet
 . (Join-Path $PSScriptRoot "compiler.ps1")
+. (Join-Path $PSScriptRoot "notifications.ps1")
 
 $icon = Join-Path $PSScriptRoot "assets\app.ico"
 $repository = Split-Path $PSScriptRoot
@@ -50,7 +51,7 @@ New-Item -ItemType Directory -Force $engine | Out-Null
 Get-ChildItem (Join-Path $unpacked "scrcpy-win64-v$scrcpyVersion") -File | Where-Object { $_.Extension -notin ".bat", ".vbs" } | Copy-Item -Destination $engine
 if (-not $SkipNative) { & (Join-Path $PSScriptRoot "native\build.ps1") -Version $Version }
 $native = Join-Path $PSScriptRoot "native\bin"
-Copy-Item (Join-Path $native "DuetMedia.dll") $out
+Copy-Item (Join-Path $native "DuetMedia.dll"), $notificationsDll $out
 Copy-Item (Join-Path $native "DuetService.exe"), (Join-Path $native "DuetDesktopHost.exe") $out
 New-Item -ItemType Directory -Force (Join-Path $out "camera") | Out-Null
 Copy-Item (Join-Path $native "DuetCamera.dll") (Join-Path $out "camera")
@@ -58,7 +59,7 @@ $legal = Join-Path $out "legal"
 New-Item -ItemType Directory -Force $legal | Out-Null
 "LICENSE", "NOTICE", "PRIVACY.md", "TERMS.md" | ForEach-Object { Copy-Item (Join-Path $repository $_) $legal }
 Copy-Item (Join-Path $repository "legal\*") $legal
-Write-Output "Built $out (Duet.exe $Version, DuetMedia.dll, DuetService.exe, DuetDesktopHost.exe, camera\DuetCamera.dll and scrcpy $scrcpyVersion in engine)"
+Write-Output "Built $out (Duet.exe $Version, DuetMedia.dll, DuetService.exe, DuetDesktopHost.exe, camera\DuetCamera.dll, graphite_notifications.dll $notificationsVersion and scrcpy $scrcpyVersion in engine)"
 
 if ($Setup) {
     $iscc = @(
