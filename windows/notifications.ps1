@@ -1,5 +1,5 @@
-$notificationsVersion = "0.1.0"
-$notificationsSha256 = "DDA0AFA5048BAD37CC4C378CE27E3C6369602A744D85667031DB0D608EFD5544"
+$notificationsVersion = "0.2.0"
+$notificationsSha256 = "AFE5DCF0F163EF89DF50BF5D8632E411EB36D6DBE06FD57AAC739233EAE8F4FC"
 $notificationsDll = Join-Path $PSScriptRoot "obj\graphite_notifications.dll"
 
 if (-not (Test-Path $notificationsDll) -or (Get-FileHash $notificationsDll -Algorithm SHA256).Hash -ne $notificationsSha256) {

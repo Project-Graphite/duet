@@ -97,7 +97,7 @@ Shows the phone's notifications on the PC.
 - Per-app choice: `Off`, `Feed` or `Banner`. A banner is a pop-up on the screen with the buttons and the reply field of the notification.
 - The PC keeps the last 100 notifications, in memory only. When the devices connect, the list is matched to the notifications on the phone.
 - On the phone, **Quiet hours** and **Mute by keyword** keep matching notifications off the PC.
-- Duet does not use Windows notifications. Every pop-up is a card from [the shared notifications module](https://github.com/Project-Graphite/modules/tree/main/notifications), which Lattice, Beacon and Slate use too, so all of them share one place on the screen. Drag a card to move them, or choose the place and the time under **Settings › More options**.
+- Duet does not use Windows notifications. Every pop-up is a card from [the shared notifications module](https://github.com/Project-Graphite/modules/tree/main/notifications), which Lattice, Beacon and Slate use too, so all of them share one place on the screen. Drag a card to move them, or choose the place and the time under **Settings › More options**. The cards show while Windows' Do Not Disturb is on, too.
 
 ## Messages
 

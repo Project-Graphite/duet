@@ -12,7 +12,7 @@ Duet for Windows itself (Duet.exe, DuetMedia.dll and, on Windows 11, camera\Duet
 Project Graphite's own code under the MIT License. It uses components of Windows and the .NET
 Framework that are part of the operating system and are not shipped with Duet.
 
-Pop-ups are drawn by graphite_notifications.dll 0.1.0, which is also Project Graphite's own code under
+Pop-ups are drawn by graphite_notifications.dll 0.2.0, which is also Project Graphite's own code under
 the MIT License (https://github.com/Project-Graphite/modules/tree/main/notifications). It is
 written in Rust and has these libraries built in, all used under the MIT License, whose terms are in
 the file LICENSE:
