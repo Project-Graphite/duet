@@ -41,7 +41,6 @@ namespace Duet
                 link.Settings.Save();
                 Notify();
             });
-            link.Share("clipboard.sync", value => value is bool, () => link.Settings.ClipboardMode != "off", value => Mode.Set((bool)value ? "both" : "off"));
             Migrate(link.Settings);
             if (!Mode.Valid) link.Settings.ClipboardMode = "both";
             link.On("clipboardImage", message => OnClipboardImage(message.Str("png"), message.Bool("manual"), message.Bool("private")));

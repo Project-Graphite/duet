@@ -12,9 +12,7 @@ namespace Duet.E2E
 
         static byte[] Line(Dictionary<string, object> message) => Encoding.UTF8.GetBytes(Json.Write(message) + "\n");
 
-        static byte[] ReadyLineFor(int width, int height) => Line(Json.Message("streamReady", "codec", "h264", "width", width, "height", height, "fps", 30, "facing", "back", "facings", new[] { "back", "front" }));
-
-        static readonly byte[] ReadyLine = ReadyLineFor(1280, 720);
+        static readonly byte[] ReadyLine = Line(Json.Message("streamReady", "codec", "h264", "width", 1280, "height", 720, "fps", 30, "facing", "back", "facings", new[] { "back", "front" }));
 
         async Task<FakeSession> AcceptFakeStream(int width = 1280, int height = 720)
         {

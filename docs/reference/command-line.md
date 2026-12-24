@@ -11,6 +11,5 @@
 | `--quit` | Quits the running instance |
 | `--start-at-sign-in` | Creates the Startup shortcut. Used by the installer |
 | `--add-send-to` | Creates the **Duet phone** shortcut in the Send to menu. Used by the installer |
-| `--remove-per-user-install` | Removes an earlier per-user install |
 
 `DuetService.exe --uninstall` removes the `DuetHost` service. The uninstaller runs it.

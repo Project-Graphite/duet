@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -37,7 +35,6 @@ namespace Duet
                     Environment.ExitCode = error.HResult;
                 }
             }
-            else if (args.Contains("--remove-per-user-install")) RemovePerUserInstall();
             else if (args.Contains("--start-at-sign-in")) StartupShortcut.Create();
             else if (args.Contains("--add-send-to")) SendToShortcut.Create();
             else
@@ -45,44 +42,6 @@ namespace Duet
                 var sent = args.SkipWhile(arg => arg != "--send").Skip(1).Select(Path.GetFullPath).ToArray();
                 RunApp(args.Contains("--background") || sent.Length > 0, args.SkipWhile(arg => arg != "--quick").Skip(1).FirstOrDefault(), Inbox.Send, sent);
             }
-        }
-
-        static void RemovePerUserInstall()
-        {
-            var uninstaller = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Duet", "unins000.exe");
-            if (!File.Exists(uninstaller)) return;
-            var startAtSignIn = StartupShortcut.Exists;
-            try
-            {
-                using (var uninstall = Process.Start(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"))
-                {
-                    if (!uninstall.WaitForExit(120000))
-                    {
-                        Log.Write("removing the per-user install: timed out, stopping it");
-                        Environment.ExitCode = 1;
-                        try
-                        {
-                            uninstall.Kill();
-                            uninstall.WaitForExit(10000);
-                        }
-                        catch (InvalidOperationException)
-                        {
-                            Log.Write("removing the per-user install: it finished while being stopped");
-                        }
-                    }
-                    else if (uninstall.ExitCode != 0)
-                    {
-                        Log.Write("removing the per-user install: exit code " + uninstall.ExitCode);
-                        Environment.ExitCode = 1;
-                    }
-                }
-            }
-            catch (Win32Exception error)
-            {
-                Log.Write("removing the per-user install: " + Log.Describe(error));
-                Environment.ExitCode = 1;
-            }
-            if (startAtSignIn) StartupShortcut.Create();
         }
 
         static void LogCrash(Exception error) => Log.Write("unhandled: " + (error == null ? "unknown" : Log.Describe(error) + " at " + (error.GetBaseException().StackTrace ?? "").Replace("\r", "").Replace("\n", " | ")));

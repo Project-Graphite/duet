@@ -80,7 +80,6 @@ Interface settings (**Appearance**: System, Light or Dark; **Interface size**: 9
 | Setting | Default | Description |
 | :--- | :--- | :--- |
 | **Lock Duet** | Off | Asks for the screen lock or fingerprint when Duet is opened again |
-| **Only selected features** | Off | Removes every feature not chosen from both apps and switches it off |
 | **Safe for banking apps** | On | Keeps the Duet control accessibility service off unless the PC is controlling the phone. Automatic phone-to-PC clipboard copying is off while it is on |
 | **Use Away on mobile data** | On | Turn off to keep Away from connecting over mobile data or other metered networks |
 | **Notify me about agents** | Off | Notifies when an agent needs you, finishes or stops on an error |

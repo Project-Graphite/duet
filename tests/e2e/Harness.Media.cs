@@ -197,6 +197,59 @@ namespace Duet.E2E
             }
         }
 
+        Task<Tuple<int, string>> RunTool(string tool, string arguments, int seconds) => Task.Run(() =>
+        {
+            using (var process = Process.Start(new ProcessStartInfo(Path.Combine(nativeTools, tool), arguments)
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            }))
+            {
+                var output = process.StandardOutput.ReadToEndAsync();
+                var errors = process.StandardError.ReadToEndAsync();
+                if (!process.WaitForExit(seconds * 1000))
+                {
+                    process.Kill();
+                    throw new TimeoutException(tool + " did not finish in " + seconds + " s");
+                }
+                return Tuple.Create(process.ExitCode, (output.Result + errors.Result).Trim().Replace("\r", "").Replace("\n", " | "));
+            }
+        });
+
+        static Task ServeFile(FakeSession phoneSide, byte[] file, byte[] ready) => Task.Run(async () =>
+        {
+            var clock = Stopwatch.StartNew();
+            var frames = 0;
+            try
+            {
+                if (ready != null) phoneSide.WriteBytes(ready);
+                for (var offset = 0; offset < file.Length && phoneSide.EndReason == null;)
+                {
+                    var packet = new byte[13 + (int)(((uint)file[offset + 9] << 24) | ((uint)file[offset + 10] << 16) | ((uint)file[offset + 11] << 8) | file[offset + 12])];
+                    Buffer.BlockCopy(file, offset, packet, 0, packet.Length);
+                    offset += packet.Length;
+                    phoneSide.WriteBytes(packet);
+                    if ((packet[0] & 1) == 1) continue;
+                    var due = ++frames * 1000 / 30 - clock.ElapsedMilliseconds;
+                    if (due > 0) await Task.Delay((int)due);
+                }
+            }
+            catch (Exception error) when (error is IOException || error is ObjectDisposedException)
+            {
+                return;
+            }
+        });
+
+        async Task<byte[]> EncodedPattern(int width, int height, int seconds)
+        {
+            var file = Path.Combine(Log.DataDir, "pattern-" + width + "x" + height + "-" + seconds + "s.bin");
+            var encoded = await RunTool("DuetFeed.exe", "encode --width " + width + " --height " + height + " --fps 30 --seconds " + seconds + " --out \"" + file + "\"", 180);
+            Expect(encoded.Item1 == 0 && File.Exists(file), "DuetFeed to encode the " + width + "x" + height + " pattern, got " + encoded.Item2);
+            return File.ReadAllBytes(file);
+        }
+
         async Task FakeScreen()
         {
             var screen = Of<ScreenFeature>();

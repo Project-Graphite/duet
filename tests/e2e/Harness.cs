@@ -7,13 +7,6 @@ using System.Windows.Threading;
 
 namespace Duet.E2E
 {
-    sealed class ScenarioSkipped : Exception
-    {
-        public ScenarioSkipped(string message) : base(message)
-        {
-        }
-    }
-
     sealed class ScenarioFailure : Exception
     {
         public ScenarioFailure(string message) : base(message)
@@ -35,7 +28,6 @@ namespace Duet.E2E
         PhoneLink link;
         Features features;
         DiscoveryRelay relay;
-        DateTime cameraCreatedAt;
         double startupMs;
 
         public Harness(Dispatcher dispatcher, Phone phone, string nativeTools, string renders, string relayCode)
@@ -59,7 +51,6 @@ namespace Duet.E2E
             ["ui-palette"] = UiPalette,
             ["fake-malformed"] = FakeMalformed,
             ["fake-stream"] = FakeStream,
-            ["fake-camera"] = FakeCamera,
             ["fake-screen"] = FakeScreen,
             ["fake-wireless-scrcpy"] = FakeWirelessScrcpy,
             ["fake-apps"] = FakeApps,
@@ -102,7 +93,6 @@ namespace Duet.E2E
             ["phone-files"] = PhoneFiles,
             ["phone-notification"] = PhoneNotification,
             ["phone-camera"] = PhoneCamera,
-            ["phone-windows-camera"] = PhoneWindowsCamera,
             ["phone-grants"] = PhoneGrantsScenario,
             ["phone-screen-tier0"] = PhoneScreenTier0,
             ["phone-audio"] = PhoneAudio,
@@ -142,7 +132,6 @@ namespace Duet.E2E
             var unknown = names.Where(n => !scenarios.ContainsKey(n)).ToList();
             if (unknown.Count > 0) throw new ArgumentException("Unknown scenarios: " + string.Join(", ", unknown) + ". Known: " + string.Join(", ", scenarios.Keys));
             if (phone == null && names.Any(n => n.StartsWith("phone-"))) throw new ArgumentException("Phone scenarios need --adb and --serial.");
-            if (names.Contains("fake-camera") || names.Contains("phone-windows-camera")) throw new ArgumentException("The camera scenarios stay off until DuetMedia.dll can start the virtual camera on the test pipe: DuetCameraStart only opens the product pipe, which the installed Duet holds.");
             WatchBindings();
             var startup = System.Diagnostics.Stopwatch.StartNew();
             if (phone != null)
@@ -152,10 +141,9 @@ namespace Duet.E2E
             }
             link = new PhoneLink(dispatcher, awayMapper, new IPEndPoint(IPAddress.Loopback, 0),
                 port => phone == null ? new[] { "[2001:db8::10]:" + port } : new string[0]);
-            link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
+            link.Settings.CameraEnabled = false;
             features = new Features(link, LockServiceHost(), pcAudioHost, mediaKeys, linkOpener, nowPlaying, stagehand.Port);
             startupMs = startup.Elapsed.TotalMilliseconds;
-            cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;
             link.Settings.ClipboardMode = "off";
             link.Settings.CheckForUpdates = false;
@@ -172,7 +160,6 @@ namespace Duet.E2E
                 };
             }
             var failed = new List<string>();
-            var skipped = 0;
             using (relay = new DiscoveryRelay(link.PcId, phone != null))
             {
                 link.Start();
@@ -184,15 +171,10 @@ namespace Duet.E2E
                     try
                     {
                         if (phone != null && link.Phone != null && name.StartsWith("phone-")) await PhoneBaseline();
-                        Popups.SetAll(link.Settings, false);
+                        Popups.Use(link.Settings, PopupLevel.Off);
                         await scenarios[name]();
                         Expect(Unhandled.Count == unhandled, "no exception reached the UI thread");
                         Console.WriteLine("PASS " + name + " (" + (DateTime.UtcNow - started).TotalSeconds.ToString("0.0") + " s)");
-                    }
-                    catch (ScenarioSkipped skip)
-                    {
-                        Console.WriteLine("SKIP " + name + ": " + skip.Message);
-                        skipped++;
                     }
                     catch (Exception error)
                     {
@@ -201,7 +183,7 @@ namespace Duet.E2E
                     }
                 }
             }
-            Console.WriteLine((names.Length - failed.Count - skipped) + " passed, " + skipped + " skipped, " + failed.Count + " failed" + (failed.Count > 0 ? ": " + string.Join(", ", failed) : ""));
+            Console.WriteLine((names.Length - failed.Count) + " passed, " + failed.Count + " failed" + (failed.Count > 0 ? ": " + string.Join(", ", failed) : ""));
             return failed.Count > 0 ? 1 : 0;
         }
 

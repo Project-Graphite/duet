@@ -26,7 +26,7 @@ namespace Duet.E2E
             await AcceptFakeReconnect();
             var settings = link.Settings;
             Expect(Popups.Kinds.Length == 9 && Popups.Kinds.All(kind => !Popups.Allows(new Settings(), kind.Item1)), "every pop-up kind off in fresh settings");
-            Popups.SetAll(settings, false);
+            Popups.Use(settings, PopupLevel.Off);
             Expect(Popups.Kinds.All(kind => !Popups.Allows(Settings.Load(), kind.Item1)), "every pop-up kind off in settings.json");
             var messages = Of<MessagesFeature>();
             var notifications = Of<NotificationsFeature>();
@@ -82,7 +82,7 @@ namespace Duet.E2E
                 await Until("the banner once its switch is on", () => richToasts.Count == count + 1 && richToasts.Last().Kind == PopupKind.Banners, 5);
                 notifications.Clear();
 
-                Popups.SetAll(settings, false);
+                Popups.Use(settings, PopupLevel.Off);
                 await Silent(() => fakeSession.Write(Json.Message("callState", "state", "ringing", "number", "+15550192", "name", "Pop Caller")), () => calls.State == "ringing", "an incoming call");
                 Expect(Badge(window, "Calls") == "1" && calls.TrayItems().Select(item => item.Label).SequenceEqual(new[] { "Answer Pop Caller", "Decline Pop Caller" }), "the ringing call on the rail and in the tray menu");
                 fakeSession.Write(Json.Message("callState", "state", "idle"));
@@ -94,7 +94,7 @@ namespace Duet.E2E
                 fakeSession.Write(Json.Message("callState", "state", "idle"));
                 await Until("the call to end again", () => calls.State == "idle", 5);
 
-                Popups.SetAll(settings, false);
+                Popups.Use(settings, PopupLevel.Off);
                 fakeSession.Write(Json.Message("battery", "level", 60, "charging", false));
                 await Silent(() => fakeSession.Write(Json.Message("battery", "level", 10, "charging", false)), () => Of<BatteryFeature>().Level == 10, "a low battery");
                 fakeSession.Write(Json.Message("battery", "level", 60, "charging", false));
@@ -120,7 +120,7 @@ namespace Duet.E2E
                 await Until("the pop-up again after passing 20%", () => toasts.Count == mark + 3 && toasts.Last().Item2 == "12% left.", 5);
                 fakeSession.Write(Json.Message("battery", "level", 60, "charging", false));
 
-                Popups.SetAll(settings, false);
+                Popups.Use(settings, PopupLevel.Off);
                 fakeSession.Write(Json.Message("ringPc"));
                 await Until("the PC to ring", () => ring.PcRinging, 5);
                 Expect(!ring.WindowShown && ring.Unread == 1 && ring.Feed().Any() && Badge(window, "Phone") == "1" && ring.TrayItems().First().Label == "Stop ringing this PC", "the PC ringing without a window, counted on the rail, shown in the feed and stoppable from the tray");
@@ -138,7 +138,7 @@ namespace Duet.E2E
             }
             finally
             {
-                Popups.SetAll(settings, false);
+                Popups.Use(settings, PopupLevel.Off);
                 Design.Use("system");
                 window.Close();
             }

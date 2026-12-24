@@ -32,9 +32,6 @@ WizardSmallImageFile={#AssetDir}\small-*.png
 Compression=lzma2
 SolidCompression=yes
 CloseApplications=no
-#ifdef SignTool
-SignTool={#SignTool}
-#endif
 
 [LangOptions]
 DialogFontName=Segoe UI Variable Text
@@ -98,7 +95,6 @@ Name: "{autoprograms}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android 
 Name: "{autodesktop}\Duet"; Filename: "{app}\Duet.exe"; Comment: "Your Android phone's audio, screen and notifications on this PC"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Duet.exe"; Parameters: "--remove-per-user-install"; Flags: runasoriginaluser
 Filename: "{app}\DuetService.exe"; Parameters: "--install"; Flags: runhidden
 Filename: "{app}\Duet.exe"; Parameters: "--start-at-sign-in"; Tasks: startup; Flags: runasoriginaluser
 Filename: "{app}\Duet.exe"; Parameters: "--add-send-to"; Tasks: sendto; Flags: runasoriginaluser runhidden
@@ -136,7 +132,7 @@ end;
 
 function IsUpgrade(): Boolean;
 begin
-  Result := RegKeyExists(HKLM, UninstallKey) or RegKeyExists(HKCU, UninstallKey);
+  Result := RegKeyExists(HKLM, UninstallKey);
 end;
 
 procedure AcknowledgementClick(Sender: TObject);

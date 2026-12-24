@@ -33,7 +33,5 @@ enum class ClipboardMode(val value: String, @StringRes val label: Int) {
 
     companion object {
         fun of(value: JsonPrimitive): ClipboardMode = entries.firstOrNull { it.value == value.contentOrNull } ?: Both
-
-        fun fromSync(sync: JsonPrimitive): JsonPrimitive? = sync.booleanOrNull?.let { JsonPrimitive(if (it) Both.value else Off.value) }
     }
 }

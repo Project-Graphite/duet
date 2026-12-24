@@ -568,7 +568,7 @@ namespace Duet.E2E
 
         async Task AwayTransfer(IPEndPoint endpoint)
         {
-            var received = Task.Run(() => PhoneTransfer.FetchBytes(link, Json.Message("mediaGet", "id", "away-picture", "variant", "mms"), 1024));
+            var received = Task.Run(() => FetchBytes(Json.Message("mediaGet", "id", "away-picture", "variant", "mms"), 1024));
             var request = await PcSent("an Away transfer pipe request", message => message.Str("t") == "awayPipe");
             Expect(request.Str("for") == "mediaGet" && Regex.IsMatch(request.Str("id"), "^[0-9a-f]{64}$"), "the transfer to announce its normal opening type and a fresh id");
             using (var pipe = await fake.JoinAway(endpoint, fake.AwayOpening(1, request.Str("id"))))

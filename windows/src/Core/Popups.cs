@@ -55,7 +55,5 @@ namespace Duet
         }
 
         public static void Refresh() => Changed?.Invoke();
-
-        public static void SetAll(Settings settings, bool on) => Use(settings, on ? PopupLevel.All : PopupLevel.Off);
     }
 }

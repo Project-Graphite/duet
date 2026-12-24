@@ -42,7 +42,6 @@ import com.projectgraphite.duet.core.link.fitsOnOneLine
 import com.projectgraphite.duet.core.pick
 import com.projectgraphite.duet.core.protocol.DuetJson
 import com.projectgraphite.duet.core.protocol.decode
-import com.projectgraphite.duet.core.replacing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -85,7 +84,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     override val module = Module("clipboard", context.getString(R.string.clipboard_title))
 
     override val settings = ClipboardMode.entries.map { choice(it.value, context.getString(it.label)) }.let { choices ->
-        listOf(pick(CLIPBOARD_MODE, context.getString(R.string.clipboard_sync), choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()).replacing(SYNC, ClipboardMode::fromSync))
+        listOf(pick(CLIPBOARD_MODE, context.getString(R.string.clipboard_sync), choices[ClipboardMode.Both.ordinal], *choices.toTypedArray()))
     }
 
     override val quickActions = listOf(
@@ -262,7 +261,6 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
     private fun sendsToPc(manual: Boolean) = mode().sendsToPc(manual, bankingSafe)
 
     private companion object {
-        const val SYNC = "clipboard.sync"
         const val SETTLE_MILLIS = 300L
         const val SEND_CLIPBOARD = "com.projectgraphite.duet.SEND_CLIPBOARD"
         const val MAX_IMAGE_SOURCE = 20 * 1024 * 1024

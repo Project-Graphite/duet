@@ -131,15 +131,6 @@ namespace Duet
             });
         }
 
-        public static byte[] FetchBytes(PhoneLink link, Dictionary<string, object> first, long cap)
-        {
-            using (var memory = new MemoryStream())
-            {
-                Fetch(link, first, memory, cap);
-                return memory.ToArray();
-            }
-        }
-
         public static Dictionary<string, object> Put(PhoneLink link, Dictionary<string, object> first, Stream source)
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");

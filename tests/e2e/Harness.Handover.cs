@@ -11,6 +11,15 @@ namespace Duet.E2E
 {
     sealed partial class Harness
     {
+        byte[] FetchBytes(Dictionary<string, object> first, long cap)
+        {
+            using (var memory = new MemoryStream())
+            {
+                PhoneTransfer.Fetch(link, first, memory, cap);
+                return memory.ToArray();
+            }
+        }
+
         const string Kept = "kept-conversation";
 
         readonly List<Dictionary<string, object>> heardFromPc = new List<Dictionary<string, object>>();
@@ -200,7 +209,7 @@ namespace Duet.E2E
             await Until("the PC to save mobile data", () => link.SavingData && LinkText.Detail(link) == "Directly over the internet. Saving mobile data.", 5);
 
             var picture = Enumerable.Range(0, 200000).Select(value => (byte)(value * 7)).ToArray();
-            var fetching = Task.Run(() => PhoneTransfer.FetchBytes(link, Json.Message("mediaGet", "id", "handover", "variant", "full"), 1 << 20));
+            var fetching = Task.Run(() => FetchBytes(Json.Message("mediaGet", "id", "handover", "variant", "full"), 1 << 20));
             var (getTransport, getPipe, getOpening) = await AwayPipe(away, "mediaGet");
             Expect(!getOpening.ContainsKey("from"), "a download to start at the beginning");
             WritePcFrame(getPipe, Line(new Dictionary<string, object> { ["size"] = picture.Length, ["mime"] = "image/png" }));

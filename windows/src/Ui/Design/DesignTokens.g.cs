@@ -194,7 +194,6 @@ namespace Duet
         public const string Download = "M12 4v12M7 11l5 5 5-5M4 20h16";
         public const string Wifi = "M3 9a13 13 0 0 1 18 0M6 12.5a8.5 8.5 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 19.5h.01";
         public const string Bluetooth = "M7 7l10 10-5 4V3l5 4L7 17";
-        public const string Battery = "M4 8h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM22 11v2";
         public const string Moon = "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z";
         public const string Eye = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
         public const string EyeOff = "M3 3l18 18M10.6 6A9.6 9.6 0 0 1 12 5.5C18 5.5 21.5 12 21.5 12a17 17 0 0 1-3 3.6M6.4 7.5A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9.6 9.6 0 0 0 4.2-1M9.9 9.9a3 3 0 0 0 4.2 4.2";
@@ -209,7 +208,6 @@ namespace Duet
         public const string Power = "M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0";
         public const string Search = "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.2 16.2 20 20";
         public const string Copy = "M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1";
-        public const string Menu = "M4 7h16M4 12h16M4 17h16";
         public const string Signal = "M5 19v-3M10 19v-6M15 19v-9M20 19V6";
         public const string Music = "M9 18V6l11-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
         public const string HangUp = "M3.5 14.5c4.7-4 12.3-4 17 0l-1.8 2.8-3.4-1.2-.5-2.6a10 10 0 0 0-5.6 0l-.5 2.6-3.4 1.2z";

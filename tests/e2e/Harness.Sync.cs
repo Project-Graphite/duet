@@ -87,12 +87,7 @@ namespace Duet.E2E
                     Design.Use("system");
                     window.Close();
                 }
-                fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", false));
-                await PcSettings("clipboard.mode off from an old phone's clipboard.sync", changed => changed.Str("clipboard.mode") == "off" && changed["clipboard.sync"] as bool? == false);
-                fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", true));
-                await PcSettings("clipboard.mode both from an old phone's clipboard.sync", changed => changed.Str("clipboard.mode") == "both" && changed["clipboard.sync"] as bool? == true);
                 fakeSession.Write(Json.Message("setSetting", "id", "clipboard.mode", "value", "sometimes"));
-                fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", true));
                 await PcSettings("clipboard.mode unchanged after bad requests", changed => changed.Str("clipboard.mode") == "both");
             }
             finally

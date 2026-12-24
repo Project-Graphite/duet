@@ -34,10 +34,11 @@ Pushing a `vX.Y.Z` tag builds both and publishes a release.
 the real Windows code against a fake phone on loopback, with its data in a temporary folder, never
 `%LOCALAPPDATA%\Duet`. Discovery is limited to loopback, so a run never finds a real phone on your
 network, and the Beacon scenario uses a fake Beacon. The default scenarios are listed at the top of
-`run.ps1`. The screen, audio and camera scenarios use `DuetMedia.dll` and the test tools from
-`windows\native\bin`, so build the native components first; the native build also makes
-`DuetCameraTest.dll`, which listens on its own test pipe so tests never feed the installed Duet
-camera. `-Scenarios a,b` runs only the scenarios you name, `-Keep` keeps the work folder and prints
+`run.ps1`. The screen and audio scenarios use `DuetMedia.dll` and the test tools from
+`windows\native\bin`, so build the native components first. The native build also makes
+`DuetCameraTest.dll`, which listens on its own test pipe so that `DuetCameraClient.exe` and
+`DuetLatency.exe` can try the camera without feeding the installed Duet camera.
+`-Scenarios a,b` runs only the scenarios you name, `-Keep` keeps the work folder and prints
 its path, and `-Renders <folder>` saves pictures of the window there. Several offline runs can go
 side by side.
 

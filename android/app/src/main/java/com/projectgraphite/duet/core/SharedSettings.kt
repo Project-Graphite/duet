@@ -19,9 +19,7 @@ enum class Owner { Phone, Pc }
 
 class Choice(val value: JsonPrimitive, val label: String)
 
-class Replaced(val id: String, val convert: (JsonPrimitive) -> JsonPrimitive?)
-
-class SharedSetting(val id: String, val label: String, val owner: Owner, val default: JsonPrimitive, val choices: List<Choice> = emptyList(), val replaces: Replaced? = null, val phoneOnly: Boolean = false, val range: IntRange? = null) {
+class SharedSetting(val id: String, val label: String, val owner: Owner, val default: JsonPrimitive, val choices: List<Choice> = emptyList(), val phoneOnly: Boolean = false, val range: IntRange? = null) {
     fun accepts(value: JsonElement): Boolean =
         value is JsonPrimitive && when {
             choices.isNotEmpty() -> choices.any { it.value == value }
@@ -30,8 +28,6 @@ class SharedSetting(val id: String, val label: String, val owner: Owner, val def
             else -> !value.isString && value.booleanOrNull != null
         }
 }
-
-fun SharedSetting.replacing(old: String, convert: (JsonPrimitive) -> JsonPrimitive?) = SharedSetting(id, label, owner, default, choices, Replaced(old, convert), phoneOnly, range)
 
 fun toggle(id: String, label: String, owner: Owner, default: Boolean, phoneOnly: Boolean = false) = SharedSetting(id, label, owner, JsonPrimitive(default), phoneOnly = phoneOnly)
 
@@ -111,7 +107,5 @@ class SharedSettings(private val read: (id: String) -> String?, private val writ
     }
 
     private fun stored(setting: SharedSetting): JsonPrimitive =
-        (storedPrimitive(setting.id) ?: setting.replaces?.let { old -> storedPrimitive(old.id)?.let(old.convert) })?.takeIf(setting::accepts) ?: setting.default
-
-    private fun storedPrimitive(id: String) = read(id)?.let { DuetJson.parseToJsonElement(it) as? JsonPrimitive }
+        read(setting.id)?.let { DuetJson.parseToJsonElement(it) as? JsonPrimitive }?.takeIf(setting::accepts) ?: setting.default
 }
