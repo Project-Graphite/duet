@@ -54,6 +54,7 @@ namespace Duet
         public bool AwaitingStatus => Link.IsConnected && !Reported && patience.IsEnabled;
 
         public override string Glyph => "Phone";
+        public override string Status => Network == "cellular" ? "Mobile data" : null;
 
         public override IEnumerable<PageSection> CreateSections()
         {

@@ -78,6 +78,7 @@ namespace Duet
         readonly SetupFeature setup;
         readonly Action openSetup;
         bool watchingUsb;
+        bool offersActions;
 
         public OverviewPage(PhoneLink link, Feature[] features, Func<Feature, bool> hasPage, Action<Feature> open) : base(link, features, Layout)
         {
@@ -127,12 +128,16 @@ namespace Duet
             return new Shelf { Feature = feature, Body = body, Frame = frame, Status = status };
         }
 
-        bool Roomy => ActualWidth == 0 || ActualWidth >= RoomForShelves;
+        public void OfferActions(bool offer)
+        {
+            offersActions = offer;
+            ShowSides();
+        }
 
         void ShowSides()
         {
             var side = Find<ScrollViewer>("Side");
-            side.Visibility = Roomy ? Visibility.Visible : Visibility.Collapsed;
+            side.Visibility = ActualWidth == 0 || ActualWidth >= RoomForShelves ? Visibility.Visible : Visibility.Collapsed;
             var width = Math.Floor(Math.Max(240, Math.Max(Math.Min(320, ActualWidth * 0.38), Math.Min(900, ActualWidth - WidestFeed))));
             side.Width = width;
             var offered = shelves.Where(shelf => shelf.Feature.Included).ToList();
@@ -142,7 +147,7 @@ namespace Duet
                 offered[index].Frame.Width = paired ? Math.Floor((width - Bar - ShelfGap) / 2) : width - Bar;
                 offered[index].Frame.Margin = new Thickness(0, 0, paired && (index - offered.Count % 2) % 2 == 0 ? ShelfGap : 0, ShelfGap);
             }
-            Find<UIElement>("ActionBar").Visibility = Link.IsConnected && !Roomy ? Visibility.Visible : Visibility.Collapsed;
+            Find<UIElement>("ActionBar").Visibility = Link.IsConnected && offersActions ? Visibility.Visible : Visibility.Collapsed;
         }
 
         protected override IEnumerable<UIElement> Arriving() => feed.Children.Cast<UIElement>().Concat(shelves.Select(shelf => shelf.Frame));

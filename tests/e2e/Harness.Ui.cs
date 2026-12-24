@@ -66,7 +66,7 @@ namespace Duet.E2E
 
         void ShowRail(MainWindow window, double width)
         {
-            window.Fit(width / Design.Zoom.ScaleX, Root(window).ActualHeight);
+            window.Fit(width / Design.Zoom.ScaleX);
             foreach (var part in new[] { "Rail", "Header" }) Remeasure((DependencyObject)Root(window).FindName(part));
         }
 

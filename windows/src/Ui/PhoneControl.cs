@@ -5,32 +5,31 @@ using System.Windows.Media;
 
 namespace Duet
 {
-    sealed class PhoneTile : Border
+    sealed class PhoneControl : Border
     {
         readonly RailPage page;
         readonly RadioButton nav;
         readonly Button action;
-        bool folded;
 
-        public PhoneTile(RailPage page, RadioButton nav)
+        public PhoneControl(RailPage page, RadioButton nav)
         {
             this.page = page;
             this.nav = nav;
             CornerRadius = new CornerRadius(DesignTokens.Radius.M);
-            action = new Button { Content = page.Short, Style = (Style)Design.Shared["TileAction"] };
+            action = new Button { Style = (Style)Design.Shared["ControlAction"] };
             Design.SetGlyph(action, (Geometry)Design.Shared["Icon." + page.Lead.Glyph]);
             action.Click += (s, e) => page.Primary()?.Run();
-            Child = new StackPanel { Children = { action, nav } };
+            DockPanel.SetDock(nav, Dock.Right);
+            Child = new DockPanel { Children = { nav, action } };
             Fold(false);
         }
 
         public void Fold(bool narrow)
         {
-            folded = narrow;
-            action.Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
-            nav.Style = (Style)Design.Shared[folded ? "RailItem" : "TileMore"];
-            Margin = folded ? new Thickness(0, 0, 0, 2) : new Thickness(2, 0, 2, 0);
-            if (folded) Background = Brushes.Transparent;
+            action.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+            nav.Style = (Style)Design.Shared[narrow ? "RailItem" : "ControlMore"];
+            Margin = new Thickness(0, 0, 0, narrow ? 2 : 4);
+            if (narrow) Background = Brushes.Transparent;
             else SetResourceReference(BackgroundProperty, "Surface");
         }
 
@@ -40,10 +39,14 @@ namespace Duet
             nav.Visibility = Visibility;
             if (!offered) return;
             var next = page.Lead.Included ? page.Primary() : null;
+            var label = next?.Label ?? page.Short;
             action.IsEnabled = next?.Enabled == true;
-            action.ToolTip = next?.Label;
-            AutomationProperties.SetName(action, next?.Label ?? page.Short);
-            action.SetResourceReference(Control.BackgroundProperty, page.Lead.Active ? "Accent" : "Surface");
+            action.Content = label;
+            action.Tag = page.Lead.Included && page.Lead.Status != "Ready" && page.Lead.Status != "Off" ? page.Lead.Status : null;
+            action.ToolTip = action.Tag;
+            AutomationProperties.SetName(action, label);
+            if (page.Lead.Active) action.SetResourceReference(Control.BackgroundProperty, "Accent");
+            else action.Background = Brushes.Transparent;
             action.SetResourceReference(Control.ForegroundProperty, page.Lead.Active ? "OnAccent" : "Text");
         }
     }

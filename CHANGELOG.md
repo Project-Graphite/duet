@@ -3,6 +3,23 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.21.0 - 2026-12-24
+
+### Changed
+
+- **The left side of the PC window is for controls.** Show the phone's screen, play its sound, turn
+  on its camera, ring it or turn on Do Not Disturb with one click. Each row says what a click does and
+  shows its state while it is on, and its arrow opens the page.
+- What the phone is playing stays at the bottom left with its buttons, on every page.
+- The lists and pages have more room, because the left side is narrower.
+- **Mobile data** shows beside the battery while the phone isn't on Wi-Fi.
+- The quick buttons on Home show only in narrow windows, where the left side is a strip of icons.
+
+### Removed
+
+- The drawing of the phone with its clock and wallpaper colours. The phone no longer sends its
+  wallpaper colours to the PC.
+
 ## 2.20.0 - 2026-12-23
 
 ### Added

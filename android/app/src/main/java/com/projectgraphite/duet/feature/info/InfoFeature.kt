@@ -4,7 +4,6 @@ import com.projectgraphite.duet.core.RouteKind
 import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.R
 import android.app.ActivityManager
-import android.app.WallpaperManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -189,12 +188,5 @@ private fun phoneInfo(context: Context): PhoneInfo {
         ),
         uptimeSeconds = SystemClock.elapsedRealtime() / 1000,
         app = BuildConfig.VERSION_NAME,
-        wallpaper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.let { colors ->
-                listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor).map { "#%06X".format(it.toArgb() and 0xFFFFFF) }
-            }
-        } else {
-            null
-        },
     )
 }

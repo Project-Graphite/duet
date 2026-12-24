@@ -6,7 +6,7 @@ This page describes the behaviour, limits and settings of each Duet feature. Eac
 
 | App | Layout |
 | :--- | :--- |
-| Duet for Windows | The phone is on the left with its clock, signal, battery, Do Not Disturb and what is playing; a click on it shows its screen. Below it, **Screen**, **Sound**, **Camera** and **Ring** start with one click, and the dots under each open its page. Tabs: Home, Messages, Calls, Notifications, Photos and Files. Settings is at the top right |
+| Duet for Windows | The phone's name, connection and battery are at the top left. Below them, one click shows the phone's screen, plays its sound, turns on its camera, rings it or turns on Do Not Disturb, and the arrow on a row opens its page. What the phone is playing is at the bottom left. Tabs: Home, Messages, Calls, Notifications, Photos and Files. Settings is at the top right |
 | Duet for Android | Tabs: **PC**, **Agents** when that extension is on, and **Sharing**. The PC tab controls the PC and shows what came from it, and Sharing lists what the PC can use from the phone. Settings is at the top right of the PC tab |
 
 ### Home on the PC
@@ -14,8 +14,8 @@ This page describes the behaviour, limits and settings of each Duet feature. Eac
 - One list of texts, calls and notifications, newest first. A ringing call, a ringing device and a camera in use stay at the top with their buttons.
 - Click a text or notification to read all of it, reply or use its buttons. The newest unread text opens by itself, ready for a reply.
 - The latest photos, file transfers and the clipboard are beside the list, or left out in a narrow window. Drop files anywhere in the window to send them.
-- The phone is drawn in its own shape, in the colours of its wallpaper on Android 8.1 or later. Only the colours are sent, not the picture.
-- Below 900 pixels the phone folds into a strip of icons. On large displays the phone and the photos grow with the window.
+- Each row on the left says what a click does. While it is on, it is highlighted and shows its state, such as **Ringing the phone** or **Alarms only**.
+- Below 900 pixels the left side folds into a strip of icons that open the pages, and the buttons move above the list on Home. On large displays the photos grow with the window.
 
 ### The PC tab on the phone
 
