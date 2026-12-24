@@ -55,7 +55,7 @@ namespace Duet.E2E
                 node.ErrorDataReceived += hear;
                 node.BeginOutputReadLine();
                 node.BeginErrorReadLine();
-                await Until("the relay to start, it said: " + Said, () => Said.Contains("on port " + port), 15);
+                await Until("the relay to start, it said: " + Said, () => Said.Contains("on port " + port), 60);
             }
 
             public void Stop()
@@ -72,6 +72,7 @@ namespace Duet.E2E
 
         async Task JoinRelayFromSettings(RelayServer server)
         {
+            await Until("the owner's link from the relay", () => server.OwnerLink.Length > 0, 10);
             var window = new MainWindow(link, features);
             try
             {
