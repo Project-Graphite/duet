@@ -51,12 +51,6 @@ namespace Duet
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        struct LastInput
-        {
-            public uint Size, Tick;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
         struct CounterValue
         {
             public uint Status;
@@ -90,9 +84,6 @@ namespace Duet
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern bool GetDiskFreeSpaceEx(string directory, out long available, out long total, out long free);
 
-        [DllImport("user32.dll")]
-        static extern bool GetLastInputInfo(ref LastInput info);
-
         public void Reset()
         {
             Close();
@@ -112,10 +103,7 @@ namespace Duet
 
         public PcStatus Read(bool locked)
         {
-            var status = new PcStatus { Locked = locked, Cpu = ReadCpu(), Network = Network() };
-            var input = new LastInput { Size = (uint)Marshal.SizeOf(typeof(LastInput)) };
-            if (GetLastInputInfo(ref input))
-                status.IdleSeconds = unchecked((uint)Environment.TickCount - input.Tick) / 1000;
+            var status = new PcStatus { Locked = locked, IdleSeconds = (uint)PcInput.Idle().TotalSeconds, Cpu = ReadCpu(), Network = Network() };
             var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf(typeof(MemoryStatus)) };
             if (GlobalMemoryStatusEx(ref memory))
             {

@@ -33,7 +33,9 @@ class AgentSession(
     val canMessage: Boolean = false,
     val canStop: Boolean = false,
     val canShow: Boolean = false,
+    val atPc: Boolean = false,
 ) {
+    val quiet: Boolean get() = inView || atPc
     val takesMessages: Boolean get() = canPrompt || canContinue || canMessage
     val name: String get() = title.ifEmpty { project }
     val taskProgress: Pair<Long, Long>? get() = tasksCreated?.let { total -> tasksCompleted?.let { it.coerceAtMost(total) to total } }
@@ -88,7 +90,7 @@ class BeaconView(
     val canStart: Boolean get() = agents.isNotEmpty() && folders.isNotEmpty()
     val offered: Boolean get() = available || (reason != null && reason != "off")
     val visibleSessions = sessions.filterNot { it.dismissed }
-    val unseenPending = pending.filterNot { request -> sessions.any { it.inView && it.id == request.sessionId } }
+    val unseenPending = pending.filterNot { request -> sessions.any { it.quiet && it.id == request.sessionId } }
 }
 
 class BeaconResult(val request: Int?, val ok: Boolean, val error: String?, val lastMessage: String?, val steps: List<AgentStep>?, val tasks: List<AgentTask> = emptyList(), val talk: Talk? = null)
@@ -142,6 +144,7 @@ fun parseBeacon(body: JsonObject): BeaconView = BeaconView(
             canMessage = (session["canMessage"] as? JsonPrimitive)?.booleanOrNull == true,
             canStop = (session["canStop"] as? JsonPrimitive)?.booleanOrNull == true,
             canShow = (session["canShow"] as? JsonPrimitive)?.booleanOrNull == true,
+            atPc = (session["atPc"] as? JsonPrimitive)?.booleanOrNull == true,
         )
     },
     pending = body.objects("pending", MAX_REQUESTS).mapNotNull { request ->

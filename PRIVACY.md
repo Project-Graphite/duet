@@ -230,7 +230,8 @@ is off by default and can only be switched on at the PC. While it is on and the 
 updates (Home or its Agents page is open, you asked to be notified, or a message is waiting to be sent), the
 PC sends the phone what Beacon shows about its agent sessions: titles, projects, states, activities,
 errors, the last message of each session, and pending requests with the tool name, a preview of what
-the agent wants to do, the working folder, questions and their options, and plans. It also sends the
+the agent wants to do, the working folder, questions and their options, and plans. It adds whether you
+are using the PC, so that the phone doesn't notify you about agents while you are. It also sends the
 folders that sessions used lately, so the phone can offer them for a new agent. If Lattice, a separate
 app that runs such agents, is open too, the PC adds which sessions run in it, the projects it knows and
 the plan limits it shows. When you open a

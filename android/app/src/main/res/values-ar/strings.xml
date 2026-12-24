@@ -890,7 +890,7 @@
     <string name="beacon_about_state">الحالة</string>
     <string name="beacon_about_model">النموذج</string>
     <string name="beacon_about_branch">الفرع</string>
-    <string name="beacon_toggle_notify_detail">عندما يحتاجك أحدهم أو ينتهي أو يتوقف بسبب خطأ.</string>
+    <string name="beacon_toggle_notify_detail">عندما يحتاجك أحدهم أو ينتهي أو يتوقف بسبب خطأ وأنت بعيد عن الكمبيوتر.</string>
     <plurals name="settings_permissions_missing">
         <item quantity="zero">‏%d ناقصة</item>
         <item quantity="one">‏%d ناقصة</item>

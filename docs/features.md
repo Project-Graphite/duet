@@ -208,7 +208,10 @@ Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Co
 - **Messages:** a message to a Claude Code session outside Lattice goes through Beacon, which hands it over when the current turn ends. When Beacon can't wake a session, Duet continues it in a new terminal window on the PC with `claude --resume` or `codex resume`. A message written while the PC isn't connected is kept on the phone and sent when it connects.
 - **New agent:** starts Claude Code or Codex in Lattice or in a new terminal window on the PC, in the project of a session that Beacon or Lattice knows. The phone can't choose another folder or program.
 
-With **Notify me about agents** on (Settings on the phone, off by default), the phone says when a turn ends, fails or gets stuck, with **Reply** in the notification, and raises a notification for each pending request. A request from a session that Beacon reports as in view on the PC (its window in front and the PC in use) raises none; a request's notification appears when that session leaves view while the request still waits. This needs a Beacon version that reports sessions in view.
+With **Notify me about agents** on (Settings on the phone, off by default), the phone says when a turn ends, fails or gets stuck, with **Reply** in the notification, and raises a notification for each pending request. It stays quiet while you are with your agents:
+
+- **At the PC:** while the PC is unlocked and its keyboard or mouse was used in the last 2 minutes, the phone raises none of these, whichever window is in front. Once you leave, it raises the requests that still wait and the turns that ended after you last used the PC. Using the PC again takes them off the phone.
+- **On the phone:** the conversation on the screen raises none about itself. A request that still waits when you leave the conversation raises one then.
 
 ## Stagehand
 
