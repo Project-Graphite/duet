@@ -3,10 +3,15 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
-## Unreleased
+## 2.25.0 - 2026-12-24
 
 ### Changed
 
+- **The phone stays quiet about agents while you are at the PC.** It used to stay quiet only while the
+  agent's own window was in front, so opening a browser was enough to get a notification for an agent you
+  had just written to. Now it waits while the PC is in use, and tells you once you have left it for
+  2 minutes or locked it: about requests that still wait, and turns that ended after you last used the PC.
+- **No notification for the conversation you have open on the phone,** also when the agent asks something.
 - **Stagehand has its own switch.** Its **Lights**, **Screens** and **Everything off** shortcuts are
   now off until you turn on **Stagehand** under **More options** in Settings. Without it, Duet never
   looks for Stagehand, and the phone has no **Everything off** button or tile. Duet offers the switch only

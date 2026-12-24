@@ -104,6 +104,13 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     private fun watchPage(on: Boolean) {
         viewers.update { if (on) it + 1 else it - 1 }
         if (on) openSession?.let(::refresh)
+        showPending()
+    }
+
+    private fun onScreen(sessionId: String?) = sessionId != null && sessionId == openSession && viewers.value > 0
+
+    private fun showPending() {
+        if (notify.state.value) notifications.showPending(view.value.unseenPending.filterNot { onScreen(it.sessionId) }, view.value.sessions) else notifications.clearPending()
     }
 
     private fun forget() {
@@ -131,7 +138,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
                 _talks.update { talks -> talks.filterKeys { it in sessions || it == openSession } }
                 val pending = beacon.pending.map { it.id }.toSet()
                 _outcomes.update { outcomes -> outcomes.filterKeys { it == START || it in pending } }
-                if (notify.state.value) notifications.showPending(beacon) else notifications.clearPending()
+                showPending()
                 if (beacon.available) announce(beacon)
                 if (viewers.value > 0) openSession?.takeIf { it in sessions }?.let(::refresh)
                 if (beacon.available) outbox.waiting().forEach(::deliver)
@@ -246,9 +253,9 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     }) { put("sessionId", DuetJson.parseToJsonElement(sessionId)) }
 
     private fun announce(beacon: BeaconView) {
-        val stopped = turnsEnded(states, beacon.sessions).filter { it.id != openSession || viewers.value == 0 }
-        states = beacon.sessions.associate { it.id to it.state }
-        notifications.withdrawEnded(beacon.sessions.filter { !it.inView && it.state in STOPPED }.map { it.id }.toSet())
+        val stopped = turnsEnded(states, beacon.sessions).filterNot { onScreen(it.id) }
+        states = statesTold(states, beacon.sessions)
+        notifications.withdrawEnded(beacon.sessions.filter { !it.quiet && it.state in STOPPED }.map { it.id }.toSet())
         if (notify.state.value) notifications.showEnded(stopped)
     }
 
@@ -260,11 +267,14 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         openSession = sessionId
         detailed = null
         notifications.withdrawEnded(states.keys - sessionId)
+        showPending()
         refresh(sessionId)
     }
 
     fun close(sessionId: String) {
-        if (openSession == sessionId) openSession = null
+        if (openSession != sessionId) return
+        openSession = null
+        showPending()
     }
 
     fun earlier(sessionId: String) {

@@ -47,6 +47,16 @@ class BeaconViewTest {
     }
 
     @Test
+    fun aRequestWaitsWhileThePcIsInUse() {
+        val view = parse(
+            """{"t":"beacon","available":true,"sessions":[{"id":"a","state":"needs_permission","atPc":true},{"id":"b","state":"needs_permission"}],""" +
+                """"pending":[{"id":1,"sessionId":"a","kind":"tool"},{"id":2,"sessionId":"b","kind":"tool"}]}""",
+        )
+        assertEquals(listOf("1", "2"), view.pending.map { it.id })
+        assertEquals(listOf("2"), view.unseenPending.map { it.id })
+    }
+
+    @Test
     fun statesReadAsWordsWithATone() {
         assertEquals(UiText(R.string.beacon_ask_permission), stateWords("needs_permission"))
         assertEquals(UiText(R.string.beacon_ask_question), stateWords("needs_answer"))

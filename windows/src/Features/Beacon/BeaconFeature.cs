@@ -23,9 +23,11 @@ namespace Duet
         const int Folders = 12;
         const int MostProjects = 30;
         const int TalkLength = 30;
+        static readonly TimeSpan LeftAfter = TimeSpan.FromMinutes(2);
 
         readonly DispatcherTimer throttle = new DispatcherTimer();
         readonly DispatcherTimer retry = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        readonly DispatcherTimer presence = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         CancellationTokenSource subscription;
         FileSystemWatcher endpoint;
         Dictionary<string, object> snapshot;
@@ -34,6 +36,7 @@ namespace Duet
         string probed;
         DateTime probedAt = DateTime.MinValue;
         bool due;
+        bool saidAtPc;
         string[] agents = new string[0];
         readonly LatticeWatch lattice;
         readonly Dictionary<string, string> roots = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -79,6 +82,10 @@ namespace Duet
                 retry.Stop();
                 Apply();
             };
+            presence.Tick += (s, e) =>
+            {
+                if (snapshot != null && AtPc != saidAtPc) Publish();
+            };
         }
 
         public bool Watching { get; private set; }
@@ -90,6 +97,8 @@ namespace Duet
         public bool Enabled => Link.Settings.BeaconEnabled;
 
         public override bool Offered => Enabled;
+
+        bool AtPc => !Link.DesktopLocked && PcInput.Idle() < LeftAfter;
 
         public string Reason
         {
@@ -146,6 +155,7 @@ namespace Duet
             }
             agents = AgentLauncher.Agents;
             lattice.Follow();
+            presence.Start();
             var mine = subscription = new CancellationTokenSource();
             pipe.Subscribe(state => Link.OnUi(() =>
             {
@@ -187,6 +197,7 @@ namespace Duet
             subscription?.Cancel();
             subscription = null;
             retry.Stop();
+            presence.Stop();
             endpoint?.Dispose();
             endpoint = null;
             lattice.Stop();
@@ -277,6 +288,8 @@ namespace Duet
         {
             var pending = Items(state, "pending").Take(50).ToArray();
             var requested = new HashSet<string>(pending.Select(item => item.Str("session_id")));
+            var lastUsed = DateTimeOffset.UtcNow.Subtract(PcInput.Idle()).ToUnixTimeMilliseconds();
+            saidAtPc = AtPc;
             var sessions = Items(state, "sessions").Where(session => !session.Bool("dismissed") || requested.Contains(session.Str("session_id")))
                 .OrderByDescending(session => requested.Contains(session.Str("session_id")))
                 .ThenBy(session => session.Str("state") == "ended")
@@ -303,6 +316,7 @@ namespace Duet
                 ["background"] = session.TryGetValue("attended", out var attended) && false.Equals(attended) ? (object)true : null,
                 ["dismissed"] = session.Bool("dismissed"),
                 ["inView"] = session.Bool("in_view") ? (object)true : null,
+                ["atPc"] = saidAtPc || EndedBefore(session, lastUsed) ? (object)true : null,
                 ["tasksCreated"] = session.Int("tasks_created", 1, int.MaxValue),
                 ["tasksCompleted"] = session.Int("tasks_completed", 0, int.MaxValue)
             })).ToArray(),
@@ -317,6 +331,12 @@ namespace Duet
                     ["resets"] = window.TryGetValue("resets", out var resets) ? resets : null
                 })).ToArray()
             }).ToArray()));
+        }
+
+        static bool EndedBefore(Dictionary<string, object> session, long time)
+        {
+            var state = session.Str("state");
+            return (state == "done" || state == "error") && session.Number("turn_ended_ms", 0, 1L << 53) <= time;
         }
 
         static Dictionary<string, object> Pending(Dictionary<string, object> pending)

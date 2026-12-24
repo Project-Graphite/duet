@@ -370,6 +370,44 @@ namespace Duet.E2E
             }
         }
 
+        async Task AgentsKnowWhoIsAtThePc(BeaconServer server)
+        {
+            var idle = PcInput.Idle;
+            var locked = link.DesktopLocked;
+            Func<string, bool, Task> told = (what, atPc) => PcSent(what, message => message.Str("t") == "beacon" && List(message, "sessions").Any(session => session.Str("id") == "s1" && session.Bool("atPc") == atPc));
+            Action<string, int> publish = (state, minutesAgo) =>
+            {
+                var snapshot = BeaconState(state == "needs_permission");
+                var session = List(snapshot, "sessions").Single();
+                session["state"] = state;
+                session["turn_ended_ms"] = DateTimeOffset.UtcNow.AddMinutes(-minutesAgo).ToUnixTimeMilliseconds();
+                server.Publish(snapshot);
+            };
+            try
+            {
+                link.SetDesktopState(false, false);
+                PcInput.Idle = () => TimeSpan.Zero;
+                publish("needs_permission", 30);
+                await told("a request while the PC is in use", true);
+                PcInput.Idle = () => TimeSpan.FromMinutes(3);
+                await told("the request once nobody is at the PC", false);
+                publish("done", 4);
+                await told("a turn that ended before the PC was last used", true);
+                publish("done", 1);
+                await told("a turn that ended after the PC was last used", false);
+                PcInput.Idle = () => TimeSpan.Zero;
+                await told("the ended turn once the PC is in use again", true);
+                link.SetDesktopState(true, false);
+                publish("needs_permission", 30);
+                await told("a request while the PC is locked", false);
+            }
+            finally
+            {
+                PcInput.Idle = idle;
+                link.SetDesktopState(locked, false);
+            }
+        }
+
         async Task FakeBeacon()
         {
             var beacon = Of<BeaconFeature>();
@@ -439,6 +477,7 @@ namespace Duet.E2E
                 Expect(codex.Bool("inView"), "the session Beacon reports as in view marked for the phone");
                 fakeSession.Write(Json.Message("beaconPrompt", "request", 18, "sessionId", "codex:current", "text", "e2e prompt words"));
                 Expect((await BeaconResult(18)).Str("error") == "prompt-unavailable" && server.Requests.Count == 5, "an unsupported provider prompt to be refused by Duet");
+                await AgentsKnowWhoIsAtThePc(server);
 
                 var window = new MainWindow(link, features);
                 try

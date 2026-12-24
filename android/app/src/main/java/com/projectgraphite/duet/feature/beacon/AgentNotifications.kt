@@ -20,7 +20,11 @@ private val AT_WORK = setOf("working", "starting")
 val STOPPED = setOf("done", "error", "stalled")
 
 fun turnsEnded(before: Map<String, String>, sessions: List<AgentSession>): List<AgentSession> = sessions.filter { session ->
-    session.state in STOPPED && !session.inView && !session.background && before[session.id].let { it in AT_WORK || it?.startsWith("needs_") == true }
+    session.state in STOPPED && !session.quiet && !session.background && before[session.id].let { it in AT_WORK || it?.startsWith("needs_") == true }
+}
+
+fun statesTold(before: Map<String, String>, sessions: List<AgentSession>): Map<String, String> = sessions.associate { session ->
+    session.id to (before[session.id].takeIf { session.quiet && session.state in STOPPED } ?: session.state)
 }
 
 class AgentNotifications(private val context: Context, owner: Feature) {
@@ -29,10 +33,10 @@ class AgentNotifications(private val context: Context, owner: Feature) {
     private var ended = emptySet<String>()
 
     @Synchronized
-    fun showPending(beacon: BeaconView) {
-        val current = beacon.unseenPending.map { it.id }.toSet()
+    fun showPending(requests: List<AgentRequest>, sessions: List<AgentSession>) {
+        val current = requests.map { it.id }.toSet()
         (pending - current).forEach { notifications.cancel(it.hashCode()) }
-        beacon.unseenPending.filter { it.id !in pending }.forEach { request -> notifications.show(request.id.hashCode(), asking(request, beacon.sessions.firstOrNull { it.id == request.sessionId })) }
+        requests.filter { it.id !in pending }.forEach { request -> notifications.show(request.id.hashCode(), asking(request, sessions.firstOrNull { it.id == request.sessionId })) }
         pending = current
         if (current.isEmpty()) {
             notifications.cancel(SUMMARY_ID)

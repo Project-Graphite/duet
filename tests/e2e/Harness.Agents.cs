@@ -47,6 +47,7 @@ namespace Duet.E2E
                 + ClaudeLine("assistant", ClaudePart("text", "text", "The build works again.\n\n**Cause:** `Icon.Send` was renamed, but two pages still used the old name.\n\n- Updated both pages\n- Added a check that every icon exists"), at: asked.AddMinutes(4)));
             var started = new List<ProcessStartInfo>();
             var launch = AgentLauncher.Launch;
+            var idle = PcInput.Idle;
             AgentLauncher.Launch = start =>
             {
                 started.Add(start);
@@ -89,7 +90,11 @@ namespace Duet.E2E
                         Expect(tries < 20, "Duet to leave the screen");
                         await Task.Delay(500);
                     }
+                    PcInput.Idle = () => TimeSpan.Zero;
                     server.Publish(AgentsState(work, transcript, "done", true));
+                    await Task.Delay(5000);
+                    Expect(!(await phone.ShellAsync("dumpsys notification --noredact")).Contains("Fix the build finished"), "no notification while the PC is in use");
+                    PcInput.Idle = () => TimeSpan.FromHours(1);
                     for (var tries = 0; !(await phone.ShellAsync("dumpsys notification --noredact")).Contains("Fix the build finished"); tries++)
                     {
                         Expect(tries < 20, "a notification that the agent finished");
@@ -123,6 +128,7 @@ namespace Duet.E2E
                 finally
                 {
                     AgentLauncher.Launch = launch;
+                    PcInput.Idle = idle;
                     beacon.SetEnabled(false);
                     link.Settings.BeaconFolders.Clear();
                 }

@@ -21,8 +21,8 @@ class AgentTalkTest {
         }
     }
 
-    private fun session(id: String, state: String, inView: Boolean = false, background: Boolean = false) =
-        AgentSession(id, id, "", "", state, "", "", null, "claude", "", true, false, null, null, inView, background = background)
+    private fun session(id: String, state: String, inView: Boolean = false, background: Boolean = false, atPc: Boolean = false) =
+        AgentSession(id, id, "", "", state, "", "", null, "claude", "", true, false, null, null, inView, background = background, atPc = atPc)
 
     @Test
     fun partsJoinAtEitherEndAndAnythingElseIsLeftOut() {
@@ -77,6 +77,24 @@ class AgentTalkTest {
         val before = mapOf("a" to "working", "b" to "needs_permission", "c" to "idle", "d" to "working", "e" to "working", "f" to "working")
         val now = listOf(session("a", "done"), session("b", "error"), session("c", "done"), session("d", "done", inView = true), session("e", "done", background = true), session("f", "working"), session("new", "done"))
         assertEquals(listOf("a", "b"), turnsEnded(before, now).map { it.id })
+    }
+
+    @Test
+    fun aTurnThatEndsWhileThePcIsInUseIsToldOnceNobodyIsThere() {
+        val atThePc = listOf(session("a", "done", atPc = true), session("b", "working", atPc = true))
+        assertEquals(emptyList<String>(), turnsEnded(mapOf("a" to "working", "b" to "working"), atThePc).map { it.id })
+        val held = statesTold(mapOf("a" to "working", "b" to "working"), atThePc)
+        val away = listOf(session("a", "done"), session("b", "done"))
+        assertEquals(listOf("a", "b"), turnsEnded(held, away).map { it.id })
+        val told = statesTold(held, away)
+        assertEquals(emptyList<String>(), turnsEnded(told, away).map { it.id })
+        assertEquals(emptyList<String>(), turnsEnded(statesTold(told, atThePc.take(1)), away.take(1)).map { it.id })
+    }
+
+    @Test
+    fun aTurnThatWasAcknowledgedAtThePcIsNotTold() {
+        val held = statesTold(mapOf("a" to "working"), listOf(session("a", "done", atPc = true)))
+        assertEquals(emptyList<String>(), turnsEnded(statesTold(held, listOf(session("a", "idle", atPc = true))), listOf(session("a", "idle"))).map { it.id })
     }
 
     @Test

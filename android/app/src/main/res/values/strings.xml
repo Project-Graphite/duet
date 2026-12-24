@@ -871,7 +871,7 @@
     <string name="beacon_about_state">State</string>
     <string name="beacon_about_model">Model</string>
     <string name="beacon_about_branch">Branch</string>
-    <string name="beacon_toggle_notify_detail">When one needs you, finishes or stops on an error.</string>
+    <string name="beacon_toggle_notify_detail">When one needs you, finishes or stops on an error while you are away from your PC.</string>
     <plurals name="settings_permissions_missing">
         <item quantity="one">%d missing</item>
         <item quantity="other">%d missing</item>
