@@ -41,7 +41,7 @@ namespace Duet.E2E
             await phone.TapScrolledAsync("About Duet", restore: false, maxY: 2200);
             await phone.TapScrolledAsync("Changelog");
             await phone.TapScrolledAsync("Duet 1.0.0", restore: false, maxY: 2200);
-            await phone.WaitForAsync("the first release notes", node => node.Text.StartsWith("• First release:"), 10);
+            await phone.WaitForAsync("the first release notes", node => node.Text.StartsWith("First release:"), 10);
             await phone.ShellAsync("input keyevent KEYCODE_BACK");
             await phone.WaitForAsync("the changelog at the previous scroll position", node => node.Text == "Duet 1.0.0", 10);
         }

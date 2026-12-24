@@ -16,7 +16,7 @@ This page lists problems that Duet reports or that follow from its design, with 
 | "This invite was used already or has expired." | An invite works once, for one day | Ask the relay's owner for a new link |
 | "This PC no longer has access to …" | The relay's owner removed you, or the relay lost its data | Ask for a new invite |
 | Away mode through the relay stops until the next month | You reached the relay's monthly limit, shown under Settings, **Use Duet anywhere** | Ask the owner to raise `MONTHLY_GB` |
-| The picture is small or less smooth away from home | **Save mobile data** is on and the phone uses mobile data | On the phone's PC tab, tap the PC's name and turn **Save mobile data** off |
+| The picture is small or less smooth away from home | **Save mobile data** is on and the phone uses mobile data | On the phone's Home, tap the PC's name and turn **Save mobile data** off |
 | Pairing, scrcpy, hands-free setup or updates do not work in Away mode | These need the same local network | Connect both devices to the same network |
 | PC screen is not available on the phone | **Allow this phone to view and control this PC** is off, which is the default | Switch it on at the PC |
 | PC screen ends when the PC locks | Sessions end on lock, sleep or a secure desktop unless the lock screen option is on | Switch on **Also at the lock screen and administrator prompts** if required (sleep still ends the session) |

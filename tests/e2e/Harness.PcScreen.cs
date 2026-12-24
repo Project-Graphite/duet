@@ -585,6 +585,7 @@ namespace Duet.E2E
             public RecordingInputSink Sink;
 
             public PcScreenMonitor[] Layout;
+            public Action Starting;
 
             public PcScreenMonitor[] Monitors() => Layout ?? new[] { new PcScreenMonitor { Native = new NativeMedia.DesktopMonitor
             {
@@ -614,6 +615,7 @@ namespace Duet.E2E
                 Func<PacketFlags, long, byte[], bool> packet, Action<string> ended)
             {
                 Expect(IndicatorVisible, "the indicator is visible before the first packet");
+                Starting?.Invoke();
                 LastStart = new[] { width, height, fps, bitrate };
                 if (Synthetic) return Encoded = new EncodedCaptureSource(width, height, fps, bitrate, packet, ended, FirstFrame);
                 var source = new FakeCaptureSource(packet, ended) { Monitor = string.Join("+", monitors.Select(monitor => monitor.Id)) };

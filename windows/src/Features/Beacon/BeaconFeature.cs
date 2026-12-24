@@ -21,6 +21,7 @@ namespace Duet
         const int MessageBytes = 16 * 1024;
         const int TextBytes = 1024;
         const int Folders = 12;
+        const int MostProjects = 30;
         const int TalkLength = 30;
 
         readonly DispatcherTimer throttle = new DispatcherTimer();
@@ -34,9 +35,16 @@ namespace Duet
         DateTime probedAt = DateTime.MinValue;
         bool due;
         string[] agents = new string[0];
+        readonly LatticeWatch lattice;
+        readonly Dictionary<string, string> roots = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         public BeaconFeature(PhoneLink link) : base(link)
         {
+            lattice = new LatticeWatch(link.OnUi, () =>
+            {
+                Publish();
+                Notify();
+            });
             link.On("beaconWatch", message =>
             {
                 Watching = message.Bool("on");
@@ -53,6 +61,8 @@ namespace Duet
             link.On("beaconTalk", Talk);
             link.On("beaconContinue", Continue);
             link.On("beaconStart", StartSession);
+            link.On("beaconInterrupt", Interrupt);
+            link.On("beaconShow", ShowSession);
             link.Connected += () =>
             {
                 lastSent = null;
@@ -72,6 +82,8 @@ namespace Duet
         }
 
         public bool Watching { get; private set; }
+
+        public bool WithLattice => lattice.Takes("say");
 
         public bool Enabled => Link.Settings.BeaconEnabled;
 
@@ -131,6 +143,7 @@ namespace Duet
                 return;
             }
             agents = AgentLauncher.Agents;
+            lattice.Follow();
             var mine = subscription = new CancellationTokenSource();
             pipe.Subscribe(state => Link.OnUi(() =>
             {
@@ -174,6 +187,8 @@ namespace Duet
             retry.Stop();
             endpoint?.Dispose();
             endpoint = null;
+            lattice.Stop();
+            roots.Clear();
             throttle.Stop();
             due = false;
             snapshot = null;
@@ -184,20 +199,42 @@ namespace Duet
         {
             var first = snapshot == null;
             snapshot = state;
-            Remember(Items(state, "sessions").Select(session => session.Str("cwd")));
+            Remember(state);
             unavailable = null;
             Publish();
             if (first) Notify();
         }
 
-        void Remember(IEnumerable<string> folders)
+        void Remember(Dictionary<string, object> state)
         {
-            var known = Link.Settings.BeaconFolders;
-            var added = folders.Where(folder => folder != null && !known.Contains(folder, StringComparer.OrdinalIgnoreCase) && Directory.Exists(folder)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (added.Count == 0) return;
-            Link.Settings.BeaconFolders = added.Concat(known).Take(Folders).ToList();
+            var current = Roots(Items(state, "sessions").Select(session => session.Str("cwd"))).ToList();
+            var known = Roots(Link.Settings.BeaconFolders).ToList();
+            var folders = current.Except(known, StringComparer.OrdinalIgnoreCase).Concat(known)
+                .Where((folder, index) => index < Folders || current.Contains(folder, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (folders.SequenceEqual(Link.Settings.BeaconFolders)) return;
+            Link.Settings.BeaconFolders = folders;
             Link.Settings.Save();
         }
+
+        IEnumerable<string> Roots(IEnumerable<string> folders) => folders.Select(Root).Where(root => root != null).Distinct(StringComparer.OrdinalIgnoreCase);
+
+        string Root(string folder)
+        {
+            if (folder == null) return null;
+            if (!roots.TryGetValue(folder, out var root)) roots[folder] = root = FindRoot(folder);
+            return root;
+        }
+
+        static string FindRoot(string folder)
+        {
+            if (!Directory.Exists(folder)) return null;
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            for (var at = new DirectoryInfo(folder); at != null && !at.FullName.Equals(home, StringComparison.OrdinalIgnoreCase); at = at.Parent)
+                if (Directory.Exists(Path.Combine(at.FullName, ".git")) || File.Exists(Path.Combine(at.FullName, ".git"))) return at.FullName;
+            return folder;
+        }
+
+        string[] Projects() => Roots(Link.Settings.BeaconFolders.Concat(lattice.Texts("folders"))).Take(MostProjects).ToArray();
 
         void Publish()
         {
@@ -242,7 +279,7 @@ namespace Duet
                 .OrderByDescending(session => requested.Contains(session.Str("session_id")))
                 .ThenBy(session => session.Str("state") == "ended")
                 .ThenByDescending(session => session.Long("last_event_ms"));
-            return Json.Message("beacon", "available", true, "sessions", sessions.Take(50).Select(session => Compact(new Dictionary<string, object>
+            return Compact(Json.Message("beacon", "available", true, "sessions", sessions.Take(50).Select(session => Compact(new Dictionary<string, object>
             {
                 ["id"] = session.Str("session_id"),
                 ["title"] = Fit(session.Str("display_title"), TextBytes),
@@ -258,13 +295,26 @@ namespace Duet
                 ["canWake"] = session.Bool("can_wake"),
                 ["canPrompt"] = CanPrompt(session),
                 ["canContinue"] = CanContinue(session) ? (object)true : null,
+                ["canMessage"] = RunsInLattice(session) ? (object)true : null,
+                ["canStop"] = CanStop(session) ? (object)true : null,
+                ["canShow"] = InLattice(session) != null ? (object)true : null,
                 ["background"] = session.TryGetValue("attended", out var attended) && false.Equals(attended) ? (object)true : null,
                 ["dismissed"] = session.Bool("dismissed"),
                 ["inView"] = session.Bool("in_view") ? (object)true : null,
                 ["tasksCreated"] = session.Int("tasks_created", 1, int.MaxValue),
                 ["tasksCompleted"] = session.Int("tasks_completed", 0, int.MaxValue)
             })).ToArray(),
-            "pending", pending.Select(Pending).ToArray(), "agents", agents, "folders", Link.Settings.BeaconFolders.ToArray());
+            "pending", pending.Select(Pending).ToArray(), "agents", agents.Union(StartsInLattice()).ToArray(), "folders", Projects(),
+            "lattice", WithLattice ? (object)true : null, "limits", lattice.Items("limits").Take(8).Select(limit => new Dictionary<string, object>
+            {
+                ["name"] = Fit(limit.Str("name"), 128),
+                ["windows"] = Items(limit, "windows").Take(6).Select(window => Compact(new Dictionary<string, object>
+                {
+                    ["name"] = Fit(window.Str("name"), 64),
+                    ["used"] = window.TryGetValue("used", out var used) ? (object)(int)Math.Round(Convert.ToDouble(used)) : null,
+                    ["resets"] = window.TryGetValue("resets", out var resets) ? resets : null
+                })).ToArray()
+            }).ToArray()));
         }
 
         static Dictionary<string, object> Pending(Dictionary<string, object> pending)
@@ -290,7 +340,7 @@ namespace Duet
             return item;
         }
 
-        static IEnumerable<Dictionary<string, object>> Items(Dictionary<string, object> from, string key) =>
+        public static IEnumerable<Dictionary<string, object>> Items(Dictionary<string, object> from, string key) =>
             from != null && from.TryGetValue(key, out var list) && list is object[] items ? items.OfType<Dictionary<string, object>>() : Enumerable.Empty<Dictionary<string, object>>();
 
         static IEnumerable<Dictionary<string, object>> Questions(Dictionary<string, object> pending) =>
@@ -324,6 +374,26 @@ namespace Duet
 
         string Session(Dictionary<string, object> message) => FindSession(message)?.Str("session_id");
 
+        static string IdOf(Dictionary<string, object> session)
+        {
+            var id = session.Str("session_id");
+            return id.Substring(id.IndexOf(':') + 1);
+        }
+
+        Dictionary<string, object> InLattice(Dictionary<string, object> session) => lattice.Session(IdOf(session));
+
+        bool RunsInLattice(Dictionary<string, object> session) => WithLattice && session.Str("state") != "ended" && InLattice(session)?.Bool("terminal") == true;
+
+        bool ResumesInLattice(Dictionary<string, object> session) => lattice.Takes("text") && InLattice(session)?.Bool("resumable") == true;
+
+        IEnumerable<string> StartsInLattice() => lattice.Takes("text") ? lattice.Texts("agents") : Enumerable.Empty<string>();
+
+        bool CanStop(Dictionary<string, object> session)
+        {
+            var state = session.Str("state");
+            return (state == "working" || state == "stalled") && lattice.Takes("interrupt") && RunsInLattice(session);
+        }
+
         static bool CanPrompt(Dictionary<string, object> session)
         {
             var provider = session.Str("provider");
@@ -337,7 +407,7 @@ namespace Duet
         {
             var state = session.Str("state");
             return !CanPrompt(session) && (state == "idle" || state == "done" || state == "error" || state == "ended")
-                && agents.Contains(session.Str("provider") ?? "claude") && session.Str("cwd") is string folder && Directory.Exists(folder);
+                && Root(session.Str("cwd")) != null && (agents.Contains(session.Str("provider") ?? "claude") || ResumesInLattice(session));
         }
 
         bool Blocked(int? request)
@@ -425,6 +495,7 @@ namespace Duet
             var text = message.TryGetValue("text", out var given) ? given as string : null;
             if (session == null) Refuse(request, "unknown");
             else if (string.IsNullOrWhiteSpace(text) || text.Length > 8000) Refuse(request, "invalid");
+            else if (RunsInLattice(session)) AskLattice(request, pipe => pipe.Say(IdOf(session), text));
             else if (!CanPrompt(session)) Refuse(request, "prompt-unavailable");
             else Relay(request, pipe => pipe.QueuePrompt(session.Str("session_id"), text));
         }
@@ -440,12 +511,36 @@ namespace Duet
             var text = Text(message);
             if (session == null) Refuse(request, "unknown");
             else if (text == null) Refuse(request, "invalid");
+            else if (RunsInLattice(session)) AskLattice(request, pipe => pipe.Say(IdOf(session), text));
             else if (!CanContinue(session)) Refuse(request, "prompt-unavailable");
-            else
-            {
-                var id = session.Str("session_id");
-                Open(request, () => AgentLauncher.Continue(session.Str("provider") ?? "claude", session.Str("cwd"), id.Substring(id.IndexOf(':') + 1), session.Str("transcript_path"), text));
-            }
+            else if (ResumesInLattice(session)) AskLattice(request, pipe => pipe.Continue(IdOf(session), text));
+            else Open(request, () => AgentLauncher.Continue(session.Str("provider") ?? "claude", session.Str("cwd"), IdOf(session), session.Str("transcript_path"), text));
+        }
+
+        void Interrupt(Dictionary<string, object> message)
+        {
+            var request = RequestOf(message);
+            if (Blocked(request)) return;
+            var session = FindSession(message);
+            if (session == null) Refuse(request, "unknown");
+            else if (!CanStop(session)) Refuse(request, "not-working");
+            else AskLattice(request, pipe => pipe.Interrupt(IdOf(session)));
+        }
+
+        void ShowSession(Dictionary<string, object> message)
+        {
+            var request = RequestOf(message);
+            if (Blocked(request)) return;
+            var session = FindSession(message);
+            if (session == null || InLattice(session) == null) Refuse(request, "unknown");
+            else AskLattice(request, pipe => pipe.Show(IdOf(session)));
+        }
+
+        void AskLattice(int? request, Func<LatticePipe, Task<Dictionary<string, object>>> ask)
+        {
+            var pipe = LatticePipe.Find();
+            if (pipe == null) Refuse(request, "not-running");
+            else Answer(request, ask(pipe));
         }
 
         void StartSession(Dictionary<string, object> message)
@@ -453,10 +548,12 @@ namespace Duet
             var request = RequestOf(message);
             if (Blocked(request)) return;
             var agent = message.Str("agent");
-            var folder = Link.Settings.BeaconFolders.FirstOrDefault(known => known == message.Str("folder"));
+            var folder = Projects().FirstOrDefault(known => known == message.Str("folder"));
             var text = Text(message);
-            if (text == null || folder == null || !agents.Contains(agent)) Refuse(request, "invalid");
+            var inLattice = StartsInLattice().Contains(agent);
+            if (text == null || folder == null || !inLattice && !agents.Contains(agent)) Refuse(request, "invalid");
             else if (!Directory.Exists(folder)) Refuse(request, "no-folder");
+            else if (inLattice) AskLattice(request, pipe => pipe.Start(agent, folder, text));
             else Open(request, () => AgentLauncher.Start(agent, folder, text));
         }
 
@@ -537,21 +634,24 @@ namespace Duet
                 Refuse(request, problem);
                 return;
             }
-            ask(pipe).ContinueWith(asked => Link.OnUi(() =>
-            {
-                if (asked.Status != TaskStatus.RanToCompletion)
-                {
-                    Log.Write("beacon: a request failed (" + (asked.Exception?.GetBaseException().GetType().Name ?? "timed out") + ")");
-                    Refuse(request, "not-running");
-                    return;
-                }
-                if (request == null) return;
-                var reply = asked.Result;
-                var result = Json.Message("beaconResult", "request", request, "ok", reply.Bool("ok"), "error", Fit(reply.Str("error"), TextBytes));
-                if (reply.Bool("ok")) fill?.Invoke(reply, result);
-                Link.Send(Compact(result));
-            }));
+            Answer(request, ask(pipe), fill);
         }
+
+        void Answer(int? request, Task<Dictionary<string, object>> asking, Action<Dictionary<string, object>, Dictionary<string, object>> fill = null) => asking.ContinueWith(asked => Link.OnUi(() =>
+        {
+            if (asked.Status != TaskStatus.RanToCompletion)
+            {
+                var problem = asked.Exception?.GetBaseException();
+                Log.Write("agents: a request failed (" + (problem?.GetType().Name ?? "timed out") + ")");
+                Refuse(request, problem is TimeoutException ? "not-running" : "timeout");
+                return;
+            }
+            if (request == null) return;
+            var reply = asked.Result;
+            var result = Json.Message("beaconResult", "request", request, "ok", reply.Bool("ok"), "error", Fit(reply.Str("error"), TextBytes));
+            if (reply.Bool("ok")) fill?.Invoke(reply, result);
+            Link.Send(Compact(result));
+        }));
 
         public override void Shutdown() => Stop();
     }

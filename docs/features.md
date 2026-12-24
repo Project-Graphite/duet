@@ -1,31 +1,33 @@
 # Features
 
-This page describes the behaviour, limits and settings of each Duet feature. Each feature can be switched off on the phone's **Sharing** tab or with **Only selected features** on the PC, which removes it from both apps.
+This page describes the behaviour, limits and settings of each Duet feature. Each feature can be switched off on the phone under Settings, **Sharing**, or with **Only selected features** on the PC, which removes it from both apps.
 
 ## Navigation
 
 | App | Layout |
 | :--- | :--- |
-| Duet for Windows | The phone's name, connection and battery are at the top left. Below them, one click shows the phone's screen, plays its sound, turns on its camera, rings it or turns on Do Not Disturb, and the arrow on a row opens its page. What the phone is playing is at the bottom left. Tabs: Home, Messages, Calls, Notifications, Photos and Files. Settings is at the top right |
-| Duet for Android | Tabs: **PC**, **Agents** when that extension is on, and **Sharing**. The PC tab controls the PC and shows what came from it, and Sharing lists what the PC can use from the phone. Settings is at the top right of the PC tab |
+| Duet for Windows | The menu on the left has Home, Messages, Calls, Notifications, Photos, Files, Apps and Settings. The phone's name above it opens the **Phone** page, with the clipboard, Do Not Disturb, the hands-free extras and the phone's details. Screens, Audio and Camera open from the arrow on their tile on Home. Search is at the top right |
+| Duet for Android | Tabs: **Home**, **Agents** while the PC offers them, and **Settings**. Home controls the PC and shows what came from it. **Sharing**, in Settings, lists what the PC can use from the phone |
+
+Both apps show the settings that most people change. The rest is under **More options**.
 
 ### Home on the PC
 
-- One list of texts, calls and notifications, newest first. A ringing call, a ringing device and a camera in use stay at the top with their buttons.
+- Six tiles: the phone's screen, its sound, its camera, **Find phone**, **Do Not Disturb** and **Clipboard**. A tile that is on is highlighted and shows its state, such as **Ringing the phone** or **Alarms only**.
+- **What's new** is one list of texts, calls and notifications, newest first. A ringing call, a ringing device and a camera in use stay at the top with their buttons.
 - Click a text or notification to read all of it, reply or use its buttons. The newest unread text opens by itself, ready for a reply.
-- The latest photos, file transfers and the clipboard are beside the list, or left out in a narrow window. Drop files anywhere in the window to send them.
-- Each row on the left says what a click does. While it is on, it is highlighted and shows its state, such as **Ringing the phone** or **Alarms only**.
-- Below 900 pixels the left side folds into a strip of icons that open the pages, and the buttons move above the list on Home. On large displays the photos grow with the window.
+- What the phone is playing, the latest photos and the file transfers are beside the list, or left out in a narrow window. Drop files anywhere in the window to send them.
+- Below 900 pixels the menu folds into icons.
 
-### The PC tab on the phone
+### Home on the phone
 
 - The PC's name and connection are at the top. Tap them for the ways to reach the PC (Wi-Fi, Bluetooth and internet), Away mode, mobile data and **Disconnect**.
 - An agent's waiting question comes first, with its answers.
-- The PC's displays are drawn as they stand on the desk. Tap one to open PC screen on it. With **Show small pictures of the displays on the phone** on at the PC, each one shows what is on it.
-- Buttons for sending files, the clipboard, and ringing and locking the PC; then what the PC is playing, with its media buttons.
-- While the Agents page is on, a card lists up to four agents and what each is doing. Tap one to open it.
-- Whether the PC is in use, with meters for its CPU, memory, drive and battery. A meter turns amber when it is nearly full, or the battery nearly empty. Tap the card for the PC's details.
-- The last files that went across.
+- **PC screen** draws the PC's displays as they stand on the desk. Tap one to open PC screen on it. With **Show small pictures of the displays on the phone** on at the PC, each one shows what is on it.
+- Four buttons send files, send the clipboard, ring the PC and lock it.
+- While Stagehand runs on the PC, its shortcuts: **Lights**, **Screens** and **Everything off**.
+- What the PC is playing, with its media buttons. The speaker button shows the volume keys.
+- Up to three agents that are at work, the last file that went across, and whether the PC is in use with its CPU, memory, drive and battery. Tap that row for the PC's details.
 
 ### Sharing on the phone
 
@@ -43,6 +45,16 @@ Shows the phone's screen in a window on the PC and accepts mouse and keyboard in
 - Screenshots (`F12` in the window) are saved to `Pictures\Duet` and copied to the clipboard. Recordings (`Shift+F12`) are saved to `Videos\Duet`. With scrcpy, only recording works. The same actions are in the **Capture** panel and the tray menu.
 - Over Away mode, video is limited to 1280 pixels, 30 frames a second and 3 Mbit/s, or less with **Save mobile data**.
 
+## Apps
+
+Opens an app from the phone in its own window on the PC, on a separate display, so the phone's screen stays free.
+
+- The **Apps** tab lists the apps that have a launcher icon: pinned ones first, then those opened lately, then the rest by name. Click one or press `Enter` to open it, right-click or press `Ctrl+P` to pin it. `Ctrl+K` finds apps by name.
+- Several apps can be open at once, next to the phone's screen and audio. Opening an open app brings its window forward. Closing a window ends its display.
+- Needs Android 11 or later, the hands-free extras and the same Wi-Fi, like scrcpy over Wi-Fi. Wireless debugging stays on until the last scrcpy window closes.
+- The window has no sound of its own; use **Phone audio** to hear the app.
+- The tab is not shown when the phone runs a Duet without this feature.
+
 ## PC screen
 
 Shows the PC's screen on the phone and accepts touch and keyboard input. Off by default.
@@ -50,8 +62,9 @@ Shows the PC's screen on the phone and accepts touch and keyboard input. Off by 
 - Enabled only on the PC with **Allow this phone to view and control this PC**. The setting is tied to the current pairing and cannot be written from the phone.
 - The PC shows an always-on-top indicator with a **Stop** button while the screen is viewed.
 - A session ends, and held keys and buttons are released, on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop. After a dropped connection the phone tries to resume for up to 30 seconds.
-- **Show small pictures of the displays on the phone** (off by default, only on the PC) keeps a small picture of each display on the phone's PC tab: every 4 seconds on Wi-Fi and once a minute otherwise, only while the tab is open and the PC is unlocked. The PC shows no indicator for these pictures.
+- **Show small pictures of the displays on the phone** (off by default, only on the PC) keeps a small picture of each display on the phone's Home: every 4 seconds on Wi-Fi and once a minute otherwise, only while Home is open and the PC is unlocked. The PC shows no indicator for these pictures.
 - Input modes: **Trackpad** and **Touch**. A full PC keyboard (function keys, arrows, Home, End, Page Up, Page Down) and the phone keyboard are available. **Typing** modes: **Live**, **Preview** and **Compose**.
+- Displays that sleep wake up when the phone opens the PC screen and stay on while it is open, also when Stagehand's **Everything off** turned them off. A PC that sleeps itself stays out of reach.
 - All displays appear in one picture. The session menu selects a display, leaves one out or chooses **Fit all displays**. **Fit to screen** is available.
 - Defaults on a new install: **Saver** quality and 30 frames a second.
 - **PC sound**: while a session runs and **Sound** is on in the viewer (default), the PC's default output is also played on the phone. The PC's speakers are not muted.
@@ -118,18 +131,20 @@ Synchronises text and pictures.
 - **Clipboard sync**: `Off`, `PC to phone`, `Phone to PC`, `Both ways` (default).
 - Phone to PC automatic copying is off while **Safe for banking apps** is on (default). Manual sending always works: **Copy to PC** in the text selection menu, **Send clipboard**, sharing text to Duet.
 - Pictures follow the same rules and are scaled to fit 1 MB.
+- **Recent text** on the PC's **Phone** page keeps the last 10 texts that went across, to copy one again. It is held in memory only and leaves out private clips. **Clear** empties it.
 - Clips that an app marks private are sent like any other clip. The receiving side keeps them out of Windows clipboard history and cloud clipboard, or marks them sensitive on Android.
 
 ## Phone status, Do Not Disturb, ring and lock
 
 - The phone's battery, charging state, Wi-Fi and mobile signal, network type, Bluetooth state and Do Not Disturb mode are shown on the PC. Do Not Disturb can be changed from either device.
 - **Ring phone** rings the phone from the PC; **Ring PC** and **Lock PC** do the reverse from the phone. The PC's ringing window has a **Stop** button.
-- The PC tab on Android shows whether the PC is in use, idle or locked, with its CPU, memory, drive and battery; a tap shows its free disk space, Windows version and uptime.
+- Home on Android shows whether the PC is in use, idle or locked, with its CPU, memory, drive and battery; a tap shows its free disk space, Windows version and uptime.
 
-## PC media and Open on PC
+## PC media, Open on PC and Stagehand
 
 - The phone shows the title, artist and cover of what the PC is playing, from any app that Windows shows in its own media controls.
-- The buttons under it press the PC's media and volume keys (play or pause, next, previous, volume up, down, mute), at most 10 a second.
+- The buttons beside it press the PC's media and volume keys (play or pause, next, previous, volume up, down, mute), at most 10 a second.
+- While Stagehand runs on the PC, the phone's Home has its **Lights**, **Screens** and **Everything off** shortcuts, and `Ctrl+K` on the PC finds them too. **Everything off** is also a widget action and a Quick Settings tile.
 - **Open on PC** is a share target on the phone. It shows the PC's name and the link's host, and only a tap on **Open** sends it. The PC opens `http` and `https` links of at most 2048 characters in the default browser, one attempt a second, only while it is unlocked.
 
 ## Away mode
@@ -164,7 +179,7 @@ Duet stays connected when the phone moves between Wi-Fi and mobile data. Needs A
 
 ## Save mobile data
 
-On by default; changed on the phone's PC tab, after a tap on the PC's name. Applies when Away mode runs over mobile data or another metered network.
+On by default; changed on the phone's Home, after a tap on the PC's name. Applies when Away mode runs over mobile data or another metered network.
 
 - Video is limited to 960 pixels, 20 frames a second and 1 Mbit/s.
 - Copied images, album art and app icons are not sent by themselves. Files and images you send yourself still go through.
@@ -174,7 +189,7 @@ On by default; changed on the phone's PC tab, after a tap on the PC's name. Appl
 ## Global shortcuts, tray and Quick Settings
 
 - Global shortcuts work from anywhere in Windows. See [Keyboard shortcuts](reference/shortcuts.md).
-- Android Quick Settings tiles: PC screen, Send clipboard, Ring PC and PC connection.
+- Android Quick Settings tiles: PC screen, Send clipboard, Ring PC, Everything off and PC connection.
 - Android widgets: PC media controls, quick actions and connection status.
 - Each paired PC appears in Android's share sheet (Direct Share).
 - Arabic is available on Android through the per-app language setting.
@@ -185,14 +200,15 @@ Optional permissions granted once over USB with adb (`PROJECT_MEDIA`, `SYSTEM_AL
 
 ## Beacon extension
 
-Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Copilot and external agents) on the phone's **Agents** page, with pending requests first. Off by default; switched on at the PC under Settings, Extensions.
+Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Copilot and external agents) on the phone's **Agents** page, with pending requests first. Off by default; switched on at the PC under Settings, **Agents on your phone**.
 
 - **Requests:** approve, deny or answer them on the page or from their notification.
-- **Conversation:** opening a Claude Code or Codex session shows its messages and the steps between them, read from the session's transcript on the PC. System text, the agent's thinking and tool output stay on the PC. For other agents the phone shows the last message and Beacon's step list.
-- **Messages:** a message to a Claude Code session goes through Beacon, which hands it over when the current turn ends. When Beacon can't wake a session, Duet continues it in a new terminal window on the PC with `claude --resume` or `codex resume`. A message written while the PC isn't connected is kept on the phone and sent when it connects.
-- **New agent:** starts Claude Code or Codex in a new terminal window on the PC, in a folder that a session used before. The phone can't choose another folder or program.
+- **Conversation:** opening a Claude Code or Codex session shows its messages and the steps between them, read from the session's transcript on the PC. System text, the agent's thinking and tool output stay on the PC. For other agents the phone shows the last message and Beacon's step list. The info button shows the model, project, branch, tasks and latest steps.
+- **With Lattice:** while [Lattice](https://github.com/Project-Graphite/lattice) is open on the PC with its **Slate and Duet** mod on, agents that run in it can be messaged and stopped from the phone, whichever agent it is. The info button in a conversation has **Show in Lattice on your PC**. New and continued sessions open there, Antigravity included, and the Agents page shows the plan limits that Lattice reads.
+- **Messages:** a message to a Claude Code session outside Lattice goes through Beacon, which hands it over when the current turn ends. When Beacon can't wake a session, Duet continues it in a new terminal window on the PC with `claude --resume` or `codex resume`. A message written while the PC isn't connected is kept on the phone and sent when it connects.
+- **New agent:** starts Claude Code or Codex in Lattice or in a new terminal window on the PC, in the project of a session that Beacon or Lattice knows. The phone can't choose another folder or program.
 
-With **Notify me when an agent finishes or stops** on, the phone says when a turn ends, fails or gets stuck, with **Reply** in the notification. With **Notify me when an agent needs me** on, it raises a notification for each pending request. A request from a session that Beacon reports as in view on the PC (its window in front and the PC in use) raises none; a request's notification appears when that session leaves view while the request still waits. This needs a Beacon version that reports sessions in view.
+With **Notify me about agents** on (Settings on the phone, off by default), the phone says when a turn ends, fails or gets stuck, with **Reply** in the notification, and raises a notification for each pending request. A request from a session that Beacon reports as in view on the PC (its window in front and the PC in use) raises none; a request's notification appears when that session leaves view while the request still waits. This needs a Beacon version that reports sessions in view.
 
 ## Duet control (accessibility service)
 

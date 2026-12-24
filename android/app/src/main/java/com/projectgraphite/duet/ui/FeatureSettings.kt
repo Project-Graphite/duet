@@ -19,6 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.projectgraphite.duet.ui.design.Expandable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -44,6 +48,9 @@ import com.projectgraphite.duet.feature.audio.AUDIO_OVER_SCRCPY
 import com.projectgraphite.duet.feature.audio.SILENCE_PHONE_AUDIO
 import com.projectgraphite.duet.feature.grants.GrantsFeature
 import com.projectgraphite.duet.feature.notifications.KeywordFilterRow
+import com.projectgraphite.duet.feature.notifications.QUIET
+import com.projectgraphite.duet.feature.notifications.QUIET_FROM
+import com.projectgraphite.duet.feature.notifications.QUIET_TO
 import com.projectgraphite.duet.feature.screen.SCREEN_METHOD
 import com.projectgraphite.duet.feature.screen.SCREEN_METHOD_SCRCPY
 import com.projectgraphite.duet.ui.design.ActionButton
@@ -105,42 +112,41 @@ fun ColumnScope.FeatureBody(link: Link, homes: List<FeatureHome>, needs: Needs, 
     val settings = feature.settings.filter {
         (it.range == null || it.id in advertised) && (it.id != SILENCE_PHONE_AUDIO || !audioUsesScrcpy)
     }
+    val quiet = values[QUIET]?.booleanOrNull == true
+    val hands = LocalContext.current.feature<GrantsFeature>().grants.value
+    val onWifi = connected && route == RouteKind.WiFi
+    val row: @Composable (SharedSetting) -> Unit = { setting ->
+        val detail = when (setting.id) {
+            SCREEN_METHOD -> scrcpyUnavailableReason(onWifi, hands.secureSettings)?.let { stringResource(it) }
+            AUDIO_OVER -> if (audioUsesScrcpy) audioWithoutSharing else null
+            CLIPBOARD_MODE -> stringResource(R.string.clipboard_manual_note).takeIf { values.phoneToPcIsManual() }
+            else -> null
+        }
+        SettingRow(setting, values[setting.id], setting.owner == Owner.Phone || connected, detail, if (setting.id == SCREEN_METHOD) listOf(true, onWifi && hands.secureSettings) else null) { link.settings.change(setting.id, it) }
+    }
+    val (tuning, plain) = settings.filter { quiet || it.id != QUIET_FROM && it.id != QUIET_TO }.partition { it.id in TUNING }
     val rows = buildList<@Composable () -> Unit> {
-        if (module == "screen") {
-            val onWifi = connected && route == RouteKind.WiFi
-            val hands = LocalContext.current.feature<GrantsFeature>().grants.value
-            settings.firstOrNull { it.id == SCREEN_METHOD }?.let { method ->
-                add { SettingRow(method, values[SCREEN_METHOD], connected, scrcpyUnavailableReason(onWifi, hands.secureSettings)?.let { stringResource(it) }, listOf(true, onWifi && hands.secureSettings)) { link.settings.change(SCREEN_METHOD, it) } }
-            }
-            val usingScrcpy = values[SCREEN_METHOD]?.contentOrNull == SCREEN_METHOD_SCRCPY
-            val bankingSafe = values[BANKING_SAFE]?.booleanOrNull == true
-            add {
-                Column {
-                    Text(stringResource(R.string.ui_control_from_pc), style = TypeScale.bodyStrong)
-                    Text(
-                        when {
-                            usingScrcpy -> scrcpyControls
-                            bankingSafe && !hands.secureSettings -> needsHandsFreeBanking
-                            hands.accessibility || hands.secureSettings -> ready
-                            else -> turnOnControl
-                        },
-                        style = TypeScale.small,
-                        color = Duet.colors.textMuted,
-                    )
-                }
+        if (module == "screen") add {
+            Column {
+                Text(stringResource(R.string.ui_control_from_pc), style = TypeScale.bodyStrong)
+                Text(
+                    when {
+                        values[SCREEN_METHOD]?.contentOrNull == SCREEN_METHOD_SCRCPY -> scrcpyControls
+                        values[BANKING_SAFE]?.booleanOrNull == true && !hands.secureSettings -> needsHandsFreeBanking
+                        hands.accessibility || hands.secureSettings -> ready
+                        else -> turnOnControl
+                    },
+                    style = TypeScale.small,
+                    color = Duet.colors.textMuted,
+                )
             }
         }
-        settings.filter { it.id != SCREEN_METHOD }.forEach { setting ->
-            add {
-                val detail = when (setting.id) {
-                    AUDIO_OVER -> if (audioUsesScrcpy) audioWithoutSharing else null
-                    CLIPBOARD_MODE -> stringResource(R.string.clipboard_manual_note).takeIf { values.phoneToPcIsManual() }
-                    else -> null
-                }
-                SettingRow(setting, values[setting.id], setting.owner == Owner.Phone || connected, detail) { link.settings.change(setting.id, it) }
-            }
-        }
+        plain.forEach { setting -> add { row(setting) } }
         if (module == "notifications") add { KeywordFilterRow(LocalContext.current.feature()) }
+        if (tuning.isNotEmpty()) add {
+            var more by rememberSaveable(module) { mutableStateOf(false) }
+            Expandable(stringResource(R.string.ui_more_options), more, { more = !more }) { CardRows(tuning.map { setting -> { row(setting) } }, plain = true) }
+        }
     }
     if (rows.isNotEmpty()) {
         if (!connected && settings.any { it.owner == Owner.Pc }) Text(stringResource(R.string.ui_connect_to_change), style = TypeScale.small, color = Duet.colors.textMuted)
@@ -195,3 +201,5 @@ fun SettingRow(setting: SharedSetting, value: JsonPrimitive?, enabled: Boolean, 
         ChoiceRow(setting.label, setting.choices.map { it.label }, setting.choices.indexOfFirst { it.value == value }, enabled, detail, allowed) { change(setting.choices[it].value) }
     }
 }
+
+private val TUNING = setOf(SCREEN_METHOD, "screen.fps", "screen.size", AUDIO_OVER, SILENCE_PHONE_AUDIO, "camera.orientation", "camera.quality", "camera.fps")

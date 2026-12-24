@@ -17,17 +17,15 @@ namespace Duet
         <Border Style='{DynamicResource Skeleton}' Margin='0'/>
       </StackPanel>
       <TextBlock x:Name='Waiting' Style='{DynamicResource Muted}' Text='Connect your phone to see this.'/>
-      <StackPanel x:Name='Rows'/>
+      <Expander x:Name='Facts' Style='{DynamicResource Disclosure}' Header='Details'><StackPanel x:Name='Rows'/></Expander>
     </StackPanel>
   </Border>");
 
         readonly InfoFeature info;
-        readonly int group;
 
-        public InfoView(PhoneLink link, InfoFeature info, int group) : base(link, new Feature[] { info }, Layout)
+        public InfoView(PhoneLink link, InfoFeature info) : base(link, new Feature[] { info }, Layout)
         {
             this.info = info;
-            this.group = group;
         }
 
         static Dictionary<string, object> Part(Dictionary<string, object> message, string key) => message.TryGetValue(key, out var part) ? part as Dictionary<string, object> : null;
@@ -52,33 +50,31 @@ namespace Duet
         public override void Render()
         {
             var phone = info.Phone;
-            Show("Loading", group == 0 && phone == null && Link.IsConnected);
-            Show("Waiting", group == 0 && phone == null && !Link.IsConnected);
+            Show("Loading", phone == null && Link.IsConnected);
+            Show("Waiting", phone == null && !Link.IsConnected);
+            Show("Facts", phone != null);
             var rows = Find<Panel>("Rows");
             rows.Children.Clear();
-            if (phone == null)
-            {
-                Visibility = group == 0 ? Visibility.Visible : Visibility.Collapsed;
-                return;
-            }
+            if (phone == null) return;
             var battery = Part(phone, "battery");
             var display = Part(phone, "display");
             var network = Part(phone, "network");
-            if (group == 0) Add(rows, Tuple.Create("Model", phone.Str("model")), Tuple.Create("Android", phone.Str("android")), Tuple.Create("Security update", phone.Str("securityPatch")),
+            Add(rows, null, Tuple.Create("Model", phone.Str("model")), Tuple.Create("Android", phone.Str("android")), Tuple.Create("Security update", phone.Str("securityPatch")),
                 Tuple.Create("Duet", phone.Str("app")), Tuple.Create("Up for", Duration(Number(phone, "uptimeSeconds"))),
                 Tuple.Create("Safe for banking apps", Link.BankingSafe.Value is bool safe ? (safe ? "On" : "Off") : null));
-            else if (group == 1) Add(rows, Tuple.Create("Level", Number(battery, "level") == null ? null : Number(battery, "level") + "%"), Tuple.Create("Charging", battery == null || !battery.ContainsKey("charging") ? null : battery.Bool("charging") ? "Yes" : "No"),
+            Add(rows, "Battery and storage", Tuple.Create("Level", Number(battery, "level") == null ? null : Number(battery, "level") + "%"), Tuple.Create("Charging", battery == null || !battery.ContainsKey("charging") ? null : battery.Bool("charging") ? "Yes" : "No"),
                 Tuple.Create("Temperature", Number(battery, "temperature")?.ToString("0.0") + (Number(battery, "temperature") == null ? null : " °C")), Tuple.Create("Health", Health(battery?.Str("health"))),
                 Tuple.Create("Storage", FreeOf(Part(phone, "storage"))), Tuple.Create("Memory", FreeOf(Part(phone, "memory"))));
-            else Add(rows, Tuple.Create("Size", Number(display, "width") == null || Number(display, "height") == null ? null : Number(display, "width") + " × " + Number(display, "height")),
+            Add(rows, "Display and network", Tuple.Create("Size", Number(display, "width") == null || Number(display, "height") == null ? null : Number(display, "width") + " × " + Number(display, "height")),
                 Tuple.Create("Refresh rate", Number(display, "refresh") == null ? null : Number(display, "refresh") + " Hz"),
                 Tuple.Create("Network type", Network(network?.Str("type"))), Tuple.Create("Address", network?.Str("address")), Tuple.Create("Link speed", Number(network, "linkMbps") == null ? null : Number(network, "linkMbps") + " Mbps"));
-            Visibility = rows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        void Add(Panel rows, params Tuple<string, string>[] all)
+        void Add(Panel rows, string title, params Tuple<string, string>[] all)
         {
-            foreach (var row in all.Where(row => !string.IsNullOrEmpty(row.Item2)))
+            var known = all.Where(row => !string.IsNullOrEmpty(row.Item2)).ToList();
+            if (title != null && known.Count > 0) rows.Children.Add(new TextBlock { Text = title, Style = Look("Section"), Margin = new Thickness(0, 16, 0, 4) });
+            foreach (var row in known)
             {
                 var line = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
                 var value = new TextBlock { Text = row.Item2, Style = Look("Body"), TextAlignment = TextAlignment.Right };

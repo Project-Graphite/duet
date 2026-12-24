@@ -11,6 +11,7 @@ namespace Duet
     {
         const string Layout = @"
 <StackPanel>
+  <StackPanel x:Name='SectionsHost'/>
   <Border Style='{DynamicResource Panel}'>
     <StackPanel>
       <TextBlock x:Name='VersionText' Style='{DynamicResource Headline}'/>
@@ -20,10 +21,9 @@ namespace Duet
         <Button x:Name='LogsButton' Style='{DynamicResource Button}' Margin='0,0,8,0' Content='Open log folder'/>
         <Button x:Name='ReleasesButton' Style='{DynamicResource Button}' Content='Releases'/>
       </WrapPanel>
+      <Expander Style='{DynamicResource Disclosure}' Header='Licences and privacy' Margin='0,16,0,0'><StackPanel x:Name='Documents'/></Expander>
     </StackPanel>
   </Border>
-  <StackPanel x:Name='SectionsHost'/>
-  <Border Style='{DynamicResource SettingsSheet}'><StackPanel x:Name='Documents'/></Border>
 </StackPanel>";
 
         static readonly string Folder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "legal");

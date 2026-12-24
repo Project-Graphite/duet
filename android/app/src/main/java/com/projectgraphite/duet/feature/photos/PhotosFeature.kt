@@ -26,7 +26,6 @@ import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.PageCursor
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
-import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import com.projectgraphite.duet.core.refuse
@@ -120,7 +119,6 @@ class PhotosFeature(private val host: FeatureHost) : Feature {
                         else -> R.string.photos_shared
                     },
                 ),
-                if (state.allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
                 detail = context.getString(R.string.photos_detail),
             ),
             needs = listOf(

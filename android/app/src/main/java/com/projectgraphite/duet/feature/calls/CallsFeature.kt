@@ -33,10 +33,11 @@ import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.Need
-import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
@@ -58,6 +59,7 @@ class CallsFeature(private val host: FeatureHost) : Feature {
     @Volatile private var lastState = "idle"
     @Volatile private var caller = Caller("", "", 0)
     @Volatile private var endedByPc = false
+    private var withheld: Job? = null
 
     override val module = Module("calls", context.getString(R.string.calls_title))
     override val messageTypes = setOf("contacts", "callLog", "call", "callAnswer", "callEnd", "callSilence")
@@ -71,21 +73,22 @@ class CallsFeature(private val host: FeatureHost) : Feature {
             }
             @Suppress("DEPRECATION")
             val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER).orEmpty().take(MAX_TEXT)
-            if (state != "idle" && number.isEmpty() || state == "idle" && lastState == "idle") return
+            withheld?.cancel()
+            if (number.isEmpty() && state == "ringing" && lastState == "idle") {
+                if (allowed(Manifest.permission.READ_CALL_LOG)) withheld = scope?.launch(Dispatchers.Main) {
+                    delay(NUMBER_MILLIS)
+                    ring("")
+                }
+                return
+            }
+            val answeredWithheld = state == "active" && lastState == "ringing" && caller.number.isEmpty()
+            if (state != "idle" && number.isEmpty() && !answeredWithheld || state == "idle" && lastState == "idle") return
             val previous = lastState
             lastState = state
             if (state != "ringing") restoreRinger()
             val linkScope = scope ?: return
             when {
-                state == "ringing" -> {
-                    caller = Caller(number, "", System.currentTimeMillis())
-                    endedByPc = false
-                    linkScope.launch {
-                        val (name, photo) = contact(number)
-                        caller = Caller(number, name, caller.since)
-                        host.post(CallState(state, number, name, photo?.let(::encodePhoto).orEmpty(), allowed(Manifest.permission.ANSWER_PHONE_CALLS), canSilence()))
-                    }
-                }
+                state == "ringing" -> ring(number)
                 state == "active" -> linkScope.launch { host.post(CallState(state, number, nameOf(number), controls = allowed(Manifest.permission.ANSWER_PHONE_CALLS))) }
                 else -> {
                     val unanswered = previous == "ringing" && !endedByPc
@@ -96,6 +99,17 @@ class CallsFeature(private val host: FeatureHost) : Feature {
                     }
                 }
             }
+        }
+    }
+
+    private fun ring(number: String) {
+        lastState = "ringing"
+        endedByPc = false
+        caller = Caller(number, "", System.currentTimeMillis())
+        scope?.launch {
+            val (name, photo) = contact(number)
+            caller = Caller(number, name, caller.since)
+            host.post(CallState("ringing", number, name, photo?.let(::encodePhoto).orEmpty(), allowed(Manifest.permission.ANSWER_PHONE_CALLS), canSilence()))
         }
     }
 
@@ -161,7 +175,6 @@ class CallsFeature(private val host: FeatureHost) : Feature {
                         else -> R.string.calls_shared
                     },
                 ),
-                if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
                 detail = context.getString(R.string.calls_detail),
             ),
             needs = listOf(Need(context.getString(R.string.calls_title), context.getString(R.string.calls_need_why), CALL_PERMISSIONS, onFirstUse = true, wanted = wanted && !allowed)),
@@ -291,6 +304,7 @@ class CallsFeature(private val host: FeatureHost) : Feature {
         const val MAX_NUMBERS = 5
         const val MAX_CALLS = 50
         const val SILENCED = "silencedRinger"
+        const val NUMBER_MILLIS = 700L
         const val MISSED_ATTEMPTS = 4
         const val MISSED_RETRY_MILLIS = 750L
         const val PHOTO_PIXELS = 96

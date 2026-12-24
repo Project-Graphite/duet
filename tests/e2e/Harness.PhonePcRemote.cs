@@ -35,9 +35,11 @@ namespace Duet.E2E
             nowPlaying.Changed(new PcTrack { Title = "Night drive", Artist = "The Commuters", Playing = true });
             await phone.WaitForAsync("the track the PC plays", n => n.Text == "Night drive", 10);
             await phone.WaitForAsync("its artist", n => n.Text == "The Commuters", 5);
+            await SnapshotPhone("phone-home");
             nowPlaying.Changed(null);
             await phone.WaitForAsync("the PC media card without a track", n => n.Text == "PC media", 10);
 
+            await phone.TapAsync("Volume");
             foreach (var button in new[] { "Play or pause", "Volume up" })
             {
                 var before = mediaKeys.Pressed.Count;

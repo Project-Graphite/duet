@@ -68,7 +68,6 @@ namespace Duet
         public override void Render()
         {
             var pairing = Link.State == LinkState.Pairing;
-            Text("TitleText", Link.Phone == null ? "Pair a phone" : "Pair a different phone");
             var over = Link.Settings.ConnectOver;
             Text("PairIntro", "Open Duet on your phone, " + (over == ConnectOver.WiFi ? "on the same Wi-Fi as this PC."
                 : over == ConnectOver.Bluetooth ? "paired with this PC in Windows Bluetooth settings."

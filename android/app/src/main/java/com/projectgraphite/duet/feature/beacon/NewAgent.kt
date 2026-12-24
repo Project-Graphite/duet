@@ -62,12 +62,12 @@ internal fun NewAgent(feature: BeaconFeature, back: (() -> Unit)?, started: () -
         if (agent != null && folder != null) {
             val action = stringResource(R.string.beacon_start_description, agentName(agent), folder.name)
             MessageBox(
-                feature, BeaconFeature.START, stringResource(R.string.beacon_first_message), action, outcome?.busy != true,
-                when {
+                feature, BeaconFeature.START, stringResource(R.string.beacon_first_message), stringResource(R.string.beacon_first_message), action, outcome?.busy != true,
+                (when {
                     outcome?.busy == true -> stringResource(R.string.beacon_starting) to Duet.colors.textMuted
                     outcome?.error != null -> outcome.error to Duet.colors.danger
                     else -> action to Duet.colors.textMuted
-                },
+                }).let { note -> { note } },
             ) { feature.start(agent, folder.path, it.text.toString()) }
         }
     }

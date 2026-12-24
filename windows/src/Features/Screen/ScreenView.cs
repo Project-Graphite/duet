@@ -8,22 +8,21 @@ namespace Duet
     sealed class ScreenView : Page
     {
         static readonly string Layout = ViewFrame.Xaml("Phone screen", @"
-  <Border Style='{DynamicResource Panel}'>
+  <Border Style='{DynamicResource SettingsSheet}'>
     <StackPanel Grid.IsSharedSizeScope='True'>
-      <Border Style='{DynamicResource SegmentGroup}' HorizontalAlignment='Stretch'><UniformGrid x:Name='MethodOptions' Rows='1'/></Border>
-      <TextBlock x:Name='MethodNote' Style='{DynamicResource Muted}' Margin='0,10,0,0'/>
-      <TextBlock x:Name='RateText' Style='{DynamicResource Muted}' Margin='0,10,0,0'/>
-      <StackPanel x:Name='DisplayPowerSettings' Margin='0,8,0,0'>"
-            + ViewFrame.SwitchRow("ScreenOffSwitch", "Keep the phone display dark", "The phone stays awake while you use it from this PC.", true)
-            + @"</StackPanel>
-      <Expander x:Name='WifiSettings' Style='{DynamicResource Disclosure}' Header='Stream settings' Margin='0,14,0,0'>
-        <StackPanel>"
+      <TextBlock x:Name='MethodNote' Style='{DynamicResource Muted}' Margin='0,12,0,0'/>
+      <TextBlock x:Name='RateText' Style='{DynamicResource Muted}' Margin='0,12,0,0'/>
+      <StackPanel x:Name='WifiQuality'>"
+            + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"))
+            + "</StackPanel><StackPanel x:Name='DisplayPowerSettings'>"
+            + ViewFrame.SwitchRow("ScreenOffSwitch", "Keep the phone display dark", "The phone stays awake while you use it from this PC.")
+            + "</StackPanel>"
+            + ViewFrame.More(ViewFrame.SettingRow("Show screen with", ViewFrame.Segments("MethodOptions"))
+            + "<StackPanel x:Name='WifiSettings'>"
             + ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
-            + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
-            + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true)
-            + @"</StackPanel>
-      </Expander>
-      <StackPanel x:Name='Within'/>
+            + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"), true)
+            + "</StackPanel><StackPanel x:Name='Within'/>")
+            + @"
     </StackPanel>
   </Border>
   <Border x:Name='CapturePanel' Style='{DynamicResource Panel}'>
@@ -102,6 +101,7 @@ namespace Duet
             Status(screen.Status, on || mirroring ? "Positive" : screen.State == StreamState.Connecting || (viaUsb && screen.Usb.Starting) ? "Warning" : "TextMuted");
             Text("MethodNote", screen.ChoiceProblem ?? "");
             Show("MethodNote", screen.ChoiceProblem != null);
+            Show("WifiQuality", !viaUsb);
             Show("WifiSettings", !viaUsb);
             Show("DisplayPowerSettings", viaScrcpy);
             var blocked = !viaScrcpy && Link.BankingControlBlocked;

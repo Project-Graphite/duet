@@ -76,6 +76,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.ABOUT
 import com.projectgraphite.duet.core.FeatureHome
+import com.projectgraphite.duet.core.Page
 import com.projectgraphite.duet.core.SHARING
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.files.FilesFeature
@@ -105,27 +106,27 @@ class Tab(val route: String, val title: String, val icon: ImageVector, val badge
 
 @Composable
 fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit) {
-    val routes = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf(PC) }
+    val routes = rememberSaveable(saver = listSaver({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf(HOME) }
     val tabState = rememberSaveableStateHolder()
     var message by remember { mutableStateOf<String?>(null) }
     val pairing by link.pairing.pendingPairing.collectAsState()
     val homes by link.homes.collectAsState(emptyList())
-    val pcTitle = stringResource(R.string.ui_pc_page_title)
-    val sharingTitle = stringResource(R.string.sharing_title)
-    val tabs = remember(homes, pcTitle, sharingTitle) {
-        listOf(Tab(PC, pcTitle, DuetIcons.monitor)) + homes.flatMap(FeatureHome::pages).map { Tab(it.id, it.title, it.icon, it.badge) } + Tab(SHARING, sharingTitle, DuetIcons.phone)
+    val homeTitle = stringResource(R.string.ui_home)
+    val settingsTitle = stringResource(R.string.settings_title)
+    val tabs = remember(homes, homeTitle, settingsTitle) {
+        listOf(Tab(HOME, homeTitle, DuetIcons.home)) + homes.flatMap(FeatureHome::pages).filter(Page::listed).map { Tab(it.id, it.title, it.icon, it.badge) } + Tab(SETTINGS, settingsTitle, DuetIcons.settings)
     }
-    val back: () -> Unit = { if (routes.size > 1) routes.removeAt(routes.lastIndex) }
     val select: (String) -> Unit = { tab ->
         routes.clear()
         routes.add(tab)
     }
+    val back: () -> Unit = { if (routes.size > 1) routes.removeAt(routes.lastIndex) else select(HOME) }
     val open: (String) -> Unit = { if (tabs.any { tab -> tab.route == it }) select(it) else routes.add(it) }
     LaunchedEffect(requested) {
         requested?.let {
             val parent = it.substringBefore('/')
             routes.clear()
-            if (parent != it || tabs.none { tab -> tab.route == it }) routes.add(if (tabs.any { tab -> tab.route == parent }) parent else PC)
+            if (parent != it || tabs.none { tab -> tab.route == it }) routes.add(if (tabs.any { tab -> tab.route == parent }) parent else if (it in SETTINGS_PAGES) SETTINGS else HOME)
             if (routes.lastOrNull() != it) routes.add(it)
             handled()
         }
@@ -135,7 +136,7 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
     LaunchedEffect(chosen) {
         if (chosen == applied) return@LaunchedEffect
         applied = chosen
-        if (routes.first() !in link.homes.first().flatMap(FeatureHome::pages).map { it.id } + PC + SHARING) select(PC)
+        if (routes.first() !in link.homes.first().flatMap(FeatureHome::pages).filter(Page::listed).map { it.id } + HOME + SETTINGS) select(HOME)
     }
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(link, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { link.feedback.collect { message = it } } }
@@ -148,7 +149,7 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
         }
     }
     var backProgress by remember { mutableFloatStateOf(0f) }
-    PredictiveBackHandler(routes.size > 1) { progress ->
+    PredictiveBackHandler(routes.size > 1 || routes.first() != HOME) { progress ->
         try {
             progress.collect { backProgress = it.progress }
             back()
@@ -184,14 +185,14 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
                                 fromTab >= 0 && toTab >= 0 -> toTab > fromTab
                                 toTab >= 0 -> false
                                 fromTab >= 0 -> true
-                                else -> from == SETTINGS || to.startsWith(TEXT) || to == CHANGELOG || to.startsWith("$CHANGELOG/")
+                                else -> to.startsWith(TEXT) || to == CHANGELOG || to.startsWith("$CHANGELOG/")
                             }
                         },
                     ) { shown ->
                         when {
-                            shown == PC -> tabState.SaveableStateProvider(shown) { PcTab(link, resumeCount, open) }
-                            shown == SHARING -> tabState.SaveableStateProvider(shown) { SharingTab(link, resumeCount, open) }
-                            shown == SETTINGS -> tabState.SaveableStateProvider(shown) { SettingsScreen(link, resumeCount, open, back) }
+                            shown == HOME -> tabState.SaveableStateProvider(shown) { HomeTab(link, resumeCount, open) }
+                            shown == SETTINGS -> tabState.SaveableStateProvider(shown) { SettingsTab(link, resumeCount, open) }
+                            shown == SHARING -> tabState.SaveableStateProvider(shown) { SharingScreen(link, resumeCount, open, back) }
                             shown == FilesFeature.FILES -> FilesScreen(link, resumeCount, back)
                             shown == ABOUT -> AboutScreen(open, back)
                             shown == CHANGELOG -> tabState.SaveableStateProvider(shown) { ChangelogScreen(null, open, back) }
@@ -307,11 +308,12 @@ fun rememberExpanded(key: String): Pair<Boolean, (Boolean) -> Unit> {
     }
 }
 
-const val PC = "pc"
+const val HOME = "home"
 const val SETTINGS = "settings"
 const val DISCLOSURE = "disclosure"
 const val TEXT = "text:"
 const val PERMISSIONS = "permissions"
 const val HANDS_FREE = "handsfree"
+private val SETTINGS_PAGES = setOf(SHARING, ABOUT, PERMISSIONS, HANDS_FREE)
 private const val RAIL_FROM_DP = 600
 private val RAIL_WIDTH = 88.dp

@@ -20,6 +20,7 @@ namespace Duet
         const int Window = 512 * 1024;
         const int Furthest = 32 * 1024 * 1024;
         const int LongestText = 16 * 1024;
+        const string FollowUp = "The user sent this follow-up from Beacon: ";
         static readonly Regex Wrapping = new Regex(@"<(system-reminder|ide_[a-z_]+|task-notification|local-command-[a-z]+|user-prompt-submit-hook|environment_context|user_instructions)\b[^>]*>.*?</\1>", RegexOptions.Singleline);
         static readonly Regex Command = new Regex(@"^\s*(?:<command-message>.*?</command-message>\s*)?<command-name>(.*?)</command-name>(?:\s*<command-message>.*?</command-message>)?(?:\s*<command-args>(.*?)</command-args>)?", RegexOptions.Singleline);
         static readonly Regex Pasted = new Regex(@"</?pasted_content\b[^>]*>");
@@ -86,14 +87,15 @@ namespace Duet
             var type = line?.Str("type");
             if (type == "user" || type == "assistant")
             {
-                if (line.Bool("isMeta") || line.Bool("isSidechain") || line.Bool("isCompactSummary") || !(line.TryGetValue("message", out var inner) && inner is Dictionary<string, object> message)) return;
+                if (line.Bool("isSidechain") || line.Bool("isCompactSummary") || !(line.TryGetValue("message", out var inner) && inner is Dictionary<string, object> message)) return;
                 var at = Time(line.Str("timestamp"));
+                var automatic = line.Bool("isMeta");
                 message.TryGetValue("content", out var content);
-                if (content is string plain) AddText(entries, type, plain, id, at);
+                if (content is string plain) AddText(entries, type, plain, id, at, automatic);
                 foreach (var part in Parts(content))
                 {
-                    if (part.Str("type") == "text") AddText(entries, type, part.Str("text"), id, at);
-                    else if (part.Str("type") == "tool_use") AddTool(entries, Tool(part), id, at);
+                    if (part.Str("type") == "text") AddText(entries, type, part.Str("text"), id, at, automatic);
+                    else if (!automatic && part.Str("type") == "tool_use") AddTool(entries, Tool(part), id, at);
                 }
                 return;
             }
@@ -107,10 +109,13 @@ namespace Duet
 
         static IEnumerable<Dictionary<string, object>> Parts(object content) => (content as object[] ?? new object[0]).OfType<Dictionary<string, object>>();
 
-        static void AddText(List<Dictionary<string, object>> entries, string role, string text, long id, long? at)
+        static void AddText(List<Dictionary<string, object>> entries, string role, string text, long id, long? at, bool automatic = false)
         {
             if (text == null) return;
-            if (role == "user")
+            var sent = role == "user" ? Sent(text) : null;
+            if (sent == null && automatic) return;
+            if (sent != null) text = sent;
+            else if (role == "user")
             {
                 var command = Command.Match(text);
                 text = command.Success ? command.Groups[1].Value.Trim() + " " + command.Groups[2].Value.Trim() : Pasted.Replace(Wrapping.Replace(text, ""), "");
@@ -119,6 +124,12 @@ namespace Duet
             text = text.Trim();
             if (text.Length == 0) return;
             entries.Add(Entry(role == "user" ? "user" : "agent", BeaconFeature.Fit(text, LongestText), id, at));
+        }
+
+        static string Sent(string text)
+        {
+            var at = text.StartsWith("<") || text.StartsWith("Stop hook feedback") ? text.IndexOf(FollowUp, StringComparison.Ordinal) : -1;
+            return at < 0 ? null : Regex.Replace(text.Substring(at + FollowUp.Length), @"\s*(</system-reminder>\s*)?$", "");
         }
 
         static void AddTool(List<Dictionary<string, object>> entries, string label, long id, long? at) => entries.Add(Entry("tool", BeaconFeature.Fit(label, 256), id, at));

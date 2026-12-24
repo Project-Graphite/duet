@@ -1,6 +1,6 @@
 package com.projectgraphite.duet.feature.beacon
 
-import com.projectgraphite.duet.ui.design.markdown
+import com.projectgraphite.duet.ui.design.plain
 import com.projectgraphite.duet.core.UiText
 import com.projectgraphite.duet.R
 import androidx.annotation.StringRes
@@ -30,8 +30,11 @@ class AgentSession(
     val canContinue: Boolean = false,
     val background: Boolean = false,
     val error: String = "",
+    val canMessage: Boolean = false,
+    val canStop: Boolean = false,
+    val canShow: Boolean = false,
 ) {
-    val takesMessages: Boolean get() = canPrompt || canContinue
+    val takesMessages: Boolean get() = canPrompt || canContinue || canMessage
     val name: String get() = title.ifEmpty { project }
     val taskProgress: Pair<Long, Long>? get() = tasksCreated?.let { total -> tasksCompleted?.let { it.coerceAtMost(total) to total } }
     val providerName: String? get() = when (provider) {
@@ -68,6 +71,10 @@ class AgentFolder(val path: String) {
     val name: String get() = path.trimEnd('\\', '/').substringAfterLast('\\').substringAfterLast('/').ifEmpty { path }
 }
 
+class LimitWindow(val name: String, val used: Int, val resetsMs: Long?)
+
+class AgentLimit(val name: String, val windows: List<LimitWindow>)
+
 class BeaconView(
     val available: Boolean,
     val reason: String?,
@@ -75,6 +82,8 @@ class BeaconView(
     val pending: List<AgentRequest>,
     val agents: List<String> = emptyList(),
     val folders: List<AgentFolder> = emptyList(),
+    val lattice: Boolean = false,
+    val limits: List<AgentLimit> = emptyList(),
 ) {
     val canStart: Boolean get() = agents.isNotEmpty() && folders.isNotEmpty()
     val offered: Boolean get() = available || (reason != null && reason != "off")
@@ -87,7 +96,7 @@ class BeaconResult(val request: Int?, val ok: Boolean, val error: String?, val l
 enum class AgentTone { Attention, Working, Calm, Done, Error }
 
 internal enum class SessionSection(@StringRes val title: Int) {
-    Attention(R.string.beacon_section_attention), Working(R.string.beacon_section_working), Idle(R.string.beacon_section_idle), Finished(R.string.beacon_section_finished)
+    Attention(R.string.beacon_needs_you), Working(R.string.beacon_state_working), Finished(R.string.beacon_section_finished), Earlier(R.string.beacon_section_earlier)
 }
 
 internal fun BeaconView.sessionSections(): Map<SessionSection, List<AgentSession>> {
@@ -95,13 +104,13 @@ internal fun BeaconView.sessionSections(): Map<SessionSection, List<AgentSession
     return visibleSessions.filterNot { it.id in requestSessions }.sortedByDescending { it.lastEventMs }.groupBy { session ->
         when (session.state) {
             "working", "starting" -> SessionSection.Working
-            "done", "ended" -> SessionSection.Finished
-            else -> if (session.state.startsWith("needs_") || session.state == "error" || session.state == "stalled") SessionSection.Attention else SessionSection.Idle
+            "done" -> SessionSection.Finished
+            else -> if (session.state.startsWith("needs_") || session.state == "error" || session.state == "stalled") SessionSection.Attention else SessionSection.Earlier
         }
     }
 }
 
-internal fun BeaconView.latest(count: Int): List<AgentSession> = sessionSections().let { sections -> SessionSection.entries.flatMap { sections[it].orEmpty() }.take(count) }
+internal fun BeaconView.busy(): List<AgentSession> = sessionSections().let { it[SessionSection.Attention].orEmpty() + it[SessionSection.Working].orEmpty() }
 
 val NO_BEACON = BeaconView(false, "off", emptyList(), emptyList())
 
@@ -130,6 +139,9 @@ fun parseBeacon(body: JsonObject): BeaconView = BeaconView(
             canContinue = (session["canContinue"] as? JsonPrimitive)?.booleanOrNull == true,
             background = (session["background"] as? JsonPrimitive)?.booleanOrNull == true,
             error = session.text("error", 500),
+            canMessage = (session["canMessage"] as? JsonPrimitive)?.booleanOrNull == true,
+            canStop = (session["canStop"] as? JsonPrimitive)?.booleanOrNull == true,
+            canShow = (session["canShow"] as? JsonPrimitive)?.booleanOrNull == true,
         )
     },
     pending = body.objects("pending", MAX_REQUESTS).mapNotNull { request ->
@@ -152,6 +164,12 @@ fun parseBeacon(body: JsonObject): BeaconView = BeaconView(
     },
     agents = (body["agents"] as? JsonArray).orEmpty().map { clean(it, 32) }.filter { it.isNotEmpty() },
     folders = (body["folders"] as? JsonArray).orEmpty().map { clean(it, 400) }.filter { it.isNotEmpty() }.map(::AgentFolder),
+    lattice = (body["lattice"] as? JsonPrimitive)?.booleanOrNull == true,
+    limits = body.objects("limits", MAX_LIMITS).map { limit ->
+        AgentLimit(limit.text("name", 120), limit.objects("windows", MAX_LIMITS).mapNotNull { window ->
+            window.number("used")?.let { used -> LimitWindow(window.text("name", 60), used.coerceIn(0, 100).toInt(), window.number("resets")?.takeIf { it > 0 }) }
+        })
+    }.filter { it.windows.isNotEmpty() },
 )
 
 fun parseResult(body: JsonObject): BeaconResult = BeaconResult(
@@ -206,8 +224,8 @@ fun ask(request: AgentRequest): UiText = when (request.kind) {
 }
 
 fun gist(request: AgentRequest): UiText = when (request.kind) {
-    "question" -> UiText(R.string.beacon_verbatim, listOf(markdown(request.questions.firstOrNull()?.question.orEmpty()).text.trim().take(GIST)))
-    "plan" -> UiText(R.string.beacon_verbatim, listOf(markdown(request.plan).text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(GIST)))
+    "question" -> UiText(R.string.beacon_verbatim, listOf(plain(request.questions.firstOrNull()?.question.orEmpty()).trim().take(GIST)))
+    "plan" -> UiText(R.string.beacon_verbatim, listOf(plain(request.plan).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(GIST)))
     else -> {
         val preview = request.preview.lineSequence().firstOrNull().orEmpty().take(GIST)
         if (request.tool.isEmpty()) UiText(R.string.beacon_gist_unnamed_tool, listOf(preview)) else UiText(R.string.beacon_gist_tool, listOf(request.tool, preview))
@@ -245,6 +263,7 @@ fun failure(error: String?): UiText = when (error) {
     "lost" -> UiText(R.string.beacon_failure_lost)
     "not-started" -> UiText(R.string.beacon_failure_not_started)
     "no-folder" -> UiText(R.string.beacon_failure_no_folder)
+    "not-working" -> UiText(R.string.beacon_failure_not_working)
     null -> UiText(R.string.beacon_failure_generic)
     else -> UiText(R.string.beacon_verbatim, listOf(error))
 }
@@ -273,4 +292,5 @@ private const val MAX_OPTIONS = 12
 private const val MAX_MESSAGE = 2_000
 private const val MAX_SAID = 16_384
 private const val MAX_STEPS = 100
+private const val MAX_LIMITS = 8
 private const val GIST = 160

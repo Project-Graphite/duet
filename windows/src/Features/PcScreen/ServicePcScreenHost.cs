@@ -312,6 +312,7 @@ namespace Duet
             void Fail(string error)
             {
                 if (Volatile.Read(ref disposed) != 0 || Interlocked.CompareExchange(ref reason, error, null) != null) return;
+                Log.Write("PC screen desktop host ended: " + error);
                 ended(error);
             }
 

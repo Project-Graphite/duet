@@ -131,6 +131,13 @@ namespace Duet.E2E
                     await ConnectThroughRelay(server, phoneKey);
 
                     await RelayGuests(server);
+                    server.Stop();
+                    await Until("the PC to notice that the relay is gone", () => link.Relay.State != RelayState.Ready, 10);
+                    link.Relay.ForgetPhone();
+                    Expect(Settings.Load().Relay.Forgotten.Count == 1, "a phone forgotten while the relay is away to be remembered for later");
+                    await server.Start();
+                    link.Relay.Refresh();
+                    await Until("the relay to forget the phone too", () => Settings.Load().Relay.Forgotten.Count == 0, 20);
                     fake.ResumeWiFi();
                     paused = false;
                     await LeaveRelayFromSettings(server);

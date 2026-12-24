@@ -110,6 +110,23 @@ second line"}]}""").pending.single()
     }
 
     @Test
+    fun anAgentInLatticeTakesMessagesAndCanBeStoppedAndShown() {
+        val view = parse(
+            """{"t":"beacon","available":true,"lattice":true,"pending":[],"sessions":[
+                {"id":"codex:one","provider":"codex","state":"working","canMessage":true,"canStop":true,"canShow":true},
+                {"id":"codex:two","provider":"codex","state":"working"}],
+                "limits":[{"name":"Claude","windows":[{"name":"5 hours","used":140,"resets":1700000000000},{"name":"No value"}]},{"name":"Empty","windows":[]}]}""",
+        )
+        val (inside, outside) = view.sessions
+        assertTrue(view.lattice && inside.takesMessages && inside.canStop && inside.canShow && !inside.canPrompt)
+        assertFalse(outside.takesMessages || outside.canStop || outside.canShow)
+        val window = view.limits.single().windows.single()
+        assertEquals("5 hours", window.name)
+        assertEquals(100, window.used)
+        assertEquals(1_700_000_000_000L, window.resetsMs)
+    }
+
+    @Test
     fun groupsProvidersWithoutRepeatingRequestSessionsOrShowingDismissedSessions() {
         val external = "agent:cursor:" + "x".repeat(100)
         val view = parse(
@@ -127,10 +144,10 @@ second line"}]}""").pending.single()
         assertFalse(working.first().canPrompt)
         assertTrue(working.last().canPrompt)
         assertEquals(1L to 3L, working.first().taskProgress)
-        assertEquals("cursor", groups.getValue(SessionSection.Finished).single().providerName)
-        assertEquals(null, groups.getValue(SessionSection.Finished).single().lastEventMs)
+        assertEquals("cursor", groups.getValue(SessionSection.Earlier).single().providerName)
+        assertEquals(null, groups.getValue(SessionSection.Earlier).single().lastEventMs)
         assertEquals(null, view.pending.single().createdMs)
-        assertFalse(groups.containsKey(SessionSection.Attention))
+        assertFalse(groups.containsKey(SessionSection.Attention) || groups.containsKey(SessionSection.Finished))
         assertEquals(4, view.visibleSessions.size)
     }
 }

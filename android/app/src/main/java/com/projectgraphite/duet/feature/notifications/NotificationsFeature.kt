@@ -4,17 +4,14 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
-import android.graphics.Bitmap
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
-import android.util.Base64
 import android.util.Log
 import androidx.core.content.edit
-import androidx.core.graphics.drawable.toBitmap
 import com.projectgraphite.duet.core.LOG_TAG
+import com.projectgraphite.duet.core.media.appIcon
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.serialization.json.JsonObject
-import java.io.ByteArrayOutputStream
 import java.time.LocalTime
 import java.util.concurrent.ConcurrentHashMap
 import android.content.Intent
@@ -42,6 +39,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
+
+internal const val QUIET = "notifications.quiet"
+internal const val QUIET_FROM = "notifications.quietFrom"
+internal const val QUIET_TO = "notifications.quietTo"
 
 class NotificationsFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
@@ -120,7 +121,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
         val app = context.packageManager.let { pm ->
             runCatching { pm.getApplicationLabel(pm.getApplicationInfo(notification.packageName, 0)).toString() }.getOrDefault(notification.packageName)
         }.take(MAX_APP)
-        if (!host.savingData && iconsSent.add(notification.packageName)) iconOf(notification.packageName)?.let { host.post(AppIcon(notification.packageName, it)) }
+        if (!host.savingData && iconsSent.add(notification.packageName)) context.appIcon(notification.packageName)?.let { host.post(AppIcon(notification.packageName, it)) }
         if (shown.size >= MAX_SHOWN) shown.keys.firstOrNull()?.let(shown::remove)
         shown[notification.key] = notification.notification
         val buttons = notification.notification.actions.orEmpty().take(MAX_BUTTONS).mapIndexed { index, action ->
@@ -146,11 +147,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
                         else -> R.string.notifications_on
                     },
                 ),
-                when {
-                    !mirroring -> Tone.Calm
-                    !allowed -> Tone.Waiting
-                    else -> Tone.Live
-                },
+                if (mirroring && !allowed) Tone.Waiting else Tone.Calm,
             ),
             needs = if (mirroring) listOf(accessNeed) else emptyList(),
         )
@@ -179,12 +176,6 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
         }
     }
 
-    private fun iconOf(packageName: String): String? {
-        val bitmap = runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(ICON_PIXELS, ICON_PIXELS) }.getOrNull() ?: return null
-        val png = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        return png.takeIf { it.size <= MAX_ICON_BYTES }?.let { Base64.encodeToString(it, Base64.NO_WRAP) }
-    }
-
     private fun hasAccess() = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
     private companion object {
@@ -193,9 +184,6 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
         const val MIRROR = "notifications.mirror"
         const val MUTED = "muted"
         const val KEYWORDS = "keywords"
-        const val QUIET = "notifications.quiet"
-        const val QUIET_FROM = "notifications.quietFrom"
-        const val QUIET_TO = "notifications.quietTo"
         const val MAX_TITLE = 512
         const val MAX_TEXT = 4_096
         const val MAX_APP = 200
@@ -205,7 +193,5 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
         const val MAX_BUTTONS = 3
         const val MAX_BUTTON_TITLE = 40
         const val MAX_REPLY = 2_000
-        const val ICON_PIXELS = 96
-        const val MAX_ICON_BYTES = 32 * 1024
     }
 }

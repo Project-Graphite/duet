@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -45,8 +46,9 @@ namespace Duet.E2E
             ((SettingsPage)CurrentPage(window)).ShowAbout();
         }
 
-        static RadioButton[] NavItems(MainWindow window) =>
-            ((Panel)Root(window).FindName("Nav")).Children.OfType<RadioButton>().Concat(Descendants<RadioButton>((DependencyObject)Root(window).FindName("PhoneNav"))).Concat(new[] { (RadioButton)Root(window).FindName("SettingsNav") }).ToArray();
+        static ButtonBase[] NavItems(MainWindow window) => window.Ways.ToArray();
+
+        static string Label(ButtonBase way) => AutomationProperties.GetName(way);
 
         static FeedRow Fed(MainWindow window, string key) => Descendants<FeedList>(CurrentPage(window)).Single().Row(key);
 
@@ -54,9 +56,15 @@ namespace Duet.E2E
 
         static void Navigate(MainWindow window, string label)
         {
-            var item = NavItems(window).SingleOrDefault(nav => (string)nav.Content == label && nav.Visibility == Visibility.Visible);
-            Expect(item != null, "a visible navigation item " + label + ", have " + string.Join(", ", NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => nav.Content)));
-            item.IsChecked = true;
+            var item = NavItems(window).SingleOrDefault(nav => Label(nav) == label && MainWindow.Leads(nav));
+            Expect(item != null, "a visible navigation item " + label + ", have " + string.Join(", ", NavItems(window).Where(MainWindow.Leads).Select(Label)));
+            Follow(item);
+        }
+
+        static void Follow(ButtonBase item)
+        {
+            if (item is RadioButton radio) radio.IsChecked = true;
+            else Click(item);
         }
 
         static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -126,7 +134,7 @@ namespace Duet.E2E
             try
             {
                 Expect(CurrentPage(window) is PairPage, "the pair page when no phone is paired");
-                Expect(NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).SequenceEqual(new[] { "Pair a phone", "Settings" }), "only Pair a phone and Settings without a phone");
+                Expect(NavItems(window).Where(MainWindow.Leads).Select(Label).SequenceEqual(new[] { "Pair a phone", "Settings" }), "only Pair a phone and Settings without a phone");
                 Expect(((TextBlock)Root(window).FindName("PhoneName")).Text == "Duet", "the header to say Duet without a phone");
                 await Task.Delay(300);
                 Snapshot(window, "01-unpaired-pair");

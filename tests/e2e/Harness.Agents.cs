@@ -58,11 +58,13 @@ namespace Duet.E2E
                 {
                     server.Publish(AgentsState(work, transcript, "idle", true));
                     beacon.SetEnabled(true);
-                    await OpenPhoneAgents("Notify me when an agent finishes or stops");
+                    await OpenPhoneAgents("Notify me about agents");
                     await phone.TapAsync("Fix the build");
-                    await phone.WaitForAsync("the agent's answer with its formatting", node => node.Text.StartsWith("The build works again.") && node.Text.Contains("• Updated both pages") && !node.Text.Contains("**"), 15);
-                    Expect((await phone.ScreenAsync()).Any(node => node.Text == "3 steps"), "the steps between two messages folded into one row");
-                    await SnapshotAgents("agents-conversation");
+                    await phone.WaitForAsync("the agent's answer", node => node.Text == "The build works again.", 15);
+                    var answer = await phone.ScreenAsync();
+                    Expect(answer.Any(node => node.Text == "Updated both pages") && answer.Any(node => node.Text.StartsWith("Cause: Icon.Send was renamed")) && !answer.Any(node => node.Text.Contains("**")), "the answer's paragraphs and list with their formatting, got " + string.Join(" | ", answer.Select(node => node.Text)));
+                    Expect(answer.Any(node => node.Text == "3 steps"), "the steps between two messages folded into one row");
+                    await SnapshotPhone("agents-conversation");
                     await phone.TapAsync("3 steps");
                     await phone.WaitForAsync("the open steps", node => node.Text == "Bash: Find where the icon is used", 10);
 
@@ -74,7 +76,7 @@ namespace Duet.E2E
                     File.AppendAllText(transcript, ClaudeLine("user", "Ship it", at: DateTime.UtcNow));
                     server.Publish(AgentsState(work, transcript, "working", true));
                     await phone.WaitUntilGoneAsync("the sent mark once the conversation has the message", node => node.Text == "Sent", 10);
-                    await SnapshotAgents("agents-working");
+                    await SnapshotPhone("agents-working");
                     await phone.ShellAsync("input keyevent KEYCODE_BACK");
                     for (var swipe = 0; swipe < 14 && !(await phone.ScreenAsync()).Any(node => node.Text == "Earlier question 1"); swipe++) await phone.ShellAsync("input swipe 540 700 540 1900 120");
                     await phone.WaitForAsync("the start of the conversation after scrolling up", node => node.Text == "Earlier question 1", 10);
@@ -100,7 +102,7 @@ namespace Duet.E2E
                     await phone.ShellAsync("input text Tag%sit");
                     await phone.TapAsync("Send reply to Fix the build");
                     await phone.WaitForAsync("the message kept while the PC is away", node => node.Text == "Waiting for your PC", 10);
-                    await SnapshotAgents("agents-offline");
+                    await SnapshotPhone("agents-offline");
                     link.Reconnect();
                     await Until("the kept message after reconnecting", () => server.Requests.Any(request => request.Str("op") == "queue_prompt" && request.Str("text") == "Tag it"), 40);
 
@@ -110,7 +112,7 @@ namespace Duet.E2E
                         await phone.TapAsync("New agent");
                         await phone.TapAsync("What should it do?");
                         await phone.ShellAsync("input text Write%sthe%snotes");
-                        await SnapshotAgents("agents-new");
+                        await SnapshotPhone("agents-new");
                         var agent = AgentLauncher.Agents[0] == "claude" ? "Claude Code" : "Codex";
                         await phone.TapAsync("Start " + agent + " in phone-agents");
                         await Until("the new agent started on the PC", () => started.Count == 1, 10);
@@ -127,14 +129,73 @@ namespace Duet.E2E
             }
         }
 
+        async Task PhoneLattice()
+        {
+            var beacon = Of<BeaconFeature>();
+            var work = Path.GetFullPath(Path.Combine(Log.DataDir, "phone-lattice"));
+            Directory.CreateDirectory(work);
+            var agentPipe = Environment.GetEnvironmentVariable("LATTICE_DATA");
+            Dictionary<string, object> state(string codex) => new Dictionary<string, object>
+            {
+                ["pending"] = new object[0],
+                ["sessions"] = new[] { Tuple.Create("codex:c1", "codex", codex, "Add the search"), Tuple.Create("antigravity:a1", "antigravity", "working", "Draw the map") }.Select(session => (object)new Dictionary<string, object>
+                {
+                    ["session_id"] = session.Item1, ["provider"] = session.Item2, ["state"] = session.Item3, ["display_title"] = session.Item4, ["cwd"] = work, ["last_event_ms"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                }).ToArray()
+            };
+            using (var server = new BeaconServer(Environment.GetEnvironmentVariable("BEACON_HOME")))
+            using (var lattice = new LatticeServer(agentPipe))
+            {
+                try
+                {
+                    server.Publish(state("working"));
+                    lattice.Publish(new Dictionary<string, object>
+                    {
+                        ["takes"] = new object[] { "text", "say", "interrupt" }, ["sessions"] = new object[] { LatticeSession("c1", "terminal") }, ["folders"] = new object[] { work }, ["agents"] = new object[] { "codex", "antigravity" },
+                        ["limits"] = new object[] { new Dictionary<string, object> { ["name"] = "Claude Code", ["windows"] = new object[] { new Dictionary<string, object> { ["name"] = "5 hours", ["used"] = 62, ["resets"] = DateTimeOffset.UtcNow.AddMinutes(90).ToUnixTimeMilliseconds() }, new Dictionary<string, object> { ["name"] = "Week", ["used"] = 91, ["resets"] = null } } } }
+                    });
+                    beacon.SetEnabled(true);
+                    await OpenPhoneAgents();
+                    await phone.WaitForAsync("the plan limits", node => node.Text == "62%", 15);
+                    await SnapshotPhone("lattice-agents");
+                    await phone.TapAsync("Draw the map");
+                    await phone.WaitForAsync("why this agent takes no message", node => node.Text.StartsWith("To message this agent while it works"), 10);
+                    await phone.ShellAsync("input keyevent KEYCODE_BACK");
+                    await phone.TapAsync("Add the search");
+
+                    await phone.TapAsync("Reply to Add the search");
+                    await phone.ShellAsync("input text Tests%stoo");
+                    await phone.TapAsync("Send reply to Add the search");
+                    await Until("the message typed into the agent in Lattice", () => lattice.Requests.Any(request => request.Str("op") == "say" && request.Str("id") == "c1" && request.Str("text") == "Tests too"), 10);
+                    await phone.ShellAsync("input keyevent KEYCODE_BACK");
+                    await phone.TapAsync("About this session");
+                    await phone.TapAsync("Show in Lattice on your PC");
+                    await Until("the session shown in Lattice", () => lattice.Requests.Any(request => request.Str("op") == "open" && request.Str("id") == "c1" && !request.Bool("resume")), 10);
+                    await SnapshotPhone("lattice-conversation");
+                    await phone.TapAsync("Stop Add the search");
+                    await Until("the stop to reach Lattice", () => lattice.Requests.Any(request => request.Str("op") == "interrupt" && request.Str("id") == "c1"), 10);
+                    server.Publish(state("done"));
+                    await phone.WaitUntilGoneAsync("Stop after the agent stopped", node => node.Text == "Stop Add the search", 10);
+                }
+                finally
+                {
+                    beacon.SetEnabled(false);
+                    link.Settings.BeaconFolders.Clear();
+                    File.Delete(Path.Combine(agentPipe, "endpoint"));
+                }
+            }
+        }
+
         async Task OpenPhoneAgents(params string[] switches)
         {
             await PhoneHome();
-            await phone.TapAsync("Settings");
-            await phone.TapScrolledAsync("Extensions");
-            foreach (var name in switches.Concat(new[] { "Show the Agents page" })) await phone.SetToggleAsync(name, true);
-            await PhoneHome();
-            await phone.TapAsync("Agents");
+            if (switches.Length > 0)
+            {
+                await phone.TapAsync("Settings");
+                foreach (var name in switches) await phone.SetToggleAsync(name, true);
+            }
+            var tab = await phone.WaitForAsync("the Agents tab", node => node.Text == "Agents" && node.Y > 2100, 15);
+            await phone.ShellAsync("input tap " + tab.X + " " + tab.Y);
         }
 
         async Task FakeAgents()
@@ -181,6 +242,15 @@ namespace Duet.E2E
                     var next = await BeaconResult(22);
                     Expect(!next.Bool("fresh") && List(next, "entries").Single().Str("text") == "Now ship it" && next.Long("end") < new FileInfo(transcript).Length, "only the new message, stopping before the unfinished line, got " + Json.Write(next));
 
+                    const string Relayed = "The user sent this follow-up from Beacon: ";
+                    File.WriteAllText(transcript, ClaudeLine("user", "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command \"Stop\": " + Relayed + "yes, go\n</system-reminder>")
+                        + ClaudeLine("user", "Stop hook feedback:\n" + Relayed + "and\nthen stop", true)
+                        + ClaudeLine("user", "Stop hook feedback:\nThe lint failed", true)
+                        + ClaudeLine("assistant", ClaudePart("text", "text", "It says: " + Relayed + "yes")));
+                    fakeSession.Write(Json.Message("beaconTalk", "request", 30, "sessionId", "s1"));
+                    var followed = List(await BeaconResult(30), "entries");
+                    Expect(followed.Select(entry => entry.Str("role") + "=" + entry.Str("text")).SequenceEqual(new[] { "user=yes, go", "user=and\nthen stop", "agent=It says: " + Relayed + "yes" }), "the messages sent through Beacon as the user's own words, got " + Json.Write(followed));
+
                     File.WriteAllText(transcript, string.Concat(Enumerable.Range(0, 100).Select(number => ClaudeLine("user", "Message " + number))));
                     fakeSession.Write(Json.Message("beaconTalk", "request", 23, "sessionId", "s1"));
                     var latest = List(await BeaconResult(23), "entries");
@@ -214,6 +284,98 @@ namespace Duet.E2E
                     fakeSession.Write(Json.Message("beaconWatch", "on", false));
                     beacon.SetEnabled(false);
                     link.Settings.BeaconFolders.Clear();
+                }
+            }
+        }
+
+        static Dictionary<string, object> LatticeSession(string id, string mark) => new Dictionary<string, object> { ["id"] = id, [mark] = true };
+
+        async Task<Dictionary<string, object>> AgentsWhere(string what, Func<Dictionary<string, object>, bool> match) =>
+            await PcSent(what, message => message.Str("t") == "beacon" && message.ContainsKey("sessions") && match(message));
+
+        async Task FakeLattice()
+        {
+            if (fake == null) await FakePair();
+            var beacon = Of<BeaconFeature>();
+            var work = Path.GetFullPath(Path.Combine(Log.DataDir, "lattice-work"));
+            var project = Path.Combine(work, "project");
+            var inside = Path.Combine(project, "src", "deep");
+            var other = Path.Combine(work, "other");
+            foreach (var folder in new[] { inside, other, Path.Combine(project, ".git") }) Directory.CreateDirectory(folder);
+            Dictionary<string, object> session(string id, string provider, string state) => new Dictionary<string, object> { ["session_id"] = id, ["provider"] = provider, ["state"] = state, ["display_title"] = id, ["cwd"] = inside, ["last_event_ms"] = 1 };
+            var state = new Dictionary<string, object> { ["pending"] = new object[0], ["sessions"] = new object[] { session("codex:c1", "codex", "working"), session("antigravity:a1", "antigravity", "done"), session("s1", "claude", "idle") } };
+            var snapshot = new Dictionary<string, object>
+            {
+                ["sessions"] = new object[] { LatticeSession("c1", "terminal"), LatticeSession("a1", "resumable") }, ["folders"] = new object[] { inside, other }, ["agents"] = new object[] { "claude", "codex", "antigravity" },
+                ["limits"] = new object[] { new Dictionary<string, object> { ["name"] = "Claude Code, Sam", ["windows"] = new object[] { new Dictionary<string, object> { ["name"] = "5 hours", ["used"] = 62.6, ["resets"] = 1800000000000 }, new Dictionary<string, object> { ["name"] = "Week", ["used"] = 4, ["resets"] = null } } } }
+            };
+            var started = new List<ProcessStartInfo>();
+            var launch = AgentLauncher.Launch;
+            AgentLauncher.Launch = start =>
+            {
+                started.Add(start);
+                return true;
+            };
+            var agentPipe = Environment.GetEnvironmentVariable("LATTICE_DATA");
+            LatticeServer lattice = null;
+            using (var server = new BeaconServer(Environment.GetEnvironmentVariable("BEACON_HOME")))
+            {
+                try
+                {
+                    server.Publish(state);
+                    beacon.SetEnabled(true);
+                    fakeSession.Write(Json.Message("beaconWatch", "on", true));
+                    var alone = await AgentsWhere("the sessions without Lattice", message => true);
+                    Expect(((object[])alone["folders"]).SequenceEqual(new object[] { project }), "the project of a session instead of the folder deep inside it, got " + Json.Write(alone["folders"]));
+                    Expect(List(alone, "sessions").All(item => !item.Bool("canMessage") && !item.Bool("canStop") && !item.Bool("canShow")) && !alone.Bool("lattice"), "no messages or stops for agents nobody can reach, got " + Json.Write(alone));
+
+                    lattice = new LatticeServer(agentPipe);
+                    lattice.Publish(snapshot);
+                    var older = await AgentsWhere("the limits of a Lattice that takes no messages yet", message => List(message, "limits").Count == 1);
+                    Expect(!older.Bool("lattice") && List(older, "sessions").All(item => !item.Bool("canMessage")) && !((object[])older["agents"]).Contains("antigravity"), "nothing sent to a Lattice that would lose it, got " + Json.Write(older));
+                    var windows = List(List(older, "limits").Single(), "windows");
+                    Expect(windows[0].Int("used") == 63 && windows[0].Long("resets") == 1800000000000 && !windows[1].ContainsKey("resets"), "the plan limits, got " + Json.Write(windows));
+
+                    snapshot["takes"] = new object[] { "text", "say", "interrupt" };
+                    lattice.Publish(snapshot);
+                    var together = await AgentsWhere("the sessions with Lattice", message => message.Bool("lattice"));
+                    var sessions = List(together, "sessions").ToDictionary(item => item.Str("id"));
+                    Expect(sessions["codex:c1"].Bool("canMessage") && !sessions["codex:c1"].Bool("canPrompt") && sessions["codex:c1"].Bool("canStop") && sessions["codex:c1"].Bool("canShow"), "a working Codex in Lattice to take messages and stop, got " + Json.Write(sessions["codex:c1"]));
+                    Expect(!sessions["antigravity:a1"].Bool("canMessage") && sessions["antigravity:a1"].Bool("canContinue") && !sessions["antigravity:a1"].Bool("canStop"), "a finished Antigravity to be continued, got " + Json.Write(sessions["antigravity:a1"]));
+                    Expect(((object[])together["agents"]).Contains("antigravity") && ((object[])together["folders"]).SequenceEqual(new object[] { project, other }), "Lattice's agents and projects for a new session, got " + Json.Write(together["folders"]));
+
+                    var asks = new[]
+                    {
+                        Tuple.Create(Json.Message("beaconPrompt", "sessionId", "codex:c1", "text", "Tests too"), "{\"op\":\"say\",\"id\":\"c1\",\"text\":\"Tests too\"}"),
+                        Tuple.Create(Json.Message("beaconInterrupt", "sessionId", "codex:c1"), "{\"op\":\"interrupt\",\"id\":\"c1\"}"),
+                        Tuple.Create(Json.Message("beaconShow", "sessionId", "antigravity:a1"), "{\"op\":\"open\",\"id\":\"a1\",\"resume\":false}"),
+                        Tuple.Create(Json.Message("beaconContinue", "sessionId", "antigravity:a1", "text", "Go on"), "{\"op\":\"open\",\"id\":\"a1\",\"resume\":true,\"text\":\"Go on\",\"quiet\":true}"),
+                        Tuple.Create(Json.Message("beaconStart", "agent", "antigravity", "folder", other, "text", "Begin"), "{\"op\":\"start\",\"agent\":\"antigravity\",\"folder\":" + Json.Write(other) + ",\"text\":\"Begin\",\"quiet\":true}")
+                    };
+                    for (var index = 0; index < asks.Length; index++)
+                    {
+                        asks[index].Item1["request"] = 40 + index;
+                        fakeSession.Write(asks[index].Item1);
+                        Expect((await BeaconResult(40 + index)).Bool("ok") && Json.Write(lattice.Requests.Last()) == asks[index].Item2, "Lattice to get " + asks[index].Item2 + ", got " + Json.Write(lattice.Requests.LastOrDefault()));
+                    }
+                    fakeSession.Write(Json.Message("beaconPrompt", "request", 46, "sessionId", "codex:c1", "text", "refuse this"));
+                    Expect((await BeaconResult(46)).Str("error") == "That session is not open any more", "Lattice's own words to reach the phone");
+                    fakeSession.Write(Json.Message("beaconInterrupt", "request", 47, "sessionId", "antigravity:a1"));
+                    Expect((await BeaconResult(47)).Str("error") == "not-working", "a finished agent not stopped again");
+                    fakeSession.Write(Json.Message("beaconShow", "request", 48, "sessionId", "s1"));
+                    Expect((await BeaconResult(48)).Str("error") == "unknown" && started.Count == 0 && server.Requests.IsEmpty, "a session Lattice does not know not shown there");
+
+                    lattice.Dispose();
+                    await AgentsWhere("the sessions after Lattice closed", message => !message.Bool("lattice") && List(message, "sessions").All(item => !item.Bool("canMessage")));
+                }
+                finally
+                {
+                    AgentLauncher.Launch = launch;
+                    fakeSession.Write(Json.Message("beaconWatch", "on", false));
+                    beacon.SetEnabled(false);
+                    link.Settings.BeaconFolders.Clear();
+                    lattice?.Dispose();
+                    if (lattice != null) File.Delete(Path.Combine(agentPipe, "endpoint"));
                 }
             }
         }

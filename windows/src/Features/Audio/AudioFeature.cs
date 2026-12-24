@@ -295,7 +295,7 @@ namespace Duet
 
         bool ApplyScrcpyVolume()
         {
-            var pid = wireless.IsOwnedBy(this) ? wireless.ProcessId : null;
+            var pid = wireless.ProcessId(this);
             return pid.HasValue && !NativeMedia.Headless && NativeMedia.DuetAudioSetProcessVolume((uint)pid.Value, playbackVolume / 100f) == 0;
         }
 

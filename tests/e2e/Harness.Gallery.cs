@@ -22,7 +22,7 @@ namespace Duet.E2E
                     var window = new MainWindow(link, features);
                     try
                     {
-                        var pages = NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).Where(page => only.Count == 0 || only.Contains(page, StringComparer.OrdinalIgnoreCase)).ToList();
+                        var pages = NavItems(window).Where(MainWindow.Leads).Select(Label).Where(page => only.Count == 0 || only.Contains(page, StringComparer.OrdinalIgnoreCase)).ToList();
                         foreach (var page in pages)
                         {
                             Navigate(window, page);

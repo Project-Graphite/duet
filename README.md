@@ -1,4 +1,4 @@
-![Duet for Windows: the phone's controls on the left, one list of texts, calls and notifications, and photos, files and the clipboard beside it](.images/windows-home.png)
+![Duet for Windows: six tiles for the phone's screen, sound, camera and more, one list of texts, calls and notifications, and what is playing, photos and files beside it](.images/windows-home.png)
 
 # Duet
 
@@ -35,14 +35,14 @@ model.
 | | |
 | :---: | :---: |
 | ![The Screens page, where you choose how to show the phone's screen](.images/windows-screens.png) | ![The Phone page with clipboard sync, Do Not Disturb and the phone's details](.images/windows-phone.png) |
-| Screens: show and control the phone, and let it view the PC | Phone: clipboard, Do Not Disturb, ring and lock |
+| Screens: show and control the phone, and let it view the PC | Phone: clipboard, Do Not Disturb and the phone's details |
 | ![The Notifications page with the feed and its settings](.images/windows-notifications.png) | ![The Files page with a picture from the phone open in the preview pane](.images/windows-preview.png) |
 | Notifications: from the phone, with their actions | Files: browse and preview the phone's storage |
 
 | | | |
 | :---: | :---: | :---: |
-| ![Duet for Android: the PC tab with live pictures of the PC's displays, quick buttons, what the PC is playing and the running agents](.images/android-pc.png) | ![The Sharing tab with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
-| The PC tab | The Sharing tab | Viewing the PC's screen |
+| ![Duet for Android: Home with the PC's displays, four buttons, Stagehand's shortcuts and what the PC is playing](.images/android-home.png) | ![The Sharing page with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
+| Home | Sharing, in Settings | Viewing the PC's screen |
 
 ## Install
 

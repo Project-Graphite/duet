@@ -71,11 +71,7 @@ namespace Duet
             Glyph = Glyph,
             Picture = notification.Icon,
             Actions = notification.Chips.Select(action => new FeatureAction(action.Title, () => Run(action))).ToArray(),
-            Reply = notification.HasReply ? text =>
-            {
-                Run(notification.ReplyAction, text);
-                return Task.FromResult<string>(null);
-            } : (Func<string, Task<string>>)null,
+            Reply = notification.HasReply ? text => Task.FromResult(Run(notification.ReplyAction, text) ? null : "your phone isn't connected") : (Func<string, Task<string>>)null,
             Open = RequestOpen,
             Dismiss = () => Dismiss(notification)
         });
@@ -96,17 +92,15 @@ namespace Duet
 
         void SendApps() => Link.Send(Json.Message("notificationApps", "apps", Link.Settings.NotificationApps.ToDictionary(app => app.Key, app => (object)app.Value)));
 
-        public void Run(NotificationAction action, string text = null)
-        {
+        public bool Run(NotificationAction action, string text = null) =>
             Link.Send(action.Reply ? Json.Message("notificationAction", "key", action.Notification.Key, "action", action.Id, "text", text?.Length > 2000 ? text.Substring(0, 2000) : text)
                 : Json.Message("notificationAction", "key", action.Notification.Key, "action", action.Id));
-        }
 
         public void Reply(PhoneNotification notification)
         {
             if (notification.ReplyText.Trim().Length == 0) return;
-            Run(notification.ReplyAction, notification.ReplyText);
-            notification.ReplyText = "";
+            if (Run(notification.ReplyAction, notification.ReplyText)) notification.ReplyText = "";
+            else ReportError("Not sent to " + notification.App, "Your phone isn't connected to Duet right now.");
         }
 
         public void Dismiss(PhoneNotification notification)
@@ -255,7 +249,7 @@ namespace Duet
                 {
                     var action = notification.Actions.FirstOrDefault(candidate => candidate.Id == id);
                     if (action == null) RequestOpen();
-                    else Run(action, text);
+                    else if (!Run(action, text)) ReportError("Not sent to " + notification.App, "Your phone isn't connected to Duet right now.");
                 }
             };
             foreach (var action in notification.Chips.Concat(notification.Actions.Where(candidate => candidate == notification.ReplyAction)))

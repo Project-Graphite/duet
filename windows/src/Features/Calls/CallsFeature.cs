@@ -238,7 +238,12 @@ namespace Duet
                 Notify();
                 return;
             }
-            Link.Send(Json.Message("call", "number", number));
+            if (!Link.Send(Json.Message("call", "number", number)))
+            {
+                DialError = "Your phone isn't connected to Duet right now.";
+                Notify();
+                return;
+            }
             foreach (var missed in MissedCalls.Where(entry => entry.Number == number).ToList()) MissedCalls.Remove(missed);
             UpdateCard();
             Placing = number;

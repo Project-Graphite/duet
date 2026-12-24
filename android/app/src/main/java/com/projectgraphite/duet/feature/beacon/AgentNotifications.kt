@@ -14,7 +14,7 @@ import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
-import com.projectgraphite.duet.ui.design.markdown
+import com.projectgraphite.duet.ui.design.plain
 
 private val AT_WORK = setOf("working", "starting")
 val STOPPED = setOf("done", "error", "stalled")
@@ -51,7 +51,7 @@ class AgentNotifications(private val context: Context, owner: Feature) {
     @Synchronized
     fun showEnded(sessions: List<AgentSession>) = sessions.forEach { session ->
         ended = ended + session.id
-        val words = session.error.takeIf { session.state == "error" && it.isNotEmpty() } ?: markdown(session.lastMessage).text.trim()
+        val words = session.error.takeIf { session.state == "error" && it.isNotEmpty() } ?: plain(session.lastMessage).trim()
         notifications.show(
             endedId(session.id),
             base(session.id)
@@ -110,7 +110,7 @@ class AgentNotifications(private val context: Context, owner: Feature) {
                 addAction(locked(context.getString(R.string.beacon_action_deny), decision(request.id, "deny")))
             }
             request.questions.singleOrNull()?.takeIf { request.kind == "question" && !it.multi && it.options.size <= ANSWERS }?.options?.forEach { option ->
-                addAction(locked(markdown(option, blocks = false).text, intent("${request.id}/answer/$option", BeaconFeature.DECIDE) {
+                addAction(locked(plain(option), intent("${request.id}/answer/$option", BeaconFeature.DECIDE) {
                     putExtra(BeaconFeature.EXTRA_ID, request.id).putExtra(BeaconFeature.EXTRA_DECISION, "answer").putExtra(BeaconFeature.EXTRA_ANSWER, option)
                 }))
             }

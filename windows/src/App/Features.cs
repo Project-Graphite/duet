@@ -30,9 +30,10 @@ namespace Duet
         public readonly Feature[][] Groups;
         public readonly RailPage[] Tabs;
         public readonly RailPage[] PhonePages;
+        public readonly RailPage Phone;
         public readonly HotkeysFeature Hotkeys;
 
-        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null, INowPlaying nowPlaying = null)
+        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null, INowPlaying nowPlaying = null, int stagehandPort = 0)
         {
             AudioFeature audio = null;
             PcScreenFeature pcScreen = null;
@@ -52,7 +53,9 @@ namespace Duet
             StatusFeature status;
             LockFeature lockPc;
             PcRemoteFeature pcRemote;
+            StagehandFeature stagehand = null;
             BeaconFeature beacon;
+            AppsFeature apps;
             var wireless = new WirelessScrcpy(link);
             Groups = new[]
             {
@@ -63,7 +66,7 @@ namespace Duet
                     pcScreen = new PcScreenFeature(link,
                         NativeMedia.Headless ? pcScreenHost : ServicePcScreenHost.Windows(new WindowsPcScreenHost()),
                         NativeMedia.Headless ? pcAudioHost : new WindowsPcAudioHost(),
-                        () => audio != null && audio.State != StreamState.Idle),
+                        () => audio != null && audio.State != StreamState.Idle, on => stagehand.View(on)),
                     audio = new AudioFeature(link, wireless, () => scrcpy?.Running == true || scrcpy?.Starting == true),
                     media = new MediaFeature(link),
                     camera = new CameraFeature(link)
@@ -90,10 +93,12 @@ namespace Duet
                     info = new InfoFeature(link),
                     scrcpy = new ScrcpyFeature(link, wireless),
                     setup = new SetupFeature(link),
+                    apps = new AppsFeature(link, wireless, () => setup.RequestOpen()),
                     new BatteryFeature(link),
                     lockPc = new LockFeature(link),
                     pcRemote = new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener(),
                         NativeMedia.Headless ? nowPlaying : new WindowsNowPlaying(link.OnUi)),
+                    stagehand = new StagehandFeature(link, NativeMedia.Headless ? stagehandPort : StagehandFeature.Port),
                     beacon = new BeaconFeature(link),
                     Hotkeys = new HotkeysFeature(link),
                     new UpdateFeature(link)
@@ -119,8 +124,9 @@ namespace Duet
                 new FeatureChoice("clipboard", "Clipboard", new Feature[] { clipboard }),
                 new FeatureChoice("ring", "Find & lock", new Feature[] { ring, lockPc }, PopupKind.Ringing),
                 new FeatureChoice("dnd", "Status and Do Not Disturb", new Feature[] { status }),
-                new FeatureChoice("pcRemote", "PC media and Open on PC", new Feature[] { pcRemote }),
-                new FeatureChoice("agents", "Agents", new Feature[] { beacon })
+                new FeatureChoice("pcRemote", "PC media, Open on PC and Stagehand", new Feature[] { pcRemote, stagehand }),
+                new FeatureChoice("agents", "Agents", new Feature[] { beacon }),
+                new FeatureChoice("apps", "Apps", new Feature[] { apps })
             });
             Tabs = new[]
             {
@@ -128,14 +134,15 @@ namespace Duet
                 Alone("Calls", calls),
                 Alone("Notifications", notifications),
                 Alone("Photos", photos),
-                Alone("Files", files)
+                Alone("Files", files),
+                Alone("Apps", apps)
             };
             PhonePages = new[]
             {
                 Merged("Screens", "Screen", "Screen", screen, () => screen.MainAction, screen, scrcpy, pcScreen),
                 Merged("Audio", "Sound", "Speaker", audio, () => audio.MainAction, audio, media),
                 Merged("Camera", "Camera", "Camera", camera, () => camera.PageAction, camera),
-                Merged("Phone", "Ring", "Phone", ring, () => ring.PageAction, clipboard, status, ring, setup, info)
+                Phone = Merged("Phone", "Find phone", "Phone", ring, () => ring.PageAction, clipboard, status, ring, setup, info)
             };
         }
 

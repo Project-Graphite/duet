@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Duet
 {
     enum PopupKind { Banners, Messages, Calls, Screenshots, Ringing, Updates, Connection, Phone, Errors }
+
+    enum PopupLevel { Off, Important, All, Chosen }
 
     partial class Settings
     {
@@ -29,7 +32,20 @@ namespace Duet
 
         public static bool Allows(Settings settings, PopupKind kind) => settings.Popups.TryGetValue(kind.ToString(), out var on) && on;
 
-        public static bool AllOff(Settings settings) => !settings.Popups.ContainsValue(true);
+        static readonly PopupKind[] Important = { PopupKind.Messages, PopupKind.Calls, PopupKind.Ringing };
+
+        public static PopupLevel Level(Settings settings)
+        {
+            var on = Kinds.Select(kind => kind.Item1).Where(kind => Allows(settings, kind)).ToList();
+            return on.Count == 0 ? PopupLevel.Off : on.Count == Kinds.Length ? PopupLevel.All : on.SequenceEqual(Important) ? PopupLevel.Important : PopupLevel.Chosen;
+        }
+
+        public static void Use(Settings settings, PopupLevel level)
+        {
+            foreach (var kind in Kinds) settings.Popups[kind.Item1.ToString()] = level == PopupLevel.All || level == PopupLevel.Important && Important.Contains(kind.Item1);
+            settings.Save();
+            Changed?.Invoke();
+        }
 
         public static void Set(Settings settings, PopupKind kind, bool on)
         {
@@ -38,11 +54,6 @@ namespace Duet
             Changed?.Invoke();
         }
 
-        public static void SetAll(Settings settings, bool on)
-        {
-            foreach (var kind in Kinds) settings.Popups[kind.Item1.ToString()] = on;
-            settings.Save();
-            Changed?.Invoke();
-        }
+        public static void SetAll(Settings settings, bool on) => Use(settings, on ? PopupLevel.All : PopupLevel.Off);
     }
 }

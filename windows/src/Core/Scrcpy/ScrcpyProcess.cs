@@ -16,6 +16,8 @@ namespace Duet
         public int AudioDelayMs;
         public bool TurnScreenOff;
         public bool AudioOnly;
+        public string App;
+        public string Title;
         public string RecordPath;
         public Action<string> RecordingFinished;
     }
@@ -50,6 +52,15 @@ namespace Duet
             public IntPtr PeakProcessMemoryUsed;
             public IntPtr PeakJobMemoryUsed;
         }
+
+        [DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr window);
+
+        [DllImport("user32.dll")]
+        static extern bool ShowWindow(IntPtr window, int command);
+
+        [DllImport("user32.dll")]
+        static extern bool IsIconic(IntPtr window);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr CreateJobObject(IntPtr attributes, string name);
@@ -135,8 +146,14 @@ namespace Duet
             engine = process;
         }
 
+        static int appWindows;
+
+        static string Quoted(string value) => "\"" + Regex.Replace(value.Replace("\"", "'"), @"(\\+)$", "$1$1") + "\"";
+
         static string Arguments(string serial, ScrcpyOptions options, string phoneName) =>
             options.AudioOnly ? "-s " + serial + " --no-window --no-video --no-control --require-audio --audio-source=output --audio-codec=raw --audio-buffer=50"
+                : options.App != null ? "-s " + serial + " --new-display --flex-display --display-ime-policy=local --no-audio --start-app=" + options.App
+                    + " --port=" + (27200 + appWindows++ % 100) + " --window-title=" + Quoted(options.Title)
                 : "-s " + serial + " --video-bit-rate=" + options.VideoBitrate
                 + (options.MaxFps > 0 ? " --max-fps=" + options.MaxFps : "")
                 + (options.MaxSize > 0 ? " --max-size=" + options.MaxSize : "")
@@ -144,7 +161,17 @@ namespace Duet
                 + " --screen-off-timeout=86400"
                 + (options.TurnScreenOff ? " --turn-screen-off" : "")
                 + (options.RecordPath != null ? " --record=\"" + Regex.Replace(options.RecordPath, @"(\\+)$", "$1$1") + "\"" : "")
-                + " --window-title=\"" + Regex.Replace(phoneName.Replace("\"", "'"), @"(\\+)$", "$1$1") + "\"";
+                + " --window-title=" + Quoted(phoneName);
+
+        public void Focus()
+        {
+            if (ProcessId == null) return;
+            engine.Refresh();
+            var window = engine.MainWindowHandle;
+            if (window == IntPtr.Zero) return;
+            if (IsIconic(window)) ShowWindow(window, 9);
+            SetForegroundWindow(window);
+        }
 
         public void Kill()
         {

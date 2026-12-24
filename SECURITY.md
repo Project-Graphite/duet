@@ -68,12 +68,16 @@ opens the normalised address and nothing else from the message). The PC refuses 
 saw a lock, or when the desktop that receives input is not the interactive one, and it refuses
 when it cannot tell. On the phone, the "Open on PC" share target shows a confirmation with the
 PC's name and the link's host, and only a tap on Open sends the request, so another app on the
-phone cannot trigger it silently. Both features work on every route and have no switch. Only
+phone cannot trigger it silently. Both features work on every route and have no switch. While
+Stagehand runs on the PC, the phone can also press its three shortcuts (lights, screens and
+everything off), and nothing else of Stagehand. Only
 when the PC's person has switched on the Beacon extension can the phone also read what the AI
 agents on the PC are doing and the conversation of a session Beacon lists, approve, deny or answer
 their requests, and send them prompts; the PC passes on only those requests to Beacon and nothing
-else of Beacon's interface. With the extension on, the phone can also continue a listed session or
-start a new one. The PC then opens Claude Code or Codex itself, never another program, in the
+else of Beacon's interface. While Lattice is open there, the phone can also send a message to a
+session that runs in it, stop its turn and show it on the PC. With the extension on, the phone can
+also continue a listed session or start a new one. The PC then asks Lattice to open it, or opens
+Claude Code or Codex itself, never another program, in the
 session's own folder or in one of the last folders its sessions used, with the phone's text as a
 single argument and the agent's own permission rules in force.
 

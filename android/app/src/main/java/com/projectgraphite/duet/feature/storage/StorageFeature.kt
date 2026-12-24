@@ -16,7 +16,6 @@ import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.TRANSFER_TIMEOUT_MILLIS
-import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.link.copyExactly
 import com.projectgraphite.duet.core.link.writeMessage
 import com.projectgraphite.duet.core.post
@@ -88,7 +87,6 @@ class StorageFeature(private val host: FeatureHost) : Feature {
                         else -> R.string.storage_shared
                     },
                 ),
-                if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
                 detail = context.getString(R.string.storage_detail, RECYCLE),
             ),
             needs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

@@ -62,6 +62,13 @@ class LinkStatusTest {
     }
 
     @Test
+    fun aStoppedServiceCanBeStartedAgainAfterDisconnecting() {
+        listOf(DisconnectedOn.Phone, DisconnectedOn.Pc).forEach {
+            assertEquals(LinkStatus(LinkState.Stopped), linkStatus(waiting.copy(running = false, stayAvailable = false, disconnectedOn = it)))
+        }
+    }
+
+    @Test
     fun statusLineNamesTheStateOnce() {
         listOf(
             waiting to UiText(R.string.link_waiting),

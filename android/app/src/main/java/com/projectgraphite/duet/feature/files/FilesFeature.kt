@@ -31,6 +31,7 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.FeatureNotifications
 import com.projectgraphite.duet.core.LinkService
 import com.projectgraphite.duet.core.Need
+import com.projectgraphite.duet.core.pcAppAtLeast
 import com.projectgraphite.duet.core.link.copyExactly
 import com.projectgraphite.duet.core.link.skipExactly
 import com.projectgraphite.duet.core.link.writeMessage
@@ -62,6 +63,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
     val history: StateFlow<List<Transfer>> = _history.asStateFlow()
     val status = host.status
 
+    override val messageTypes = setOf("fileReceived")
     override val connectionTypes = setOf("fileGet", "filePut")
     override val actions = setOf(ACTION_OFFER_FILES)
 
@@ -71,6 +73,10 @@ class FilesFeature(private val host: FeatureHost) : Feature {
 
     override fun stop() {
         scope = null
+    }
+
+    override fun receive(type: String, body: JsonObject) {
+        offers[body.decode<FileReceived>().id]?.let(::recordSent)
     }
 
     override fun serve(type: String, body: JsonObject): suspend (Connection) -> Unit {
@@ -114,7 +120,7 @@ class FilesFeature(private val host: FeatureHost) : Feature {
 
     override val home: Flow<FeatureHome> = host.status.map { link ->
         FeatureHome(
-            quick = listOf(Quick(context.getString(R.string.files_send), DuetIcons.upload, unavailable = link.unavailable?.resolve(context)) { sendFiles(context) }),
+            quick = listOf(Quick(context.getString(R.string.quick_files), context.getString(R.string.files_send), DuetIcons.upload, unavailable = link.unavailable?.resolve(context)) { sendFiles(context) }),
             needs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 listOf(Need(context.getString(R.string.files_need_title), context.getString(R.string.files_need_why), listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)))
             } else {
@@ -161,6 +167,10 @@ class FilesFeature(private val host: FeatureHost) : Feature {
             copyExactly(it, connection.output, offer.size - connection.from)
         }
         connection.output.flush()
+        if (!pcAppAtLeast(host.connectedPcApp.value, 2, 23)) recordSent(offer)
+    }
+
+    private fun recordSent(offer: Offer) {
         if (offer.recorded.compareAndSet(false, true)) record(Transfer(offer.name, true, System.currentTimeMillis(), null))
     }
 

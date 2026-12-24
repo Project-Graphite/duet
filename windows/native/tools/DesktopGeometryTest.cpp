@@ -1,4 +1,5 @@
 #include "../media/DesktopGeometry.h"
+#include "../media/DisplayPower.h"
 
 #include <cstdio>
 
@@ -48,6 +49,13 @@ int main()
     Expect(primary.right == 3840 && primary.top == 0 && primary.bottom == 934, "the primary display keeps its place at the right of the picture");
     Expect(portrait.right == primary.left && portrait.top == 0 && portrait.bottom == 1660, "neighbouring displays meet without a gap");
     Expect(strip.left == 0 && strip.right == portrait.left && strip.top == 1245 && strip.bottom == 1546, "a display below the top edge keeps its offset");
+
+    WakePace pace;
+    const auto start = std::chrono::steady_clock::now();
+    Expect(!pace.Due(false, start), "a display that is on is left alone");
+    Expect(pace.Due(true, start), "a display that is off is woken at once");
+    Expect(!pace.Due(true, start + std::chrono::milliseconds(1900)), "a display gets time to turn on");
+    Expect(pace.Due(true, start + std::chrono::seconds(2)), "a display that stays off is woken again");
 
     std::printf(failures == 0 ? "All desktop geometry checks passed\n" : "%d desktop geometry checks failed\n", failures);
     return failures == 0 ? 0 : 1;

@@ -388,8 +388,7 @@ namespace Duet.E2E
                     Expect(audio.State == StreamState.On && audio.Via == "wifi", "audio on over Wi-Fi, got " + audio.State + " " + audio.Error);
                     if (round == 0)
                     {
-                        await PhoneHome();
-                        await phone.TapAsync("Sharing");
+                        await PhoneSharing();
                         await phone.TapScrolledAsync("Phone audio", restore: false);
                         await phone.TapScrolledAsync("Wi-Fi playback volume", restore: false);
                         var controls = (await phone.ScreenAsync()).Where(node => node.Text == "Wi-Fi playback volume").ToArray();
@@ -431,8 +430,10 @@ namespace Duet.E2E
 
             try
             {
+                if (!(await phone.ScreenAsync()).Any(node => node.Text == "Play audio over"))
+                    await phone.TapScrolledAsync("More options", restore: false, maxY: 2300);
                 if (!(await phone.ScreenAsync()).Any(node => node.Text == "Wi-Fi (scrcpy)"))
-                    await phone.TapScrolledAsync("Play audio over", restore: false);
+                    await phone.TapScrolledAsync("Play audio over", restore: false, maxY: 2300);
                 await phone.TapAsync("Wi-Fi (scrcpy)");
                 await Until("the Android audio picker to select scrcpy", () => link.Settings.AudioOver == AudioOver.Scrcpy, 10);
                 await phone.WaitForAsync("the scrcpy audio setup hint", node => node.Text.StartsWith("Plays without screen sharing."), 10);
@@ -553,8 +554,7 @@ namespace Duet.E2E
 
         async Task PhoneButtons(ScreenFeature screen, AudioFeature audio)
         {
-            await PhoneHome();
-            await phone.TapAsync("Sharing");
+            await PhoneSharing();
             await phone.TapScrolledAsync("Phone screen");
             await phone.TapScrolledAsync("Show phone screen", restore: false);
             await Until("the PC to start the screen for the phone's request", () => screen.State != StreamState.Idle, 10);
@@ -567,7 +567,7 @@ namespace Duet.E2E
             await Until("the PC to stop the screen", () => screen.State == StreamState.Idle, 10);
             await phone.WaitUntilGoneAsync("the running row for the phone screen", n => n.Text.StartsWith("Showing phone screen on "), 10);
 
-            await phone.TapAsync("Sharing");
+            await PhoneSharing();
             await phone.TapScrolledAsync("Phone audio");
             await phone.TapScrolledAsync("Play phone audio", restore: false);
             await Until("the PC to start audio for the phone's request", () => audio.State != StreamState.Idle, 10);

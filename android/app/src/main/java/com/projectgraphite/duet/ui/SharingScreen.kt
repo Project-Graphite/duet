@@ -48,7 +48,7 @@ import com.projectgraphite.duet.ui.design.WarningCallout
 import com.projectgraphite.duet.ui.design.tapRow
 import com.projectgraphite.duet.ui.design.toneColor
 
-private class Shared(val choice: String, val icon: ImageVector, @StringRes val detail: Int, val module: String? = null)
+internal class Shared(val choice: String, val icon: ImageVector, @StringRes val detail: Int, val module: String? = null)
 
 private val FROM_PHONE = listOf(
     Shared("notifications", DuetIcons.bell, R.string.sharing_notifications, "notifications"),
@@ -61,6 +61,7 @@ private val FROM_PHONE = listOf(
     Shared("audio", DuetIcons.speaker, R.string.sharing_audio, "audio"),
     Shared("camera", DuetIcons.camera, R.string.sharing_camera, "camera"),
     Shared("media", DuetIcons.music, R.string.sharing_media),
+    Shared("apps", DuetIcons.apps, R.string.sharing_apps),
     Shared("dnd", DuetIcons.moon, R.string.sharing_dnd, "dnd"),
 )
 
@@ -71,15 +72,17 @@ private val FROM_PC = listOf(
     Shared("agents", DuetIcons.sparkle, R.string.sharing_agents),
 )
 
+internal val SHARED = FROM_PHONE + FROM_PC
+
 @Composable
-fun SharingTab(link: Link, resumeCount: Int, open: (String) -> Unit) {
+fun SharingScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: () -> Unit) {
     val homes by link.homes.collectAsState(emptyList())
     val pcs by link.trust.pcs.collectAsState()
     val agents by remember { link.features.filterIsInstance<BeaconFeature>().first() }.offered.state.collectAsState()
     val needs = rememberNeeds(link, resumeCount, homes)
     val name = pcs.singleOrNull()?.name ?: stringResource(R.string.ui_your_pc_title)
     var shown by rememberSaveable { mutableStateOf<String?>(null) }
-    PageScaffold(stringResource(R.string.sharing_title), null, wide = true) {
+    PageScaffold(stringResource(R.string.sharing_title), back, wide = true) {
         Text(stringResource(R.string.sharing_note, name), style = TypeScale.body, color = Duet.colors.textMuted)
         PermissionCard(needs) { open(PERMISSIONS) }
         TwoColumns(listOf(

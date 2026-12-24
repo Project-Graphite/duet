@@ -15,6 +15,7 @@ namespace Duet
         public string Device;
         public string SealedKey;
         public string PhoneKey;
+        public List<string> Forgotten = new List<string>();
     }
 
     partial class Settings
@@ -150,6 +151,7 @@ namespace Duet
                 Limit = ready.Long("limit");
                 devices.Clear();
                 devices.UnionWith(Json.List(ready, "devices").Select(device => device.Str("id")));
+                foreach (var device in settings.Relay.Forgotten.ToArray()) RemoveDevice(device);
                 AddPhone();
             }
             Changed?.Invoke();
@@ -161,6 +163,7 @@ namespace Duet
             var device = DeviceOf(key);
             ForgetPhone();
             settings.Relay.PhoneKey = key;
+            settings.Relay.Forgotten.Remove(device);
             settings.Save();
             Log.Write("the phone's relay key: " + device.Substring(0, 8));
             AddPhone();
@@ -183,16 +186,24 @@ namespace Duet
             }
         }
 
-        public async void ForgetPhone()
+        public void ForgetPhone()
         {
             if (PhoneKey == null) return;
             var device = DeviceOf(PhoneKey);
             settings.Relay.PhoneKey = null;
+            settings.Relay.Forgotten.Add(device);
             settings.Save();
-            if (State != RelayState.Ready || !devices.Remove(device)) return;
+            if (State == RelayState.Ready) RemoveDevice(device);
+        }
+
+        async void RemoveDevice(string device)
+        {
+            var place = settings.Relay;
             try
             {
-                await client.Ask("removeDevice", "device", device);
+                if (devices.Remove(device)) await client.Ask("removeDevice", "device", device);
+                place.Forgotten.Remove(device);
+                settings.Save();
             }
             catch (IOException error)
             {

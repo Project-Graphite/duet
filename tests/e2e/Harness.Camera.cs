@@ -272,6 +272,7 @@ namespace Duet.E2E
         {
             await PhoneHome();
             await phone.TapAsync("Settings");
+            await phone.TapScrolledAsync("More options", restore: false);
             await phone.SetToggleAsync("Stay available", false);
             try
             {
@@ -296,6 +297,7 @@ namespace Duet.E2E
             {
                 await PhoneHome();
                 await phone.TapAsync("Settings");
+                if (!(await phone.ScreenAsync()).Any(node => node.Text == "Stay available")) await phone.TapScrolledAsync("More options", restore: false);
                 await phone.SetToggleAsync("Stay available", true);
                 await Until("the PC to reconnect after the app reopened", () => link.State == LinkState.Connected, 40);
             }

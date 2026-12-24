@@ -66,6 +66,13 @@ class AgentTalkTest {
     }
 
     @Test
+    fun aMessageWithoutAnAnswerIsDroppedOnceTheConversationShowsIt() {
+        val unsure = Outgoing(5_000_000, "s", "Also run the tests", Delivery.Unsure)
+        assertEquals(1, undelivered(listOf(unsure), talk(0, 9, entry(1, "user", "Fix it", 4_000_000))).size)
+        assertEquals(0, undelivered(listOf(unsure), talk(0, 9, entry(2, "user", "Also run the tests", 5_001_000))).size)
+    }
+
+    @Test
     fun onlyATurnThatJustEndedIsWorthTelling() {
         val before = mapOf("a" to "working", "b" to "needs_permission", "c" to "idle", "d" to "working", "e" to "working", "f" to "working")
         val now = listOf(session("a", "done"), session("b", "error"), session("c", "done"), session("d", "done", inView = true), session("e", "done", background = true), session("f", "working"), session("new", "done"))

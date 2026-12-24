@@ -11,7 +11,7 @@ namespace Duet.E2E
 {
     sealed partial class Harness
     {
-        static string[] VisibleNav(MainWindow window) => NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).Select(nav => (string)nav.Content).ToArray();
+        static string[] VisibleNav(MainWindow window) => NavItems(window).Where(MainWindow.Leads).Select(Label).ToArray();
 
         static string[] Selected(Dictionary<string, object> features) => ((object[])features["selected"]).Cast<string>().ToArray();
 
@@ -81,7 +81,7 @@ namespace Duet.E2E
                 var popups = OnPage<StackPanel>(window, "PopupSwitches").Children.OfType<ToggleButton>().Where(toggle => toggle.Visibility == Visibility.Visible).Select(toggle => (string)toggle.Content).ToArray();
                 Expect(popups.Contains("New messages") && !popups.Contains("Incoming calls") && !popups.Contains("Windows banners") && !popups.Contains("New screenshots") && !popups.Contains("PC ringing window"),
                     "only the pop-up kinds of selected features, got " + string.Join(", ", popups));
-                Expect(OnPage<TextBlock>(window, "NoExtensions").Visibility == Visibility.Visible, "the Agents extension removed from Settings");
+                Expect(OnPage<StackPanel>(window, "ExtensionsHost").Visibility == Visibility.Collapsed, "the Agents extension removed from Settings");
                 Snapshot(window, "features-limited-settings");
 
                 Expect(keys.Where(key => Taken(features.Hotkeys.ChordOf(key))).Select(key => key.Id).SequenceEqual(new[] { "Audio" }), "only the selected feature's shortcut kept, got " + string.Join(", ", keys.Where(key => Taken(features.Hotkeys.ChordOf(key))).Select(key => key.Id)));

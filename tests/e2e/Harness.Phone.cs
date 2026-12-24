@@ -80,7 +80,7 @@ namespace Duet.E2E
                 await Task.Delay(2000);
                 Expect(Of<RingFeature>().Ringing, "the phone to keep ringing");
                 await PhoneHome();
-                await phone.TapAsync("PC");
+                await phone.TapAsync("Home");
                 await phone.WaitForAsync("the banner saying the PC is ringing this phone", n => n.Text == "Your PC is ringing this phone", 15);
                 await phone.TapAsync("Stop ringing");
                 await Until("the PC to see the phone stop ringing from the banner", () => !Of<RingFeature>().Ringing, 10);
@@ -95,7 +95,7 @@ namespace Duet.E2E
                 changes = 0;
                 Of<RingFeature>().Ring();
                 await Until("the phone to ring before the link drops", () => changes >= 2 && Of<RingFeature>().Ringing, 10);
-                await phone.TapAsync("PC");
+                await phone.TapAsync("Home");
                 await phone.WaitForAsync("the ringing banner before the link drops", n => n.Text == "Your PC is ringing this phone", 15);
                 link.Disconnect();
                 await Until("the PC to disconnect while the phone rings", () => link.State == LinkState.Disconnected, 10);
@@ -171,6 +171,8 @@ namespace Duet.E2E
                 {
                     File.Delete(received.Item3);
                 }
+                await PhoneHome();
+                await phone.WaitForAsync("the sent file among the phone's last files", node => node.Text == "Sent", 10);
             }
             finally
             {

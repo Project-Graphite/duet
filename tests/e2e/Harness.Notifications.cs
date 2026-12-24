@@ -107,6 +107,16 @@ namespace Duet.E2E
                 var replied = await PcSentAction("reply");
                 Expect(replied.Str("key") == "n1" && replied.Str("text") == "On my way" && first.ReplyText == "", "the reply box to send notificationAction reply with its text and clear itself, got " + Json.Write(replied));
 
+                link.Disconnect();
+                await Until("the PC to disconnect", () => !link.IsConnected, 5);
+                box = Visuals<TextBox>(list).Single();
+                box.Text = "Too late";
+                Click(ButtonIn(list, b => AutomationProperties.GetName(b) == "Send reply"));
+                Expect(notifications.Items[0].ReplyText == "Too late" && await notifications.Feed().Single(item => item.Key == "notification n1").Reply("Too late") == "your phone isn't connected", "a reply written while the phone is away to stay and say why");
+                box.Text = "";
+                link.Reconnect();
+                await AcceptFakeReconnect();
+
                 toast.Activated("mark", null);
                 Expect((await PcSentAction("mark")).Str("key") == "n1", "the toast's action button to send notificationAction");
                 toast.Activated("reply", "from the toast");

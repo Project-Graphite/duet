@@ -1,6 +1,6 @@
 # Duet privacy policy
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 
 This policy covers Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>.
@@ -118,8 +118,8 @@ Only what a feature needs, and only while you use it:
 - PC status, at connection, when the PC locks or unlocks and otherwise at most every 10 seconds
   while something changed: whether the PC is locked, the time since its last mouse or keyboard
   input, processor use, memory used and total, free and total space on the Windows drive, battery
-  (if it has one) and whether it is on Ethernet, Wi-Fi or no network. The phone shows it on its PC
-  tab and does not store it.
+  (if it has one) and whether it is on Ethernet, Wi-Fi or no network. The phone shows it on its
+  Home and does not store it.
 - Shared settings: the values of the settings both apps show, such as clipboard sync or which
   camera to use, and which features you kept under "Only selected features". A feature you
   switched off there sends nothing and accepts nothing.
@@ -139,7 +139,7 @@ Only what a feature needs, and only while you use it:
   when away) and is not recorded or stored by Duet. In Trackpad mode the PC also sends the shape of its mouse pointer.
 - Small pictures of the PC's displays: only while PC screen is allowed and the second PC-only switch
   "Show small pictures of the displays on the phone" is on (off by default; the phone cannot switch it
-  on). While the PC tab is open on the phone, the PC sends a picture of each display, at most 640 pixels
+  on). While Home is open on the phone, the PC sends a picture of each display, at most 640 pixels
   wide or high, every 4 seconds on Wi-Fi and once a minute on any other connection. **The PC shows no
   indicator for these pictures.** None is taken while the PC is locked, asleep or shows an administrator
   prompt. The phone keeps them in memory only, and drops them when it disconnects or the switch is
@@ -202,12 +202,17 @@ Only what a feature needs, and only while you use it:
   mark across: the receiving side keeps the clip out of Windows' clipboard history and cloud
   clipboard, or marks it sensitive on Android, and Duet leaves its content out of its own messages
   and its log. If you do not want that, set Clipboard sync to a mode without that direction.
+- Apps: while Apps is on, the name, package name and icon of each app on the phone that has a
+  launcher icon, so you can open it from the PC. The PC holds the list and the icons in memory only.
+  Opening an app uses scrcpy over Wi-Fi, which shows it in a window on the PC.
 - Files: the files you choose to send, with their names, sizes and types.
 - Ring and lock: requests to ring the phone or the PC and to lock the PC, and whether each is
   ringing.
 - PC media: what plays on the PC in apps that Windows shows in its own media controls (title, artist,
   playing or paused, and the cover art; no cover art while saving mobile data), and which media or
   volume key you tap on the phone. The PC presses that key, and neither side keeps a record.
+- Stagehand: while Stagehand runs on the PC, whether its lights and screens are on, which of its
+  shortcuts you tap on the phone, and the sentence it answers with.
 - Open on PC: the web link you share to "Open on PC" on the phone, and whether the PC opened it.
   The link is sent only after you tap Open in Duet's confirmation, which shows the PC's name and
   the link's address. The PC opens it in your default browser, only while it is unlocked, and the
@@ -222,18 +227,21 @@ Only what a feature needs, and only while you use it:
 
 Beacon is a separate app that shows the AI coding agents running on the PC. Duet's Beacon extension
 is off by default and can only be switched on at the PC. While it is on and the phone asks for
-updates (its Agents page is open, you asked to be notified, or a message is waiting to be sent), the
+updates (Home or its Agents page is open, you asked to be notified, or a message is waiting to be sent), the
 PC sends the phone what Beacon shows about its agent sessions: titles, projects, states, activities,
 errors, the last message of each session, and pending requests with the tool name, a preview of what
 the agent wants to do, the working folder, questions and their options, and plans. It also sends the
-folders that sessions used lately, so the phone can offer them for a new agent. When you open a
+folders that sessions used lately, so the phone can offer them for a new agent. If Lattice, a separate
+app that runs such agents, is open too, the PC adds which sessions run in it, the projects it knows and
+the plan limits it shows. When you open a
 session on the phone, the PC reads that session's transcript file and sends its messages and the
 names of the steps between them, without system text, the agent's thinking or tool output.
 
-The phone can send back decisions, answers and prompts, which the PC passes to Beacon. It can also
-continue a session or start a new one: the PC then opens Claude Code or Codex in a new terminal
-window with your message, in the session's folder or in one of the folders it offered. Duet reads
-Beacon's local access token on the PC to do this, and never sends or logs it. None of this leaves
+The phone can send back decisions, answers and prompts, which the PC passes to Beacon, or to Lattice
+when the session runs there. It can stop the turn of a session in Lattice. It can also continue a
+session or start a new one: the PC then opens it in Lattice, or Claude Code or Codex in a new terminal
+window, with your message, in the session's folder or in one of the folders it offered. Duet reads
+the local access tokens of Beacon and Lattice on the PC to do this, and never sends or logs them. None of this leaves
 your two devices through Duet; with Away mode on it travels between them over the internet,
 encrypted like the rest of the session. What the agents themselves send to their providers is
 between you and those agents.
@@ -243,7 +251,8 @@ between you and those agents.
 On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
 
 - settings.json: your Duet settings, including the custom Away address if you entered one, the
-  interface size, where the window was, and the ids of phones on which the optional extras were
+  interface size, where the window was, the package names of the apps you pinned or opened lately,
+  and the ids of phones on which the optional extras were
   set up. If you joined a relay: its address, the PC's id there, the PC's key for it, encrypted for
   your Windows account with DPAPI, and the phone's public key for it.
 - away-mapping.json, only while Duet has a port forward on your router: the external port, and the
@@ -360,9 +369,9 @@ these adb commands:
 - pm grant com.projectgraphite.duet android.permission.WRITE_SECURE_SETTINGS: lets an app change
   secure system settings. Duet uses it only to turn its own accessibility service on and off, to
   turn off USB debugging when you ask it to under "Safe for banking apps", once, to turn wireless
-  debugging on and off for phones set up with Duet 1.0 or 1.1, and, when "Show screen with" is set
-  to scrcpy over Wi-Fi, to turn Developer options, USB debugging and wireless debugging on for the
-  length of a mirror and put all three back as they were afterwards (also after a lost connection
+  debugging on and off for phones set up with Duet 1.0 or 1.1, and, when you open an app on the PC
+  or "Show screen with" is set to scrcpy over Wi-Fi, to turn Developer options, USB debugging and
+  wireless debugging on while those windows are open and put all three back as they were afterwards (also after a lost connection
   or a restart). A setting that was on before stays on, and one you switch off yourself during a
   mirror stays off. While those are on, the phone accepts adb connections from computers you have
   already authorised, on the Wi-Fi networks you allowed for wireless debugging.
@@ -387,7 +396,9 @@ since the last input), watches whether the PC locks or sleeps, and can add a sho
 Startup folder. While "Allow this phone to view and control this PC" is on and the phone starts a
 PC screen session, it captures the chosen monitor, captures the sound the PC is playing while Sound
 is on, and sends the phone's mouse, scroll and keyboard input to your Windows session. With the
-Beacon extension on, it connects to Beacon's local control pipe on this PC. For showing the screen over USB,
+Beacon extension on, it connects to the local control pipes of Beacon and Lattice on this PC. It keeps the
+last 10 texts that crossed between the devices in memory for "Recent text", without the private ones,
+until you clear the list, forget the phone or quit Duet. For showing the screen over USB,
 scrcpy over Wi-Fi and the hands-free extras it runs its own copy of adb, which lists the Android
 devices connected by USB.
 
@@ -410,8 +421,10 @@ By default, Duet connects to nothing but the paired device:
   PC also talks to your router on the local network to open and close the port.
 - If you joined a relay, both apps connect to it while Away mode is on: the PC all the time, the
   phone when it is away.
-- With the Beacon extension on, Duet for Windows also talks to Beacon on the same PC, never over
-  the network.
+- With the Beacon extension on, Duet for Windows also talks to Beacon and Lattice on the same PC,
+  never over the network.
+- While Stagehand runs on the same PC, Duet for Windows reads its shortcuts, presses the one you tap
+  and tells it while the phone looks at the PC's screen, never over the network.
 - Duet's copy of adb runs a local server on this PC (port 5038) and talks to the phone over USB,
   over the local network while scrcpy over Wi-Fi shows the screen, or once over the local network
   for phones set up with Duet 1.0 or 1.1.

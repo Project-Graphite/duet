@@ -8,9 +8,11 @@ import com.projectgraphite.duet.core.Composition
 import com.projectgraphite.duet.core.DuetNotifications
 import com.projectgraphite.duet.core.Feature
 import com.projectgraphite.duet.core.Offered
+import com.projectgraphite.duet.core.WirelessDebuggingRequests
 import com.projectgraphite.duet.core.WirelessSettingsOwner
 import com.projectgraphite.duet.core.offer
 import com.projectgraphite.duet.core.link.Link
+import com.projectgraphite.duet.feature.apps.AppsFeature
 import com.projectgraphite.duet.feature.audio.AudioFeature
 import com.projectgraphite.duet.feature.battery.BatteryFeature
 import com.projectgraphite.duet.feature.beacon.BeaconFeature
@@ -27,6 +29,7 @@ import com.projectgraphite.duet.feature.pcscreen.PcScreenFeature
 import com.projectgraphite.duet.feature.pcremote.OpenOnPcActivity
 import com.projectgraphite.duet.feature.pcremote.PcRemoteFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
+import com.projectgraphite.duet.feature.stagehand.StagehandFeature
 import com.projectgraphite.duet.feature.screen.ScreenTileService
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.feature.media.MediaFeature
@@ -39,6 +42,7 @@ import com.projectgraphite.duet.link.AudioTileService
 import com.projectgraphite.duet.link.ClipboardTileService
 import com.projectgraphite.duet.link.PcScreenTileService
 import com.projectgraphite.duet.R
+import com.projectgraphite.duet.link.EverythingOffTileService
 import com.projectgraphite.duet.link.RingTileService
 import com.projectgraphite.duet.widget.PcMediaWidgetReceiver
 import com.projectgraphite.duet.widget.WidgetUpdates
@@ -60,17 +64,19 @@ class DuetApp : Application() {
             val clipboard = FeatureChoice("clipboard", R.string.choice_clipboard, listOf(ShareActivity::class.java, CopyToPcActivity::class.java, ClipboardTileService::class.java))
             val ring = FeatureChoice("ring", R.string.choice_ring, listOf(RingTileService::class.java))
             val dnd = FeatureChoice("dnd", R.string.choice_dnd)
-            val pcRemote = FeatureChoice("pcRemote", R.string.choice_pc_remote, listOf(OpenOnPcActivity::class.java, PcMediaWidgetReceiver::class.java))
+            val pcRemote = FeatureChoice("pcRemote", R.string.choice_pc_remote, listOf(OpenOnPcActivity::class.java, PcMediaWidgetReceiver::class.java, EverythingOffTileService::class.java))
             val agents = FeatureChoice("agents", R.string.choice_agents)
+            val apps = FeatureChoice("apps", R.string.choice_apps)
+            val wirelessRequests = WirelessDebuggingRequests(host)
             val phoneAudio = audio.offer(host) { AudioFeature(it) }
             val mirroring = notifications.offer(host) { NotificationsFeature(it) }
             val grants = GrantsFeature(host)
             Composition(
-                listOf(screen, pcScreen, audio, media, camera, messages, calls, notifications, photos, files, clipboard, ring, dnd, pcRemote, agents),
+                listOf(screen, pcScreen, audio, media, camera, messages, calls, notifications, photos, files, clipboard, ring, dnd, pcRemote, agents, apps),
                 listOf(
                     Offered(BatteryFeature(host)),
                     pcScreen.offer(host) { PcScreenFeature(it, phoneAudio.feature.state) },
-                    screen.offer(host) { ScreenFeature(it, grants::sendGrants) },
+                    screen.offer(host) { ScreenFeature(it, grants::sendGrants, wirelessRequests::allowed) },
                     phoneAudio,
                     camera.offer(host) { CameraFeature(it) },
                     media.offer(host) { MediaFeature(it, mirroring.feature.accessNeed) },
@@ -80,6 +86,7 @@ class DuetApp : Application() {
                     mirroring,
                     ring.offer(host) { RingFeature(it) },
                     pcRemote.offer(host) { PcRemoteFeature(it) },
+                    pcRemote.offer(host) { StagehandFeature(it) },
                     Offered(grants),
                     Offered(ControlFeature(host)),
                     agents.offer(host) { BeaconFeature(it) },
@@ -89,6 +96,8 @@ class DuetApp : Application() {
                     messages.offer(host) { MessagesFeature(it) },
                     calls.offer(host) { CallsFeature(it) },
                     files.offer(host) { StorageFeature(it) },
+                    apps.offer(host) { AppsFeature(it) },
+                    Offered(wirelessRequests),
                 ),
             )
         }.also { WidgetUpdates.watch(this, it) }

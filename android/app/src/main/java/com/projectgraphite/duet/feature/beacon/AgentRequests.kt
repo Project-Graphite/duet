@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +39,8 @@ import androidx.compose.runtime.toMutableStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -80,9 +83,9 @@ internal fun RequestCard(feature: BeaconFeature, request: AgentRequest, session:
     var stopping by rememberSaveable(request.id) { mutableStateOf(false) }
     var reading by rememberSaveable(request.id) { mutableStateOf(false) }
     Surface(color = Duet.colors.surface, shape = Shapes.large, border = BorderStroke(1.dp, Duet.colors.warning.copy(alpha = 0.6f)), modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        Column(Modifier.padding(start = Space.l, top = Space.m, end = Space.l, bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (openSession != null) Modifier.tapRow(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.beacon_open_session), onClick = openSession)) else Modifier),
+                Modifier.fillMaxWidth().heightIn(min = 32.dp).then(if (openSession != null) Modifier.tapRow(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.beacon_open_session), onClick = openSession)) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StateDot(AgentTone.Attention)
@@ -96,13 +99,17 @@ internal fun RequestCard(feature: BeaconFeature, request: AgentRequest, session:
                 )
                 request.createdMs?.let { Text(ago(it, rememberNow().value).asString(), style = TypeScale.caption, color = Duet.colors.textFaint) }
             }
-            Text(title, style = TypeScale.headline, modifier = Modifier.semantics { heading() })
+            if (request.kind != "question" && !plan) Text(title, style = TypeScale.headline, modifier = Modifier.semantics { heading() })
             when (request.kind) {
                 "question" -> Question(feature, request, settled, outcome?.done == null, subject)
                 "plan" -> {
-                    Surface(color = Duet.colors.background, shape = Shapes.small, modifier = Modifier.fillMaxWidth()) {
-                        Text(rememberMarkdown(request.plan), style = TypeScale.body, maxLines = PLAN_LINES, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(Space.m))
-                    }
+                    val behind = Duet.colors.background
+                    Box(
+                        Modifier.fillMaxWidth().clip(Shapes.small).background(behind).heightIn(max = PLAN_HEIGHT).drawWithContent {
+                            drawContent()
+                            drawRect(Brush.verticalGradient(listOf(behind.copy(alpha = 0f), behind), startY = size.height - PLAN_FADE.toPx()))
+                        }.padding(horizontal = Space.m),
+                    ) { Markdown(request.plan, Modifier.wrapContentHeight(Alignment.Top, unbounded = true).padding(vertical = Space.m)) }
                     DuetButton(stringResource(R.string.beacon_read_plan), ButtonStyle.Quiet, true, compact = true) { reading = true }
                 }
                 else -> Preview(request.preview)
@@ -197,7 +204,7 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
     val notChosenText = stringResource(R.string.beacon_not_chosen)
     val dismissed = stringResource(R.string.beacon_done_dismissed)
     request.questions.forEachIndexed { index, question ->
-        Text(rememberMarkdown(question.question), style = TypeScale.body)
+        Markdown(question.question)
         if (question.multi) Text(stringResource(R.string.beacon_choose_any), style = TypeScale.caption, color = Duet.colors.textFaint)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
             question.options.forEach { option ->
@@ -218,7 +225,7 @@ private fun Question(feature: BeaconFeature, request: AgentRequest, settled: Boo
                         .semantics { stateDescription = if (picked) chosenText else notChosenText }
                         .padding(horizontal = Space.l, vertical = Space.m),
                     contentAlignment = Alignment.Center,
-                ) { Text(rememberMarkdown(option, blocks = false), style = TypeScale.small, fontWeight = FontWeight.Medium, color = if (picked) Duet.colors.background else Duet.colors.text) }
+                ) { Text(rememberInline(option), style = TypeScale.small, fontWeight = FontWeight.Medium, color = if (picked) Duet.colors.background else Duet.colors.text) }
             }
         }
     }
@@ -241,7 +248,7 @@ private fun PlanDialog(plan: String, open: Boolean, approve: () -> Unit, reject:
             Column(Modifier.safeDrawingPadding()) {
                 TopBar(stringResource(R.string.beacon_plan), close, { 1f })
                 SelectionContainer(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.m)) {
-                    Text(rememberMarkdown(plan, links = true), style = TypeScale.body, modifier = Modifier.padding(bottom = Space.xl))
+                    Markdown(plan, Modifier.padding(bottom = Space.xl), links = true)
                 }
                 if (open) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -257,4 +264,5 @@ private fun PlanDialog(plan: String, open: Boolean, approve: () -> Unit, reject:
 private const val PREVIEW_LINES = 4
 private const val PREVIEW_CHARACTERS = 240
 private const val SUBJECT = 100
-private const val PLAN_LINES = 6
+private val PLAN_HEIGHT = 160.dp
+private val PLAN_FADE = 32.dp

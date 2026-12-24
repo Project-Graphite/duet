@@ -79,9 +79,10 @@ namespace Duet
             var size = message.TryGetValue("size", out var given) && (given is int || given is long) ? Convert.ToInt64(given) : -1;
             if (size < 0) return;
             var route = Link.TransferOpener(phone, "fileGet");
+            var id = message.Str("id");
             var transfer = Track(name, size, true);
             ReportDone("Receiving from " + phone.Name + "…", name);
-            Task.Run(() => FileTransfer.Fetch(phone, Link.PcId, route, message.Str("id"), name, size, Moved(transfer))).ContinueWith(fetched => Link.OnUi(() =>
+            Task.Run(() => FileTransfer.Fetch(phone, Link.PcId, route, id, name, size, Moved(transfer))).ContinueWith(fetched => Link.OnUi(() =>
             {
                 transfer.Finish(fetched.IsFaulted ? null : fetched.Result, fetched.IsFaulted);
                 if (fetched.IsFaulted)
@@ -89,7 +90,11 @@ namespace Duet
                     Log.Write("file fetch: " + Log.Describe(fetched.Exception));
                     ReportError("Could not receive " + name, fetched.Exception.GetBaseException().Message);
                 }
-                else ReportDone("Received from " + phone.Name, Path.GetFileName(fetched.Result) + " is in Downloads\\Duet.", fetched.Result);
+                else
+                {
+                    Link.Send(Json.Message("fileReceived", "id", id));
+                    ReportDone("Received from " + phone.Name, Path.GetFileName(fetched.Result) + " is in Downloads\\Duet.", fetched.Result);
+                }
             }));
         }
 

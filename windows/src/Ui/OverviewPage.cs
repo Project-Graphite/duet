@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace Duet
@@ -18,8 +19,8 @@ namespace Duet
         const double RoomForShelves = 640;
         const double RoomForPairs = 600;
         const double WidestFeed = 1100;
-        const double ShelfGap = 24;
-        const double Bar = 12;
+        const double RoomForTiles = 820;
+        const double Gap = 12;
 
         static readonly string Layout = @"
 <DockPanel x:Name='Board'>
@@ -47,8 +48,16 @@ namespace Duet
       </StackPanel>
     </DockPanel>
   </Border>
-  <ContentControl x:Name='ActionBar' DockPanel.Dock='Top' Margin='0,0,0,12' Focusable='False'/>
-  <ScrollViewer x:Name='Side' DockPanel.Dock='Right' Style='{DynamicResource Scroller}' Margin='20,0,0,0' Padding='0,0,12,0'><WrapPanel x:Name='Shelves'/></ScrollViewer>
+  <UniformGrid x:Name='Tiles' DockPanel.Dock='Top' AutomationProperties.Name='Quick actions'/>
+  <ScrollViewer x:Name='Side' DockPanel.Dock='Right' Style='{DynamicResource Scroller}' Margin='12,0,0,0'>
+    <StackPanel>
+      <Border x:Name='Playing' Style='{DynamicResource Panel}' Padding='16,16,16,8' Visibility='Collapsed'><ContentControl x:Name='Player' Focusable='False'/></Border>
+      <WrapPanel x:Name='Shelves'/>
+    </StackPanel>
+  </ScrollViewer>
+  <Border Style='{DynamicResource Panel}' Padding='8,16,0,8' Margin='0'>
+  <DockPanel>
+  <TextBlock DockPanel.Dock='Top' Style='{DynamicResource BodyStrong}' Margin='12,0,0,8' Text='What&#8217;s new'/>
   <Grid>
     <ContentControl x:Name='Quiet' Style='{DynamicResource Empty}' VerticalAlignment='Center' duet:Design.Glyph='{DynamicResource Icon.Bell}' Visibility='Collapsed'/>
     <StackPanel x:Name='FeedSkeleton' Margin='12,8' Visibility='Collapsed'>"
@@ -58,8 +67,10 @@ namespace Duet
         <StackPanel VerticalAlignment='Center'><Border Style='{DynamicResource Skeleton}' Width='140' Height='12' HorizontalAlignment='Left' Margin='0,0,0,8'/><Border Style='{DynamicResource Skeleton}' Width='220' Height='10' HorizontalAlignment='Left' Margin='0'/></StackPanel>
       </DockPanel>", 6)) + @"
     </StackPanel>
-    <ScrollViewer x:Name='Stream' Style='{DynamicResource Scroller}' Padding='0,0,12,0' AutomationProperties.Name='What is new'/>
+    <ScrollViewer x:Name='Stream' Style='{DynamicResource Scroller}' Padding='0,0,8,0' AutomationProperties.Name='What is new'/>
   </Grid>
+  </DockPanel>
+  </Border>
 </DockPanel>";
 
         sealed class Shelf
@@ -71,21 +82,22 @@ namespace Duet
         }
 
         readonly Settings settings;
-        readonly Feature[] features;
+        readonly Features features;
         readonly FeedList feed = new FeedList();
         readonly List<Shelf> shelves = new List<Shelf>();
-        readonly List<Tuple<Feature, Button>> quick = new List<Tuple<Feature, Button>>();
+        readonly List<Tuple<Feature, HomeTile>> tiles = new List<Tuple<Feature, HomeTile>>();
+        readonly MediaFeature media;
+        readonly MediaWidget player;
         readonly SetupFeature setup;
         readonly Action openSetup;
         bool watchingUsb;
-        bool offersActions;
 
-        public OverviewPage(PhoneLink link, Feature[] features, Func<Feature, bool> hasPage, Action<Feature> open) : base(link, features, Layout)
+        public OverviewPage(PhoneLink link, Features features, Func<Feature, bool> hasPage, Action<Feature> open) : base(link, features.All, Layout)
         {
             this.features = features;
             settings = link.Settings;
             if (settings.HandsFreeCardDismissed == null) settings.HandsFreeCardDismissed = new List<string>();
-            setup = features.OfType<SetupFeature>().FirstOrDefault();
+            setup = features.All.OfType<SetupFeature>().FirstOrDefault();
             if (setup != null && hasPage(setup)) openSetup = () => open(setup);
             On("HandsFreeSetUp", () => openSetup());
             On("HandsFreeDismiss", () =>
@@ -97,23 +109,45 @@ namespace Duet
             On("ConnectButton", link.Reconnect);
             On("PairAgainButton", link.PairAgain);
             Find<ScrollViewer>("Stream").Content = feed;
-            foreach (var feature in features)
+            foreach (var feature in features.All)
                 if (feature.CreateShelf() is Page body) shelves.Add(Build(feature, body, () => open(feature)));
-            var actions = new ActionRow(Look("Chip"));
-            Find<ContentControl>("ActionBar").Content = actions;
-            foreach (var feature in features.Where(feature => feature.Title != null))
+            media = features.All.OfType<MediaFeature>().Single();
+            Find<ContentControl>("Player").Content = player = new MediaWidget(link, media);
+            foreach (var rail in features.PhonePages)
             {
-                var chip = new Button { Style = Look("Chip"), Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-                Design.SetGlyph(chip, (Geometry)Design.Shared["Icon." + feature.Glyph]);
-                chip.Click += (s, e) => (feature.MainAction ?? feature.Quick)?.Run();
-                actions.Add(chip);
-                quick.Add(Tuple.Create(feature, chip));
+                var tile = Tile(rail.Lead, rail.Short, rail.Lead.Glyph, () => rail.Primary()?.Run(), shown =>
+                {
+                    var next = rail.Primary();
+                    var status = rail.Lead.Status;
+                    shown.Show(next?.Label ?? rail.Short, string.IsNullOrEmpty(status) || status == "Ready" || status == "Off" ? next?.Label : status, rail.Lead.Active, next?.Enabled == true);
+                });
+                if (rail.Lead != features.Phone.Lead) Doors[rail] = tile.AddDoor(rail.Title);
             }
+            var status = features.All.OfType<StatusFeature>().Single();
+            Tile(status, "Do Not Disturb", "Moon", () => status.Dnd.Set(Quiet(status) ? "off" : "priority"), shown =>
+            {
+                var mode = status.Dnd.Value as string;
+                shown.Show("Do Not Disturb", !Quiet(status) ? "Off" : mode == "priority" ? "Priority only" : mode == "alarms" ? "Alarms only" : "Silent", Quiet(status), Link.IsConnected && status.Dnd.Changeable);
+            });
+            var clipboard = features.All.OfType<ClipboardFeature>().Single();
+            Tile(clipboard, "Clipboard", clipboard.Glyph, clipboard.SendClipboard, shown => shown.Show("Send clipboard", "Send to phone", false, Link.IsConnected));
             Fill(Find<FrameworkElement>("Board"));
             SizeChanged += (s, e) =>
             {
                 if (e.WidthChanged) ShowSides();
             };
+        }
+
+        public Dictionary<RailPage, Button> Doors { get; } = new Dictionary<RailPage, Button>();
+
+        static bool Quiet(StatusFeature status) => status.Dnd.Value is string mode && mode != "off";
+
+        HomeTile Tile(Feature feature, string name, string glyph, Action run, Action<HomeTile> render)
+        {
+            var tile = new HomeTile(name, glyph, run, render);
+            Find<Panel>("Tiles").Children.Add(tile);
+            tiles.Add(Tuple.Create(feature, tile));
+            return tile;
         }
 
         Shelf Build(Feature feature, Page body, Action open)
@@ -123,15 +157,9 @@ namespace Duet
             heading.Click += (s, e) => open();
             var status = new TextBlock { Style = Look("Muted"), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(status, Dock.Right);
-            var frame = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 10), Children = { status, heading } }, body } };
+            var frame = new Border { Style = Look("Panel"), Padding = new Thickness(16), Child = new StackPanel { Children = { new DockPanel { Margin = new Thickness(0, 0, 0, 10), Children = { status, heading } }, body } } };
             Find<Panel>("Shelves").Children.Add(frame);
             return new Shelf { Feature = feature, Body = body, Frame = frame, Status = status };
-        }
-
-        public void OfferActions(bool offer)
-        {
-            offersActions = offer;
-            ShowSides();
         }
 
         void ShowSides()
@@ -144,18 +172,22 @@ namespace Duet
             for (var index = 0; index < offered.Count; index++)
             {
                 var paired = width >= RoomForPairs && index >= offered.Count % 2;
-                offered[index].Frame.Width = paired ? Math.Floor((width - Bar - ShelfGap) / 2) : width - Bar;
-                offered[index].Frame.Margin = new Thickness(0, 0, paired && (index - offered.Count % 2) % 2 == 0 ? ShelfGap : 0, ShelfGap);
+                offered[index].Frame.Width = paired ? Math.Floor((width - Gap) / 2) : width;
+                offered[index].Frame.Margin = new Thickness(0, 0, paired && (index - offered.Count % 2) % 2 == 0 ? Gap : 0, Gap);
             }
-            Find<UIElement>("ActionBar").Visibility = Link.IsConnected && offersActions ? Visibility.Visible : Visibility.Collapsed;
+            var visible = tiles.Select(tile => tile.Item2).Where(tile => tile.Visibility == Visibility.Visible).ToList();
+            var columns = ActualWidth == 0 || ActualWidth >= RoomForTiles || visible.Count <= 3 ? Math.Max(1, visible.Count) : (visible.Count + 1) / 2;
+            Find<UniformGrid>("Tiles").Columns = columns;
+            for (var index = 0; index < visible.Count; index++) visible[index].Margin = new Thickness(Gap * (index % columns) / columns, 0, Gap * (columns - 1 - index % columns) / columns, Gap);
         }
 
-        protected override IEnumerable<UIElement> Arriving() => feed.Children.Cast<UIElement>().Concat(shelves.Select(shelf => shelf.Frame));
+        protected override IEnumerable<UIElement> Arriving() => tiles.Select(tile => tile.Item2).Concat<UIElement>(feed.Children.Cast<UIElement>()).Concat(shelves.Select(shelf => shelf.Frame));
 
         protected override void Shown()
         {
+            player.Attach();
             foreach (var shelf in shelves) shelf.Body.Attach();
-            foreach (var feature in features.Where(feature => feature.Included)) feature.LoadFeed();
+            foreach (var feature in features.Included) feature.LoadFeed();
         }
 
         void WatchUsb(bool watching)
@@ -168,6 +200,7 @@ namespace Duet
         protected override void Hidden()
         {
             if (setup != null) WatchUsb(false);
+            player.Detach();
             foreach (var shelf in shelves) shelf.Body.Detach();
         }
 
@@ -183,20 +216,19 @@ namespace Duet
             var handsFree = openSetup != null && setup.Included && connected && !Link.OverAway && Link.Grants?.Complete == false && !settings.HandsFreeCardDismissed.Contains(Link.Phone.Id);
             if (openSetup != null) WatchUsb(handsFree);
             Show("HandsFreeCard", handsFree && (setup.Usb == UsbState.NeedsAllow || setup.Usb == UsbState.Ready));
-            ShowSides();
-            foreach (var item in quick)
+            foreach (var tile in tiles)
             {
-                var action = item.Item1.Included ? item.Item1.MainAction ?? item.Item1.Quick : null;
-                item.Item2.Content = action?.Label;
-                item.Item2.Visibility = action == null ? Visibility.Collapsed : Visibility.Visible;
-                AutomationProperties.SetName(item.Item2, action?.Label ?? "");
+                tile.Item2.Visibility = tile.Item1.Included && tile.Item1.Offered ? Visibility.Visible : Visibility.Collapsed;
+                tile.Item2.Render();
             }
+            ShowSides();
+            Show("Playing", connected && media.Included && media.Present);
             foreach (var shelf in shelves)
             {
                 Design.Reveal(shelf.Frame, shelf.Feature.Included);
-                shelf.Status.Text = shelf.Feature.Status ?? "";
+                shelf.Status.Text = shelf.Feature.Status == "Ready" ? "" : shelf.Feature.Status ?? "";
             }
-            var included = features.Where(feature => feature.Included).ToList();
+            var included = features.Included;
             feed.Show(included.SelectMany(feature => feature.Feed()));
             var loading = feed.Count == 0 && connected && included.Any(feature => feature.FeedLoading);
             Show("FeedSkeleton", loading);

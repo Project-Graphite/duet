@@ -8,47 +8,46 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace Duet
 {
     sealed partial class MainWindow : Window
     {
-        enum TabLook { Words, Icons, Tight }
-
         const double Folded = 60;
         const double Narrowest = 204;
-        const double Widest = 280;
+        const double Widest = 248;
+        const double RoomForWords = 720;
 
         const string Layout = @"
 <Grid x:Name='Shell' Background='{DynamicResource Backdrop}'>
   <Grid.ColumnDefinitions><ColumnDefinition Width='Auto'/><ColumnDefinition/></Grid.ColumnDefinitions>
-  <DockPanel x:Name='Rail' Margin='16,18,16,16' MinWidth='60'>
-    <DockPanel x:Name='Who' DockPanel.Dock='Top' Margin='0,0,0,16'>
-      <ContentControl x:Name='MarkHost' DockPanel.Dock='Left' Width='38' Height='24' Focusable='False' VerticalAlignment='Center'/>
-      <StackPanel x:Name='Names' Margin='8,0,0,0' VerticalAlignment='Center'>
+  <DockPanel x:Name='Rail' Margin='12,18,12,12' MinWidth='60'>
+    <Grid x:Name='Who' DockPanel.Dock='Top' Margin='8,0,0,20'>
+      <Button x:Name='PhoneButton' Style='{DynamicResource RowButton}' HorizontalContentAlignment='Stretch'>
         <DockPanel>
-          <Button x:Name='LinkButton' DockPanel.Dock='Right' Style='{DynamicResource IconButton}' Width='28' Height='28' Margin='4,-4,0,-4'/>
-          <TextBlock x:Name='PhoneName' Style='{DynamicResource BodyStrong}' FontWeight='SemiBold' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
+          <ContentControl x:Name='MarkHost' DockPanel.Dock='Left' Width='38' Height='24' Focusable='False' VerticalAlignment='Center'/>
+          <StackPanel x:Name='Names' Margin='10,0,0,0' VerticalAlignment='Center'>
+            <TextBlock x:Name='PhoneName' Style='{DynamicResource BodyStrong}' FontWeight='SemiBold' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap' Margin='0,0,32,0'/>
+            <ContentControl x:Name='StatusBadge' Style='{DynamicResource Pill}'/>
+            <TextBlock x:Name='Facts' Style='{DynamicResource Muted}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
+          </StackPanel>
         </DockPanel>
-        <ContentControl x:Name='StatusBadge' Style='{DynamicResource Pill}'/>
-        <TextBlock x:Name='Facts' Style='{DynamicResource Muted}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap'/>
-      </StackPanel>
-    </DockPanel>
-    <StackPanel x:Name='PhoneNav' DockPanel.Dock='Top' AutomationProperties.Name='Phone'/>
-    <ContentControl x:Name='PanelHost' Focusable='False'/>
+      </Button>
+      <Button x:Name='LinkButton' Style='{DynamicResource IconButton}' Width='32' Height='32' HorizontalAlignment='Right' VerticalAlignment='Top'/>
+    </Grid>
+    <RadioButton x:Name='SettingsNav' DockPanel.Dock='Bottom' GroupName='Nav' duet:Design.Glyph='{DynamicResource Icon.Settings}' Content='Settings' AutomationProperties.Name='Settings'/>
+    <ScrollViewer Style='{DynamicResource Scroller}'><StackPanel x:Name='Nav' AutomationProperties.Name='Pages'/></ScrollViewer>
   </DockPanel>
   <Border Grid.Column='1' Background='{DynamicResource Background}' CornerRadius='16,0,0,0'>
     <DockPanel>
-      <DockPanel x:Name='Header' DockPanel.Dock='Top' Margin='18,12,20,0' MinHeight='40'>
-        <StackPanel x:Name='Tools' DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center' Margin='8,0,0,0'>
-          <Button x:Name='NoticeButton' Style='{DynamicResource Button}' duet:Design.Glyph='{DynamicResource Icon.Download}' VerticalAlignment='Center' Margin='0,0,8,0'/>
-          <Button x:Name='SearchButton' Style='{DynamicResource Button}' Foreground='{DynamicResource TextMuted}' Padding='10,5,14,5' Margin='0,0,8,0' duet:Design.Glyph='{DynamicResource Icon.Search}' AutomationProperties.Name='Search'/>
-          <RadioButton x:Name='SettingsNav' GroupName='Nav' Style='{DynamicResource RailItem}' duet:Design.Glyph='{DynamicResource Icon.Settings}' Content='Settings' AutomationProperties.Name='Settings'/>
+      <DockPanel x:Name='Header' DockPanel.Dock='Top' Margin='28,16,20,0' MinHeight='40'>
+        <StackPanel x:Name='Tools' DockPanel.Dock='Right' Orientation='Horizontal' VerticalAlignment='Center' Margin='16,0,0,0'>
+          <Button x:Name='NoticeButton' Style='{DynamicResource Button}' duet:Design.Glyph='{DynamicResource Icon.Download}' VerticalAlignment='Center' Margin='0,0,12,0'/>
+          <Button x:Name='SearchButton' Style='{DynamicResource SearchBox}' AutomationProperties.Name='Search'/>
         </StackPanel>
-        <Grid x:Name='TabArea' VerticalAlignment='Center'>
-          <StackPanel x:Name='Nav' Orientation='Horizontal' HorizontalAlignment='Left' AutomationProperties.Name='Pages'/>
-          <Border x:Name='TabMark' Width='1' Height='2' CornerRadius='1' Background='{DynamicResource Accent}' HorizontalAlignment='Left' VerticalAlignment='Bottom' Margin='0,0,0,-5' IsHitTestVisible='False' Visibility='Hidden'><Border.RenderTransform><TranslateTransform/></Border.RenderTransform></Border>
-        </Grid>
+        <Button x:Name='BackButton' DockPanel.Dock='Left' Style='{DynamicResource IconButton}' Margin='0,0,8,0' duet:Design.Glyph='{DynamicResource Icon.Back}' ToolTip='Back to Home' AutomationProperties.Name='Back to Home' Visibility='Collapsed'/>
+        <TextBlock x:Name='PageTitle' Style='{DynamicResource Title}' TextTrimming='CharacterEllipsis' TextWrapping='NoWrap' VerticalAlignment='Center' AutomationProperties.HeadingLevel='Level1'/>
       </DockPanel>
       <Border x:Name='ResultBand' DockPanel.Dock='Top' Margin='28,12,28,0' Padding='14,6,6,6' CornerRadius='8' Background='{DynamicResource SurfaceRaised}' Visibility='Collapsed'>
         <DockPanel>
@@ -69,16 +68,15 @@ namespace Duet
         readonly OverviewPage overview;
         readonly Page pair;
         readonly Page settings;
-        readonly Dictionary<object, RadioButton> navigation = new Dictionary<object, RadioButton>();
+        readonly Dictionary<object, ButtonBase> navigation = new Dictionary<object, ButtonBase>();
+        readonly object[] order;
         readonly Dictionary<Page, RailPage> railPages = new Dictionary<Page, RailPage>();
         readonly Dictionary<RailPage, Page> builtPages = new Dictionary<RailPage, Page>();
         readonly Dictionary<Feature, RailPage> featurePages = new Dictionary<Feature, RailPage>();
         readonly CommandPalette palette;
-        readonly Dictionary<RailPage, PhoneControl> controls = new Dictionary<RailPage, PhoneControl>();
         readonly LinkMark mark = new LinkMark();
-        readonly PhonePanel panel;
+        readonly DispatcherTimer settled = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
         string notice;
-        TabLook tabLook;
         double headerRoom;
         Page current;
 
@@ -99,7 +97,6 @@ namespace Duet
             root.LayoutTransform = Design.Zoom;
             Content = root;
             Find<ContentControl>("MarkHost").Content = mark;
-            Find<ContentControl>("PanelHost").Content = panel = new PhonePanel(link, features);
             AllowDrop = true;
             Drop += (s, e) =>
             {
@@ -108,34 +105,27 @@ namespace Duet
 
             foreach (var rail in features.Tabs.Concat(features.PhonePages))
                 foreach (var feature in rail.Features) featurePages[feature] = rail;
-            overview = new OverviewPage(link, features.All, featurePages.ContainsKey, feature => Open(featurePages[feature]));
+            overview = new OverviewPage(link, features, featurePages.ContainsKey, feature => Open(featurePages[feature]));
             pair = new PairPage(link);
+            pair.Untitle();
             settings = new SettingsPage(link, () => Open(pair), Hosted(feature => feature.CreateSettingsSection()), Hosted(feature => feature.CreateExtension()), features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
+            settings.Untitle();
             var nav = Find<StackPanel>("Nav");
-            nav.Children.Add(Navigate(overview, "Home", "Home", "Tab"));
-            foreach (var rail in features.Tabs) nav.Children.Add(Navigate(rail, rail.Title, rail.Glyph, "Tab"));
-            foreach (var rail in features.PhonePages)
-            {
-                controls[rail] = new PhoneControl(rail, Navigate(rail, rail.Title, rail.Glyph, "ControlMore"));
-                Find<StackPanel>("PhoneNav").Children.Add(controls[rail]);
-            }
-            nav.Children.Add(Navigate(pair, "Pair a phone", "Plus", "Tab"));
+            nav.Children.Add(Navigate(overview, "Home", "Home"));
+            foreach (var rail in features.Tabs) nav.Children.Add(Navigate(rail, rail.Title, rail.Glyph));
+            nav.Children.Add(Navigate(pair, "Pair a phone", "Plus"));
+            foreach (var door in overview.Doors) navigation[door.Key] = door.Value;
+            navigation[features.Phone] = Find<Button>("PhoneButton");
+            AutomationProperties.SetName(navigation[features.Phone], features.Phone.Title);
+            foreach (var rail in features.PhonePages) navigation[rail].Click += (s, e) => Open(rail);
             navigation[settings] = Find<RadioButton>("SettingsNav");
-            navigation[settings].Checked += (s, e) => Open(settings);
+            Find<RadioButton>("SettingsNav").Checked += (s, e) => Open(settings);
+            order = new object[] { overview }.Concat(features.Tabs).Concat(new[] { pair }).Concat(features.PhonePages).Concat(new[] { settings }).ToArray();
+            On("BackButton", ShowHome);
 
             root.SizeChanged += (s, e) => Fit(e.NewSize.Width);
-            Find<StackPanel>("Nav").SizeChanged += (s, e) =>
-            {
-                PlaceMark(IsLoaded);
-                FitHeader();
-            };
-            Loaded += (s, e) =>
-            {
-                Design.Cascade(controls.Values.Concat<UIElement>(new[] { panel }));
-                current.Arrive();
-            };
+            Loaded += (s, e) => current.Arrive();
             Fit(Width / Design.Zoom.ScaleX);
-            Find<RadioButton>("SettingsNav").ToolTip = Design.Tip("Settings", "Ctrl+,");
             PreviewKeyDown += Shortcut;
             palette = new CommandPalette(Palette) { Name = "OverlayPalette" };
             Grid.SetColumnSpan(palette, 2);
@@ -155,24 +145,21 @@ namespace Duet
             LocationChanged += (s, e) => LimitSize();
             DpiChanged += (s, e) => LimitSize(e.NewDpi);
             Find<Button>("SearchButton").ToolTip = Design.Tip("Search and commands", "Ctrl+K");
-            Find<Button>("SearchButton").Click += (s, e) => palette.Open();
-            Find<Button>("NoticeButton").Click += (s, e) =>
+            On("SearchButton", palette.Open);
+            On("NoticeButton", () =>
             {
                 Open(settings);
                 ((SettingsPage)settings).ShowAbout();
-            };
-            Find<Button>("ResultDismiss").Click += (s, e) =>
-            {
-                foreach (var feature in Shown()) feature.ClearResult();
-            };
-            Find<Button>("LinkButton").Click += (s, e) =>
+            });
+            On("ResultDismiss", ClearResults);
+            settled.Tick += (s, e) => ClearResults();
+            On("LinkButton", () =>
             {
                 if (link.State == LinkState.Disconnected) link.Reconnect();
                 else link.Disconnect();
-            };
+            });
             link.Changed += Render;
             foreach (var feature in features.All) feature.Changed += Render;
-            panel.Attach();
             var openRequests = featurePages.Keys.ToDictionary(feature => feature, feature => (Action)(() => Open(featurePages[feature])));
             foreach (var request in openRequests) request.Key.OpenRequested += request.Value;
             link.Paired += ShowHome;
@@ -188,7 +175,7 @@ namespace Duet
                 foreach (var request in openRequests) request.Key.OpenRequested -= request.Value;
                 link.Paired -= ShowHome;
                 current?.Detach();
-                panel.Detach();
+                settled.Stop();
             };
             Open(link.Phone == null ? pair : overview);
             Render();
@@ -196,10 +183,22 @@ namespace Duet
 
         T Find<T>(string name) where T : class => root.FindName(name) as T;
 
+        void On(string button, Action action) => Find<Button>(button).Click += (s, e) => action();
+
+        internal IEnumerable<ButtonBase> Ways => order.Select(destination => navigation[destination]);
+
+        internal static bool Leads(ButtonBase way) => way.Visibility == Visibility.Visible && way.IsEnabled;
+
+        void ClearResults()
+        {
+            settled.Stop();
+            foreach (var feature in Shown()) feature.ClearResult();
+        }
+
         Tuple<Feature, Page>[] Hosted(Func<Feature, FrameworkElement> create) =>
             features.All.Select(feature => Tuple.Create(feature, create(feature) as Page)).Where(hosted => hosted.Item2 != null).ToArray();
 
-        bool Offered(RailPage rail) => rail.Features.Any(feature => feature.Included);
+        bool Offered(RailPage rail) => rail.Features.Any(feature => feature.Included && feature.Offered);
 
         void StepInterfaceSize(int step)
         {
@@ -215,32 +214,33 @@ namespace Duet
             var column = Find<DockPanel>("Rail");
             column.MinWidth = folded ? Folded : Narrowest;
             column.Width = rail;
-            column.Margin = new Thickness(folded ? 6 : 16, 18, folded ? 6 : 16, 16);
-            foreach (var part in new[] { "PanelHost", "Names" }) Find<UIElement>(part).Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
-            Find<DockPanel>("Who").LastChildFill = !folded;
-            Find<ContentControl>("MarkHost").Margin = new Thickness(folded ? 11 : 0, 0, 0, 0);
-            foreach (var control in controls.Values) control.Fold(folded);
-            overview.OfferActions(folded);
-            Find<Button>("SearchButton").Content = width < 1000 ? null : "Search";
-            Find<Button>("SearchButton").Padding = new Thickness(10, 5, width < 1000 ? 2 : 14, 5);
-            Find<ScrollViewer>("Scroller").Padding = new Thickness(compact ? 16 : 28, 18, compact ? 12 : 20, compact ? 16 : 20);
-            Find<Border>("ResultBand").Margin = new Thickness(compact ? 16 : 28, 12, compact ? 16 : 28, 0);
-            var header = Find<DockPanel>("Header").Margin;
-            headerRoom = width - rail - column.Margin.Left - column.Margin.Right - header.Left - header.Right;
-            if (current != null) FitHeader();
+            column.Margin = new Thickness(folded ? 6 : 12, 18, folded ? 6 : 12, 12);
+            Find<UIElement>("Names").Visibility = folded ? Visibility.Collapsed : Visibility.Visible;
+            Find<Grid>("Who").Margin = new Thickness(folded ? 11 : 8, 0, folded ? 11 : 0, 20);
+            foreach (var item in navigation.Values.OfType<RadioButton>()) item.Style = (Style)root.FindResource(folded ? "RailItem" : "NavItem");
+            var side = compact ? 16 : 28;
+            var words = width - rail >= RoomForWords;
+            Find<Button>("SearchButton").Content = words ? "Search" : null;
+            Find<Button>("SearchButton").Tag = words ? "Ctrl+K" : null;
+            Find<Button>("SearchButton").MinWidth = words ? 240 : 0;
+            Find<ScrollViewer>("Scroller").Padding = new Thickness(side, 18, compact ? 12 : 20, compact ? 16 : 20);
+            Find<Border>("ResultBand").Margin = new Thickness(side, 12, side, 0);
+            Find<DockPanel>("Header").Margin = new Thickness(side, 16, compact ? 12 : 20, 0);
+            headerRoom = width - rail - column.Margin.Left - column.Margin.Right - side - (compact ? 12 : 20);
+            if (current != null) Render();
         }
-
-        List<RadioButton> Destinations() => Find<StackPanel>("Nav").Children.OfType<RadioButton>().Concat(features.PhonePages.Select(rail => navigation[rail])).Where(item => item.Visibility == Visibility.Visible).ToList();
 
         static bool Matches(string text, string query) => text.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
 
-        PaletteEntry ViewEntry(RadioButton item, string shortcut) => new PaletteEntry((string)item.Content, shortcut, Design.GetGlyph(item), () => item.IsChecked = true);
+        PaletteEntry ViewEntry(object destination, string shortcut) => new PaletteEntry(AutomationProperties.GetName(navigation[destination]), shortcut, (Geometry)Design.Shared["Icon." + (destination == overview ? "Home" : destination == pair ? "Plus" : destination == settings ? "Settings" : ((RailPage)destination).Glyph)], () => Open(destination));
+
+        List<object> Destinations() => order.Where(destination => destination != settings && Leads(navigation[destination])).ToList();
 
         IEnumerable<Tuple<string, PaletteEntry>> Palette(string query)
         {
-            var views = Destinations().Select((item, index) => ViewEntry(item, index < 9 ? "Ctrl+" + (index + 1) : "")).Concat(new[] { ViewEntry(navigation[settings], "Ctrl+,"), new PaletteEntry("About", "", Design.GetGlyph(navigation[settings]), () =>
+            var views = Destinations().Select((destination, index) => ViewEntry(destination, index < 9 ? "Ctrl+" + (index + 1) : "")).Concat(new[] { ViewEntry(settings, "Ctrl+,"), new PaletteEntry("About", "", (Geometry)Design.Shared["Icon.Info"], () =>
             {
-                navigation[settings].IsChecked = true;
+                Open(settings);
                 ((SettingsPage)settings).ShowAbout();
             }) });
             foreach (var view in views.Where(view => Matches(view.Title, query))) yield return Tuple.Create("Views", view);
@@ -258,15 +258,15 @@ namespace Duet
             if (Keyboard.Modifiers != ModifierKeys.Control || palette.IsOpen) return;
             var items = Destinations();
             var index = e.Key >= Key.D1 && e.Key <= Key.D9 ? e.Key - Key.D1 : -1;
-            if (e.Key == Key.OemComma) navigation[settings].IsChecked = true;
-            else if (index >= 0 && index < items.Count) items[index].IsChecked = true;
+            if (e.Key == Key.OemComma) Open(settings);
+            else if (index >= 0 && index < items.Count) Open(items[index]);
             else return;
             e.Handled = true;
         }
 
-        RadioButton Navigate(object destination, string label, string glyph, string look)
+        RadioButton Navigate(object destination, string label, string glyph)
         {
-            var item = new RadioButton { Content = label, GroupName = "Nav", Style = (Style)root.FindResource(look), ToolTip = label };
+            var item = new RadioButton { Content = label, GroupName = "Nav", Margin = new Thickness(0, 0, 0, 2) };
             Design.SetGlyph(item, (Geometry)Design.Shared["Icon." + glyph]);
             AutomationProperties.SetName(item, label);
             item.Checked += (s, e) => Open(destination);
@@ -276,6 +276,8 @@ namespace Duet
 
         void ShowHome() => Open(overview);
 
+        public void ShowSettings() => Open(settings);
+
         public void OfferInvite(string link)
         {
             Open(settings);
@@ -284,7 +286,7 @@ namespace Duet
 
         void Open(object destination)
         {
-            navigation[destination].IsChecked = true;
+            foreach (var item in navigation) if (item.Value is RadioButton radio) radio.IsChecked = item.Key == destination;
             var page = destination as Page ?? Built((RailPage)destination);
             if (current == page) return;
             if (current != null)
@@ -295,50 +297,32 @@ namespace Duet
             }
             current = page;
             current.Refreshed += FitHeader;
+            Find<TextBlock>("PageTitle").Text = destination == pair && link.Phone != null ? "Pair a different phone" : AutomationProperties.GetName(navigation[destination]);
+            Show("BackButton", !(navigation[destination] is RadioButton));
             Find<ContentControl>("PageHost").Content = page;
             Find<ScrollViewer>("Scroller").ScrollToTop();
             page.Attach();
             Render();
             if (IsLoaded) page.Arrive();
-            PlaceMark(IsLoaded);
         }
+
+        void Show(string name, bool visible) => Find<UIElement>(name).Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
 
         void FitHeader()
         {
             var tools = Find<StackPanel>("Tools");
             var noticeButton = Find<Button>("NoticeButton");
-            var parts = Find<StackPanel>("Nav").Children.Cast<UIElement>().Concat(tools.Children.OfType<ButtonBase>()).ToList();
+            var parts = new FrameworkElement[] { Find<Button>("BackButton"), Find<TextBlock>("PageTitle"), noticeButton, Find<Button>("SearchButton") };
             double Spare()
             {
                 Remeasure(noticeButton);
                 foreach (var part in parts) part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                return headerRoom - 24 - parts.Sum(part => part.DesiredSize.Width);
-            }
-            noticeButton.Content = null;
-            foreach (var look in new[] { TabLook.Words, TabLook.Icons, TabLook.Tight })
-            {
-                Dress(look);
-                if (Spare() >= 0) break;
+                return headerRoom - 40 - parts.Sum(part => part.DesiredSize.Width);
             }
             noticeButton.Content = notice;
             if (Spare() < 0) noticeButton.Content = null;
             noticeButton.ToolTip = noticeButton.Content == null ? notice : null;
             current.PlaceStrip(Spare() >= current.StripWidth ? tools : null);
-        }
-
-        void Dress(TabLook look)
-        {
-            if (tabLook == look) return;
-            tabLook = look;
-            var side = look == TabLook.Words ? 10 : look == TabLook.Icons ? 8 : 5;
-            var resources = Find<StackPanel>("Nav").Resources;
-            resources["TabLabels"] = look == TabLook.Words ? Visibility.Visible : Visibility.Collapsed;
-            resources["TabGlyphs"] = look == TabLook.Words ? Visibility.Collapsed : Visibility.Visible;
-            resources["TabChosenLabel"] = look == TabLook.Tight ? Visibility.Collapsed : Visibility.Visible;
-            resources["TabLabelMargin"] = new Thickness(look == TabLook.Words ? 0 : 4, 0, 0, 0);
-            resources["TabPadding"] = new Thickness(side, 6, side, 6);
-            resources["TabCountMargin"] = new Thickness(look == TabLook.Words ? 6 : 2, 1, 0, 0);
-            Remeasure(Find<StackPanel>("Nav"));
         }
 
         static void Remeasure(DependencyObject part)
@@ -347,35 +331,19 @@ namespace Duet
             for (var child = 0; child < VisualTreeHelper.GetChildrenCount(part); child++) Remeasure(VisualTreeHelper.GetChild(part, child));
         }
 
-        void PlaceMark(bool animate)
-        {
-            var bar = Find<Border>("TabMark");
-            var chosen = Find<StackPanel>("Nav").Children.OfType<RadioButton>().FirstOrDefault(item => item.IsChecked == true && item.Visibility == Visibility.Visible && item.ActualWidth > 0);
-            if (chosen == null)
-            {
-                bar.Visibility = Visibility.Hidden;
-                return;
-            }
-            var settled = bar.Visibility == Visibility.Visible;
-            bar.Visibility = Visibility.Visible;
-            var padding = (Thickness)chosen.FindResource("TabPadding");
-            Design.Glide((TranslateTransform)bar.RenderTransform, TranslateTransform.XProperty, chosen.TranslatePoint(new Point(), Find<Grid>("TabArea")).X + padding.Left, animate && settled);
-            Design.Glide(bar, WidthProperty, Math.Max(1, chosen.ActualWidth - padding.Left - padding.Right), animate && settled);
-        }
-
         Page Built(RailPage rail)
         {
             if (!builtPages.TryGetValue(rail, out var page))
             {
                 page = rail.Create();
-                if (rail.Lead == null) page.Untitle();
+                page.Untitle();
                 builtPages[rail] = page;
                 railPages[page] = rail;
             }
             return page;
         }
 
-        IEnumerable<Feature> Shown() => railPages.TryGetValue(current ?? overview, out var rail) ? rail.Features.Where(feature => feature.Included) : Enumerable.Empty<Feature>();
+        IEnumerable<Feature> Shown() => (railPages.TryGetValue(current ?? overview, out var rail) ? rail.Features : current == overview ? features.PhonePages.SelectMany(page => page.Features) : Enumerable.Empty<Feature>()).Where(feature => feature.Included);
 
         void Render()
         {
@@ -390,10 +358,10 @@ namespace Duet
                 Open(overview);
                 return;
             }
-            foreach (var control in controls) control.Value.Render(phone != null && Offered(control.Key));
-            foreach (var entry in navigation.Where(entry => entry.Key != settings && !(entry.Key is RailPage rail && controls.ContainsKey(rail))))
+            foreach (var entry in navigation.Where(entry => entry.Key != settings && entry.Key != features.Phone))
                 entry.Value.Visibility = entry.Key == pair ? (phone == null || current == pair ? Visibility.Visible : Visibility.Collapsed)
                     : phone == null || (entry.Key is RailPage rail && !Offered(rail)) ? Visibility.Collapsed : Visibility.Visible;
+            navigation[features.Phone].IsEnabled = phone != null && Offered(features.Phone);
             Find<TextBlock>("PhoneName").Text = phone?.Name ?? "Duet";
             mark.Show(link.State == LinkState.Connected && !link.Switching, LinkText.Tone(link) == "Warning");
             var badge = Find<ContentControl>("StatusBadge");
@@ -409,7 +377,8 @@ namespace Duet
             facts.ToolTip = facts.Text;
             facts.Visibility = facts.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             var items = Destinations();
-            for (var index = 0; index < items.Count; index++) items[index].ToolTip = Design.Tip((string)items[index].Content, index < 9 ? "Ctrl+" + (index + 1) : null);
+            for (var index = 0; index < items.Count; index++) navigation[items[index]].ToolTip = Design.Tip(AutomationProperties.GetName(navigation[items[index]]), index < 9 ? "Ctrl+" + (index + 1) : null);
+            navigation[settings].ToolTip = Design.Tip("Settings", "Ctrl+,");
             foreach (var rail in navigation.Keys.OfType<RailPage>())
             {
                 var attention = rail.Features.Where(feature => feature.Included).Sum(feature => feature.Attention);
@@ -417,7 +386,9 @@ namespace Duet
             }
             var shown = Shown().FirstOrDefault(feature => feature.ResultLine != null);
             Design.Reveal(Find<Border>("ResultBand"), shown?.ResultLine != null);
-            Find<TextBlock>("ResultText").Text = shown?.ResultLine;
+            if (Find<TextBlock>("ResultText").Text != (shown?.ResultLine ?? "") || shown?.ResultFailed == true) settled.Stop();
+            Find<TextBlock>("ResultText").Text = shown?.ResultLine ?? "";
+            settled.IsEnabled = shown?.ResultLine != null && !shown.ResultFailed && !shown.ResultLine.Contains("…");
             Find<TextBlock>("ResultText").SetResourceReference(TextBlock.ForegroundProperty, shown?.ResultFailed == true ? "Danger" : "Text");
             notice = features.Included.Select(feature => feature.Notice).FirstOrDefault(text => text != null);
             Design.Reveal(Find<Button>("NoticeButton"), notice != null);
@@ -427,7 +398,7 @@ namespace Duet
             button.ToolTip = label;
             AutomationProperties.SetName(button, label);
             Design.SetGlyph(button, (Geometry)Design.Shared["Icon." + (state == LinkState.Disconnected ? "Link" : state == LinkState.Connected ? "Power" : "Close")]);
-            Design.Reveal(button, phone != null && state != LinkState.Pairing && current != pair);
+            Design.Reveal(button, phone != null && state != LinkState.Pairing && current != pair && Find<UIElement>("Names").Visibility == Visibility.Visible);
         }
     }
 }

@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 data class FileOffer(val id: String, val name: String, val size: Long, val mime: String, val t: String = "fileOffer")
 
 @Serializable
+data class FileReceived(val id: String)
+
+@Serializable
 data class FileGet(val pcId: String, val token: String, val id: String)
 
 @Serializable

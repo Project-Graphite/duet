@@ -19,7 +19,7 @@ namespace Duet.E2E
             }
         }
 
-        static bool IsHome(System.Collections.Generic.List<UiNode> screen) => screen.Any(node => node.Text == "Sharing") && screen.Any(node => node.Text == "Settings");
+        static bool IsHome(System.Collections.Generic.List<UiNode> screen) => screen.Any(node => node.Text == "Home") && screen.Any(node => node.Text == "Settings");
 
         async Task PhoneHome()
         {
@@ -30,6 +30,17 @@ namespace Duet.E2E
                 await Task.Delay(700);
                 await phone.LaunchAsync();
             }
+            await phone.TapAsync("Home");
+        }
+
+        async Task PhoneSharing()
+        {
+            await PhoneHome();
+            await phone.TapAsync("Settings");
+            await phone.WaitForAsync("the Settings page", node => node.Text == "Permissions", 10);
+            await SnapshotPhone("phone-settings");
+            await phone.TapAsync("Sharing");
+            await SnapshotPhone("phone-sharing");
         }
 
         async Task PhoneConnection()
@@ -51,8 +62,7 @@ namespace Duet.E2E
                 var audio = Of<AudioFeature>();
                 await Until("the phone's audio.silencePhone on the PC", () => audio.SilencePhone.Value is bool, 15);
                 var silence = (bool)audio.SilencePhone.Value;
-                await PhoneHome();
-                await phone.TapAsync("Sharing");
+                await PhoneSharing();
                 const string Mirror = "Show the phone's notifications on the PC";
                 const string Silence = "Silence the phone while the PC plays";
                 await phone.TapScrolledAsync("Notifications");
@@ -123,12 +133,7 @@ namespace Duet.E2E
                     {
                         server.Publish(BeaconState(true));
                         beacon.SetEnabled(true);
-                        await PhoneHome();
-                        await phone.TapAsync("Settings");
-                        await phone.TapScrolledAsync("Extensions");
-                        await phone.SetToggleAsync("Show the Agents page", true);
-                        await PhoneHome();
-                        await phone.TapAsync("Agents");
+                        await OpenPhoneAgents();
                         await Until("the phone to watch", () => beacon.Watching, 10);
                         await phone.WaitForAsync("the pending tool request", node => node.Text == "echo ***", 15);
                         var page = string.Join(" | ", (await phone.ScreenAsync()).Select(node => node.Text));

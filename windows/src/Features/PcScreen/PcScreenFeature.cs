@@ -57,6 +57,7 @@ namespace Duet
         readonly IPcScreenHost host;
         readonly PcAudioController audio;
         readonly IPcScreenService service;
+        readonly Func<bool, Task> viewing;
         readonly DispatcherTimer desktopWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         readonly Dictionary<string, byte[]> sentPictures = new Dictionary<string, byte[]>();
         PcScreenMonitor[] monitors = new PcScreenMonitor[0];
@@ -69,9 +70,10 @@ namespace Duet
         public readonly SharedSetting Size;
         public readonly SharedSetting Quality;
 
-        public PcScreenFeature(PhoneLink link, IPcScreenHost host, IPcAudioHost audioHost = null, Func<bool> phoneAudioPlaying = null) : base(link)
+        public PcScreenFeature(PhoneLink link, IPcScreenHost host, IPcAudioHost audioHost = null, Func<bool> phoneAudioPlaying = null, Func<bool, Task> viewing = null) : base(link)
         {
             this.host = host;
+            this.viewing = viewing ?? (on => Task.CompletedTask);
             audio = new PcAudioController(link, audioHost, () => Enabled, () => State == StreamState.On, DesktopError, phoneAudioPlaying ?? (() => false));
             service = host as IPcScreenService;
             Fps = link.Share("pcScreen.fps", StreamQuality.AcceptsFps, () => StreamQuality.Stored(link.Settings.PcScreenFps),
@@ -330,7 +332,10 @@ namespace Duet
                 return;
             }
             session.Indicator = host.ShowIndicator(Link.Phone.Name, () => Stop(session, null));
-            Capture(session);
+            Task.WhenAny(viewing(true), Task.Delay(1000)).ContinueWith(_ => Link.OnUi(() =>
+            {
+                if (current == session) Capture(session);
+            }));
         }
 
         void Capture(Session session)
@@ -372,7 +377,11 @@ namespace Duet
             session.Revoke(reason);
             audio.Stop(reason);
             session.Release();
-            session.Indicator?.Dispose();
+            if (session.Indicator != null)
+            {
+                session.Indicator.Dispose();
+                viewing(false);
+            }
             if (!Enabled) monitors = new PcScreenMonitor[0];
             else if (reason == "monitor-lost") monitors = host.Monitors();
             State = StreamState.Idle;

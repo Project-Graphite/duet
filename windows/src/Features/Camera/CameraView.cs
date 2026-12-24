@@ -37,10 +37,10 @@ namespace Duet
     sealed class CameraView : Page
     {
         static readonly string Layout = ViewFrame.Xaml("Camera settings", ViewFrame.Sheet(ViewFrame.SettingRow("Which camera", ViewFrame.Segments("FacingOptions"))
-            + ViewFrame.SettingRow("Orientation", ViewFrame.Segments("OrientationOptions"))
+            + ViewFrame.More(ViewFrame.SettingRow("Orientation", ViewFrame.Segments("OrientationOptions"))
             + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"))
             + ViewFrame.SettingRow("Frame rate", ViewFrame.Segments("FpsOptions"), true)
-            + "<TextBlock x:Name='CameraNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>"));
+            + "<TextBlock x:Name='CameraNote' Style='{DynamicResource Muted}' Margin='0,0,0,12'/>")));
 
         readonly CameraFeature camera;
 

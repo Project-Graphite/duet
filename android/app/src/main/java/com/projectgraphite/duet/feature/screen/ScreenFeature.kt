@@ -1,21 +1,13 @@
 package com.projectgraphite.duet.feature.screen
 
 import com.projectgraphite.duet.R
-import com.projectgraphite.duet.core.DuetNotifications
-import com.projectgraphite.duet.core.FeatureNotifications
-import com.projectgraphite.duet.core.PopupKind
-import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.RouteKind
-import com.projectgraphite.duet.core.SHARING
-import com.projectgraphite.duet.core.Waiting
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LinkStatus
 import com.projectgraphite.duet.core.Module
@@ -30,7 +22,6 @@ import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LOG_TAG
 import com.projectgraphite.duet.core.Ongoing
 import com.projectgraphite.duet.core.Tone
-import com.projectgraphite.duet.core.WirelessResult
 import com.projectgraphite.duet.core.WirelessSettingsOwner
 import com.projectgraphite.duet.core.choice
 import com.projectgraphite.duet.core.media.screenQualitySettings
@@ -39,7 +30,6 @@ import com.projectgraphite.duet.core.link.Stream
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -63,22 +53,19 @@ const val SCREEN_METHOD = "screen.method"
 const val SCREEN_METHOD_DUET = "duet"
 const val SCREEN_METHOD_SCRCPY = "scrcpy"
 
-class ScreenFeature(private val host: FeatureHost, private val sendGrants: () -> Unit) : Feature {
+class ScreenFeature(private val host: FeatureHost, private val sendGrants: () -> Unit, private val networkAllowed: () -> Unit) : Feature {
     private val context = host.context
-    private val notifications = FeatureNotifications(context, this)
     private val wireless = WirelessSettingsOwner.of(context)
     private val turn = Mutex()
     @Volatile private var scope: CoroutineScope? = null
     @Volatile private var current: Stream? = null
-    @Volatile private var wirelessJob: Job? = null
 
     private val _state = MutableStateFlow(ScreenState("idle"))
     val state: StateFlow<ScreenState> = _state.asStateFlow()
     private val controlAsked = MutableStateFlow(false)
-    private val needsNetworkAllow = MutableStateFlow(false)
 
     override val streamTypes = setOf("screen")
-    override val messageTypes = setOf("screenState", "wirelessDebugging")
+    override val messageTypes = setOf("screenState")
     override val actions = setOf(STOP_SCREEN, START_SCREEN)
     override val module = Module("screen", context.getString(R.string.screen_title))
     override val quickActions = listOf(QuickAction("screen", context.getString(R.string.screen_show), STOP_SCREEN) { ActionReceiver.intent(it, START_SCREEN) })
@@ -90,7 +77,6 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
 
     override fun start(scope: CoroutineScope) {
         this.scope = scope
-        wireless.restoreIfNeeded()
         scope.launch {
             combine(host.status, state) { _, _ -> }
                 .collect { TileService.requestListeningState(context, ComponentName(context, ScreenTileService::class.java)) }
@@ -122,27 +108,11 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
     }
 
     override fun stop() {
-        wirelessJob?.cancel()
-        wirelessJob = null
-        wireless.restoreIfNeeded()
-        needsNetworkAllow.value = false
-        notifications.cancel(NETWORK_ALLOW_ID)
         scope = null
     }
 
-    override fun connected(route: RouteKind) {
-        scope?.let { wireless.sessionConnected(host.connectedPc.value?.id, route, it) }
-    }
-
-    override fun moved(route: RouteKind) = connected(route)
-
     override fun disconnected() {
         _state.value = ScreenState("idle")
-        needsNetworkAllow.value = false
-        notifications.cancel(NETWORK_ALLOW_ID)
-        wirelessJob?.cancel()
-        wirelessJob = null
-        scope?.let { wireless.sessionEnded(it) } ?: wireless.restoreIfNeeded()
     }
 
     override fun receive(type: String, body: JsonObject) {
@@ -151,62 +121,9 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
                 val next = body.decode<ScreenState>()
                 _state.value = next
                 if (next.state == "idle") wireless.onScreenIdle()
-                if (next.state == "on") {
-                    needsNetworkAllow.value = false
-                    notifications.cancel(NETWORK_ALLOW_ID)
-                }
-            }
-            "wirelessDebugging" -> handleWirelessDebugging(body.decode())
-        }
-    }
-
-    private fun handleWirelessDebugging(request: WirelessDebuggingRequest) {
-        val pc = host.connectedPc.value ?: return
-        val linkScope = scope ?: return
-        val sessionEpoch = wireless.currentEpoch
-        if (!request.on) {
-            wirelessJob?.cancel()
-            wirelessJob = null
-            wireless.release(MIRROR_HOLDER)
-            needsNetworkAllow.value = false
-            notifications.cancel(NETWORK_ALLOW_ID)
-            Log.i(LOG_TAG, "Wireless debugging restored on PC request")
-            return
-        }
-        wirelessJob?.cancel()
-        wirelessJob = linkScope.launch {
-            val onWifi = host.connectedRoute.value == RouteKind.WiFi
-            when (val result = wireless.enable(MIRROR_HOLDER, pc.id, sessionEpoch, onWifi, linkScope)) {
-                is WirelessResult.Ready -> {
-                    needsNetworkAllow.value = false
-                    notifications.cancel(NETWORK_ALLOW_ID)
-                    Log.i(LOG_TAG, "Wireless debugging ready on port ${result.port}")
-                    if (wireless.isCurrent(sessionEpoch)) host.post(WirelessDebuggingState(true, port = result.port, id = request.id))
-                }
-                is WirelessResult.Failed -> {
-                    if (result.error == "network-not-allowed") {
-                        needsNetworkAllow.value = true
-                        showNetworkAllowNotification()
-                    }
-                    if (wireless.isCurrent(sessionEpoch)) host.post(WirelessDebuggingState(false, error = result.error, id = request.id))
-                }
+                if (next.state == "on") networkAllowed()
             }
         }
-    }
-
-    private fun showNetworkAllowNotification() {
-        notifications.show(
-            NETWORK_ALLOW_ID,
-            NotificationCompat.Builder(context, Popups.channel(context, PopupKind.Requests))
-                .setSmallIcon(R.drawable.ic_stat_duet)
-                .setContentTitle(context.getString(R.string.screen_allow_title))
-                .setContentText(context.getString(R.string.screen_allow_text))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_STATUS)
-                .setContentIntent(DuetNotifications.openPage(context, SHARING))
-                .setAutoCancel(true)
-                .build(),
-        )
     }
 
     override fun perform(intent: Intent) = request(intent.action == START_SCREEN)
@@ -232,8 +149,7 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
             emitAll(if (control == null) flowOf(false to null) else combine(control.active, control.unavailable) { active, unavailable -> active to unavailable })
         },
         combine(host.settings.values, host.settings.advertised) { values, advertised -> SCREEN_METHOD in advertised && values[SCREEN_METHOD]?.contentOrNull == SCREEN_METHOD_SCRCPY }.distinctUntilChanged(),
-        needsNetworkAllow,
-    ) { inputs, (controlling, unavailable), usingScrcpy, networkAllow ->
+    ) { inputs, (controlling, unavailable), usingScrcpy ->
         val screen = inputs.screen
         val link = inputs.link
         val route = inputs.route
@@ -272,19 +188,6 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
                     },
                 )
             },
-            waiting = if (networkAllow) {
-                Waiting(
-                    context.getString(R.string.screen_allow_network_once),
-                    HomeAction(context.getString(R.string.screen_developer_options)) {
-                        needsNetworkAllow.value = false
-                        notifications.cancel(NETWORK_ALLOW_ID)
-                        scope?.let { wireless.approveNetwork(it) }
-                        val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent)
-                        else context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    },
-                )
-            } else null,
         )
     }
 
@@ -342,7 +245,5 @@ class ScreenFeature(private val host: FeatureHost, private val sendGrants: () ->
         const val START_TIMEOUT_MILLIS = 60_000L
         const val CONTROL_MILLIS = 2_000L
         const val TURN_MILLIS = 2_000L
-        const val NETWORK_ALLOW_ID = 1
-        const val MIRROR_HOLDER = "mirror"
     }
 }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -22,7 +23,7 @@ namespace Duet.E2E
             try
             {
                 var feed = Descendants<FeedList>(CurrentPage(window)).Single();
-                await Until("the line under Home", () => MarkOffset(window) < 1, 5);
+                Expect(Marked(window, NavItems(window).First()), "Home marked in the sidebar");
 
                 PhoneNotifies("live", "com.chat", "Chatty", "Sam", "Are you coming tonight?", PhoneAction("reply", "Reply", true));
                 await Until("the new row unrolled", () => feed.Row("notification live") is FeedRow arrived && Unrolled((Fold)arrived.Parent), 5);
@@ -37,14 +38,14 @@ namespace Duet.E2E
                 foreach (var width in new[] { 1240.0, 800.0, 1900.0 })
                 {
                     window.Width = width;
-                    foreach (var item in NavItems(window).Where(nav => nav.Visibility == Visibility.Visible).ToList())
+                    foreach (var item in NavItems(window).Where(MainWindow.Leads).ToList())
                     {
                         var clock = Stopwatch.StartNew();
-                        item.IsChecked = true;
+                        Follow(item);
                         await dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
-                        Console.WriteLine("  " + width + " " + item.Content + " " + clock.ElapsedMilliseconds + " ms");
-                        await Until("the line under " + item.Content, () => MarkOffset(window) < 1, 5);
-                        await Until(item.Content + " to settle", () => Descendants<FrameworkElement>(CurrentPage(window)).All(part => !part.IsVisible || (part.Opacity > 0 || part.Parent is ActionRow) && Still(part)), 5);
+                        Console.WriteLine("  " + width + " " + Label(item) + " " + clock.ElapsedMilliseconds + " ms");
+                        Expect(Marked(window, item), Label(item) + " marked in the sidebar, or a way back to Home");
+                        await Until(Label(item) + " to settle", () => Descendants<FrameworkElement>(CurrentPage(window)).All(part => !part.IsVisible || (part.Opacity > 0 || part.Parent is ActionRow) && Still(part)), 5);
                     }
                 }
                 Navigate(window, "Phone");
@@ -62,15 +63,9 @@ namespace Duet.E2E
 
         static bool Still(FrameworkElement part) => !(part.RenderTransform is TranslateTransform shift) || Math.Abs(shift.Y) < 0.5;
 
-        static double MarkOffset(MainWindow window)
-        {
-            var root = Root(window);
-            var mark = (FrameworkElement)root.FindName("TabMark");
-            var chosen = ((Panel)root.FindName("Nav")).Children.OfType<RadioButton>().SingleOrDefault(tab => tab.IsChecked == true);
-            if (chosen == null) return mark.Visibility == Visibility.Visible ? double.MaxValue : 0;
-            if (mark.Visibility != Visibility.Visible) return double.MaxValue;
-            var middle = mark.TranslatePoint(new Point(mark.ActualWidth / 2, 0), root).X;
-            return Math.Abs(middle - chosen.TranslatePoint(new Point(chosen.ActualWidth / 2, 0), root).X);
-        }
+        static bool Marked(MainWindow window, ButtonBase item) =>
+            NavItems(window).OfType<RadioButton>().Where(way => way.IsChecked == true).SequenceEqual(new[] { item }.OfType<RadioButton>())
+            && ((UIElement)Root(window).FindName("BackButton")).Visibility == (item is RadioButton ? Visibility.Collapsed : Visibility.Visible)
+            && ((TextBlock)Root(window).FindName("PageTitle")).Text == Label(item);
     }
 }

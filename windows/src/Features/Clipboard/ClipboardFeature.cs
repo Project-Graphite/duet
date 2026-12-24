@@ -25,6 +25,7 @@ namespace Duet
         static readonly string[] Modes = { "off", "pcToPhone", "phoneToPc", "both" };
 
         const int MaxPngBytes = (1024 * 1024 - 128) / 4 * 3;
+        const int MostRecent = 10;
 
         (string content, bool isPrivate) received;
         (string content, bool isPrivate) sent;
@@ -46,7 +47,11 @@ namespace Duet
             link.On("clipboardImage", message => OnClipboardImage(message.Str("png"), message.Bool("manual"), message.Bool("private")));
             ClipboardText.Watch(() => OfferClipboard(false));
             link.PasteRequested += () => OfferClipboard(true);
-            link.Forgotten += () => Latest = null;
+            link.Forgotten += () =>
+            {
+                Latest = null;
+                Recent.Clear();
+            };
         }
 
         public static void Migrate(Settings settings)
@@ -60,6 +65,8 @@ namespace Duet
         public SharedSetting Mode { get; }
 
         public Clip Latest { get; private set; }
+
+        public List<Clip> Recent { get; } = new List<Clip>();
 
         public Func<string, bool, bool> Place { get; set; } = (text, isPrivate) => ClipboardText.TrySet(text, isPrivate, 1);
 
@@ -86,18 +93,28 @@ namespace Duet
 
         public override System.Windows.FrameworkElement CreateView() => new ClipboardView(Link, this);
 
-        public override System.Windows.FrameworkElement CreateShelf() => new ClipboardShelf(Link, this);
-
         void Keep(string text, bool isPrivate, bool fromPhone)
         {
             Latest = new Clip { Text = isPrivate ? null : text, IsPrivate = isPrivate, FromPhone = fromPhone };
+            if (Latest.Text != null)
+            {
+                Recent.RemoveAll(clip => clip.Text == text);
+                Recent.Insert(0, Latest);
+                if (Recent.Count > MostRecent) Recent.RemoveAt(MostRecent);
+            }
             Notify();
         }
 
-        public void CopyLatest()
+        public void ClearRecent()
         {
-            var text = Latest.Text;
-            Link.Retry(() => Place(text, false), placed =>
+            Latest = null;
+            Recent.Clear();
+            Notify();
+        }
+
+        public void Copy(Clip clip)
+        {
+            Link.Retry(() => Place(clip.Text, false), placed =>
             {
                 if (placed) ReportDone("Copied", "The text is on the clipboard.");
                 else ReportError("Could not copy it", "Another app is holding the clipboard. Try again.");

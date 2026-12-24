@@ -2,9 +2,9 @@ package com.projectgraphite.duet.feature.beacon
 
 import com.projectgraphite.duet.core.RouteKind
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.core.app.RemoteInput
 import com.projectgraphite.duet.R
-import com.projectgraphite.duet.core.Extension
 import com.projectgraphite.duet.core.PopupKind
 import com.projectgraphite.duet.core.Popups
 import com.projectgraphite.duet.core.Feature
@@ -41,9 +41,7 @@ class SessionDetail(val lastMessage: String, val steps: List<AgentStep>, val tas
 class BeaconFeature(private val host: FeatureHost) : Feature {
     private val context = host.context
     private val notifications = AgentNotifications(context, this)
-    private val showPage = host.preferences.flag("beacon.page", false)
-    private val notify = host.preferences.flag("beacon.notify", false)
-    private val finished = host.preferences.flag("beacon.finished", notify.state.value)
+    private val notify = host.preferences.flag("beacon.tell", host.preferences.flag("beacon.notify", false).state.value || host.preferences.flag("beacon.finished", false).state.value)
     val offered = host.preferences.flag("beacon.offered", false)
     private val viewers = MutableStateFlow(0)
     private val requests = AtomicInteger()
@@ -80,7 +78,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     override fun start(scope: CoroutineScope) {
         this.scope = scope
         Popups.offer(context, PopupKind.Agents, offered.state.value)
-        scope.launch { combine(viewers, notify.state, finished.state, outbox.messages) { _, _, _, _ -> watched() }.collect(::watch) }
+        scope.launch { combine(viewers, notify.state, outbox.messages) { _, _, _ -> watched() }.collect(::watch) }
         scope.launch { host.status.filter { it.state == LinkState.NotPaired }.collect { forget() } }
     }
 
@@ -94,7 +92,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         watch(watched())
     }
 
-    private fun watched() = viewers.value > 0 || notify.state.value || finished.state.value || outbox.waiting().isNotEmpty()
+    private fun watched() = viewers.value > 0 || notify.state.value || outbox.waiting().isNotEmpty()
 
     override fun disconnected() {
         _view.update { BeaconView(false, "off", it.sessions, emptyList()) }
@@ -164,22 +162,11 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         }
     }
 
-    override val home: Flow<FeatureHome> = combine(view, showPage.state, offered.state) { beacon, page, offered ->
+    override val home: Flow<FeatureHome> = combine(view, offered.state) { beacon, offered ->
+        if (!offered) return@combine FeatureHome()
         FeatureHome(
-            extension = if (offered) {
-                Extension(
-                    context.getString(R.string.beacon_extension_title),
-                    context.getString(R.string.beacon_extension_warning),
-                    listOf(LocalToggle(context.getString(R.string.beacon_toggle_page), showPage), LocalToggle(context.getString(R.string.beacon_toggle_notify), notify), LocalToggle(context.getString(R.string.beacon_toggle_finished), finished)),
-                )
-            } else {
-                null
-            },
-            pages = if (offered && page) {
-                listOf(Page(PAGE, context.getString(R.string.beacon_agents), DuetIcons.sparkle, beacon.pending.size, ::watchPage) { AgentsScreen(this, it) })
-            } else {
-                emptyList()
-            },
+            toggles = listOf(LocalToggle(context.getString(R.string.beacon_toggle_notify), context.getString(R.string.beacon_toggle_notify_detail), notify)),
+            pages = listOf(Page(PAGE, context.getString(R.string.beacon_agents), DuetIcons.sparkle, beacon.pending.size, ::watchPage) { AgentsScreen(this, it) }),
         )
     }
 
@@ -194,7 +181,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
 
     fun say(sessionId: String, text: String) {
         val message = outbox.add(sessionId, text.take(MAX_PROMPT))
-        if (view.value.available) deliver(message)
+        if (view.value.available) deliver(message) else notifications.replied(sessionId, context.getString(R.string.beacon_waits_for_pc))
     }
 
     fun retry(message: Outgoing) {
@@ -224,29 +211,45 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
     private fun deliver(message: Outgoing) {
         val session = view.value.sessions.firstOrNull { it.id == message.session }
         if (session?.takesMessages != true) {
-            settle(message, failure(if (session == null) "unknown" else "prompt-unavailable").resolve(context))
+            settle(message, Delivery.Failed, if (session == null) "unknown" else "prompt-unavailable")
             return
         }
         outbox.update(message.id) { it.copy(delivery = Delivery.Sending) }
-        call(if (session.canPrompt) "beaconPrompt" else "beaconContinue", { result ->
-            if (result.error in NOT_YET) outbox.update(message.id) { it.copy(delivery = Delivery.Waiting) }
-            else settle(message, if (result.ok) null else failure(result.error).resolve(context))
+        call(if (session.canPrompt || session.canMessage) "beaconPrompt" else "beaconContinue", { result ->
+            when {
+                result.ok -> settle(message, Delivery.Sent)
+                result.error in NOT_YET -> {
+                    outbox.update(message.id) { it.copy(delivery = Delivery.Waiting) }
+                    notifications.replied(message.session, context.getString(R.string.beacon_waits_for_pc))
+                }
+                else -> settle(message, if (result.error in UNANSWERED) Delivery.Unsure else Delivery.Failed, result.error)
+            }
         }) {
             put("sessionId", DuetJson.parseToJsonElement(message.session))
             put("text", message.text)
         }
     }
 
-    private fun settle(message: Outgoing, error: String?) {
-        outbox.update(message.id) { it.copy(delivery = if (error == null) Delivery.Sent else Delivery.Failed, error = error) }
+    private fun settle(message: Outgoing, delivery: Delivery, problem: String? = null) {
+        val error = if (delivery == Delivery.Sent) null else failure(problem).resolve(context)
+        outbox.update(message.id) { it.copy(delivery = delivery, error = error) }
         notifications.replied(message.session, error)
     }
+
+    fun interrupt(sessionId: String, refused: () -> Unit) = tell("beaconInterrupt", sessionId, R.string.beacon_stopped, refused)
+
+    fun showOnPc(sessionId: String) = tell("beaconShow", sessionId, R.string.beacon_shown_in_lattice)
+
+    private fun tell(type: String, sessionId: String, @StringRes done: Int, refused: () -> Unit = {}) = call(type, { result ->
+        host.feedback(if (result.ok) context.getString(done) else failure(result.error).resolve(context))
+        if (!result.ok) refused()
+    }) { put("sessionId", DuetJson.parseToJsonElement(sessionId)) }
 
     private fun announce(beacon: BeaconView) {
         val stopped = turnsEnded(states, beacon.sessions).filter { it.id != openSession || viewers.value == 0 }
         states = beacon.sessions.associate { it.id to it.state }
         notifications.withdrawEnded(beacon.sessions.filter { !it.inView && it.state in STOPPED }.map { it.id }.toSet())
-        if (finished.state.value) notifications.showEnded(stopped)
+        if (notify.state.value) notifications.showEnded(stopped)
     }
 
     fun acknowledge(sessionId: String) {
@@ -338,7 +341,7 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
             return
         }
         scope?.launch {
-            delay(RESULT_MILLIS)
+            do delay(RESULT_MILLIS) while (host.status.value.switching)
             waiting.remove(number)?.invoke(BeaconResult(number, false, "timeout", null, null))
         }
     }
@@ -363,5 +366,6 @@ class BeaconFeature(private val host: FeatureHost) : Feature {
         const val EXTRA_ANSWER = "answer"
         private const val RESULT_MILLIS = 15_000L
         private val NOT_YET = setOf("offline", "not-running")
+        private val UNANSWERED = setOf("timeout", "lost")
     }
 }

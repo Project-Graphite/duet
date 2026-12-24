@@ -94,7 +94,7 @@ namespace Duet.E2E
                 Snapshot(window, "04-overview-narrow", 680);
                 fakeSession.Write(Json.Message("notification", "key", "e2e", "app", "E2E", "title", "Hello", "text", "From the fake phone", "time", 1795000000000));
                 fakeSession.Write(Json.Message("ringState", "ringing", true));
-                await Until("the notification and ring state to render", () => Of<NotificationsFeature>().Items.Count == 1 && Descendants<Button>(CurrentPage(window)).Any(button => (string)button.Content == "Stop ringing" && button.Visibility == Visibility.Visible), 5);
+                await Until("the notification and ring state to render", () => Of<NotificationsFeature>().Items.Count == 1 && Descendants<Button>(CurrentPage(window)).Any(button => Equals(button.Content, "Stop ringing") && button.Visibility == Visibility.Visible), 5);
                 Snapshot(window, "05-overview-ringing");
                 Navigate(window, "Notifications");
                 Expect(OnPage<ListBox>(window, "NotificationList").Items.Count == 1, "the notification on the Notifications page");
@@ -135,7 +135,7 @@ namespace Duet.E2E
                 Expect(CurrentPage(window) is PairPage && link.AddingPhone, "Pair a different phone to open the pair page and look for phones");
                 Snapshot(window, (number++).ToString("00") + "-pair-another");
                 Navigate(window, "Home");
-                Expect(!link.AddingPhone && NavItems(window).All(nav => (string)nav.Content != "Pair a phone" || nav.Visibility != Visibility.Visible), "leaving the pair page to stop looking for phones and hide it");
+                Expect(!link.AddingPhone && NavItems(window).All(nav => Label(nav) != "Pair a phone" || !MainWindow.Leads(nav)), "leaving the pair page to stop looking for phones and hide it");
                 link.Disconnect();
                 await Until("the PC to disconnect", () => link.State == LinkState.Disconnected, 5);
                 Expect(badge() == "Disconnected on this PC" && OnPage<Button>(window, "ConnectButton").Visibility == Visibility.Visible, "the disconnected state with a Connect button, got " + badge());

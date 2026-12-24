@@ -27,7 +27,6 @@ import com.projectgraphite.duet.core.FeatureHost
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.Module
 import com.projectgraphite.duet.core.Need
-import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.post
 import com.projectgraphite.duet.core.protocol.decode
 import kotlinx.coroutines.CoroutineScope
@@ -124,7 +123,6 @@ class MessagesFeature(private val host: FeatureHost) : Feature {
                         else -> R.string.messages_shared
                     },
                 ),
-                if (allowed && link.state == LinkState.Connected) Tone.Live else Tone.Calm,
                 detail = context.getString(R.string.messages_detail),
             ),
             needs = listOf(

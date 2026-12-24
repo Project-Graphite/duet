@@ -32,6 +32,7 @@ import com.projectgraphite.duet.link.AudioTileService
 import com.projectgraphite.duet.link.ClipboardTileService
 import com.projectgraphite.duet.link.ConnectionTileService
 import com.projectgraphite.duet.link.PcScreenTileService
+import com.projectgraphite.duet.link.EverythingOffTileService
 import com.projectgraphite.duet.link.RingTileService
 import com.projectgraphite.duet.ui.design.ActionRow
 import com.projectgraphite.duet.ui.design.ButtonStyle
@@ -56,6 +57,7 @@ private val TILES = listOf(
     TileEntry(R.string.ui_tile_send_clipboard, ClipboardTileService::class.java, DuetIcons.clipboard, R.drawable.ic_widget_clipboard),
     TileEntry(R.string.ui_tile_show_pc_screen, PcScreenTileService::class.java, DuetIcons.monitor, R.drawable.ic_widget_monitor),
     TileEntry(R.string.ui_tile_ring_pc, RingTileService::class.java, DuetIcons.locate, R.drawable.ic_widget_locate),
+    TileEntry(R.string.stagehand_everything_off, EverythingOffTileService::class.java, DuetIcons.power, R.drawable.ic_widget_power),
     TileEntry(R.string.ui_tile_play_phone_audio, AudioTileService::class.java, DuetIcons.speaker, R.drawable.ic_stat_duet),
     TileEntry(R.string.ui_tile_show_phone_screen, ScreenTileService::class.java, DuetIcons.screen, R.drawable.ic_stat_duet),
 )

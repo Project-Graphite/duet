@@ -8,7 +8,7 @@ namespace Duet.E2E
 {
     sealed partial class Harness
     {
-        static string Badge(MainWindow window, string label) => Design.GetBadge(NavItems(window).Single(nav => (string)nav.Content == label));
+        static string Badge(MainWindow window, string label) => Design.GetBadge(NavItems(window).Single(nav => Label(nav) == label));
 
         async Task Silent(Action trigger, Func<bool> arrived, string what)
         {
@@ -38,7 +38,8 @@ namespace Duet.E2E
                 Navigate(window, "Settings");
                 var switches = OnPage<StackPanel>(window, "PopupSwitches").Children.OfType<ToggleButton>().ToArray();
                 Expect(switches.Select(toggle => (string)toggle.Content).SequenceEqual(Popups.Kinds.Select(kind => kind.Item2)) && switches.All(toggle => toggle.IsChecked == false), "one switch per kind, all off");
-                Expect(!OnPage<Button>(window, "PopupsOffButton").IsEnabled, "All off disabled while everything is off");
+                var levels = OnPage<Panel>(window, "PopupLevels").Children.OfType<RadioButton>().ToArray();
+                Expect(levels.Select(level => (string)level.Content).SequenceEqual(new[] { "Off", "Important", "All" }) && levels[0].IsChecked == true, "Pop-ups to say Off while everything is off");
                 SnapshotThemes(window, "popups-settings-off");
                 Design.Use("light");
 
@@ -53,7 +54,7 @@ namespace Duet.E2E
                 Expect(photos.Unread == screenshots + 1 && Badge(window, "Photos") == photos.Attention.ToString(), "the screenshot counted on the rail item");
                 switches[(int)PopupKind.Messages].IsChecked = true;
                 Click(switches[(int)PopupKind.Messages]);
-                Expect(Popups.Allows(settings, PopupKind.Messages) && Popups.Allows(Settings.Load(), PopupKind.Messages) && OnPage<Button>(window, "PopupsOffButton").IsEnabled, "the Messages switch saved and All off enabled");
+                Expect(Popups.Allows(settings, PopupKind.Messages) && Popups.Allows(Settings.Load(), PopupKind.Messages) && levels.All(level => level.IsChecked != true), "the Messages switch saved and none of the three levels chosen");
                 fakeSession.Write(Json.Message("smsNew", "threadId", "pop2", "name", "Pop Two", "message", SmsItem("", "+15550191", "Hello twice", DateTime.Now, false)));
                 await Until("the message pop-up once its switch is on", () => richToasts.Count == count + 1 && richToasts.Last().Kind == PopupKind.Messages, 5);
 
@@ -64,8 +65,13 @@ namespace Duet.E2E
                 }
                 SnapshotThemes(window, "popups-settings-on");
                 Design.Use("light");
-                Click(OnPage<Button>(window, "PopupsOffButton"));
-                Expect(Popups.Kinds.All(kind => !Popups.Allows(settings, kind.Item1) && !Popups.Allows(Settings.Load(), kind.Item1)) && switches.All(toggle => toggle.IsChecked == false) && !OnPage<Button>(window, "PopupsOffButton").IsEnabled, "All off to switch every kind off and save it");
+                levels[1].IsChecked = true;
+                var important = new[] { PopupKind.Messages, PopupKind.Calls, PopupKind.Ringing };
+                Expect(Popups.Kinds.All(kind => Popups.Allows(settings, kind.Item1) == important.Contains(kind.Item1) && Popups.Allows(Settings.Load(), kind.Item1) == important.Contains(kind.Item1) && switches[(int)kind.Item1].IsChecked == important.Contains(kind.Item1)), "Important to keep only messages, calls and ringing and save it");
+                levels[2].IsChecked = true;
+                Expect(Popups.Kinds.All(kind => Popups.Allows(Settings.Load(), kind.Item1)) && switches.All(toggle => toggle.IsChecked == true), "All to switch every kind on and save it");
+                levels[0].IsChecked = true;
+                Expect(Popups.Kinds.All(kind => !Popups.Allows(settings, kind.Item1) && !Popups.Allows(Settings.Load(), kind.Item1)) && switches.All(toggle => toggle.IsChecked == false) && levels[0].IsChecked == true, "Off to switch every kind off and save it");
 
                 notifications.Clear();
                 await Silent(() => PhoneNotifies("pop-n1", "com.pop", "Popper", "Title", "Body"), () => notifications.Items.Any(item => item.Key == "pop-n1"), "a notification banner");

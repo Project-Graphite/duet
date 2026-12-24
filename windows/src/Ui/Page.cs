@@ -121,9 +121,9 @@ namespace Duet
             get
             {
                 if (strip == null) return 0;
-                var shown = strip.Children.OfType<Button>().Where(button => button.Visibility == Visibility.Visible).ToList();
-                foreach (var button in shown) button.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                return shown.Sum(button => button.DesiredSize.Width);
+                var shown = strip.Children.Cast<UIElement>().Where(part => part.Visibility == Visibility.Visible).ToList();
+                foreach (var part in shown) part.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return shown.Sum(part => part.DesiredSize.Width);
             }
         }
 

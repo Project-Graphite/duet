@@ -13,7 +13,7 @@ Duet is two applications, Duet for Windows and Duet for Android, that discover e
 | `DuetCamera.dll` | C++ | Virtual camera registered with Windows 11 that shows the phone's camera |
 | `DuetService.exe` (`DuetHost`) | C++ | Windows service, disabled unless the lock screen option is on |
 | `DuetDesktopHost.exe` | C++ | Helper started by the service during a PC screen session to capture and inject input on secure desktops |
-| `engine\` (scrcpy, adb) | Pinned scrcpy release | Phone screen over Wi-Fi or USB, hands-free extras |
+| `engine\` (scrcpy, adb) | Pinned scrcpy release | Phone screen over Wi-Fi or USB, app windows, hands-free extras |
 | Duet for Android | Kotlin, Jetpack Compose | UI, link service, features, foreground services, widgets and tiles |
 | Duet control | Android accessibility service | Input injection during a PC-controlled screen session |
 | Relay (`relay/`) | Node.js, no packages | Optional server that joins the two devices' connections when they are on different networks |
@@ -90,7 +90,9 @@ The phone sends `saver` when it uses Away over a metered network and **Save mobi
 | Session | Control messages, notifications, messages, calls, photos, clipboard and settings. One JSON message per line, at most 1 MiB per line |
 | Transfer | Files in both directions |
 | Streams | Phone screen, phone audio, PC sound, phone camera and PC screen. Packets are limited to 4 MiB |
-| scrcpy | Phone screen over Wi-Fi or USB through the pinned scrcpy release and adb |
+| scrcpy | Phone screen over Wi-Fi or USB, and app windows over Wi-Fi, through the pinned scrcpy release and adb |
+| Local agent pipes | Beacon and Lattice on the same PC, each through its own named pipe with a token that the app writes to its data folder |
+| Stagehand | HTTP on `localhost:47820` of the same PC: its shortcuts, and whether the phone is looking at the PC's screen |
 
 ## Data flow
 

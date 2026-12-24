@@ -3,6 +3,67 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 2.23.0 - 2026-12-24
+
+### Added
+
+- **Phone apps in their own windows.** The new **Apps** tab on the PC lists the phone's apps. Opening
+  one shows it in its own window on a separate display, while the phone's screen stays free.
+- **Pin the apps you use.** Pinned apps come first, then the ones you opened lately, and `Ctrl+K`
+  finds any app by name.
+- Apps need Android 11 or later, the hands-free extras and the same Wi-Fi. They can be switched off
+  like the other features.
+- **Talk to any agent that runs in Lattice.** While Lattice is open on the PC, the phone can message
+  Codex and Antigravity as well as Claude Code, stop a turn, and show the session on the PC. New and
+  continued sessions open in Lattice instead of a separate terminal window. It needs Lattice 0.7.0 or
+  later, with its **Slate and Duet** mod on.
+- **Antigravity in New agent,** and your plan limits on the Agents page, both through Lattice.
+- **Stagehand's shortcuts.** While Stagehand runs on the PC, **Lights**, **Screens** and **Everything
+  off** are on the phone's Home and in `Ctrl+K`. **Everything off** is also a widget action and a
+  Quick Settings tile.
+- **Recent text** on the PC's Phone page keeps the last 10 texts that went between the devices, to
+  copy one again. It is not saved, and private text never appears in it.
+
+### Changed
+
+- **A new Home on the PC.** Six tiles show the phone's screen, play its sound, turn on its camera, find
+  it, quiet it and send the clipboard. Below them are what's new, the latest photos and the files, and
+  what the phone is playing. One menu on the left replaces the tabs and the list of controls.
+- **A new Home on the phone.** The PC's screen, four buttons (files, clipboard, ring and lock),
+  Stagehand's shortcuts and the PC's media fit on one page. Below them are the busy agents, the last
+  file and the state of the PC. The tabs are now **Home**, **Agents** and **Settings**, and **Sharing**
+  is in Settings.
+- **Fewer options in sight.** Settings show what most people change. The rest waits under **More
+  options** or **Details**, on both devices, and works as before.
+- **Pop-ups on the PC** have three choices: **Off**, **Important** (messages, calls and your phone ringing
+  this PC) and **All**. Each kind can still be chosen under **More options**.
+- **A new Agents page.** Answers have headings, lists, tables and code blocks, drawn with code from
+  [Slate](https://github.com/Project-Graphite/slate). Agents that need you come first, then those at
+  work, then the earlier ones. The model, branch, tasks and steps of a session are behind its info button.
+- The Agents page is always there while **Agents on your phone** is on at the PC, and one switch,
+  **Notify me about agents**, replaces three.
+- **New agent** offers projects instead of the folders inside them.
+
+### Fixed
+
+- A message sent to an agent from Beacon was missing from the conversation on the phone.
+- **The phone could not open the PC's screen while the displays were off,** for example after
+  Stagehand's Everything off (`Ctrl+Alt+O`). Duet now wakes them and keeps them on while the phone
+  looks. With Stagehand 0.11.0 or later, the lights stay off meanwhile.
+- A message to an agent could be marked as failed although it arrived, and **Try again** then sent it
+  twice.
+- A reply to an agent from its notification kept spinning when the PC was away. It now says that it
+  will be sent when the PC is back.
+- Tapping an agent's notification showed **Not available** when the Agents page was off.
+- **Connect** on the phone's widget and tile did nothing after a disconnect when **Stay available** was
+  off.
+- Calls from a hidden number did not show on the PC.
+- A notification reply, or a call from the PC, that could not reach the phone was lost without a word.
+  Duet now says so and keeps the text.
+- The phone listed a file as sent before the PC had all of it.
+- A phone removed while the relay was out of reach stayed registered there.
+- The PC's log filled with the same connection error while the phone was away.
+
 ## 2.22.1 - 2026-12-24
 
 ### Added

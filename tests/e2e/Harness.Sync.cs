@@ -70,6 +70,23 @@ namespace Duet.E2E
                     Expect(placed.Where(clip => clip.text == "phone-auto-" + mode).All(clip => clip.isPrivate == privateAutomatic), "automatic text is placed with its privacy flag, in " + mode);
                     Expect(clipboard.Status == (mode == "both" ? "Both ways" : mode == "pcToPhone" ? "PC to phone" : mode == "phoneToPc" ? "Phone to PC" : "Off"), "the card status for " + mode + ", got " + clipboard.Status);
                 }
+                Expect(clipboard.Recent.Select(clip => clip.Text).SequenceEqual(new[] { "phone-manual-both", "paste-both", "phone-auto-phoneToPc", "auto-pcToPhone" }), "the text that crossed, newest first and without private text, got " + string.Join(", ", clipboard.Recent.Select(clip => clip.Text)));
+                var window = new MainWindow(link, features);
+                try
+                {
+                    window.Show();
+                    Navigate(window, "Phone");
+                    Click(Descendants<Button>(OnPage<Panel>(window, "RecentRows")).Last());
+                    Expect(placed.Last() == ("auto-pcToPhone", false), "a click on recent text copies it again");
+                    SnapshotThemes(window, "clipboard");
+                    Click(OnPage<Button>(window, "ClearRecentButton"));
+                    Expect(clipboard.Recent.Count == 0 && clipboard.Latest == null && OnPage<Panel>(window, "RecentRows").Children.Count == 0, "Clear empties the list");
+                }
+                finally
+                {
+                    Design.Use("system");
+                    window.Close();
+                }
                 fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", false));
                 await PcSettings("clipboard.mode off from an old phone's clipboard.sync", changed => changed.Str("clipboard.mode") == "off" && changed["clipboard.sync"] as bool? == false);
                 fakeSession.Write(Json.Message("setSetting", "id", "clipboard.sync", "value", true));
@@ -300,17 +317,18 @@ namespace Duet.E2E
             return state;
         }
 
-        async Task SnapshotAgents(string name)
+        async Task SnapshotPhone(string name)
         {
             if (renders == null) return;
-            const string devicePath = "/data/local/tmp/duet-agents.png";
+            const string devicePath = "/data/local/tmp/duet-page.png";
             Directory.CreateDirectory(renders);
             var path = Path.Combine(renders, name + ".png");
             try
             {
+                await Task.Delay(700);
                 await phone.ShellAsync("screencap -p " + devicePath);
                 await phone.RunAsync("pull " + devicePath + " \"" + path + "\"");
-                Expect(File.Exists(path), "the Android Agents render to be saved");
+                Expect(File.Exists(path), "the phone picture to be saved");
             }
             finally
             {
@@ -334,19 +352,19 @@ namespace Duet.E2E
                     await phone.TapScrolledAsync("Send answer");
                     await Until("the original formatted answer reaching Beacon", () => server.Requests.Any(request =>
                         request.Str("op") == "decide" && Json.Write(request).Contains("\"Proceed with `build`?\":\"**Yes**\"")), 10);
-                    await SnapshotAgents("agents-list");
+                    await SnapshotPhone("agents-list");
                     await phone.TapScrolledAsync("Read the whole plan");
-                    await phone.WaitForAsync("the rendered plan heading and list", node => node.Text.Contains("Deployment plan") &&
-                        node.Text.Contains("• Build the app") && node.Text.Contains("• Review output.log") && !node.Text.Contains("`"), 10);
-                    await SnapshotAgents("agents-plan");
+                    await phone.WaitForAsync("the rendered plan heading", node => node.Text == "Deployment plan", 10);
+                    var plan = await phone.ScreenAsync();
+                    Expect(plan.Any(node => node.Text == "Build the app") && plan.Any(node => node.Text == "Review output.log") && !plan.Any(node => node.Text.Contains("`")), "the plan's list with its formatting, got " + string.Join(" | ", plan.Select(node => node.Text)));
+                    await SnapshotPhone("agents-plan");
                     await phone.ShellAsync("input keyevent KEYCODE_BACK");
                     await phone.TapScrolledAsync("Review queue");
                     await phone.WaitForAsync("Codex session metadata", node => node.Text.Contains("Codex") && node.Text.Contains("GPT-5"), 15);
                     await phone.WaitForAsync("the detail from the Windows bridge", node => node.Text == "Run tests", 15);
-                    var tasks = await phone.WaitForAsync("the task section", node => node.Text == "Tasks" || node.Text.StartsWith("Tasks "), 10);
-                    await phone.ShellAsync("input tap " + tasks.X + " " + tasks.Y);
+                    await phone.TapAsync("About this session");
                     await phone.WaitForAsync("an open task", node => node.Text.Contains("Check the build"), 10);
-                    await SnapshotAgents("agents-detail");
+                    await SnapshotPhone("agents-detail");
                     Expect(!(await phone.ScreenAsync()).Any(node => node.Text == "Send" || node.Text.StartsWith("Reply to ")), "an observer-only session has no composer");
                     Expect(server.Requests.Any(request => request.Str("op") == "detail" && request.Str("session_id") == "codex:current"), "the provider-prefixed ID to reach Beacon intact");
                 }

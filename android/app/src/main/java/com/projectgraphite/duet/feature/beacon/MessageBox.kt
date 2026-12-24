@@ -38,14 +38,20 @@ import androidx.compose.ui.unit.dp
 import com.projectgraphite.duet.ui.design.*
 
 @Composable
-internal fun MessageBox(feature: BeaconFeature, draft: String, hint: String, sendDescription: String, enabled: Boolean, note: Pair<String, Color>?, send: (TextFieldState) -> Unit) {
+internal fun MessageBox(
+    feature: BeaconFeature, draft: String, hint: String, description: String, sendDescription: String, enabled: Boolean,
+    note: (written: Boolean) -> Pair<String, Color>?, stop: Pair<String, () -> Unit>? = null, send: (TextFieldState) -> Unit,
+) {
     val haptics = LocalHapticFeedback.current
     val text = rememberTextFieldState(feature.draft(draft))
     LaunchedEffect(text) { snapshotFlow { text.text.toString() }.collect { feature.keep(draft, it) } }
     val length = text.text.length
-    val ready = enabled && text.text.isNotBlank()
+    val written = text.text.isNotBlank()
+    val stopping = stop.takeIf { !written }
+    val ready = stopping != null || enabled && written
+    val actionDescription = stopping?.first ?: sendDescription
     val fill by animateColorAsState(if (ready) Duet.colors.accent else Duet.colors.surfaceRaised, motion(Motion.fast), label = "send")
-    val under = if (length > MAX_PROMPT - COUNTER_FROM) "%,d / %,d".format(length, MAX_PROMPT) to if (length >= MAX_PROMPT) Duet.colors.danger else Duet.colors.textMuted else note
+    val under = if (length > MAX_PROMPT - COUNTER_FROM) "%,d / %,d".format(length, MAX_PROMPT) to if (length >= MAX_PROMPT) Duet.colors.danger else Duet.colors.textMuted else note(written)
     Column(Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = Space.m, vertical = Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Row(Modifier.clip(RoundedCornerShape(Radius.xl)).background(Duet.colors.surface).padding(Space.xs), verticalAlignment = Alignment.Bottom) {
             BasicTextField(
@@ -60,20 +66,20 @@ internal fun MessageBox(feature: BeaconFeature, draft: String, hint: String, sen
                         field()
                     }
                 },
-                modifier = Modifier.weight(1f).heightIn(min = Size.touch).padding(horizontal = Space.m, vertical = 13.dp).semantics { contentDescription = hint },
+                modifier = Modifier.weight(1f).heightIn(min = Size.touch).padding(horizontal = Space.m, vertical = 13.dp).semantics { contentDescription = description },
             )
             Box(
                 Modifier
                     .size(Size.touch)
-                    .pressable(CircleShape, ready, onClickLabel = sendDescription) {
+                    .pressable(CircleShape, ready, onClickLabel = actionDescription) {
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        send(text)
+                        if (stopping != null) stopping.second() else send(text)
                     }
                     .padding(Space.xs)
                     .background(fill, CircleShape)
-                    .semantics { contentDescription = sendDescription },
+                    .semantics { contentDescription = actionDescription },
                 contentAlignment = Alignment.Center,
-            ) { DuetIcon(DuetIcons.arrowUp, null, tint = if (ready) Duet.colors.onAccent else Duet.colors.textFaint, size = Size.iconSmall) }
+            ) { DuetIcon(if (stopping != null) DuetIcons.stop else DuetIcons.arrowUp, null, tint = if (ready) Duet.colors.onAccent else Duet.colors.textFaint, size = Size.iconSmall) }
         }
         under?.let { (words, colour) -> StatusText(words, TypeScale.caption, colour, Modifier.padding(horizontal = Space.m)) }
     }

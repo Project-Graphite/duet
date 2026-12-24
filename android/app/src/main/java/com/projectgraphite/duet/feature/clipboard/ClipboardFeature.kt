@@ -247,7 +247,7 @@ class ClipboardFeature(private val host: FeatureHost) : Feature {
                     ),
                     context.getString(R.string.clipboard_needs_control).takeIf { needsControl },
                 ),
-                quick = listOf(Quick(context.getString(R.string.clipboard_send), DuetIcons.clipboard, unavailable = link.unavailable?.resolve(context), run = ::sendNow)),
+                quick = listOf(Quick(context.getString(R.string.quick_clipboard), context.getString(R.string.clipboard_send), DuetIcons.clipboard, unavailable = link.unavailable?.resolve(context), run = ::sendNow)),
             )
         }
 

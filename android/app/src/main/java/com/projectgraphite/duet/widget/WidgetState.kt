@@ -35,6 +35,7 @@ internal val WIDGET_ACTION_ICONS = linkedMapOf(
     "audio" to R.drawable.ic_widget_speaker,
     "pcScreen" to R.drawable.ic_widget_monitor,
     "ring" to R.drawable.ic_widget_locate,
+    "everything" to R.drawable.ic_widget_power,
 )
 
 internal fun widgetActions(offered: List<QuickAction>) =

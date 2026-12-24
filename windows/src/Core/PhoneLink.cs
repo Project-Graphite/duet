@@ -40,6 +40,7 @@ namespace Duet
         DateTime searchingSince = DateTime.UtcNow;
         DateTime fastProbingUntil = DateTime.UtcNow.AddMinutes(2);
         DateTime noMoveBefore = DateTime.MinValue;
+        readonly HashSet<string> connectFailures = new HashSet<string>();
         TimeSpan bluetoothBackoff = TimeSpan.Zero;
         DateTime nextBluetoothAttempt = DateTime.MinValue;
         DateTime nextNearbyProbe = DateTime.MinValue;
@@ -712,7 +713,8 @@ namespace Duet
             if (opened.IsFaulted)
             {
                 var error = opened.Exception.GetBaseException();
-                Log.Write("connect " + (route?.ToString() ?? "over Bluetooth") + ": " + Log.Describe(error));
+                var failure = "connect " + (route?.ToString() ?? "over Bluetooth") + ": " + Log.Describe(error);
+                if (connectFailures.Add(failure)) Log.Write(failure);
                 if (overBluetooth) BackOffBluetooth();
                 else if (OverBluetooth) noMoveBefore = DateTime.UtcNow.AddSeconds(60);
                 if (session == null && route != null && route.Equals(lastAnnounced))
@@ -726,6 +728,7 @@ namespace Duet
                 Notify();
                 return;
             }
+            connectFailures.Clear();
             var channel = opened.Result;
             if (((session != null || Held) && !CanMoveTo(channel.Route.Kind)) || Phone == null || Phone.Id != phone.Id || State == LinkState.Pairing
                 || (Phone.Disconnected && !phoneResumed && !(channel.Route.Kind == RouteKind.Away && DisconnectedHere == false))

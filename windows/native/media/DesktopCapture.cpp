@@ -1,6 +1,7 @@
 #include "Support.h"
 #include "../shared/H264Encoder.h"
 #include "DesktopGeometry.h"
+#include "DisplayPower.h"
 
 #include <d3d11_4.h>
 #include <dxgi1_2.h>
@@ -795,6 +796,10 @@ struct DuetDesktopCapture {
             }
             return result;
         };
+        DisplayPower display;
+        if (secure) RETURN_IF_FAILED(desktop.Follow());
+        display.KeepOn();
+        for (const auto begin = Clock::now(); display.Off() && !stopping && Clock::now() - begin < 3s;) std::this_thread::sleep_for(20ms);
         RETURN_IF_FAILED(reopen());
         const auto interval = std::chrono::nanoseconds(1'000'000'000 / fps);
         auto checkedAt = origin;
@@ -810,6 +815,7 @@ struct DuetDesktopCapture {
             if (now - checkedAt >= 100ms) {
                 RETURN_IF_FAILED(CurrentState(monitors, secure));
                 checkedAt = now;
+                display.KeepOn();
                 if (secure && desktop.Moved()) {
                     RETURN_IF_FAILED(reopen());
                     continue;

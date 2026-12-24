@@ -222,8 +222,12 @@ namespace Duet
             var number = incoming ? calls.Number : missed.Number;
             Find<TextBlock>("Status").Text = incoming ? "Incoming call" : (calls.MissedCalls.Count > 1 ? calls.MissedCalls.Count + " missed calls · latest " : "Missed call · ") + PhoneTimes.Short(missed.Date);
             Find<TextBlock>("Caller").Text = title;
-            Find<TextBlock>("Detail").Text = number != null && number != title ? number : "";
-            Reveal("Detail", number != null && number != title);
+            Find<TextBlock>("Detail").Text = number;
+            var known = !string.IsNullOrEmpty(number);
+            Reveal("Detail", known && number != title);
+            Reveal("ReplyChip", known);
+            Reveal("CallBackButton", known);
+            Reveal("MessageButton", known);
             var photo = incoming ? calls.Photo : missed.Photo;
             var picture = Find<Ellipse>("Photo");
             picture.Fill = photo == null ? null : new ImageBrush(photo) { Stretch = Stretch.UniformToFill };

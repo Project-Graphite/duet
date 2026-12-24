@@ -62,10 +62,13 @@ namespace Duet.E2E
             ["fake-camera"] = FakeCamera,
             ["fake-screen"] = FakeScreen,
             ["fake-wireless-scrcpy"] = FakeWirelessScrcpy,
+            ["fake-apps"] = FakeApps,
             ["fake-pc-screen"] = FakePcScreen,
             ["fake-pc-audio"] = FakePcAudio,
             ["fake-lock-service"] = FakeLockService,
             ["fake-pc-remote"] = FakePcRemote,
+            ["fake-stagehand"] = FakeStagehandScenario,
+            ["fake-lattice"] = FakeLattice,
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,
             ["fake-sync"] = FakeSync,
@@ -116,6 +119,8 @@ namespace Duet.E2E
             ["phone-crosscheck"] = PhoneCrossCheck,
             ["phone-beacon"] = PhoneBeacon,
             ["phone-agents"] = PhoneAgents,
+            ["phone-lattice"] = PhoneLattice,
+            ["phone-stagehand"] = PhoneStagehand,
             ["phone-changelog"] = PhoneChangelog,
             ["phone-crosscheck-2"] = PhoneCrossCheck2,
             ["perf"] = Perf,
@@ -147,7 +152,7 @@ namespace Duet.E2E
             link = new PhoneLink(dispatcher, awayMapper, new IPEndPoint(IPAddress.Loopback, 0),
                 port => phone == null ? new[] { "[2001:db8::10]:" + port } : new string[0]);
             link.Settings.CameraEnabled = names.Contains("fake-camera") || names.Contains("phone-windows-camera");
-            features = new Features(link, LockServiceHost(), pcAudioHost, mediaKeys, linkOpener, nowPlaying);
+            features = new Features(link, LockServiceHost(), pcAudioHost, mediaKeys, linkOpener, nowPlaying, stagehand.Port);
             startupMs = startup.Elapsed.TotalMilliseconds;
             cameraCreatedAt = DateTime.UtcNow;
             link.Settings.ConnectOver = ConnectOver.WiFi;

@@ -38,7 +38,7 @@ enum class ExtraState { On, Off, Reset }
 
 class Extra(val title: String, val state: ExtraState, val detail: String, val action: HomeAction? = null)
 
-class LocalToggle(val label: String, val preference: BooleanPreference)
+class LocalToggle(val label: String, val detail: String, val preference: BooleanPreference)
 
 const val SHARING = "sharing"
 const val ABOUT = "about"
@@ -53,12 +53,11 @@ class Page(
     val icon: ImageVector,
     val badge: Int = 0,
     val watching: (Boolean) -> Unit = { },
+    val listed: Boolean = true,
     val screen: @Composable (PageNavigation) -> Unit,
 )
 
-class Quick(val label: String, val icon: ImageVector, val on: Boolean = false, val unavailable: String? = null, val done: String? = null, val run: () -> Unit)
-
-class Extension(val title: String, val warning: String, val toggles: List<LocalToggle>)
+class Quick(val label: String, val description: String, val icon: ImageVector, val on: Boolean = false, val unavailable: String? = null, val done: String? = null, val run: () -> Unit)
 
 class FeatureHome(
     val card: FeatureCard? = null,
@@ -66,6 +65,7 @@ class FeatureHome(
     val needs: List<Need> = emptyList(),
     val extras: List<Extra> = emptyList(),
     val pages: List<Page> = emptyList(),
-    val extension: Extension? = null,
+    val toggles: List<LocalToggle> = emptyList(),
     val quick: List<Quick> = emptyList(),
+    val switches: List<Quick> = emptyList(),
 )

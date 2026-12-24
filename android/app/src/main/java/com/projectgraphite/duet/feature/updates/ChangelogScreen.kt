@@ -10,10 +10,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.ListScaffold
+import com.projectgraphite.duet.ui.design.Markdown
 import com.projectgraphite.duet.ui.design.NavRow
 import com.projectgraphite.duet.ui.design.PageScaffold
 import com.projectgraphite.duet.ui.design.TypeScale
-import com.projectgraphite.duet.ui.design.markdown
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -52,8 +52,7 @@ internal fun ChangelogScreen(version: String?, open: (String) -> Unit, back: () 
     } else {
         PageScaffold(stringResource(R.string.updates_duet_version, release.version), back) {
             Text(release.date, style = TypeScale.small, color = Duet.colors.textMuted)
-            val notes = remember(release.notes) { markdown(release.notes, links = true) }
-            SelectionContainer { Text(notes, style = TypeScale.body) }
+            SelectionContainer { Markdown(release.notes, links = true) }
         }
     }
 }

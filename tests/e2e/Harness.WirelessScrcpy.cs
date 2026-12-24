@@ -82,7 +82,11 @@ static class Program
         File.AppendAllText(logFile, port + ""|"" + string.Join("" "", args) + Environment.NewLine);
         File.WriteAllText(runningFile, ""running"");
         File.WriteAllText(Path.Combine(dir, ""scrcpy-env.txt""), (Environment.GetEnvironmentVariable(""ADB"") ?? """") + ""|"" + (Environment.GetEnvironmentVariable(""ADB_SERVER_SOCKET"") ?? """") + ""|"" + (Environment.GetEnvironmentVariable(""ANDROID_ADB_SERVER_PORT"") ?? """"));
-        while (!File.Exists(exitFile)) Thread.Sleep(30);
+        string app = Array.Find(args, argument => argument.StartsWith(""--start-app=""));
+        string ownExitFile = app == null ? exitFile : Path.Combine(dir, ""scrcpy-exit-"" + app.Substring(12) + "".txt"");
+        while (!File.Exists(exitFile) && !File.Exists(ownExitFile)) Thread.Sleep(30);
+        if (File.Exists(ownExitFile)) exitFile = ownExitFile;
+        Thread.Sleep(30);
         string[] lines = File.ReadAllLines(exitFile);
         if (File.Exists(runningFile)) File.Delete(runningFile);
         for (int i = 1; i < lines.Length; i++) Console.Error.WriteLine(lines[i]);
@@ -109,6 +113,9 @@ static class Program
 
             public void RequestScrcpyExit(int code = 0, string error = null) =>
                 File.WriteAllText(Path.Combine(Dir, "scrcpy-exit.txt"), error == null ? code.ToString() : code + Environment.NewLine + error);
+
+            public void CloseApp(string package, int code = 0, string error = null) =>
+                File.WriteAllText(Path.Combine(Dir, "scrcpy-exit-" + package + ".txt"), error == null ? code.ToString() : code + Environment.NewLine + error);
 
             public void ResetExitSignal()
             {

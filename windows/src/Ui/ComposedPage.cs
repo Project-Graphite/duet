@@ -23,10 +23,6 @@ namespace Duet
             this.features = features;
             WireAction("MainButton");
             var row = Find<DockPanel>("TitleRow");
-            var heading = Find<TextBlock>("TitleText");
-            row.Children.Remove(heading);
-            DockPanel.SetDock(heading, Dock.Left);
-            row.Children.Insert(0, heading);
             row.LastChildFill = false;
             var more = new ActionRow(Look("Button")) { VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(more, Dock.Right);

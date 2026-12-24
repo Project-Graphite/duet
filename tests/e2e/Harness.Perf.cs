@@ -16,7 +16,7 @@ namespace Duet.E2E
             {
                 Snapshot(window, "perf-first");
                 var firstMs = clock.Elapsed.TotalMilliseconds;
-                var pages = NavItems(window).Where(nav => nav.Visibility == System.Windows.Visibility.Visible).Select(nav => (string)nav.Content).ToList();
+                var pages = NavItems(window).Where(MainWindow.Leads).Select(Label).ToList();
                 clock.Restart();
                 foreach (var page in pages)
                 {

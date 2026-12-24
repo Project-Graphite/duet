@@ -1,9 +1,36 @@
 package com.projectgraphite.duet.ui.design
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -11,106 +38,237 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 
-private val fenceMarker = Regex("^ {0,3}(`{3,}|~{3,})(.*)$")
-private val heading = Regex("^ {0,3}#{1,6} +(.+?)(?: +#+)? *$")
-private val bullet = Regex("^( *)(?:[-+*]) +(.+)$")
-private val numbered = Regex("^( *)([0-9]{1,9})[.)] +(.+)$")
-private val quote = Regex("^ {0,3}> ?(.*)$")
-private val inline = Regex(
-    """\\(?<escaped>[!"#${'$'}%&'()*+,./:;<=>?@\[\]\\^_`{|}~-])""" +
-        """|(?<ticks>`+)(?<code>.+?)\k<ticks>(?!`)""" +
-        """|(?<image>!)?\[(?<label>[^\[\]]+)]\((?<target>[^\s()]+)\)""" +
-        """|(?<boldMarker>\*\*\*|___|\*\*|__)(?![\s*_])(?<bold>.+?)(?<!\s)\k<boldMarker>""" +
-        """|(?<italicMarker>\*|(?<![\p{L}\p{N}])_)(?![\s*_])(?<italic>.+?)(?<!\s)\k<italicMarker>(?![\p{L}\p{N}])""" +
-        """|~~(?<strike>\S(?:.*?\S)?)~~""",
+internal sealed interface Piece {
+    data class Words(val text: String, val level: Int = 0) : Piece
+    data class Point(val mark: String, val text: String, val depth: Int = 0) : Piece
+    data class Code(val text: String) : Piece
+    data class Quote(val pieces: List<Piece>) : Piece
+    data class Grid(val rows: List<List<String>>) : Piece
+    data object Divide : Piece
+}
+
+internal data class Run(val text: String, val bold: Boolean = false, val leaning: Boolean = false, val struck: Boolean = false, val code: Boolean = false, val link: String? = null)
+
+private val FENCE = Regex("""( *)(`{3,}|~{3,})[^`]*""")
+private val TITLE = Regex(""" {0,3}(#{1,6}) +(.*?)(?: +#+)? *""")
+private val DIVIDE = Regex(""" {0,3}([-*_])(?: *\1){2,} *""")
+private val POINT = Regex("""( *)([-*+•]|\d{1,9}[.)]) +(.*)""")
+private val TASK = Regex("""\[([ xX])] +(.*)""")
+private val RULE = Regex(""" *\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *""")
+private val CELL = Regex("""(?<!\\)\|""")
+private val MARKS = Regex(
+    listOf(
+        """\\(?<escaped>[!"#${'$'}%&'()*+,./:;<=>?@\[\]\\^_`{|}~-])""",
+        """(?<ticks>`+)(?<code>.+?)(?<!`)\k<ticks>(?!`)""",
+        """(?<image>!)?\[(?<label>(?:[^\[\]]|\[[^\[\]]*])*)]\((?<address><[^<>]*>|[^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+"[^"]*")?\)""",
+        """\*\*(?=\S)(?<bold>.+?)(?<=\S)\*\*(?!\*)""",
+        """(?<!\w)__(?=\S)(?<strong>.+?)(?<=\S)__(?!\w)""",
+        """~~(?=\S)(?<struck>.+?)(?<=\S)~~""",
+        """\*(?=[^\s*])(?<leaning>.+?)(?<=[^\s*])\*(?!\*)""",
+        """(?<!\w)_(?=[^\s_])(?<slanted>.+?)(?<=[^\s_])_(?!\w)""",
+        """<(?<pointed>https?://[^\s<>]+)>""",
+        """(?<bare>https?://[^\s<>]*[^\s<>.,;:!?)\]'"*_`])""",
+    ).joinToString("|"),
+    RegexOption.DOT_MATCHES_ALL,
 )
-private val webLink = Regex("https?://[^/\\s]+.*", RegexOption.IGNORE_CASE)
-private val codeStyle = SpanStyle(fontFamily = FontFamily.Monospace, fontSize = 0.94.em)
 
-internal fun markdown(source: String, links: Boolean = false, blocks: Boolean = true): AnnotatedString = buildAnnotatedString {
-    if (!blocks) {
-        appendInline(source, links)
-        return@buildAnnotatedString
-    }
-    var fence: String? = null
-    var lineBreak = false
-    source.lineSequence().forEach { line ->
-        val marker = fenceMarker.matchEntire(line)
-        val activeFence = fence
-        if (activeFence == null && marker != null && (marker.groupValues[1].startsWith('~') || '`' !in marker.groupValues[2])) {
-            fence = marker.groupValues[1]
-            return@forEach
-        }
-        if (activeFence != null && marker != null && marker.groupValues[1].startsWith(activeFence) && marker.groupValues[2].isBlank()) {
-            fence = null
-            return@forEach
-        }
-        if (lineBreak) append('\n')
-        lineBreak = true
-        if (activeFence == null) appendBlock(line, links) else withStyle(codeStyle) { append(line) }
-    }
-}
+private fun cells(line: String) = line.trim().removePrefix("|").removeSuffix("|").split(CELL).map { it.trim().replace("\\|", "|") }
 
-private fun AnnotatedString.Builder.appendBlock(line: String, links: Boolean) {
-    heading.matchEntire(line)?.let {
-        withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = 1.15.em)) { appendInline(it.groupValues[1], links) }
-        return
-    }
-    bullet.matchEntire(line)?.let {
-        append(it.groupValues[1] + "• ")
-        appendInline(it.groupValues[2], links)
-        return
-    }
-    numbered.matchEntire(line)?.let {
-        append(it.groupValues[1] + it.groupValues[2] + ". ")
-        appendInline(it.groupValues[3], links)
-        return
-    }
-    quote.matchEntire(line)?.let {
-        append("│ ")
-        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { appendInline(it.groupValues[1], links) }
-        return
-    }
-    appendInline(line, links)
-}
-
-private fun AnnotatedString.Builder.appendInline(text: String, links: Boolean, depth: Int = 0) {
-    if (depth == 4) {
-        append(text)
-        return
-    }
-    var start = 0
-    for (match in inline.findAll(text)) {
-        append(text, start, match.range.first)
-        val groups = match.groups
-        val escaped = groups["escaped"]?.value
-        val code = groups["code"]?.value
-        val label = groups["label"]?.value
-        val bold = groups["bold"]?.value
-        val italic = groups["italic"]?.value
+internal fun pieces(text: String): List<Piece> {
+    val lines = text.lines()
+    val found = mutableListOf<Piece>()
+    val depths = ArrayDeque<Int>()
+    var open = false
+    var at = 0
+    while (at < lines.size) {
+        val line = lines[at++].replace("\t", "    ")
+        val fence = FENCE.matchEntire(line)
+        val title = TITLE.matchEntire(line)
+        val point = POINT.matchEntire(line)
+        val last = found.lastOrNull()
         when {
-            escaped != null -> append(escaped)
-            code != null -> withStyle(codeStyle) { append(code) }
-            label != null -> {
-                val target = groups["target"]?.value.orEmpty()
-                if (links && groups["image"] == null && webLink.matches(target)) {
-                    withLink(LinkAnnotation.Url(target, TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline)))) {
-                        appendInline(label, false, depth + 1)
-                    }
-                } else appendInline(label, false, depth + 1)
+            line.isBlank() -> open = false
+            fence != null -> {
+                val (indent, mark) = fence.destructured
+                val body = lines.drop(at).takeWhile { !it.trim().startsWith(mark) }
+                at += body.size + 1
+                found += Piece.Code(body.joinToString("\n") { it.removePrefix(indent) })
+                open = false
             }
-            bold != null -> withStyle(SpanStyle(
-                fontWeight = FontWeight.Bold,
-                fontStyle = FontStyle.Italic.takeIf { groups["boldMarker"]?.value?.length == 3 },
-            )) { appendInline(bold, links, depth + 1) }
-            italic != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { appendInline(italic, links, depth + 1) }
-            else -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) {
-                appendInline(groups["strike"]?.value.orEmpty(), links, depth + 1)
+            title != null -> {
+                found += Piece.Words(title.groupValues[2], title.groupValues[1].length)
+                depths.clear()
+                open = false
+            }
+            DIVIDE.matches(line) -> {
+                found += Piece.Divide
+                depths.clear()
+                open = false
+            }
+            line.trimStart().startsWith(">") -> {
+                val more = lines.drop(at).takeWhile { it.trimStart().startsWith(">") }
+                at += more.size
+                found += Piece.Quote(pieces((listOf(line) + more).joinToString("\n") { it.trimStart().removePrefix(">").removePrefix(" ") }))
+                open = false
+            }
+            '|' in line && at < lines.size && '|' in lines[at] && RULE.matches(lines[at]) -> {
+                val rows = lines.drop(at + 1).takeWhile { '|' in it }
+                at += rows.size + 1
+                val head = cells(line)
+                found += Piece.Grid(listOf(head) + rows.map { row -> cells(row).let { cells -> head.indices.map { cells.getOrElse(it) { "" } } } })
+                open = false
+            }
+            point != null -> {
+                val (indent, mark, said) = point.destructured
+                while (depths.isNotEmpty() && depths.last() > indent.length) depths.removeLast()
+                if (depths.isEmpty() || depths.last() < indent.length) depths += indent.length
+                val task = TASK.matchEntire(said)
+                found += when {
+                    task != null -> Piece.Point(if (task.groupValues[1] == " ") "○" else "✓", task.groupValues[2], depths.lastIndex)
+                    else -> Piece.Point(if (mark.length > 1) mark else "•", said, depths.lastIndex)
+                }
+                open = true
+            }
+            open && last is Piece.Words -> found[found.lastIndex] = last.copy(text = "${last.text}\n${line.trim()}")
+            open && last is Piece.Point -> found[found.lastIndex] = last.copy(text = "${last.text}\n${line.trim()}")
+            line.startsWith("  ") && depths.isNotEmpty() -> {
+                found += Piece.Point("", line.trim(), depths.lastIndex)
+                open = true
+            }
+            else -> {
+                depths.clear()
+                found += Piece.Words(line.trim())
+                open = true
             }
         }
-        start = match.range.last + 1
     }
-    append(text, start, text.length)
+    return found
 }
+
+internal fun runs(text: String, like: Run = Run("")): List<Run> = buildList {
+    var at = 0
+    MARKS.findAll(text).forEach { match ->
+        if (match.range.first > at) add(like.copy(text = text.substring(at, match.range.first)))
+        at = match.range.last + 1
+        val part = { name: String -> match.groups[name]?.value }
+        val escaped = part("escaped")
+        val code = part("code")
+        val label = part("label")
+        val web = part("pointed") ?: part("bare")
+        when {
+            escaped != null -> add(like.copy(text = escaped))
+            code != null -> add(like.copy(text = if (code.startsWith(" ") && code.endsWith(" ") && code.isNotBlank()) code.substring(1, code.length - 1) else code, code = true))
+            label != null -> addAll(runs(label, if (part("image") == null) like.copy(link = part("address")?.removeSurrounding("<", ">")) else like))
+            web != null -> add(like.copy(text = web, link = like.link ?: web))
+            else -> (part("bold") ?: part("strong"))?.let { addAll(runs(it, like.copy(bold = true))) }
+                ?: part("struck")?.let { addAll(runs(it, like.copy(struck = true))) }
+                ?: (part("leaning") ?: part("slanted"))?.let { addAll(runs(it, like.copy(leaning = true))) }
+        }
+    }
+    if (at < text.length) add(like.copy(text = text.substring(at)))
+}
+
+private fun Piece.lines(): List<String> = when (this) {
+    is Piece.Words -> listOf(text)
+    is Piece.Point -> listOf(text)
+    is Piece.Code -> listOf(text)
+    is Piece.Quote -> pieces.flatMap { it.lines() }
+    is Piece.Grid -> rows.map { it.joinToString("  ") }
+    Piece.Divide -> emptyList()
+}
+
+internal fun plain(text: String) = pieces(text).joinToString("\n") { piece ->
+    if (piece is Piece.Code) piece.text else piece.lines().joinToString("\n") { line -> runs(line).joinToString("") { it.text } }
+}
+
+internal fun inline(text: String, links: Boolean = false, codeBackground: Color = Color.Unspecified): AnnotatedString = buildAnnotatedString {
+    runs(text).forEach { run ->
+        val web = run.link?.takeIf { links && (it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)) }
+        val style = SpanStyle(
+            fontWeight = if (run.bold) FontWeight.Bold else null,
+            fontStyle = if (run.leaning) FontStyle.Italic else null,
+            fontFamily = if (run.code) FontFamily.Monospace else null,
+            fontSize = if (run.code) 0.94.em else TextUnit.Unspecified,
+            background = if (run.code) codeBackground else Color.Unspecified,
+            textDecoration = if (run.struck) TextDecoration.LineThrough else if (web != null) TextDecoration.Underline else null,
+        )
+        if (web == null) withStyle(style) { append(run.text) } else withLink(LinkAnnotation.Url(web, TextLinkStyles(style))) { append(run.text) }
+    }
+}
+
+@Composable
+internal fun rememberInline(text: String, links: Boolean = false): AnnotatedString {
+    val behind = Duet.colors.surfaceRaised
+    return remember(text, links, behind) { inline(text, links, behind) }
+}
+
+@Composable
+internal fun rememberPlain(text: String) = remember(text) { plain(text) }
+
+@Composable
+internal fun Markdown(text: String, modifier: Modifier = Modifier, links: Boolean = false) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    remember(text) { pieces(text) }.forEach { Formatted(it, links) }
+}
+
+@Composable
+private fun Formatted(piece: Piece, links: Boolean) {
+    val colors = Duet.colors
+    when (piece) {
+        is Piece.Words -> Text(
+            rememberInline(piece.text, links),
+            if (piece.level > 0) Modifier.padding(top = Space.s).semantics { heading() } else Modifier,
+            style = if (piece.level == 0) TypeScale.body else if (piece.level < 3) TypeScale.headline else TypeScale.bodyStrong,
+        )
+        is Piece.Point -> Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(start = POINT_INDENT * piece.depth), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            Text(piece.mark, Modifier.widthIn(min = POINT_MARK), colors.textMuted, style = TypeScale.body)
+            Text(rememberInline(piece.text, links), Modifier.weight(1f), style = TypeScale.body)
+        }
+        is Piece.Code -> Box(Modifier.fillMaxWidth().clip(Shapes.medium).background(colors.surfaceRaised).horizontalScroll(rememberScrollState()).padding(Space.m)) {
+            Text(piece.text, style = TypeScale.mono)
+        }
+        is Piece.Quote -> CompositionLocalProvider(LocalContentColor provides colors.textMuted) {
+            Column(
+                Modifier.fillMaxWidth().drawBehind {
+                    val bar = QUOTE_BAR.toPx()
+                    drawRect(colors.outlineStrong, Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - bar else 0f, 0f), Size(bar, size.height))
+                }.padding(start = Space.m),
+                verticalArrangement = Arrangement.spacedBy(Space.s),
+            ) { piece.pieces.forEach { Formatted(it, links) } }
+        }
+        is Piece.Grid -> Table(piece.rows, links)
+        Piece.Divide -> Box(Modifier.padding(vertical = Space.s).fillMaxWidth().height(1.dp).background(colors.outlineStrong))
+    }
+}
+
+@Composable
+private fun Table(rows: List<List<String>>, links: Boolean) {
+    val colors = Duet.colors
+    val wanted = remember(rows) { rows.first().indices.map { column -> LETTER * rows.maxOf { plain(it[column]).length }.coerceIn(SHORTEST_CELL, LONGEST_CELL) } }
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(Shapes.medium).background(colors.surfaceRaised)) {
+        val gaps = Space.m * (wanted.size + 1)
+        val whole = wanted.fold(gaps) { total, width -> total + width }
+        val fits = wanted.size <= FITTED_COLUMNS || whole <= maxWidth
+        val scale = if (fits) (maxWidth - gaps) / (whole - gaps) else 1f
+        Column(Modifier.then(if (fits) Modifier else Modifier.horizontalScroll(rememberScrollState())).width(if (fits) maxWidth else whole)) {
+            rows.forEachIndexed { index, row ->
+                if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineStrong))
+                Row(Modifier.padding(horizontal = Space.m, vertical = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    row.forEachIndexed { column, cell -> Text(rememberInline(cell, links), Modifier.width(wanted[column] * scale), style = if (index == 0) TypeScale.label else TypeScale.small) }
+                }
+            }
+        }
+    }
+}
+
+private val POINT_INDENT = 20.dp
+private val POINT_MARK = 14.dp
+private val QUOTE_BAR = 3.dp
+private val LETTER = 8.dp
+private const val SHORTEST_CELL = 6
+private const val LONGEST_CELL = 26
+private const val FITTED_COLUMNS = 2

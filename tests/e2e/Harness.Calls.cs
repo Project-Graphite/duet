@@ -60,6 +60,14 @@ namespace Duet.E2E
                 Click(Visuals<Button>(history.ItemContainerGenerator.ContainerFromIndex(1)).Single());
                 await PcSent("a call back from a history row", message => message.Str("t") == "call" && message.Str("number") == "+15550102");
 
+                link.Disconnect();
+                await Until("the PC to disconnect", () => !link.IsConnected, 5);
+                var missed = calls.MissedCalls.Count;
+                calls.Dial("+15550101");
+                Expect(calls.DialError != null && calls.Placing != "+15550101" && calls.MissedCalls.Count == missed, "a call back while the phone is away to say so and keep the missed call");
+                link.Reconnect();
+                await AcceptFakeReconnect();
+
                 var silent = richToasts.Count;
                 fakeSession.Write(Json.Message("callState", "state", "ringing", "number", "+15550103", "name", "Grace Hopper"));
                 await Until("the ringing call with pop-ups off", () => calls.State == "ringing", 5);
@@ -112,6 +120,12 @@ namespace Duet.E2E
                 await PcSent("call from a widget chip", message => message.Str("t") == "call" && message.Str("number") == "+15550102");
                 Click(Fed(window, "call +15550102").OpenButton);
                 Expect(CurrentPage(window) is CallsView, "the widget heading opens the view");
+
+                fakeSession.Write(Json.Message("callState", "state", "ringing", "number", "", "name", ""));
+                await Until("a call from a withheld number", () => calls.State == "ringing", 5);
+                Expect(calls.Caller == "Unknown number" && calls.CardWanted, "a withheld number to ring on the PC too, got " + calls.Caller);
+                fakeSession.Write(Json.Message("callState", "state", "idle"));
+                await Until("the withheld call to end", () => calls.State == "idle", 5);
 
                 Navigate(window, "Calls");
                 SnapshotThemes(window, "calls");

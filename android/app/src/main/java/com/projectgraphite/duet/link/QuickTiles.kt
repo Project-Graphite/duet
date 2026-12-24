@@ -16,6 +16,7 @@ import com.projectgraphite.duet.core.toggleConnection
 import com.projectgraphite.duet.feature
 import com.projectgraphite.duet.feature.pcscreen.PcScreenFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
+import com.projectgraphite.duet.feature.stagehand.StagehandFeature
 import com.projectgraphite.duet.link
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +105,17 @@ class RingTileService : DuetTileService() {
         val ring = feature<RingFeature>()
         if (ring.pcRinging.value) ring.ringPc() else quickAction("ring").open(this).send()
     }
+}
+
+class EverythingOffTileService : DuetTileService() {
+    override fun faces(link: Link) = combine(link.status, feature<StagehandFeature>().state) { status, stagehand ->
+        when {
+            status.state == LinkState.Connected && !stagehand.running -> TileFace(Tile.STATE_UNAVAILABLE, UiText(R.string.tile_stagehand_closed))
+            else -> tileFace(status, if (stagehand.everythingOff) UiText(R.string.tile_everything_is_off) else null)
+        }
+    }
+
+    override fun onClick() = quickAction("everything").open(this).send()
 }
 
 class ConnectionTileService : DuetTileService() {

@@ -38,7 +38,7 @@ class AgentOutbox(context: Context) {
     }
 
     private fun load(): List<Outgoing> = try {
-        stored.getString(KEY, null)?.let { DuetJson.decodeFromString<List<Outgoing>>(it) }.orEmpty().map { if (it.delivery == Delivery.Sending) it.copy(delivery = Delivery.Failed) else it }
+        stored.getString(KEY, null)?.let { DuetJson.decodeFromString<List<Outgoing>>(it) }.orEmpty().map { if (it.delivery == Delivery.Sending) it.copy(delivery = Delivery.Unsure) else it }
     } catch (_: SerializationException) {
         emptyList()
     }

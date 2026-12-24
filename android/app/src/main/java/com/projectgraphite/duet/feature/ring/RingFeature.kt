@@ -64,8 +64,8 @@ class RingFeature(private val host: FeatureHost) : Feature {
         val unavailable = link.unavailable?.resolve(context)
         FeatureHome(
             quick = listOf(
-                Quick(context.getString(if (ringing) R.string.ring_stop_pc else R.string.ring_pc), DuetIcons.locate, ringing, unavailable, run = ::ringPc),
-                Quick(context.getString(R.string.ring_lock_pc), DuetIcons.lock, unavailable = unavailable, done = context.getString(R.string.ring_pc_locked), run = ::lockPc),
+                Quick(context.getString(if (ringing) R.string.ring_stop else R.string.quick_ring), context.getString(if (ringing) R.string.ring_stop_pc else R.string.ring_pc), DuetIcons.locate, ringing, unavailable, run = ::ringPc),
+                Quick(context.getString(R.string.quick_lock), context.getString(R.string.ring_lock_pc), DuetIcons.lock, unavailable = unavailable, done = context.getString(R.string.ring_pc_locked), run = ::lockPc),
             ),
         )
     }

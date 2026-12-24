@@ -8,7 +8,7 @@ class Talk(val entries: List<TalkEntry>, val start: Long, val end: Long, val fre
 
 val NO_TALK = Talk(emptyList(), 0, 0, true)
 
-enum class Delivery { Waiting, Sending, Sent, Failed }
+enum class Delivery { Waiting, Sending, Sent, Unsure, Failed }
 
 @Serializable
 data class Outgoing(val id: Long, val session: String, val text: String, val delivery: Delivery = Delivery.Waiting, val error: String? = null)
@@ -30,7 +30,7 @@ fun Talk?.with(part: Talk): Talk = when {
 }
 
 fun undelivered(outgoing: List<Outgoing>, talk: Talk?): List<Outgoing> = outgoing.filterNot { message ->
-    message.delivery == Delivery.Sent && talk?.entries.orEmpty().any { it.role == "user" && (it.at ?: 0) > message.id - CLOCK_DRIFT && message.text.trim() in it.text }
+    (message.delivery == Delivery.Sent || message.delivery == Delivery.Unsure) && talk?.entries.orEmpty().any { it.role == "user" && (it.at ?: 0) > message.id - CLOCK_DRIFT && message.text.trim() in it.text }
 }
 
 fun talkRows(talk: Talk?, outgoing: List<Outgoing>): List<TalkRow> = buildList {

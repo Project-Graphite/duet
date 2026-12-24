@@ -9,17 +9,36 @@ using System.Threading.Tasks;
 
 namespace Duet.E2E
 {
-    sealed class BeaconServer : IDisposable
+    sealed class BeaconServer : PipeServer
+    {
+        public BeaconServer(string home) : base(home, "BCC1") { }
+
+        protected override string Reply(Dictionary<string, object> request) => request.Str("op") == "queue_prompt" ? "{\"ok\":true,\"prompt_path\":\"at_turn_end\"}"
+            : request.Str("op") == "detail" ? "{\"ok\":true,\"detail\":{\"session_id\":\"s1\",\"timeline\":[],\"last_message\":\"Done\",\"steps\":[{\"id\":\"1\",\"t_ms\":1,\"kind\":\"tool\",\"label\":\"Run tests\",\"status\":\"ok\",\"duration_ms\":1200}],\"tasks\":[{\"id\":\"1\",\"subject\":\"Review the queue\",\"done\":true},{\"id\":\"2\",\"subject\":\"Check the build\",\"done\":false},{\"id\":\"3\",\"subject\":\"Write the summary\",\"done\":false}]}}"
+            : "{\"ok\":true}";
+    }
+
+    sealed class LatticeServer : PipeServer
+    {
+        public LatticeServer(string home) : base(home, "LAT1") { }
+
+        protected override string Reply(Dictionary<string, object> request) => request.Str("text") == "refuse this" ? "{\"ok\":false,\"error\":\"That session is not open any more\"}"
+            : request.Str("op") == "say" ? "{\"ok\":true,\"at_turn_end\":true}" : "{\"ok\":true}";
+    }
+
+    abstract class PipeServer : IDisposable
     {
         static readonly Encoding Utf8 = new UTF8Encoding(false);
 
-        readonly string name = "beacon-e2e" + Guid.NewGuid().ToString("N").Substring(0, 16);
+        readonly string greeting;
+        readonly string name = "agents-e2e" + Guid.NewGuid().ToString("N").Substring(0, 16);
         readonly CancellationTokenSource stop = new CancellationTokenSource();
         volatile string snapshot;
         int subscribers;
 
-        public BeaconServer(string home)
+        protected PipeServer(string home, string greeting)
         {
+            this.greeting = greeting;
             Directory.CreateDirectory(home);
             File.WriteAllLines(Path.Combine(home, "endpoint"), new[] { @"\\.\pipe\" + name, Token });
             Task.Run(Serve);
@@ -64,7 +83,7 @@ namespace Duet.E2E
                         if (count == 0) return;
                         read += count;
                     }
-                    if (Encoding.ASCII.GetString(hello) != "BCC1" + Token) return;
+                    if (Encoding.ASCII.GetString(hello) != greeting + Token) return;
                     var reader = new StreamReader(pipe, Utf8);
                     var writer = new StreamWriter(pipe, Utf8) { AutoFlush = true, NewLine = "\n" };
                     var line = await reader.ReadLineAsync();
@@ -76,9 +95,7 @@ namespace Duet.E2E
                         return;
                     }
                     Requests.Enqueue(request);
-                    await writer.WriteLineAsync(request.Str("op") == "queue_prompt" ? "{\"ok\":true,\"prompt_path\":\"at_turn_end\"}"
-                        : request.Str("op") == "detail" ? "{\"ok\":true,\"detail\":{\"session_id\":\"s1\",\"timeline\":[],\"last_message\":\"Done\",\"steps\":[{\"id\":\"1\",\"t_ms\":1,\"kind\":\"tool\",\"label\":\"Run tests\",\"status\":\"ok\",\"duration_ms\":1200}],\"tasks\":[{\"id\":\"1\",\"subject\":\"Review the queue\",\"done\":true},{\"id\":\"2\",\"subject\":\"Check the build\",\"done\":false},{\"id\":\"3\",\"subject\":\"Write the summary\",\"done\":false}]}}"
-                        : "{\"ok\":true}");
+                    await writer.WriteLineAsync(Reply(request));
                 }
                 catch (Exception error) when (error is IOException || error is ObjectDisposedException)
                 {
@@ -110,6 +127,8 @@ namespace Duet.E2E
                 Interlocked.Decrement(ref subscribers);
             }
         }
+
+        protected abstract string Reply(Dictionary<string, object> request);
 
         public void Dispose() => stop.Cancel();
     }

@@ -14,15 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -43,16 +41,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.projectgraphite.duet.R
 import com.projectgraphite.duet.core.FeatureCard
-import com.projectgraphite.duet.ui.design.ActionButton
-import com.projectgraphite.duet.ui.design.ButtonStyle
 import com.projectgraphite.duet.ui.design.Card
 import com.projectgraphite.duet.ui.design.Duet
-import com.projectgraphite.duet.ui.design.DuetButton
 import com.projectgraphite.duet.ui.design.DuetIcon
 import com.projectgraphite.duet.ui.design.DuetIcons
-import com.projectgraphite.duet.ui.design.IconAction
 import com.projectgraphite.duet.ui.design.Motion
-import com.projectgraphite.duet.ui.design.Sheet
+import com.projectgraphite.duet.ui.design.Shapes
 import com.projectgraphite.duet.ui.design.Size
 import com.projectgraphite.duet.ui.design.Space
 import com.projectgraphite.duet.ui.design.StatusText
@@ -62,18 +56,17 @@ import com.projectgraphite.duet.ui.design.pressable
 import com.projectgraphite.duet.ui.design.toneColor
 
 @Composable
-internal fun PcDisplaysCard(feature: PcScreenFeature, card: FeatureCard, locked: Boolean, settings: @Composable () -> Unit) {
+internal fun PcDisplaysCard(feature: PcScreenFeature, card: FeatureCard, locked: Boolean) {
     val view by feature.state.collectAsState()
     val pictures by feature.pictures.collectAsState()
     val pictured = view.advertisement?.pictures == true
     val lifecycle = LocalLifecycleOwner.current
     if (pictured) LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { feature.keepPicturesCurrent() } }
-    var tuning by rememberSaveable { mutableStateOf(false) }
     val action = card.actions.first()
     val monitors = view.monitors.takeIf { action.unavailable == null }.orEmpty()
-    Card {
+    Card(if (action.unavailable == null) Modifier.pressable(Shapes.large, onClickLabel = action.label, onClick = action.run) else Modifier) {
         if (monitors.isNotEmpty()) Displays(monitors, view.displays.map { it.id }.toSet(), locked, pictures, if (pictured) PICTURED_HEIGHT else DRAWN_HEIGHT) { feature.open(it.id) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
             if (monitors.isEmpty()) DuetIcon(DuetIcons.monitor, null, tint = Duet.colors.textMuted)
             Column(Modifier.weight(1f)) {
                 Text(card.title, style = TypeScale.headline)
@@ -84,12 +77,13 @@ internal fun PcDisplaysCard(feature: PcScreenFeature, card: FeatureCard, locked:
                 )
             }
             if (action.unavailable == null) {
-                IconAction(DuetIcons.settings, stringResource(R.string.ui_pc_stream_settings), tint = Duet.colors.textMuted) { tuning = true }
-                DuetButton(stringResource(R.string.pcscreen_open), ButtonStyle.Primary, true, description = action.label, onClick = action.run)
+                Box(
+                    Modifier.size(Size.touch).pressable(CircleShape, onClickLabel = action.label, onClick = action.run).background(Duet.colors.accent, CircleShape).semantics { contentDescription = action.label },
+                    contentAlignment = Alignment.Center,
+                ) { DuetIcon(DuetIcons.resize, null, tint = Duet.colors.onAccent) }
             }
         }
     }
-    if (tuning) Sheet(stringResource(R.string.ui_pc_stream_settings), { tuning = false }) { settings() }
 }
 
 @Composable
