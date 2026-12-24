@@ -1,10 +1,23 @@
-![Duet for Windows: six tiles for the phone's screen, sound, camera and more, one list of texts, calls and notifications, and what is playing, photos and files beside it](.images/windows-home.png)
+<p align="center"><img src=".images/icon.png" width="96" alt="Duet"></p>
 
-# Duet
+<h1 align="center">Duet</h1>
 
-Duet puts your Android phone on your Windows PC: its screen, sound, camera, notifications, files and
-clipboard. It is two small apps, Duet for Windows and Duet for Android, that find each other on your
-Wi-Fi or over Bluetooth and talk directly. No account and no cable.
+<p align="center">Your Android phone on your Windows PC, and your PC on your phone.<br>Two small apps, no account and no cable.</p>
+
+<p align="center">
+  <img src=".images/tour.webp" width="900" alt="A short tour of Duet: a text message answered from the PC, then on the phone the desk lights switched off, the PC's music and displays, and a coding agent's question answered with Yes, please">
+</p>
+
+I started Duet to hear my phone through my PC's speakers, and it does that. Then I kept going.
+
+Duet for Windows and Duet for Android find each other on your Wi-Fi or over Bluetooth and talk directly. You
+answer the phone's texts from the PC's keyboard, use its screen and camera, and drag files across. It works the
+other way too: from the phone you can see the PC's displays, pause its music and answer the coding agents you
+left running on it. The PC only gets what you leave switched on in the phone, and the phone only sees the PC's
+screen once you allow it at the PC.
+
+The rest of the story is on [project-graphite.com/duet](https://project-graphite.com/duet). Everybody in the
+pictures is made up, and the phone called Fake phone is exactly that.
 
 ## What it does
 
@@ -31,6 +44,8 @@ read them. See [PRIVACY.md](PRIVACY.md) for details and [SECURITY.md](SECURITY.m
 model.
 
 ## Walkthrough
+
+![Duet for Windows: six tiles for the phone's screen, sound, camera and more, one list of texts, calls and notifications, and what is playing, photos and files beside it](.images/windows-home.png)
 
 | | |
 | :---: | :---: |
