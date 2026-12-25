@@ -65,7 +65,7 @@ namespace Duet
             cancel.Click += (s, e) =>
             {
                 StopLoading();
-                ShowStatus("Download cancelled", allowRetry: true);
+                ShowStatus("Download canceled", allowRetry: true);
             };
             download.Click += (s, e) =>
             {
