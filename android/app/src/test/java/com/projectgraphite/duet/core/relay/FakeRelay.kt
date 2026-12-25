@@ -12,12 +12,14 @@ import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
+import javax.net.ServerSocketFactory
+import javax.net.ssl.SSLContext
 
-internal class FakeRelay : Closeable {
+internal class FakeRelay(certified: SSLContext? = null) : Closeable {
     val keys: KeyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
     val key = RelayKey(keys.private, keys.public.encoded)
-    val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5_000 }
-    val peer = RelayPeer("127.0.0.1:${server.localPort}", "ab".repeat(32))
+    val server: ServerSocket = (certified?.serverSocketFactory ?: ServerSocketFactory.getDefault()).createServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5_000 }
+    val peer = RelayPeer("${if (certified == null) "127.0.0.1" else "localhost"}:${server.localPort}", "ab".repeat(32))
 
     fun answer() = Line(server.accept())
 

@@ -12,11 +12,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
+import java.security.KeyStore
 import java.util.Base64
 import javax.net.SocketFactory
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
 
 class AwayRelayTest {
     private val loopback = InetAddress.getByName("127.0.0.1")
@@ -30,9 +35,44 @@ class AwayRelayTest {
         )
     }
 
+    private fun certified(): SSLContext {
+        val store = File.createTempFile("relay", ".p12").apply { delete() }
+        try {
+            val keytool = File(System.getProperty("java.home"), "bin/keytool").path
+            val made = ProcessBuilder(
+                keytool, "-genkeypair", "-alias", "relay", "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=localhost", "-ext", "san=dns:localhost",
+                "-storetype", "PKCS12", "-keystore", store.path, "-storepass", "relay-test",
+            ).start().waitFor()
+            assertEquals(0, made)
+            val keys = KeyStore.getInstance("PKCS12").apply { store.inputStream().use { load(it, "relay-test".toCharArray()) } }
+            return SSLContext.getInstance("TLS").apply {
+                init(
+                    KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, "relay-test".toCharArray()) }.keyManagers,
+                    TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(keys) }.trustManagers, null,
+                )
+            }
+        } finally {
+            store.delete()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun aRelayWithACertificateCarriesTheSessionToo() {
+        val usual = SSLContext.getDefault()
+        val certified = certified()
+        SSLContext.setDefault(certified)
+        try {
+            carriesTheSession(FakeRelay(certified))
+        } finally {
+            SSLContext.setDefault(usual)
+        }
+    }
+
     @Test(timeout = 10_000)
-    fun theRelayCarriesTheSessionWhenNoAddressAnswers() = runBlocking {
-        FakeRelay().use { relay ->
+    fun theRelayCarriesTheSessionWhenNoAddressAnswers() = carriesTheSession(FakeRelay())
+
+    private fun carriesTheSession(fake: FakeRelay) = runBlocking {
+        fake.use { relay ->
             ServerSocket(0, 1, loopback).use { tls ->
                 val closed = ServerSocket(0, 1, loopback).use { it.localPort }
                 val job = bridging(relay, tls, AwayEndpoint(loopback.hostAddress, closed))

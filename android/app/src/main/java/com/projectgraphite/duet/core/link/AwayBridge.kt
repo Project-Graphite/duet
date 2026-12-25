@@ -41,7 +41,7 @@ internal class AwayBridge {
 
     class Relay(val peer: RelayPeer, val waits: Boolean, val resolve: (String) -> Array<InetAddress>, val key: () -> RelayKey)
 
-    private class Line(val socket: Socket, val input: InputStream, val output: OutputStream, val endpoint: AwayEndpoint? = null)
+    private class Line(val socket: Socket, val input: InputStream, val output: OutputStream, val endpoint: AwayEndpoint? = null, val connection: Socket = socket)
 
     private val ports = ConcurrentHashMap<Int, Pipe>()
     private val random = SecureRandom()
@@ -114,7 +114,7 @@ internal class AwayBridge {
             }
             (first ?: other.await())?.also {
                 other.cancel()
-                close(except = it.socket)
+                close(except = it.connection)
             }
         }
 
@@ -153,7 +153,7 @@ internal class AwayBridge {
                 socket.soTimeout = RELAY_ANSWER_MILLIS
                 val relayed = RelayLine.open(socket, relay.peer)
                 relayed.call(relay.key(), relay.waits)
-                val line = Line(relayed.socket, relayed.input, relayed.output)
+                val line = Line(relayed.socket, relayed.input, relayed.output, connection = socket)
                 line.takeIf { admitted(it, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(RELAY_ANSWER_MILLIS.toLong())) }
             } catch (failed: IOException) {
                 currentCoroutineContext().ensureActive()

@@ -20,6 +20,11 @@ made for each other.
 - The privacy policy lists every permission that Duet for Android holds, and it and the terms call the
   agents switch by its name, **Agents on your phone**.
 
+### Fixed
+
+- **Away mode connects through a relay.** The phone hung up as soon as the PC answered, and then stopped
+  trying until Duet was restarted, so it never connected over mobile data or another Wi-Fi.
+
 ### Removed
 
 - **The actions in the menu of Duet's taskbar button.** Showing the screen, playing audio, controlling
