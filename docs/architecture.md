@@ -2,7 +2,7 @@
 
 Duet is two applications, Duet for Windows and Duet for Android, that discover each other by name, pair once and then exchange messages, files and media over direct, certificate-pinned TLS connections.
 
-![Duet architecture: discovery by name on the Wi-Fi, then direct encrypted channels between the phone and the PC](images/architecture.png)
+![Duet architecture: discovery by name on the Wi-Fi, then direct encrypted channels between the phone and the PC, with Bluetooth and Away mode as other routes](images/architecture.png)
 
 ## Components
 

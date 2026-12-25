@@ -5,6 +5,11 @@ made for each other.
 
 ## Unreleased
 
+### Changed
+
+- The privacy policy lists every permission that Duet for Android holds, and it and the terms call the
+  agents switch by its name, **Agents on your phone**.
+
 ### Removed
 
 - **The actions in the menu of Duet's taskbar button.** Showing the screen, playing audio, controlling
@@ -963,7 +968,6 @@ On the phone:
 - The PC's log no longer holds file names or full error messages: it records the operation, the
   address, error codes, the phone's name and device serial numbers cut to their last four
   characters.
-- Test runs only look for phones on the PC itself, never on the network.
 
 ## 1.2.0 - 2026-11-27
 
@@ -994,7 +998,7 @@ On the phone:
 
 ### Changed
 
-- Pairing compares a code that neither side can steer.
+- The pairing code can no longer be forced by either device.
 - Fixes from a security review.
 
 ## 1.0.3 - 2026-11-22

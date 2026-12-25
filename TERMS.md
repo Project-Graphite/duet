@@ -1,6 +1,6 @@
 # Duet terms of use
 
-Last updated: 30 November 2026
+Last updated: 25 December 2026
 
 These terms apply to Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>. By installing or using Duet you agree to them.
@@ -19,12 +19,12 @@ sharing these, especially when they include other people, can be restricted by l
 You are responsible for following those laws, including any rules about consent to record calls,
 video or messages.
 
-## The Beacon extension
+## Agents on your phone
 
-With the Beacon extension on, the paired phone can approve, deny and answer the requests of Claude
-agents running on your PC and send them prompts. That is as powerful as using the PC itself. Turn
-it on only for a phone you trust, and you are responsible for what you approve from it. Your use of
-Claude and Beacon is also governed by their own terms.
+With "Agents on your phone" switched on in Settings on the PC, the paired phone can approve, deny and
+answer your coding agents' requests, send them prompts and start new ones. That is as powerful as
+using the PC itself. Turn it on only for a phone you trust, and you are responsible for what you
+approve from it. Your use of those agents, Beacon and Lattice is also governed by their own terms.
 
 ## PC screen on the phone
 
@@ -61,8 +61,9 @@ mobile data that your provider charges for.
 
 ## Scrcpy over Wi-Fi
 
-With "Show screen with" set to scrcpy over Wi-Fi, Duet switches Developer options, USB debugging
-and wireless debugging on on the phone while it shows the screen, and puts them back afterwards.
+With "Show screen with" set to scrcpy over Wi-Fi, Duet switches on Developer options, USB
+debugging and wireless debugging on the phone while it shows the screen, and puts them back
+afterwards.
 Some apps, including banking apps, refuse to run or behave differently while those are on.
 
 ## Safe for banking apps

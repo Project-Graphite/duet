@@ -40,7 +40,7 @@ namespace Duet
             On("LogsButton", Diagnostics.OpenLogs);
             On("ReleasesButton", () => Process.Start(AppInfo.ReleasesUrl));
             var documents = Find<StackPanel>("Documents");
-            var named = new[] { Tuple.Create("License", "LICENSE"), Tuple.Create("Privacy", "PRIVACY.md"), Tuple.Create("Terms", "TERMS.md"), Tuple.Create("Open-source licenses", "NOTICE") };
+            var named = new[] { Tuple.Create("Licence", "LICENSE"), Tuple.Create("Privacy", "PRIVACY.md"), Tuple.Create("Terms", "TERMS.md"), Tuple.Create("Open-source licences", "NOTICE") };
             var others = Directory.Exists(Folder) ? Directory.GetFiles(Folder).Select(Path.GetFileName).Where(file => named.All(document => document.Item2 != file)).OrderBy(file => file) : Enumerable.Empty<string>();
             foreach (var document in named.Concat(others.Select(file => Tuple.Create(Path.GetFileNameWithoutExtension(file), file))))
                 documents.Children.Add(Document(document.Item1, document.Item2));

@@ -69,7 +69,7 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `MirrorNotifications` | bool | `true` | Show the phone's notifications on the PC | Notifications |
 | `NotificationApps` | map of package to `Off`, `Feed`, `Banner` | empty | Per-app notification choice | Notifications |
 | `Hotkeys` | map of binding id to chord | empty | Overrides of the global shortcuts (see [Keyboard shortcuts](reference/shortcuts.md)) | Settings, **More options** |
-| `BeaconEnabled` | bool | `false` | Beacon extension | Settings, **Agents on your phone** |
+| `BeaconEnabled` | bool | `false` | Coding agents on the phone | Settings, **Agents on your phone** |
 | `StagehandEnabled` | bool | `false` | [Stagehand mod](features.md#stagehand) | Settings, **More options** |
 | `BeaconFolders` | list of folders | empty | The last 12 projects used by agent sessions, and those of every session listed now, offered on the phone for a new agent | Filled by Duet |
 
@@ -98,4 +98,4 @@ A setting shown in both apps has one owner and follows between the devices. A fe
 | **Allow this phone to view and control this PC** | Off | PC only. Tied to the current pairing and never writable from the phone |
 | **Also at the lock screen and administrator prompts** | Off | PC only. Needs administrator approval in Windows |
 | Away mode | Off | Switched on only at the PC. The phone can switch it off |
-| Beacon extension | Off | PC only |
+| Agents on your phone | Off | PC only |

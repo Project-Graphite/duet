@@ -1,6 +1,6 @@
 # Duet privacy policy
 
-Last updated: 24 December 2026
+Last updated: 25 December 2026
 
 This policy covers Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>.
@@ -163,8 +163,8 @@ Only what a feature needs, and only while you use it:
 - Camera: video from the phone's back or front camera, while an app on the PC uses the Duet
   camera. No sound.
 - Notifications: for each new notification on the phone, the app's name and package name, the
-  title, the text and the time, while notification access is allowed on the phone and "Show the
-  phone's notifications on the PC" is on. Notifications that are ongoing, that have no title and no
+  title, the text and the time, while notification access is allowed on the phone and "Show phone
+  notifications on PC" is on. Notifications that are ongoing, that have no title and no
   text, that only group others, and Duet's own are not sent. With each one come the titles of its
   actions (such as Reply or Mark as read) and the app's icon once per app. From the PC: the action
   you pick, the text of a reply you type, a dismissal, and your per-app choice (Off, Feed or Banner);
@@ -217,16 +217,17 @@ Only what a feature needs, and only while you use it:
   The link is sent only after you tap Open in Duet's confirmation, which shows the PC's name and
   the link's address. The PC opens it in your default browser, only while it is unlocked, and the
   browser then loads the page like any link you click. Duet does not log or store the link.
-- Claude agents (only with the Beacon extension on; see below).
+- Coding agents (only with "Agents on your phone" switched on; see below).
 - State: whether the phone screen, PC screen, PC sound, audio, camera and ringing are running (and
   the PC's list of monitors while PC screen is allowed, and whether the lock screen option is
   available), the phone's Bluetooth state, and which of the optional one-time grants the phone
   holds.
 
-## The Beacon extension
+## Agents on your phone
 
-Beacon is a separate app that shows the AI coding agents running on the PC. Duet's Beacon extension
-is off by default and can only be switched on at the PC. While it is on and the phone asks for
+Beacon shows the AI coding agents running on the PC. It is a separate app, and it is also built into
+Lattice. The "Agents on your phone" switch, in Settings in Duet for Windows, is off by default and can
+only be switched on at the PC. While it is on and the phone asks for
 updates (Home or its Agents page is open, you asked to be notified, or a message is waiting to be sent), the
 PC sends the phone what Beacon shows about its agent sessions: titles, projects, states, activities,
 errors, the last message of each session, and pending requests with the tool name, a preview of what
@@ -335,12 +336,17 @@ Duet for Android asks only for what its features use:
 - Storage (Android 9 and older only): to save received files to Downloads/Duet.
 - Display over other apps (optional): so the PC can start the screen, audio or camera without a
   tap on the phone.
+- Install unknown apps (asked at the first update, unless the optional grant below was given): to
+  install the new version your PC sends. On Android 12 or later, Duet also asks Android to install
+  its updates without asking you again.
+- Exact alarms: granted at install. Android 17 requires it before Duet can ring the phone for the PC
+  from the background. Duet sets no alarms.
 - Biometric authentication: declared so Android can ask for your screen lock or fingerprint when
   you open Duet, if "Lock Duet" is on in Settings (it is off by default). Android handles the
   check; Duet never sees fingerprint or other biometric data.
-- Foreground services for the connection, the camera and screen sharing, starting after the phone
-  restarts, keeping Wi-Fi and the phone awake while Duet works, network state and Wi-Fi multicast:
-  granted at install, used to keep the connection alive.
+- Internet access, foreground services for the connection, the camera and screen sharing, starting
+  after the phone restarts, keeping Wi-Fi and the phone awake while Duet works, network state and
+  Wi-Fi multicast: granted at install, used to make the connection and keep it alive.
 
 The accessibility service, called Duet control, is optional. It lets you use the phone from the PC
 while the PC shows the phone's screen: it can tap, swipe and scroll, press Back, Home, Recent apps
@@ -398,8 +404,8 @@ uptime, and for PC status its processor use, memory, free disk space, network ty
 since the last input), watches whether the PC locks or sleeps, and can add a shortcut to your
 Startup folder. While "Allow this phone to view and control this PC" is on and the phone starts a
 PC screen session, it captures the chosen monitor, captures the sound the PC is playing while Sound
-is on, and sends the phone's mouse, scroll and keyboard input to your Windows session. With the
-Beacon extension on, it connects to the local control pipes of Beacon and Lattice on this PC. It keeps the
+is on, and sends the phone's mouse, scroll and keyboard input to your Windows session. With
+"Agents on your phone" on, it connects to the local control pipes of Beacon and Lattice on this PC. It keeps the
 last 10 texts that crossed between the devices in memory for "Recent text", without the private ones,
 until you clear the list, forget the phone or quit Duet. For showing the screen over USB,
 scrcpy over Wi-Fi and the hands-free extras it runs its own copy of adb, which lists the Android
@@ -424,7 +430,7 @@ By default, Duet connects to nothing but the paired device:
   PC also talks to your router on the local network to open and close the port.
 - If you joined a relay, both apps connect to it while Away mode is on: the PC all the time, the
   phone when it is away.
-- With the Beacon extension on, Duet for Windows also talks to Beacon and Lattice on the same PC,
+- With "Agents on your phone" on, Duet for Windows also talks to Beacon and Lattice on the same PC,
   never over the network.
 - With the Stagehand switch on, Duet for Windows reads the shortcuts of Stagehand on the same PC,
   presses the one you tap and tells it while the phone looks at the PC's screen, never over the

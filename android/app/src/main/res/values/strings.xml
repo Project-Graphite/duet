@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="control_service_label">Duet control</string>
-    <string name="control_service_description">Lets Duet on your PC tap, scroll and type on this phone while the PC shows this phone\'s screen. It acts only on what your PC sends during a screen session and keeps nothing. If you ran Duet\'s one-time setup, Duet switches this on only for a screen session with control, and off otherwise. With Safe for banking apps off, it also notices when you copy and reads the clipboard only then, and Duet switches it on while phone-to-PC clipboard sync is on.</string>
+    <string name="control_service_description">Lets Duet on your PC tap, scroll and type on this phone while the PC shows this phone\'s screen. It acts only on what your PC sends during a screen session and keeps nothing. If you set up Hands-free extras, Duet switches this on only for a screen session with control, and off otherwise. With Safe for banking apps off, it also notices when you copy and reads the clipboard only then, and Duet switches it on while phone-to-PC clipboard sync is on.</string>
     <string name="app_description">Use your Android phone with your Windows PC: show its screen, play its audio, use its camera, share files and the clipboard, and see its notifications. Everything stays between your two devices.</string>
     <string name="widget_pc_media_label">PC media</string>
     <string name="widget_pc_media_description">Play, pause and skip the media playing on your connected PC, and change its volume.</string>
@@ -119,10 +119,10 @@
     <string name="about_changelog">Changelog</string>
     <string name="about_encrypted">It stays encrypted between this phone and %1$s, including over the internet in Away mode.</string>
     <string name="about_i_agree">I agree</string>
-    <string name="about_license">License</string>
+    <string name="about_license">Licence</string>
     <string name="about_not_now">Not now</string>
     <string name="about_notification">Duet shows a notification while it shares. Stop any time from that notification, from Duet on this phone or from your PC.</string>
-    <string name="about_open_source">Open-source licenses</string>
+    <string name="about_open_source">Open-source licences</string>
     <string name="about_privacy">Privacy</string>
     <string name="about_terms">Terms</string>
     <string name="about_title">About</string>
@@ -396,7 +396,7 @@
     <string name="beacon_ago_minutes">%1$d min</string>
     <string name="beacon_ago_hours">%1$d h</string>
     <string name="beacon_ago_days">%1$d d</string>
-    <string name="beacon_failure_off">Beacon sharing is off on your PC.</string>
+    <string name="beacon_failure_off">Agents on your phone is switched off on your PC.</string>
     <string name="beacon_failure_not_installed">Beacon isn\'t installed on your PC.</string>
     <string name="beacon_failure_not_running">Beacon isn\'t running on your PC.</string>
     <string name="beacon_failure_unknown">That request or session is gone.</string>
@@ -510,7 +510,7 @@
     <string name="beacon_send_description">Send reply to %1$s</string>
     <string name="beacon_sending">Sending…</string>
     <plurals name="beacon_need_you">
-        <item quantity="one">%d need you</item>
+        <item quantity="one">%d needs you</item>
         <item quantity="other">%d need you</item>
     </plurals>
     <plurals name="beacon_steps">
@@ -652,7 +652,7 @@
     <string name="audio_error_busy">Stop the other scrcpy session before playing audio.</string>
     <string name="audio_error_declined">Not confirmed on the phone.</string>
     <string name="audio_error_timeout">Nobody confirmed in time.</string>
-    <string name="audio_error_failed">Something failed. Try again.</string>
+    <string name="audio_error_failed">Couldn\'t play phone audio. Try again.</string>
     <string name="audio_need_title">Audio</string>
     <string name="audio_need_why">Lets your PC play this phone\'s sound.</string>
     <string name="audio_allow_playback">Allow phone audio playback</string>
@@ -715,7 +715,7 @@
     <string name="screen_error_not_authorised">Connect the USB cable once to allow this PC.</string>
     <string name="screen_error_declined">Not confirmed on the phone.</string>
     <string name="screen_error_timeout">Nobody confirmed in time.</string>
-    <string name="screen_error_failed">Something failed. Try again.</string>
+    <string name="screen_error_failed">Couldn\'t show the screen. Try again.</string>
     <string name="screen_allow_network_once">Allow wireless debugging on this Wi-Fi network once</string>
     <string name="screen_developer_options">Developer options</string>
     <string name="screen_capture_request">Your PC wants to show your screen</string>
