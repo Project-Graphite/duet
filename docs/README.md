@@ -29,6 +29,7 @@ Duet puts an Android phone's screen, sound, camera, notifications, files and cli
 - [Installation](installation.md): requirements, install, pairing, verification and removal.
 - [Configuration](configuration.md): settings on both devices, files and where they live.
 - [Features](features.md): behaviour, limits and settings of each feature.
+- [Mods of your own](mods.md): put the switches of an app on your PC on the phone.
 - [Architecture](architecture.md): components, discovery, pairing, routes, channels and storage.
 - [Reference](reference/README.md): ports, protocol limits, command line and keyboard shortcuts.
 - [Development](development.md): repository layout, build, test and CI.

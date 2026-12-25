@@ -77,8 +77,8 @@
     <string name="tile_showing">Showing</string>
     <string name="tile_starting">Starting…</string>
     <string name="tile_ringing">Ringing</string>
-    <string name="tile_stagehand_closed">Stagehand isn\'t open</string>
-    <string name="tile_everything_is_off">Off until you touch the PC</string>
+    <string name="tile_app_closed">%1$s isn\'t open</string>
+    <string name="tile_mod">Key of a personal mod</string>
     <string name="tile_pc_connection">PC connection</string>
     <string name="action_send_clipboard">Send clipboard</string>
     <string name="action_play_phone_audio">Play phone audio</string>
@@ -843,12 +843,8 @@
     <string name="info_idle_for">Unlocked, idle %1$s</string>
     <string name="info_drive">Drive</string>
     <string name="info_about_pc">About this PC</string>
-    <string name="stagehand_lights">Lights</string>
-    <string name="stagehand_screens">Screens</string>
-    <string name="stagehand_everything_off">Everything off</string>
-    <string name="stagehand_done">Done</string>
-    <string name="stagehand_no_answer">Stagehand did not answer. Check that it is open on your PC.</string>
-    <string name="stagehand_update_pc">Update Duet on your PC to use Stagehand from here.</string>
+    <string name="mod_done">Done</string>
+    <string name="mod_no_answer">No answer. Check that the app is open on your PC.</string>
     <string name="ring_stop_pc">Stop ringing PC</string>
     <string name="ring_pc_locked">PC locked</string>
     <plurals name="sharing_more_permissions">

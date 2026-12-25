@@ -38,6 +38,10 @@ class AppPreferences(context: Context) {
 
     fun flag(key: String, default: Boolean) = BooleanPreference(prefs, key, default)
 
+    fun text(key: String): String? = prefs.getString(key, null)
+
+    fun text(key: String, value: String?) = prefs.edit { putString(key, value) }
+
     fun takeLegacy(key: String): Boolean? {
         if (!prefs.contains(key)) return null
         return prefs.getBoolean(key, false).also { prefs.edit { remove(key) } }

@@ -25,7 +25,7 @@ Both apps show the settings that most people change. The rest is under **More op
 - An agent's waiting question comes first, with its answers.
 - **PC screen** draws the PC's displays as they stand on the desk. Tap one to open PC screen on it. With **Show small pictures of the displays on the phone** on at the PC, each one shows what is on it.
 - Four buttons send files, send the clipboard, ring the PC and lock it.
-- With the [Stagehand mod](#stagehand) on, its shortcuts while Stagehand runs: **Lights**, **Screens** and **Everything off**.
+- The keys of your [personal mods](mods.md), while their app runs.
 - What the PC is playing, with its media buttons. The speaker button shows the volume keys.
 - Up to three agents that are at work, the last file that went across, and whether the PC is in use with its CPU, memory, drive and battery. Tap that row for the PC's details.
 
@@ -64,7 +64,7 @@ Shows the PC's screen on the phone and accepts touch and keyboard input. Off by 
 - A session ends, and held keys and buttons are released, on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop. After a dropped connection the phone tries to resume for up to 30 seconds.
 - **Show small pictures of the displays on the phone** (off by default, only on the PC) keeps a small picture of each display on the phone's Home: every 4 seconds on Wi-Fi and once a minute otherwise, only while Home is open and the PC is unlocked. The PC shows no indicator for these pictures.
 - Input modes: **Trackpad** and **Touch**. A full PC keyboard (function keys, arrows, Home, End, Page Up, Page Down) and the phone keyboard are available. **Typing** modes: **Live**, **Preview** and **Compose**.
-- Displays that sleep wake up when the phone opens the PC screen and stay on while it is open, also when Stagehand's **Everything off** turned them off. A PC that sleeps itself stays out of reach.
+- Displays that sleep wake up when the phone opens the PC screen and stay on while it is open. A PC that sleeps itself stays out of reach.
 - All displays appear in one picture. The session menu selects a display, leaves one out or chooses **Fit all displays**. **Fit to screen** is available.
 - Defaults on a new install: **Saver** quality and 30 frames a second.
 - **PC sound**: while a session runs and **Sound** is on in the viewer (default), the PC's default output is also played on the phone. The PC's speakers are not muted.
@@ -189,7 +189,7 @@ On by default; changed on the phone's Home, after a tap on the PC's name. Applie
 ## Global shortcuts, tray and Quick Settings
 
 - Global shortcuts work from anywhere in Windows. See [Keyboard shortcuts](reference/shortcuts.md).
-- Android Quick Settings tiles: PC screen, Send clipboard, Ring PC, Everything off and PC connection.
+- Android Quick Settings tiles: PC screen, Send clipboard, Ring PC, PC connection and one key of a [personal mod](mods.md).
 - Android widgets: PC media controls, quick actions and connection status.
 - Each paired PC appears in Android's share sheet (Direct Share).
 - Arabic is available on Android through the per-app language setting.
@@ -213,11 +213,9 @@ With **Notify me about agents** on (Settings on the phone, off by default), the 
 - **At the PC:** while the PC is unlocked and its keyboard or mouse was used in the last 2 minutes, the phone raises none of these, whichever window is in front. Once you leave, it raises the requests that still wait and the turns that ended after you last used the PC. Using the PC again takes them off the phone.
 - **On the phone:** the conversation on the screen raises none about itself. A request that still waits when you leave the conversation raises one then.
 
-## Stagehand
+## Personal mods
 
-A personal mod for [Stagehand](https://github.com/Project-Graphite/stagehand), an app for one particular PC case. Off by default; switched on at the PC under Settings, **More options**, which shows the switch only where Stagehand is installed.
-
-While Stagehand runs, the phone's Home has its **Lights**, **Screens** and **Everything off** shortcuts, and `Ctrl+K` on the PC finds them too. **Everything off** is also a widget action and a Quick Settings tile. While the switch is off, Duet doesn't look for Stagehand, and the phone shows none of this.
+A mod connects an app of your own that runs on the PC: its switches appear on the phone's Home and in `Ctrl+K`, and one of them can be a widget action and a Quick Settings tile. A mod is a small file you put in Duet's folder, and it is off until you switch it on at the PC under Settings, **More options**. See [Mods of your own](mods.md).
 
 ## Duet control (accessibility service)
 

@@ -75,8 +75,8 @@
     <string name="tile_showing">قيد العرض</string>
     <string name="tile_starting">جارٍ البدء…</string>
     <string name="tile_ringing">يرنّ</string>
-    <string name="tile_stagehand_closed">Stagehand غير مفتوح</string>
-    <string name="tile_everything_is_off">مطفأ حتى تلمس الكمبيوتر</string>
+    <string name="tile_app_closed">%1$s غير مفتوح</string>
+    <string name="tile_mod">زر من تعديل شخصي</string>
     <string name="tile_pc_connection">اتصال الكمبيوتر</string>
     <string name="action_send_clipboard">إرسال الحافظة</string>
     <string name="action_play_phone_audio">تشغيل صوت الهاتف</string>
@@ -858,12 +858,8 @@
     <string name="info_idle_for">غير مقفل، خامل منذ %1$s</string>
     <string name="info_drive">القرص</string>
     <string name="info_about_pc">عن هذا الكمبيوتر</string>
-    <string name="stagehand_lights">الأضواء</string>
-    <string name="stagehand_screens">الشاشات</string>
-    <string name="stagehand_everything_off">إطفاء كل شيء</string>
-    <string name="stagehand_done">تم</string>
-    <string name="stagehand_no_answer">لم يستجب Stagehand. تأكد من أنه مفتوح على الكمبيوتر.</string>
-    <string name="stagehand_update_pc">حدّث Duet على الكمبيوتر لاستخدام Stagehand من هنا.</string>
+    <string name="mod_done">تم</string>
+    <string name="mod_no_answer">لا يوجد رد. تأكد من أن التطبيق مفتوح على الكمبيوتر.</string>
     <string name="ring_stop_pc">إيقاف رنين الكمبيوتر</string>
     <string name="ring_pc_locked">تم قفل الكمبيوتر</string>
     <plurals name="sharing_more_permissions">

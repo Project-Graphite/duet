@@ -624,9 +624,6 @@ namespace Duet.E2E
                 Expect(!Settings.Load().Away && Settings.Load().AwayAddress == "" && !File.ReadAllText(file).Contains("RelayUrl"), "an upgrade from the relay version to turn Away off once and drop the old field");
                 File.WriteAllText(file, "{\"Away\":true}");
                 Expect(Settings.Load().Away, "Away to keep its value once the old field is gone");
-                Expect(Settings.Load().StagehandEnabled == StagehandFeature.Installed, "an upgrade to keep Stagehand on only where it is installed");
-                File.WriteAllText(file, "{\"StagehandEnabled\":false}");
-                Expect(!Settings.Load().StagehandEnabled, "a switched off Stagehand to stay off");
             }
             finally
             {

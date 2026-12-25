@@ -72,4 +72,73 @@ object DuetIcons {
     val resize: ImageVector by icon("M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7")
     val cursor: ImageVector by icon("M5 3l5.5 17 2.5-7 7-2.5z")
     val touch: ImageVector by icon("M9 14V5.5a1.5 1.5 0 0 1 3 0V11M12 10.5a1.5 1.5 0 0 1 3 0V12M15 11.5a1.5 1.5 0 0 1 3 0V16a5 5 0 0 1-5 5h-1a5 5 0 0 1-4-2l-3.2-4.3a1.5 1.5 0 0 1 2.3-1.8L9 15.5")
+
+    fun named(name: String): ImageVector? = when (name) {
+        "home" -> home
+        "apps" -> apps
+        "pin" -> pin
+        "dashboard" -> dashboard
+        "folder" -> folder
+        "monitor" -> monitor
+        "sparkle" -> sparkle
+        "settings" -> settings
+        "phone" -> phone
+        "screen" -> screen
+        "speaker" -> speaker
+        "camera" -> camera
+        "bulb" -> bulb
+        "stop" -> stop
+        "clipboard" -> clipboard
+        "bell" -> bell
+        "locate" -> locate
+        "lock" -> lock
+        "send" -> send
+        "chevron" -> chevron
+        "back" -> back
+        "check" -> check
+        "close" -> close
+        "plus" -> plus
+        "more" -> more
+        "play" -> play
+        "pause" -> pause
+        "next" -> next
+        "previous" -> previous
+        "image" -> image
+        "message" -> message
+        "call" -> call
+        "upload" -> upload
+        "download" -> download
+        "wifi" -> wifi
+        "bluetooth" -> bluetooth
+        "moon" -> moon
+        "eye" -> eye
+        "eyeOff" -> eyeOff
+        "arrowUp" -> arrowUp
+        "arrowDown" -> arrowDown
+        "refresh" -> refresh
+        "trash" -> trash
+        "edit" -> edit
+        "info" -> info
+        "shield" -> shield
+        "link" -> link
+        "power" -> power
+        "search" -> search
+        "copy" -> copy
+        "signal" -> signal
+        "music" -> music
+        "hangUp" -> hangUp
+        "scissors" -> scissors
+        "dialpad" -> dialpad
+        "reply" -> reply
+        "file" -> file
+        "volumeDown" -> volumeDown
+        "volumeUp" -> volumeUp
+        "volumeMute" -> volumeMute
+        "keyboard" -> keyboard
+        "fit" -> fit
+        "resize" -> resize
+        "cursor" -> cursor
+        "touch" -> touch
+        else -> null
+    }
 }

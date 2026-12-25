@@ -58,7 +58,7 @@ namespace Duet.E2E
             ["fake-pc-audio"] = FakePcAudio,
             ["fake-lock-service"] = FakeLockService,
             ["fake-pc-remote"] = FakePcRemote,
-            ["fake-stagehand"] = FakeStagehandScenario,
+            ["fake-mods"] = FakeMods,
             ["fake-lattice"] = FakeLattice,
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,
@@ -111,7 +111,7 @@ namespace Duet.E2E
             ["phone-beacon"] = PhoneBeacon,
             ["phone-agents"] = PhoneAgents,
             ["phone-lattice"] = PhoneLattice,
-            ["phone-stagehand"] = PhoneStagehand,
+            ["phone-mods"] = PhoneMods,
             ["phone-changelog"] = PhoneChangelog,
             ["phone-crosscheck-2"] = PhoneCrossCheck2,
             ["perf"] = Perf,
@@ -142,7 +142,8 @@ namespace Duet.E2E
             link = new PhoneLink(dispatcher, awayMapper, new IPEndPoint(IPAddress.Loopback, 0),
                 port => phone == null ? new[] { "[2001:db8::10]:" + port } : new string[0]);
             link.Settings.CameraEnabled = false;
-            features = new Features(link, LockServiceHost(), pcAudioHost, mediaKeys, linkOpener, nowPlaying, stagehand.Port);
+            helper.Install();
+            features = new Features(link, LockServiceHost(), pcAudioHost, mediaKeys, linkOpener, nowPlaying);
             startupMs = startup.Elapsed.TotalMilliseconds;
             link.Settings.ConnectOver = ConnectOver.WiFi;
             link.Settings.ClipboardMode = "off";

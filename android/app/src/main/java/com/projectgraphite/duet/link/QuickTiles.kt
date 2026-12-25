@@ -14,9 +14,9 @@ import com.projectgraphite.duet.core.connectionStep
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.core.toggleConnection
 import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.mods.ModsFeature
 import com.projectgraphite.duet.feature.pcscreen.PcScreenFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
-import com.projectgraphite.duet.feature.stagehand.StagehandFeature
 import com.projectgraphite.duet.link
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,15 +107,20 @@ class RingTileService : DuetTileService() {
     }
 }
 
-class EverythingOffTileService : DuetTileService() {
-    override fun faces(link: Link) = combine(link.status, feature<StagehandFeature>().state) { status, stagehand ->
+class ModTileService : DuetTileService() {
+    override fun faces(link: Link) = combine(link.status, feature<ModsFeature>().state) { status, mods ->
         when {
-            status.state == LinkState.Connected && !stagehand.running -> TileFace(Tile.STATE_UNAVAILABLE, UiText(R.string.tile_stagehand_closed))
-            else -> tileFace(status, if (stagehand.everythingOff) UiText(R.string.tile_everything_is_off) else null)
+            status.state == LinkState.Connected && mods.tile?.running == false -> TileFace(Tile.STATE_UNAVAILABLE, UiText(R.string.tile_app_closed, listOf(mods.tile!!.app)))
+            else -> tileFace(status, if (mods.tile?.on == true) UiText(R.string.ui_on) else null)
         }
     }
 
-    override fun onClick() = quickAction("everything").open(this).send()
+    override fun onStartListening() {
+        qsTile?.label = feature<ModsFeature>().tile.value?.title
+        super.onStartListening()
+    }
+
+    override fun onClick() = quickAction("mod").open(this).send()
 }
 
 class ConnectionTileService : DuetTileService() {

@@ -33,7 +33,7 @@ namespace Duet
         public readonly RailPage Phone;
         public readonly HotkeysFeature Hotkeys;
 
-        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null, INowPlaying nowPlaying = null, int stagehandPort = 0)
+        public Features(PhoneLink link, IPcScreenHost pcScreenHost = null, IPcAudioHost pcAudioHost = null, IMediaKeySink mediaKeys = null, ILinkOpener linkOpener = null, INowPlaying nowPlaying = null)
         {
             AudioFeature audio = null;
             PcScreenFeature pcScreen = null;
@@ -53,7 +53,7 @@ namespace Duet
             StatusFeature status;
             LockFeature lockPc;
             PcRemoteFeature pcRemote;
-            StagehandFeature stagehand = null;
+            ModsFeature mods = null;
             BeaconFeature beacon;
             AppsFeature apps;
             var wireless = new WirelessScrcpy(link);
@@ -66,7 +66,7 @@ namespace Duet
                     pcScreen = new PcScreenFeature(link,
                         NativeMedia.Headless ? pcScreenHost : ServicePcScreenHost.Windows(new WindowsPcScreenHost()),
                         NativeMedia.Headless ? pcAudioHost : new WindowsPcAudioHost(),
-                        () => audio != null && audio.State != StreamState.Idle, on => stagehand.View(on)),
+                        () => audio != null && audio.State != StreamState.Idle, on => mods.View(on)),
                     audio = new AudioFeature(link, wireless, () => scrcpy?.Running == true || scrcpy?.Starting == true),
                     media = new MediaFeature(link),
                     camera = new CameraFeature(link)
@@ -98,7 +98,7 @@ namespace Duet
                     lockPc = new LockFeature(link),
                     pcRemote = new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener(),
                         NativeMedia.Headless ? nowPlaying : new WindowsNowPlaying(link.OnUi)),
-                    stagehand = new StagehandFeature(link, NativeMedia.Headless ? stagehandPort : StagehandFeature.Port),
+                    mods = new ModsFeature(link),
                     beacon = new BeaconFeature(link),
                     Hotkeys = new HotkeysFeature(link),
                     new UpdateFeature(link)

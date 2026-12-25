@@ -11,6 +11,7 @@ Duet is configured through the settings pages of the two apps; it has no environ
 | `%LOCALAPPDATA%\Duet\settings.json` | Duet settings (see below), the interface size, the window position and the ids of phones on which the hands-free extras were set up |
 | `%LOCALAPPDATA%\Duet\trust.json` | The paired phone: id, name, model, manufacturer, certificate fingerprint, last addresses, whether it may view and control the PC, and the pairing token encrypted with Windows Data Protection (DPAPI) |
 | `%LOCALAPPDATA%\Duet\away-mapping.json` | The router port forward Duet made, present only while the forward exists |
+| `%LOCALAPPDATA%\Duet\mods` | Your [personal mods](mods.md), one folder each. Duet only reads them |
 | `%LOCALAPPDATA%\Duet\logs\duet.log` | Technical log, about 1 MB plus one older file `duet.log.old` |
 | `%LOCALAPPDATA%\Duet\cache` | App icons, thumbnails and previewed files. The cache is trimmed when it passes 256 MB; previews are kept up to 2 GB per phone, least recently used deleted first |
 | `Downloads\Duet` | Files received from the phone (**Open folder** under Settings opens it) |
@@ -70,7 +71,7 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `NotificationApps` | map of package to `Off`, `Feed`, `Banner` | empty | Per-app notification choice | Notifications |
 | `Hotkeys` | map of binding id to chord | empty | Overrides of the global shortcuts (see [Keyboard shortcuts](reference/shortcuts.md)) | Settings, **More options** |
 | `BeaconEnabled` | bool | `false` | Coding agents on the phone | Settings, **Agents on your phone** |
-| `StagehandEnabled` | bool | `false` | [Stagehand mod](features.md#stagehand) | Settings, **More options** |
+| `Mods` | list of folder names | empty | The [personal mods](mods.md) that are on | Settings, **More options** |
 | `BeaconFolders` | list of folders | empty | The last 12 projects used by agent sessions, and those of every session listed now, offered on the phone for a new agent | Filled by Duet |
 
 Interface settings (**Appearance**: System, Light or Dark; **Interface size**: 90, 100, 110, 125 or 150 percent; **Start Duet when I sign in**) are also on the Settings page.

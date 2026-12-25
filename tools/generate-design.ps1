@@ -68,7 +68,9 @@ if ($Kotlin) {
     $ki = @("// $header", 'package com.projectgraphite.duet.ui.design', '', 'import androidx.compose.ui.graphics.vector.ImageVector', '',
         "const val ICON_VIEWPORT = $(Format-Number $icons.viewBox)f", "const val ICON_STROKE = $(Format-Number $icons.stroke)f", '', 'object DuetIcons {')
     $ki += Get-Entries $icons.icons | ForEach-Object { "    val $($_.Name): ImageVector by icon(`"$($_.Value)`")" }
-    $ki += '}'
+    $ki += '', '    fun named(name: String): ImageVector? = when (name) {'
+    $ki += Get-Entries $icons.icons | ForEach-Object { "        `"$($_.Name)`" -> $($_.Name)" }
+    $ki += '        else -> null', '    }', '}'
     Write-Utf8 (Join-Path $Kotlin 'Icons.kt') $ki
 }
 

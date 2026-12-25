@@ -5,8 +5,18 @@ made for each other.
 
 ## Unreleased
 
+### Added
+
+- **Mods of your own.** A small file in `%LOCALAPPDATA%\Duet\mods` puts the switches of an app on your
+  PC on the phone's Home, in `Ctrl+K` and, for one of them, in the widget and Quick Settings. See
+  `docs/mods.md`.
+
 ### Changed
 
+- **Stagehand is now such a mod** and comes from Stagehand's own repository. Duet itself no longer
+  knows Stagehand: copy `mods/duet/stagehand` from there into `%LOCALAPPDATA%\Duet\mods`, start Duet
+  again and switch it on under **More options** in Settings. The **Everything off** Quick Settings tile
+  has to be added again.
 - The privacy policy lists every permission that Duet for Android holds, and it and the terms call the
   agents switch by its name, **Agents on your phone**.
 

@@ -52,13 +52,13 @@ import com.projectgraphite.duet.feature.files.FilesFeature
 import com.projectgraphite.duet.feature.info.InfoFeature
 import com.projectgraphite.duet.feature.info.PcFacts
 import com.projectgraphite.duet.feature.info.PcStateSheet
+import com.projectgraphite.duet.feature.mods.ModsFeature
 import com.projectgraphite.duet.feature.pcremote.PcMediaCard
 import com.projectgraphite.duet.feature.pcremote.PcRemoteFeature
 import com.projectgraphite.duet.feature.pcremote.pcUnderstandsRemote
 import com.projectgraphite.duet.feature.pcscreen.PcDisplaysCard
 import com.projectgraphite.duet.feature.pcscreen.PcScreenFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
-import com.projectgraphite.duet.feature.stagehand.StagehandFeature
 import com.projectgraphite.duet.feature.updates.UpdateRow
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.ui.design.ActionButton
@@ -84,6 +84,7 @@ import com.projectgraphite.duet.ui.design.WarningCallout
 import com.projectgraphite.duet.ui.design.forwardChevronDegrees
 import com.projectgraphite.duet.ui.design.tapRow
 import com.projectgraphite.duet.ui.design.toneColor
+import kotlinx.coroutines.flow.map
 
 @Composable
 fun HomeTab(link: Link, resumeCount: Int, open: (String) -> Unit) {
@@ -170,13 +171,13 @@ private fun PcControls(link: Link, homes: List<FeatureHome>, name: String) {
     val facts by remember { context.feature<InfoFeature>().facts }.collectAsState(PcFacts())
     val screen = remember { context.feature<PcScreenFeature>() }
     val remote = remember { context.feature<PcRemoteFeature>() }
-    val stagehand = remember { context.feature<StagehandFeature>() }
+    val mods = remember { context.feature<ModsFeature>() }
     val lifecycle = LocalLifecycleOwner.current
-    val stagehandOffered by stagehand.offered.state.collectAsState()
+    val modKeys by remember { mods.state.map { it.keys.isNotEmpty() } }.collectAsState(false)
     val chosen by link.selection.collectAsState()
     val pcApp by link.connectedPcApp.collectAsState()
     val connected = status.state == LinkState.Connected
-    if (stagehandOffered) LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { stagehand.keepCurrent() } }
+    if (modKeys) LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { mods.keepCurrent() } }
     Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
         ongoing.forEach { running ->
             running.describe(name)?.let { text ->

@@ -23,13 +23,13 @@ import com.projectgraphite.duet.feature.control.ControlFeature
 import com.projectgraphite.duet.feature.files.FilesFeature
 import com.projectgraphite.duet.feature.grants.GrantsFeature
 import com.projectgraphite.duet.feature.info.InfoFeature
+import com.projectgraphite.duet.feature.mods.ModsFeature
 import com.projectgraphite.duet.feature.notifications.NotificationsFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
 import com.projectgraphite.duet.feature.pcscreen.PcScreenFeature
 import com.projectgraphite.duet.feature.pcremote.OpenOnPcActivity
 import com.projectgraphite.duet.feature.pcremote.PcRemoteFeature
 import com.projectgraphite.duet.feature.screen.ScreenFeature
-import com.projectgraphite.duet.feature.stagehand.StagehandFeature
 import com.projectgraphite.duet.feature.screen.ScreenTileService
 import com.projectgraphite.duet.feature.updates.UpdatesFeature
 import com.projectgraphite.duet.feature.media.MediaFeature
@@ -42,7 +42,7 @@ import com.projectgraphite.duet.link.AudioTileService
 import com.projectgraphite.duet.link.ClipboardTileService
 import com.projectgraphite.duet.link.PcScreenTileService
 import com.projectgraphite.duet.R
-import com.projectgraphite.duet.link.EverythingOffTileService
+import com.projectgraphite.duet.link.ModTileService
 import com.projectgraphite.duet.link.RingTileService
 import com.projectgraphite.duet.widget.PcMediaWidgetReceiver
 import com.projectgraphite.duet.widget.WidgetUpdates
@@ -86,7 +86,7 @@ class DuetApp : Application() {
                     mirroring,
                     ring.offer(host) { RingFeature(it) },
                     pcRemote.offer(host) { PcRemoteFeature(it) },
-                    Offered(StagehandFeature(host, EverythingOffTileService::class.java)),
+                    Offered(ModsFeature(host, ModTileService::class.java)),
                     Offered(grants),
                     Offered(ControlFeature(host)),
                     agents.offer(host) { BeaconFeature(it) },

@@ -27,12 +27,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.projectgraphite.duet.R
+import com.projectgraphite.duet.feature
+import com.projectgraphite.duet.feature.mods.ModsFeature
 import com.projectgraphite.duet.feature.screen.ScreenTileService
 import com.projectgraphite.duet.link.AudioTileService
 import com.projectgraphite.duet.link.ClipboardTileService
 import com.projectgraphite.duet.link.ConnectionTileService
 import com.projectgraphite.duet.link.PcScreenTileService
-import com.projectgraphite.duet.link.EverythingOffTileService
+import com.projectgraphite.duet.link.ModTileService
 import com.projectgraphite.duet.link.RingTileService
 import com.projectgraphite.duet.ui.design.ActionRow
 import com.projectgraphite.duet.ui.design.ButtonStyle
@@ -57,7 +59,7 @@ private val TILES = listOf(
     TileEntry(R.string.ui_tile_send_clipboard, ClipboardTileService::class.java, DuetIcons.clipboard, R.drawable.ic_widget_clipboard),
     TileEntry(R.string.ui_tile_show_pc_screen, PcScreenTileService::class.java, DuetIcons.monitor, R.drawable.ic_widget_monitor),
     TileEntry(R.string.ui_tile_ring_pc, RingTileService::class.java, DuetIcons.locate, R.drawable.ic_widget_locate),
-    TileEntry(R.string.stagehand_everything_off, EverythingOffTileService::class.java, DuetIcons.power, R.drawable.ic_widget_power),
+    TileEntry(R.string.tile_mod, ModTileService::class.java, DuetIcons.power, R.drawable.ic_widget_power),
     TileEntry(R.string.ui_tile_play_phone_audio, AudioTileService::class.java, DuetIcons.speaker, R.drawable.ic_stat_duet),
     TileEntry(R.string.ui_tile_show_phone_screen, ScreenTileService::class.java, DuetIcons.screen, R.drawable.ic_stat_duet),
 )
@@ -97,7 +99,7 @@ fun ShortcutsSection() {
     when (picking) {
         Picking.Tiles -> Sheet(stringResource(R.string.ui_shortcuts_add_tile_title), { picking = null }) { close ->
             tiles.forEach { tile ->
-                val label = stringResource(tile.label)
+                val label = context.feature<ModsFeature>().tile.value?.title?.takeIf { tile.service == ModTileService::class.java } ?: stringResource(tile.label)
                 val notAdded = stringResource(R.string.ui_shortcuts_tile_not_added)
                 val added = stringResource(R.string.ui_shortcuts_tile_added, label)
                 ActionRow(label, tile.icon) {

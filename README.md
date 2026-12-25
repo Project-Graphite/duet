@@ -56,7 +56,7 @@ model.
 
 | | | |
 | :---: | :---: | :---: |
-| ![Duet for Android: Home with the PC's displays, four buttons, the Stagehand mod's shortcuts and what the PC is playing](.images/android-home.png) | ![The Sharing page with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
+| ![Duet for Android: Home with the PC's displays, four buttons, the keys of a personal mod and what the PC is playing](.images/android-home.png) | ![The Sharing page with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
 | Home | Sharing, in Settings | Viewing the PC's screen |
 
 ## Install

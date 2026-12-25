@@ -6,7 +6,7 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.projectgraphite.duet.BuildConfig
 import androidx.glance.appwidget.updateAll
 import com.projectgraphite.duet.core.link.Link
-import com.projectgraphite.duet.feature.stagehand.StagehandFeature
+import com.projectgraphite.duet.feature.mods.ModsFeature
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -23,7 +23,7 @@ object WidgetUpdates {
     fun watch(context: Context, link: Link) {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) publishPreviews(context, link)
-            combine(link.presences(), link.selection, link.features.filterIsInstance<StagehandFeature>().first().offered.state, ::Triple)
+            combine(link.presences(), link.selection, link.features.filterIsInstance<ModsFeature>().first().tile, ::Triple)
                 .distinctUntilChanged()
                 .debounce(SETTLE_MILLIS)
                 .collect {
