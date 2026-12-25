@@ -1,11 +1,10 @@
 # Command line
 
-`Duet.exe` accepts a small set of options, used by the installer, the Startup shortcut, the Send to entries and the jump list.
+`Duet.exe` accepts a small set of options, used by the installer, the Startup shortcut and the Send to entries.
 
 | Option | Description |
 | :--- | :--- |
 | `--background` | Starts without opening the main window. Used by the Startup shortcut and by Windows application restart |
-| `--quick <id>` | Runs a quick action by feature id. Used by the taskbar jump list |
 | `--send <files...>` | Starts in the background and sends the listed files to the phone. Used by Send to and the right-click entry |
 | `duet://join/<relay>#<code>` | Shows Settings with the relay invite filled in. Nothing is joined until **Join** is chosen. Used by `duet:` links |
 | `--quit` | Quits the running instance |

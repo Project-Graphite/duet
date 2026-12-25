@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -17,13 +16,12 @@ namespace Duet
         const string AppMutexName = "Duet.App";
         const string QuitEventName = "Duet.Quit";
         const string ShowEventName = "Duet.Show";
-        const string QuickEventName = "Duet.Quick.";
 
         [STAThread]
         static void Main(string[] args)
         {
             var invite = args.Where(arg => arg.StartsWith("duet:", StringComparison.OrdinalIgnoreCase)).Take(1).ToArray();
-            if (invite.Length > 0) RunApp(false, null, Inbox.Invite, invite);
+            if (invite.Length > 0) RunApp(false, Inbox.Invite, invite);
             else if (args.Contains("--quit"))
             {
                 try
@@ -40,13 +38,13 @@ namespace Duet
             else
             {
                 var sent = args.SkipWhile(arg => arg != "--send").Skip(1).Select(Path.GetFullPath).ToArray();
-                RunApp(args.Contains("--background") || sent.Length > 0, args.SkipWhile(arg => arg != "--quick").Skip(1).FirstOrDefault(), Inbox.Send, sent);
+                RunApp(args.Contains("--background") || sent.Length > 0, Inbox.Send, sent);
             }
         }
 
         static void LogCrash(Exception error) => Log.Write("unhandled: " + (error == null ? "unknown" : Log.Describe(error) + " at " + (error.GetBaseException().StackTrace ?? "").Replace("\r", "").Replace("\n", " | ")));
 
-        static void RunApp(bool background, string quick, Inbox inbox, string[] handed)
+        static void RunApp(bool background, Inbox inbox, string[] handed)
         {
             using (var single = new Mutex(true, AppMutexName, out var first, ReachableByAdministrators(new MutexSecurity(), (int)MutexRights.Synchronize)))
             {
@@ -54,7 +52,7 @@ namespace Duet
                 {
                     AllowSetForegroundWindow(-1);
                     if (handed.Length > 0) inbox.Queue(handed);
-                    if (EventWaitHandle.TryOpenExisting(handed.Length > 0 ? inbox.SignalName : quick == null ? ShowEventName : QuickEventName + quick, out var signal)) using (signal) signal.Set();
+                    if (EventWaitHandle.TryOpenExisting(handed.Length > 0 ? inbox.SignalName : ShowEventName, out var signal)) using (signal) signal.Set();
                     return;
                 }
                 Toasts.Identify();
@@ -109,35 +107,8 @@ namespace Duet
                     if (handed.Length > 0) inbox.Queue(handed);
                     app.Dispatcher.BeginInvoke(new Action(sendToPhone.Arrived));
                     app.Dispatcher.BeginInvoke(invited);
-                    foreach (var feature in features.All)
-                    {
-                        signals.Watch(new EventWaitHandle(false, EventResetMode.AutoReset, QuickEventName + feature.Id), () => app.Dispatcher.BeginInvoke(new Action(() =>
-                        {
-                            if (!feature.Included) return;
-                            if (feature.Quick != null) feature.Quick.Run();
-                            else
-                            {
-                                open();
-                                feature.RequestOpen();
-                            }
-                        })));
-                    }
-                    string listed = null;
-                    Action list = () =>
-                    {
-                        var shown = features.Included.Where(feature => feature.Quick != null).ToArray();
-                        var labels = string.Join(",", shown.Select(feature => feature.Id + feature.Quick.Label));
-                        if (labels == listed) return;
-                        listed = labels;
-                        var jumpList = new JumpList();
-                        foreach (var feature in shown) jumpList.JumpItems.Add(new JumpTask { Title = feature.Quick.Label, Arguments = "--quick " + feature.Id, ApplicationPath = Assembly.GetExecutingAssembly().Location, IconResourcePath = Assembly.GetExecutingAssembly().Location });
-                        JumpList.SetJumpList(app, jumpList);
-                        jumpList.Apply();
-                    };
-                    list();
+                    new JumpList().Apply();
                     features.Hotkeys.Start();
-                    link.Changed += list;
-                    foreach (var feature in features.All) feature.Changed += list;
                     signals.Start();
                     link.Start();
                     if (!background) app.Dispatcher.BeginInvoke(open);

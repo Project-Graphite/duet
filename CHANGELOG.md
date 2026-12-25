@@ -3,6 +3,14 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## Unreleased
+
+### Removed
+
+- **The actions in the menu of Duet's taskbar button.** Showing the screen, playing audio, controlling
+  media, sending the clipboard and ringing the phone keep their global shortcuts and their places in
+  `Ctrl+K`.
+
 ## 2.25.0 - 2026-12-24
 
 ### Changed
