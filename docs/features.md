@@ -13,7 +13,7 @@ Both apps show the settings that most people change. The rest is under **More op
 
 ### Home on the PC
 
-- Six tiles: the phone's screen, its sound, its camera, **Find phone**, **Do Not Disturb** and **Clipboard**. A tile that is on is highlighted and shows its state, such as **Ringing the phone** or **Alarms only**.
+- Six tiles: the phone's screen, its sound, its camera, **Ring phone**, **Do Not Disturb** and **Clipboard**. A tile that is on is highlighted and shows its state, such as **Ringing the phone** or **Alarms only**.
 - **What's new** is one list of texts, calls and notifications, newest first. A ringing call, a ringing device and a camera in use stay at the top with their buttons.
 - Click a text or notification to read all of it, reply or use its buttons. The newest unread text opens by itself, ready for a reply.
 - What the phone is playing, the latest photos and the file transfers are beside the list, or left out in a narrow window. Drop files anywhere in the window to send them.
@@ -198,7 +198,7 @@ On by default; changed on the phone's Home, after a tap on the PC's name. Applie
 
 Optional permissions granted once over USB with adb (`PROJECT_MEDIA`, `SYSTEM_ALERT_WINDOW`, `WRITE_SECURE_SETTINGS`, and optionally `REQUEST_INSTALL_PACKAGES`, Do Not Disturb access and `MANAGE_EXTERNAL_STORAGE`). They let the screen, audio and camera start without Android's sharing dialog, enable scrcpy over Wi-Fi and let Duet turn its accessibility service on only when needed. Set up under **Phone**, **Hands-free extras**.
 
-## Beacon extension
+## Agents on your phone
 
 Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Copilot and external agents) on the phone's **Agents** page, with pending requests first. Off by default; switched on at the PC under Settings, **Agents on your phone**.
 

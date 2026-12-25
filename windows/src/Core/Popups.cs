@@ -19,7 +19,7 @@ namespace Duet
         {
             Tuple.Create(PopupKind.Banners, "Phone notifications", "For the apps set to Banner on the Notifications page."),
             Tuple.Create(PopupKind.Messages, "New messages", "A text message arrives, with a reply box."),
-            Tuple.Create(PopupKind.Calls, "Incoming calls", "A card stays up while the phone rings, with Decline, Silence, Reply and Answer on the phone, and keeps missed calls until you dismiss them."),
+            Tuple.Create(PopupKind.Calls, "Incoming calls", "A card stays up while the phone rings, with Answer on phone, Decline, Silence ringer and Decline with a message, and keeps missed calls until you dismiss them."),
             Tuple.Create(PopupKind.Screenshots, "New screenshots", "A screenshot was taken on the phone."),
             Tuple.Create(PopupKind.Ringing, "PC ringing window", "A window with a Stop button while the phone rings this PC. The sound plays either way."),
             Tuple.Create(PopupKind.Updates, "Updates", "A Duet update is ready to install."),

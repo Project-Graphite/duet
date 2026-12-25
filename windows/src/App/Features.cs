@@ -142,7 +142,7 @@ namespace Duet
                 Merged("Screens", "Screen", "Screen", screen, () => screen.MainAction, screen, scrcpy, pcScreen),
                 Merged("Audio", "Sound", "Speaker", audio, () => audio.MainAction, audio, media),
                 Merged("Camera", "Camera", "Camera", camera, () => camera.PageAction, camera),
-                Phone = Merged("Phone", "Find phone", "Phone", ring, () => ring.PageAction, clipboard, status, ring, setup, info)
+                Phone = Merged("Phone", "Ring phone", "Phone", ring, () => ring.PageAction, clipboard, status, ring, setup, info)
             };
         }
 
