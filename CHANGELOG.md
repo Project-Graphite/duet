@@ -3,7 +3,7 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
-## Unreleased
+## 3.0.0 - 2026-12-26
 
 ### Added
 
