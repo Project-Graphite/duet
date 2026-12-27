@@ -1,5 +1,5 @@
 $modsVersion = "0.1.0"
-$modsSha256 = "B8885EF944B20DEA0EF9134BECB48745DCE23D35B3362F41B3C449735ECB16B0"
+$modsSha256 = "C579731E30344912EA6ED105209CD925F73C5318E446CB0F4694717ECC2854B7"
 $modsDll = Join-Path $PSScriptRoot "obj\graphite_mods.dll"
 
 if (-not (Test-Path $modsDll) -or (Get-FileHash $modsDll -Algorithm SHA256).Hash -ne $modsSha256) {
