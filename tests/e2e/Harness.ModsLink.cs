@@ -353,6 +353,8 @@ namespace Duet.E2E
                 {
                     await Until("the Agents mod to be there and on without a question", () => (agents = mods.Mods.Single(mod => mod.Id == "agents")).On && !agents.Coming && agents.State != "starting", 30);
                     Expect(agents.Source == "graphite", "the Agents mod from the catalogue, got " + agents.Source);
+                    var settings = Json.Read(File.ReadAllText(Path.Combine(older, "graphite-mods", ".settings", "graphite", "agents.json")));
+                    Expect(settings.Bool("finished"), "the notifications about finished agents to stay on, got " + Json.Write(settings));
                 }
                 mods.Shutdown();
                 await Start("the mods to stay on at the next start", all => all.Any(mod => mod.Id == "helper" && mod.On) && all.Any(mod => mod.Id == "agents"));
