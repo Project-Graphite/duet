@@ -241,6 +241,16 @@ namespace Duet.E2E
             Expect(Regex.Matches(log, "Away preface rejected: clock").Count == 1, "a wrong clock to leave exactly one rate-limited log line");
         }
 
+        void FailWiFi(SocketError error)
+        {
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            typeof(PhoneLink).GetMethod("OnOpened", hidden).Invoke(link, new object[]
+            {
+                Task.FromException<TlsChannel>(new IOException("harness: no Wi-Fi", new SocketException((int)error))), Route.WiFi(IPAddress.Parse("192.0.2.1"), 47821), link.Phone,
+                typeof(PhoneLink).GetField("linkEpoch", hidden).GetValue(link), false, false
+            });
+        }
+
         async Task FakeAwayRoute()
         {
             AwayPrefaceVector();
@@ -322,6 +332,10 @@ namespace Duet.E2E
                 var announced = await PcSent("Away endpoints after welcome", message => message.Str("t") == "awayEndpoints");
                 Expect(((object[])announced["endpoints"]).Cast<string>().SequenceEqual(new[] { expected[0], expected[1], "[2001:db8::10]:" + endpoint.Port })
                     && LinkText.Detail(link) == "Directly over the internet. May use mobile data." && link.Phone.Port == previousPort, "Away endpoints, status, and saved Wi-Fi address");
+                FailWiFi(SocketError.AccessDenied);
+                Expect(LinkText.State(link) == "Connected · Away" && LinkText.Detail(link) == LinkText.LocalBlocked, "a blocked home network to be named while Away, got " + LinkText.Detail(link));
+                FailWiFi(SocketError.TimedOut);
+                Expect(LinkText.Detail(link) == "Directly over the internet. May use mobile data.", "a phone that is really away not to be blamed on a VPN, got " + LinkText.Detail(link));
                 await AwayControlFeatures();
                 Expect(Of<SetupFeature>().Status == LinkText.NeedsLocal && Of<ScrcpyFeature>().Status == LinkText.NeedsLocal
                     && Of<FilesFeature>().Status == "Ready" && Of<AudioFeature>().Quick != null && Of<ScreenFeature>().Quick != null,
