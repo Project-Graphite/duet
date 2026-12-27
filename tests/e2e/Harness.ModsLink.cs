@@ -72,6 +72,11 @@ namespace Duet.E2E
             Expect(HeardOf("shown", said => Mod.Texts(said, "widgets").Contains("jobs") && Mod.Texts(said, "keys").Contains("sharpen")) == 1, "the mod to hear what the phone shows");
             ModSays(Json.Message("show", "widget", "jobs", "view", Json.Named("title", "Jobs", "rows", new object[] { Json.Named("id", "b", "title", "Paint the door", "value", "Done"), Json.Named("id", "a", "title", "Mend the chair", "sub", "Two legs", "open", Json.Named("sheet", "a")) })));
             Expect(Rows(await Viewed(1)) == "Paint the door | same a", "only the row that changed, in the new order");
+            ModSays(Json.Message("show", "widget", "jobs", "view", Json.Named("problem", "The bench is locked")));
+            Expect((await Viewed(1)).Str("problem") == "The bench is locked" && (await Of<ModsFeature>().Check(Of<ModsFeature>().Mods.Single(mod => mod.Id == Workshop.Id))).Error == "The bench is locked", "the mod to say what is wrong");
+            await ModIs(Workshop.Id, "setup");
+            ModSays(Json.Message("show", "widget", "jobs", "view", Json.Named("rows", new object[] { Json.Named("title", "Open again") })));
+            await ModIs(Workshop.Id, "ready");
 
             await Task.Delay(700);
             ModSays(Enumerable.Range(1, 40).Select(number => (object)Json.Message("show", "widget", "jobs", "view", Json.Named("rows", new object[] { Json.Named("title", "Turn " + number) }))).ToArray());

@@ -77,6 +77,12 @@ namespace Duet
             Refresh();
         }
 
+        protected override void OnIsKeyboardFocusWithinChanged(DependencyPropertyChangedEventArgs e)
+        {
+            base.OnIsKeyboardFocusWithinChanged(e);
+            mods.Settle();
+        }
+
         void Finding(bool on)
         {
             finder = on;

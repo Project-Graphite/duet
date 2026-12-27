@@ -17,6 +17,7 @@ namespace Duet
         readonly ModsPhone phone;
         readonly DispatcherTimer viewing = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         readonly DispatcherTimer looking = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        readonly DispatcherTimer settling = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         readonly Dictionary<string, Dictionary<string, object>> lights = new Dictionary<string, Dictionary<string, object>>();
         readonly Dictionary<string, string> wanted = new Dictionary<string, string>();
         readonly HashSet<string> asking = new HashSet<string>();
@@ -58,6 +59,11 @@ namespace Duet
                 looking.Stop();
                 TellShown();
             };
+            settling.Tick += (s, e) =>
+            {
+                settling.Stop();
+                foreach (var mod in Mods.Where(mod => mod.On && mod.State == "setup")) host.Send("check", "mod", mod.Id);
+            };
             link.Changed += TellTopics;
             foreach (var topic in topics) topic.From.Changed += TellTopics;
         }
@@ -95,6 +101,7 @@ namespace Duet
                     break;
                 case "view":
                     phone.Drawn(said);
+                    Settle();
                     break;
                 case "notices":
                     phone.Waiting(said.List("notices").ToArray());
@@ -148,6 +155,8 @@ namespace Duet
             looking.Start();
             TellShown();
         }
+
+        public void Settle() => settling.IsEnabled |= Mods.Any(mod => mod.On && mod.State == "setup");
 
         public Task<ModAnswer> Turn(Mod mod, bool on) => host.Ask("turn", "mod", mod.Id, "on", on, "agreed", mod.Fingerprint);
 

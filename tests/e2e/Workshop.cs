@@ -121,6 +121,7 @@ namespace Duet.E2E
                 switch (said.Str("what"))
                 {
                     case "check":
+                        error = ((Dictionary<string, object>)views["jobs"]).Str("problem");
                         value = "The bench is clear";
                         break;
                     case "key":
