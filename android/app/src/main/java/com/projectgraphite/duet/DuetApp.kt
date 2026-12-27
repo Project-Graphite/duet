@@ -15,7 +15,6 @@ import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.apps.AppsFeature
 import com.projectgraphite.duet.feature.audio.AudioFeature
 import com.projectgraphite.duet.feature.battery.BatteryFeature
-import com.projectgraphite.duet.feature.beacon.BeaconFeature
 import com.projectgraphite.duet.feature.camera.CameraFeature
 import com.projectgraphite.duet.feature.clipboard.ClipboardFeature
 import com.projectgraphite.duet.feature.clipboard.CopyToPcActivity
@@ -23,6 +22,7 @@ import com.projectgraphite.duet.feature.control.ControlFeature
 import com.projectgraphite.duet.feature.files.FilesFeature
 import com.projectgraphite.duet.feature.grants.GrantsFeature
 import com.projectgraphite.duet.feature.info.InfoFeature
+import com.projectgraphite.duet.feature.mods.AGENTS
 import com.projectgraphite.duet.feature.mods.ModsFeature
 import com.projectgraphite.duet.feature.notifications.NotificationsFeature
 import com.projectgraphite.duet.feature.ring.RingFeature
@@ -65,14 +65,13 @@ class DuetApp : Application() {
             val ring = FeatureChoice("ring", R.string.choice_ring, listOf(RingTileService::class.java))
             val dnd = FeatureChoice("dnd", R.string.choice_dnd)
             val pcRemote = FeatureChoice("pcRemote", R.string.choice_pc_remote, listOf(OpenOnPcActivity::class.java, PcMediaWidgetReceiver::class.java))
-            val agents = FeatureChoice("agents", R.string.choice_agents)
             val apps = FeatureChoice("apps", R.string.choice_apps)
             val wirelessRequests = WirelessDebuggingRequests(host)
             val phoneAudio = audio.offer(host) { AudioFeature(it) }
             val mirroring = notifications.offer(host) { NotificationsFeature(it) }
             val grants = GrantsFeature(host)
             Composition(
-                listOf(screen, pcScreen, audio, media, camera, messages, calls, notifications, photos, files, clipboard, ring, dnd, pcRemote, agents, apps),
+                listOf(screen, pcScreen, audio, media, camera, messages, calls, notifications, photos, files, clipboard, ring, dnd, pcRemote, apps),
                 listOf(
                     Offered(BatteryFeature(host)),
                     pcScreen.offer(host) { PcScreenFeature(it, phoneAudio.feature.state) },
@@ -89,7 +88,6 @@ class DuetApp : Application() {
                     Offered(ModsFeature(host, ModTileService::class.java)),
                     Offered(grants),
                     Offered(ControlFeature(host)),
-                    agents.offer(host) { BeaconFeature(it) },
                     Offered(UpdatesFeature(host)),
                     dnd.offer(host) { StatusFeature(it) },
                     photos.offer(host) { PhotosFeature(it) },
@@ -99,6 +97,7 @@ class DuetApp : Application() {
                     apps.offer(host) { AppsFeature(it) },
                     Offered(wirelessRequests),
                 ),
+                olderChoices = setOf(AGENTS),
             )
         }.also { WidgetUpdates.watch(this, it) }
     }

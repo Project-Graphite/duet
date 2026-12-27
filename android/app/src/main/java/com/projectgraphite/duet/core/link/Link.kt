@@ -186,6 +186,7 @@ class Link(
 ) : FeatureHost {
     override val preferences = AppPreferences(context)
     val trust = TrustStore(context)
+    override val pairedPcs = trust.pcs
     val bluetooth = BluetoothBridge(context)
     internal val away = AwayChoices(context)
     val pairing = Pairing(context, trust)
@@ -299,7 +300,11 @@ class Link(
         }
     }
 
-    fun select(choice: FeatureChoice, on: Boolean) = choose(_selection.value.selecting(choice, on, choices, System.currentTimeMillis()))
+    fun select(choice: FeatureChoice, on: Boolean) {
+        val before = _selection.value
+        val next = before.selecting(choice, on, choices, System.currentTimeMillis())
+        choose(if (before.only) next else next.copy(selected = next.selected + composition.olderChoices))
+    }
 
     private fun choose(next: FeatureSelection) {
         adopt(next)

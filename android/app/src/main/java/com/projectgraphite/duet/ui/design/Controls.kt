@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -107,9 +108,12 @@ fun DuetButton(
     compact: Boolean = false,
     icon: ImageVector? = null,
     description: String? = null,
+    hold: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = Duet.colors
+    val confirm = LocalConfirm.current
+    val holdHint = stringResource(R.string.ui_hold)
     val background = when {
         !enabled -> if (style == ButtonStyle.Quiet) Color.Transparent else colors.surfaceRaised
         style == ButtonStyle.Secondary -> colors.surfaceRaised
@@ -136,7 +140,10 @@ fun DuetButton(
                 else if (style == ButtonStyle.Primary) Modifier.border(PRIMARY_BORDER, colors.accent, Shapes.medium)
                 else Modifier,
             )
-            .clickable(interactionSource = source, indication = ripple(color = content), enabled = enabled, role = Role.Button, onClick = onClick)
+            .then(
+                if (hold) Modifier.combinedClickable(interactionSource = source, indication = ripple(color = content), enabled = enabled, role = Role.Button, onLongClick = onClick) { confirm(holdHint) }
+                else Modifier.clickable(interactionSource = source, indication = ripple(color = content), enabled = enabled, role = Role.Button, onClick = onClick),
+            )
             .semantics { description?.let { contentDescription = it } }
             .padding(horizontal = if (compact) Space.m else Space.l, vertical = Space.s),
         horizontalArrangement = Arrangement.Center,
@@ -534,12 +541,12 @@ fun NeedRow(title: String, why: String?, granted: Boolean, optional: Boolean, la
 }
 
 @Composable
-fun ConfirmDialog(title: String, detail: String, confirm: String, dismiss: () -> Unit, accept: () -> Unit) {
+fun ConfirmDialog(title: String, detail: String?, confirm: String, dismiss: () -> Unit, accept: () -> Unit) {
     Dialog(onDismissRequest = dismiss) {
         Surface(color = Duet.colors.surface, shape = Shapes.large) {
             Column(Modifier.padding(Space.xl), verticalArrangement = Arrangement.spacedBy(Space.m)) {
                 Text(title, style = TypeScale.headline)
-                Text(detail, style = TypeScale.small, color = Duet.colors.textMuted)
+                detail?.let { Text(it, style = TypeScale.small, color = Duet.colors.textMuted) }
                 Row(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     DuetButton(stringResource(R.string.ui_cancel), ButtonStyle.Secondary, true, Modifier.weight(1f), onClick = dismiss)
                     DuetButton(confirm, ButtonStyle.Danger, true, Modifier.weight(1f), onClick = accept)

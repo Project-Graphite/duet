@@ -124,7 +124,7 @@ namespace Duet
 
         public void Copied(string text, bool isPrivate = false) => Offer(text, false, isPrivate);
 
-        public void Pasted(string text, bool isPrivate = false) => Offer(text, true, isPrivate);
+        public bool Pasted(string text, bool isPrivate = false) => Offer(text, true, isPrivate);
 
         public void CopiedImage(BitmapSource image, bool isPrivate = false) => OfferImage(image, false, isPrivate, null);
 
@@ -203,14 +203,16 @@ namespace Duet
             }));
         }
 
-        void Offer(string text, bool manual, bool isPrivate)
+        bool Offer(string text, bool manual, bool isPrivate)
         {
-            if (!Link.IsConnected || (!manual && !PcSends)) return;
-            if (string.IsNullOrEmpty(text) || (!manual && (received.Equals((text, isPrivate)) || sent.Equals((text, isPrivate))))) return;
+            if (!Link.IsConnected || (!manual && !PcSends)) return false;
+            if (string.IsNullOrEmpty(text) || (!manual && (received.Equals((text, isPrivate)) || sent.Equals((text, isPrivate))))) return false;
             var message = Message("clipboard", "text", text, manual, isPrivate);
-            if (!Fits(message)) return;
+            if (!Fits(message)) return false;
             sent = (text, isPrivate);
-            if (Link.Send(message)) Keep(text, isPrivate, false);
+            if (!Link.Send(message)) return false;
+            Keep(text, isPrivate, false);
+            return true;
         }
 
         static Dictionary<string, object> Message(string type, string key, string value, bool manual, bool isPrivate)

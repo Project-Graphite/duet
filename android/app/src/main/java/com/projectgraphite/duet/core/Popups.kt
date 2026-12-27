@@ -11,7 +11,6 @@ enum class PopupKind(val id: String, @StringRes val title: Int, val quiet: Int =
     Requests("requests", R.string.popup_requests),
     Pairing("pairing", R.string.popup_pairing),
     Ringing("ringing", R.string.popup_ringing, silent = true),
-    Agents("agents", R.string.popup_agents),
     Files("files", R.string.popup_files),
     Photos("photos", R.string.popup_photos),
     Updates("updates", R.string.popup_updates, NotificationManager.IMPORTANCE_LOW),
@@ -20,19 +19,12 @@ enum class PopupKind(val id: String, @StringRes val title: Int, val quiet: Int =
 fun popupChannel(kind: PopupKind, popup: Boolean) = kind.id + if (popup) ".popup" else ".quiet"
 
 object Popups {
-    private val RETIRED = listOf("pairing", "capture", "audio", "camera", "agents", "files", "photos", "ringing", "updates")
+    private val RETIRED = listOf("pairing", "capture", "audio", "camera", "agents", "files", "photos", "ringing", "updates", "agents.quiet", "agents.popup")
 
     fun create(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         RETIRED.forEach(manager::deleteNotificationChannel)
-        manager.createNotificationChannels((PopupKind.entries - PopupKind.Agents).flatMap { channels(context, it) })
-    }
-
-    fun offer(context: Context, kind: PopupKind, on: Boolean) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        channels(context, kind).let { channels ->
-            if (on) manager.createNotificationChannels(channels) else channels.forEach { manager.deleteNotificationChannel(it.id) }
-        }
+        manager.createNotificationChannels(PopupKind.entries.flatMap { channels(context, it) })
     }
 
     private fun channels(context: Context, kind: PopupKind) = listOf(

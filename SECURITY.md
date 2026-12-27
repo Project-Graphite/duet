@@ -69,17 +69,8 @@ saw a lock, or when the desktop that receives input is not the interactive one, 
 when it cannot tell. On the phone, the "Open on PC" share target shows a confirmation with the
 PC's name and the link's host, and only a tap on Open sends the request, so another app on the
 phone cannot trigger it silently. Both features work on every route and have no switch. Only when
-the PC's person has added a personal mod and switched it on can the phone also press the keys that
-mod names, which are sent to an app on the same PC. A mod starts no program. Only
-when the PC's person has switched on "Agents on your phone" can the phone also read what the AI
-agents on the PC are doing and the conversation of a session Beacon lists, approve, deny or answer
-their requests, and send them prompts; the PC passes on only those requests to Beacon and nothing
-else of Beacon's interface. While Lattice is open there, the phone can also send a message to a
-session that runs in it, stop its turn and show it on the PC. With that switch on, the phone can
-also continue a listed session or start a new one. The PC then asks Lattice to open it, or opens
-Claude Code or Codex itself, never another program, in the
-session's own folder or in one of the last folders its sessions used, with the phone's text as a
-single argument and the agent's own permission rules in force.
+the PC's person has switched on a mod can the phone also see what that mod shows and press and write
+in it (see Mods).
 
 Only when the PC's person has switched on "Allow this phone to view and control this PC" (off by
 default, tied to the current pairing and never writable from the phone) can the paired phone view
@@ -90,6 +81,28 @@ always-on-top indicator with a Stop button. By default the PC uses no privileged
 all held keys and buttons on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop
 (such as an administrator prompt), and accepts only bounded input from the active session within
 the selected monitor and key allowlist.
+
+### Mods
+
+Duet ships no mod. The person at the PC adds and switches on each one; the phone can do neither. A mod
+that brings a program runs it with the rights of the Windows account, not in a sandbox. So a mod is
+trusted like any program you install, and what Duet checks is what reaches Duet and what reaches the mod:
+
+- Before a mod is switched on, its page says whether it runs a program, what it reads from Duet, what it
+  does in Duet and which secrets it asks for. A request beyond that is refused. When a mod changes in what
+  it may do, or a file of a mod you put there yourself changes, it is off until you switch it on again.
+- A download is taken only over HTTPS and only when its size and SHA-256 are those in the list of mods,
+  or those GitHub gives for the file. It is unpacked only inside its own folder, and refused when it asks
+  for more than the list says. Updates are never installed by themselves.
+- A mod can send a file to the phone only after a person at the PC said yes to that file.
+- An app over HTTP is asked only on `localhost` or `127.0.0.1`.
+- What a mod shows is text and names of icons, never HTML. It opens a page in the PC's browser only when
+  it said that it may, and only over `https`.
+- Secrets that a mod asks for are in the Windows Credential Manager. A program that runs as the same
+  person can read them there.
+- The phone can press and write only in mods that are on. What a press does is up to the mod: with a mod
+  for coding agents it can be an approval or a new instruction. A mod can mark a button so that the phone
+  asks to be unlocked first.
 
 ### Lock screen and administrator prompts
 
@@ -132,6 +145,8 @@ first two extras.
 - The relay in `relay/`: joining without an invite, reaching another person's devices, reading or
   changing what passes through it.
 - The `DuetHost` service and its desktop helper.
+- What Duet and its mods library check: a mod that runs without being switched on, does more in Duet than
+  its page says, or is taken from a file that is not the one in the list.
 
 ## Out of scope
 
@@ -144,6 +159,8 @@ first two extras.
 - The details the devices show before pairing to anyone on the same local network or paired over
   Bluetooth: the PC's computer name, and the phone's name, model and manufacturer.
 - Flooding or blocking the local network or Bluetooth.
+- What the program of a mod does with the rights of the Windows account once the person switched it on.
+  Please report a mod that does harm to us too, so that we can take it off the list.
 - Persuading the person to accept a pairing code they did not check.
 - Vulnerabilities in scrcpy, adb, FFmpeg, SDL, libusb, Android or Windows themselves. Please report
   those to their projects; tell us too if Duet ships an affected version.

@@ -108,7 +108,7 @@ namespace Duet
             overview = new OverviewPage(link, features, featurePages.ContainsKey, feature => Open(featurePages[feature]));
             pair = new PairPage(link);
             pair.Untitle();
-            settings = new SettingsPage(link, () => Open(pair), Hosted(feature => feature.CreateSettingsSection()), Hosted(feature => feature.CreateExtension()), features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
+            settings = new SettingsPage(link, () => Open(pair), Hosted(feature => feature.CreateSettingsSection()), features.All.Select(feature => feature.CreateAboutSection()).OfType<Page>().ToArray());
             settings.Untitle();
             var nav = Find<StackPanel>("Nav");
             nav.Children.Add(Navigate(overview, "Home", "Home"));
@@ -399,6 +399,7 @@ namespace Duet
             AutomationProperties.SetName(button, label);
             Design.SetGlyph(button, (Geometry)Design.Shared["Icon." + (state == LinkState.Disconnected ? "Link" : state == LinkState.Connected ? "Power" : "Close")]);
             Design.Reveal(button, phone != null && state != LinkState.Pairing && current != pair && Find<UIElement>("Names").Visibility == Visibility.Visible);
+            palette.Refresh();
         }
     }
 }

@@ -11,6 +11,7 @@ Duet is two applications, Duet for Windows and Duet for Android, that discover e
 | Duet for Windows (`Duet.exe`) | C# on .NET Framework, WPF | UI, discovery, pairing, trust store, session, features, update checks |
 | `DuetMedia.dll` | C++ | Capture, encode, decode and play audio and video; desktop capture for PC screen |
 | `graphite_notifications.dll` | Rust | The pop-ups, from [the shared notifications module](https://github.com/Project-Graphite/modules/tree/main/notifications). `Core\Toasts.cs` calls it |
+| `graphite_mods.dll` | Rust | Finds, gets, starts and talks to [mods](mods.md), from [the shared mods module](https://github.com/Project-Graphite/modules/tree/main/mods). `Features\Mods` calls it |
 | `DuetCamera.dll` | C++ | Virtual camera registered with Windows 11 that shows the phone's camera |
 | `DuetService.exe` (`DuetHost`) | C++ | Windows service, disabled unless the lock screen option is on |
 | `DuetDesktopHost.exe` | C++ | Helper started by the service during a PC screen session to capture and inject input on secure desktops |
@@ -82,7 +83,7 @@ A 2.16 or older app on either side doesn't offer this, and its session starts ag
 
 ### Saving mobile data
 
-The phone sends `saver` when it uses Away over a metered network and **Save mobile data** is on. While it is on, `StreamLimits.Saving` replaces the Away limits on the PC, check-ins go from every 45 seconds to every 90 seconds, agent updates are sent at most every 3 seconds, and neither app sends pictures by itself (copied images, album art and app icons).
+The phone sends `saver` when it uses Away over a metered network and **Save mobile data** is on. While it is on, `StreamLimits.Saving` replaces the Away limits on the PC, check-ins go from every 45 seconds to every 90 seconds, changes of mods, their views and their notices are sent at most every 3 seconds instead of every half second, and neither app sends pictures by itself (copied images, album art and app icons).
 
 ## Channels
 
@@ -92,8 +93,17 @@ The phone sends `saver` when it uses Away over a metered network and **Save mobi
 | Transfer | Files in both directions |
 | Streams | Phone screen, phone audio, PC sound, phone camera and PC screen. Packets are limited to 4 MiB |
 | scrcpy | Phone screen over Wi-Fi or USB, and app windows over Wi-Fi, through the pinned scrcpy release and adb |
-| Local agent pipes | Beacon and Lattice on the same PC, each through its own named pipe with a token that the app writes to its data folder |
-| Personal mods | Only with their switch on. HTTP on a port of the same PC that the [mod](mods.md) names: the state of its keys, presses, and whether the phone is looking at the PC's screen |
+| Mods | Only on this PC, and only with a [mod](mods.md) that is on: standard input and output of the program it brings, or HTTP on a port of the same PC for an app that is already there. What the phone shows of them goes [over the session](mods-link.md) |
+
+## Mods
+
+What Duet doesn't do itself comes from [mods](mods.md). `Features\Mods` plugs `graphite_mods.dll` in:
+
+- The library is opened on a thread of its own once Duet has started and is idle, so the start does not wait for it. Its events come to the UI thread, and everything else in Duet touches mods only there.
+- Duet tells it what mods may read and do (the topics and acts in `App\Features.cs`), where mods from Duet 3.0 are, and in one place its limits (`ModsHost.cs`).
+- The library decides what a mod may do. It checks each request against what the person agreed to, before Duet hears of it.
+- Programs of mods end with Duet. Closing Duet, also for an update, waits at most 3 seconds for them.
+- Duet's source names no mod, except in `ModsHandover.cs`, which keeps on what was on in 3.0.
 
 ## Data flow
 

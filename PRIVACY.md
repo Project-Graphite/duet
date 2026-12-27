@@ -1,6 +1,6 @@
 # Duet privacy policy
 
-Last updated: 25 December 2026
+Last updated: 27 December 2026
 
 This policy covers Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>.
@@ -211,42 +211,50 @@ Only what a feature needs, and only while you use it:
 - PC media: what plays on the PC in apps that Windows shows in its own media controls (title, artist,
   playing or paused, and the cover art; no cover art while saving mobile data), and which media or
   volume key you tap on the phone. The PC presses that key, and neither side keeps a record.
-- Personal mods (only those you add and switch on at the PC): the names of their keys and of their
-  app, whether each key is on, which one you tap on the phone, and the sentence the app answers with.
+- Mods (only those you add and switch on at the PC): what they show, and what you press or write in
+  them on the phone (see below).
 - Open on PC: the web link you share to "Open on PC" on the phone, and whether the PC opened it.
   The link is sent only after you tap Open in Duet's confirmation, which shows the PC's name and
   the link's address. The PC opens it in your default browser, only while it is unlocked, and the
   browser then loads the page like any link you click. Duet does not log or store the link.
-- Coding agents (only with "Agents on your phone" switched on; see below).
 - State: whether the phone screen, PC screen, PC sound, audio, camera and ringing are running (and
   the PC's list of monitors while PC screen is allowed, and whether the lock screen option is
   available), the phone's Bluetooth state, and which of the optional one-time grants the phone
   holds.
 
-## Agents on your phone
+## Mods
 
-Beacon shows the AI coding agents running on the PC. It is a separate app, and it is also built into
-Lattice. The "Agents on your phone" switch, in Settings in Duet for Windows, is off by default and can
-only be switched on at the PC. While it is on and the phone asks for
-updates (Home or its Agents page is open, you asked to be notified, or a message is waiting to be sent), the
-PC sends the phone what Beacon shows about its agent sessions: titles, projects, states, activities,
-errors, the last message of each session, and pending requests with the tool name, a preview of what
-the agent wants to do, the working folder, questions and their options, and plans. It adds whether you
-are using the PC, so that the phone doesn't notify you about agents while you are. It also sends the
-folders that sessions used lately, so the phone can offer them for a new agent. If Lattice, a separate
-app that runs such agents, is open too, the PC adds which sessions run in it, the projects it knows and
-the plan limits it shows. When you open a
-session on the phone, the PC reads that session's transcript file and sends its messages and the
-names of the steps between them, without system text, the agent's thinking or tool output.
+A mod adds something to Duet, such as the switches of another app or your coding agents. Duet comes with
+none. You add and switch on each one at the PC, and its page shows first what it may do.
 
-The phone can send back decisions, answers and prompts, which the PC passes to Beacon, or to Lattice
-when the session runs there. It can stop the turn of a session in Lattice. It can also continue a
-session or start a new one: the PC then opens it in Lattice, or Claude Code or Codex in a new terminal
-window, with your message, in the session's folder or in one of the folders it offered. Duet reads
-the local access tokens of Beacon and Lattice on the PC to do this, and never sends or logs them. None of this leaves
-your two devices through Duet; with Away mode on it travels between them over the internet,
-encrypted like the rest of the session. What the agents themselves send to their providers is
-between you and those agents.
+- **What a mod can learn from Duet**, only when its page says so: the phone's name and battery and whether
+  and how it is connected, what plays on the phone (app, title, artist and album), and whether the phone
+  looks at the PC's screen.
+- **What a mod can do through Duet**, only when its page says so: open a web page in your browser, show a
+  notification on the PC or the phone, ring the phone, put a text on the phone's clipboard, and send a
+  file to the phone, which Duet asks you about each time.
+- **What goes to the phone:** the name of each mod that is on, how it stands, its buttons and whether they
+  are on, and, when the phone shows them, the content of its widgets and pages and its notifications. The
+  mod decides what is in them. What you press or write there goes back to the mod on the PC. It travels
+  between your two devices like the rest of the session. Duet does not log it.
+- **What a mod does by itself:** a mod that runs a program has all the rights of your Windows account. It
+  can read your files and use the internet like any program you install, and Duet cannot see or limit
+  that. Its maker says what it does with your information. A mod for an app that is already on your PC runs
+  nothing: Duet asks that app on the same PC, never over the network.
+- **What is kept:** mods, their settings, what they save and which ones you switched on are in
+  `%LOCALAPPDATA%\Graphite\mods`, which the other Graphite apps that take mods share. For the texts you
+  send from the phone it holds the random names, and for up to a day the mod's answers. Passwords and keys
+  you give to a mod are in the Windows Credential Manager.
+- **What goes to the internet:** when you open the Mods page, Duet downloads the list of mods from GitHub,
+  and once a day while a mod from it is on. For each mod you added from another GitHub repository it
+  asks GitHub about that repository then too. "Add from GitHub" asks GitHub about the repository you name, and
+  adding or updating a mod downloads it from the address in the list or from GitHub. These requests say
+  `graphite-mods` and nothing about you, and the server sees your IP address as with any download.
+
+If "Agents on your phone" was on in Duet 3.0, Duet downloads the Agents mod after the update and keeps it
+on, and gives it the list of folders that your agents used lately, which Duet had kept until then. What
+that mod shows and does is described
+[on its page](https://github.com/Project-Graphite/modules/tree/main/mods/agents).
 
 ## What each device stores
 
@@ -267,8 +275,8 @@ On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
   network address and port used, error types and codes, the phone's name, and the adb commands
   Duet runs with their output, with device serial numbers masked to their last four characters.
   Output from showing the screen over USB can include the phone's model. The log does not contain notification text,
-  clipboard text, file names, message text, phone numbers, contacts, photos, Beacon content or
-  tokens, or the screen, audio or camera content.
+  clipboard text, file names, message text, phone numbers, contacts, photos, tokens, or the screen, audio
+  or camera content. A mod can write lines of its own to it, up to 400 characters each.
 - updates: the latest downloaded update, deleted once it is no longer newer.
 - cache: app icons, photo thumbnails, the photos and phone files you opened, callers' contact
   pictures and MMS pictures, kept so they do not travel twice or so a pop-up can show them; the
@@ -299,14 +307,19 @@ On the phone, in Duet's private app storage:
 - While scrcpy over Wi-Fi is showing the screen: the values Developer options, USB debugging and
   wireless debugging had before, so Duet can put them back.
 - The phone's TLS key, and a key for each relay a paired PC uses, held in the Android Keystore.
-- Messages you wrote to an agent that its conversation doesn't show yet, at most the last 40. They
-  are deleted when the conversation shows them, when you discard them or when you unpair the PC.
+- The names of the mods that are on at the PC, and what their widgets and pages last showed, at most 40
+  of them, so you can read it while the PC is away. It is deleted for a mod that is switched off or
+  removed, and for all of them when you connect to another PC or unpair this one.
+- Messages you wrote in a mod that keeps them, such as to an agent, and that it doesn't show yet, at most
+  the last 40. They are deleted when it shows them, when you discard them or when you unpair the PC.
+- Which notifications of mods you had, as their names and not their text, so that one you closed
+  doesn't come back.
 - Files you receive from the PC are saved to Downloads/Duet.
 
 Duet for Android opts out of Android's cloud backup and device-to-device transfer, so its settings
 and pairings do not leave the phone that way. It writes short technical messages to the phone's
 system log (tag "Duet") about sessions, streams and pairing, with the PC's random id and why they
-ended; these contain no notification, clipboard, screen, audio, camera or agent content.
+ended; these contain no notification, clipboard, screen, audio, camera or mod content.
 
 ## Permissions and access on the phone
 
@@ -404,8 +417,8 @@ uptime, and for PC status its processor use, memory, free disk space, network ty
 since the last input), watches whether the PC locks or sleeps, and can add a shortcut to your
 Startup folder. While "Allow this phone to view and control this PC" is on and the phone starts a
 PC screen session, it captures the chosen monitor, captures the sound the PC is playing while Sound
-is on, and sends the phone's mouse, scroll and keyboard input to your Windows session. With
-"Agents on your phone" on, it connects to the local control pipes of Beacon and Lattice on this PC. It keeps the
+is on, and sends the phone's mouse, scroll and keyboard input to your Windows session. It
+runs or asks the mods you switched on (see Mods). It keeps the
 last 10 texts that crossed between the devices in memory for "Recent text", without the private ones,
 until you clear the list, forget the phone or quit Duet. For showing the screen over USB,
 scrcpy over Wi-Fi and the hands-free extras it runs its own copy of adb, which lists the Android
@@ -430,11 +443,8 @@ By default, Duet connects to nothing but the paired device:
   PC also talks to your router on the local network to open and close the port.
 - If you joined a relay, both apps connect to it while Away mode is on: the PC all the time, the
   phone when it is away.
-- With "Agents on your phone" on, Duet for Windows also talks to Beacon and Lattice on the same PC,
-  never over the network.
-- With a personal mod on, Duet for Windows reads the state of that mod's app on the same PC, presses
-  the key you tap and, if the mod asks for it, tells the app while the phone looks at the PC's
-  screen, never over the network.
+- When you use mods, Duet for Windows downloads the list of mods and the mods you add from the internet, and
+  talks to them on the same PC (see Mods). What a mod connects to by itself is up to the mod.
 - Duet's copy of adb runs a local server on this PC (port 5038) and talks to the phone over USB,
   over the local network while scrcpy over Wi-Fi shows the screen, or once over the local network
   for phones set up with Duet 1.0 or 1.1.
@@ -443,7 +453,7 @@ By default, Duet connects to nothing but the paired device:
   address as a QR code to scan with the phone. Those connections are your browser's, under GitHub's
   privacy policy, not Duet's.
 
-Apart from updates (below) and the connection between your two devices when you switch Away mode on,
+Apart from updates (below), mods (above) and the connection between your two devices when you switch Away mode on,
 neither app sends anything over the internet.
 
 ## Updates
@@ -464,6 +474,9 @@ from the paired PC, over the encrypted link.
   deletes your name, devices and usage.
 - Turn Away mode off before uninstalling, so Duet removes the port forward from your router. If you
   forwarded a port by hand, remove it in the router.
+- Remove your mods on the Mods page before uninstalling, with "Delete its settings and what it saved too",
+  which also deletes the passwords you gave them. Otherwise they stay in %LOCALAPPDATA%\Graphite\mods, which
+  other Graphite apps may still use.
 - Uninstall Duet for Windows in Windows Settings, then delete %LOCALAPPDATA%\Duet and, if you wish,
   Downloads\Duet. Uninstalling removes the service, puts the Ctrl+Alt+Del policy back and removes
   the firewall rule.

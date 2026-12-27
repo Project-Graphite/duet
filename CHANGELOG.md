@@ -3,6 +3,51 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## Unreleased
+
+### Added
+
+- **Mods have a page of their own.** **Mods**, in the menu on the left, shows what is installed and what
+  you can add. The page of a mod says what it brings and what it may do, in plain words, before you switch
+  it on, and has its settings, its version and where it comes from, with **Update** and **Remove**.
+- **Add a mod from GitHub.** Paste the address of a repository. Duet shows what it found before it adds
+  anything.
+- **Mods can bring programs, widgets, pages and notifications,** and use some of what Duet knows and does,
+  such as your phone's battery or ringing it. A mod works in every Graphite app that takes mods, from
+  one folder, `%LOCALAPPDATA%\Graphite\mods`. Duet for Android up to 3.0 shows only the buttons of a mod.
+  See `docs/mods.md`.
+- **Mods on your phone.** The pages of the first two mods are tabs beside Home, and their widgets are on
+  Home, with what needs you first. Notifications have the mod's buttons, and you can answer in them.
+  What a mod showed last stays readable while your PC is away.
+- **Notify me about** each mod separately, in Settings on the phone, once it has sent a notification.
+- **A mod tells you why it doesn't work,** when the app behind it isn't running, a setting is missing or it
+  crashed.
+
+### Changed
+
+- **Agents are now a mod.** If **Agents on your phone** was on, Duet gets the Agents mod after the update
+  and switches it on, with the projects your agents used lately. You don't have to do anything. If it was
+  off, you can add it on the Mods page. Your phone keeps the choice of **Notify me about agents** and the
+  messages that were still waiting to be sent.
+- **The mods you had keep working** where they are, in `%LOCALAPPDATA%\Duet\mods`, Stagehand's too, and those
+  that were on stay on. New ones appear without starting Duet again. After you change a file of a mod
+  you put there yourself, it is off until you switch it on again.
+- **Personal mods moved** from **More options** in Settings to the Mods page.
+
+### Fixed
+
+- **Your phone's keyboard is no longer in incognito mode on the PC screen.** Duet asked it not to learn
+  from what you type there, so it left out your own words. For a password, use the **Full** keyboard,
+  which is Duet's own.
+- **Duet says when a VPN keeps it off your Wi-Fi.** Some VPNs block every device in your home while they are
+  on, also for apps they leave out, and Duet then connected as if you were away without saying why. It now
+  tells you to allow local network (LAN) traffic in the VPN.
+
+### Removed
+
+- **Agents on your phone** in Settings, and **Agents** under **Only selected features**. The Agents mod has
+  its own switch on the Mods page.
+
 ## 3.0.0 - 2026-12-26
 
 ### Added

@@ -140,6 +140,27 @@ namespace Duet
             "<" + trigger + ".EnterActions>" + string.Concat(moves.Select(move => Tween(move.Item1, move.Item2, move.Item3, move.Item4, milliseconds, fill))) + "</" + trigger + ".EnterActions><" + trigger + ".ExitActions>"
             + string.Concat(moves.Select(move => Tween(move.Item1, move.Item2, move.Item4, move.Item3, milliseconds, fill))) + "</" + trigger + ".ExitActions>";
 
+        static string FieldStyle(string key, string type, string hint = "", string hinted = "") => @"
+    <Style x:Key='" + key + @"' TargetType='" + type + @"'>
+      <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='CaretBrush' Value='{DynamicResource Text}'/><Setter Property='SelectionBrush' Value='{DynamicResource Accent}'/>
+      <Setter Property='FontSize' Value='14'/><Setter Property='MinHeight' Value='38'/><Setter Property='FocusVisualStyle' Value='{x:Null}'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='" + type + @"'>
+        <Border x:Name='b' Background='{DynamicResource SurfaceRaised}' BorderBrush='Transparent' BorderThickness='1.5' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Padding='10,7'>
+          <Grid>
+            <Border x:Name='ring' Margin='-11.5,-8.5' BorderBrush='{DynamicResource Accent}' BorderThickness='1.5' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
+            " + hint + @"
+            <ScrollViewer x:Name='PART_ContentHost' Focusable='False' VerticalScrollBarVisibility='Hidden' HorizontalScrollBarVisibility='Hidden'/>
+          </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+          " + hinted + @"
+          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='{DynamicResource Outline}'/></Trigger>
+          <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='ring' Property='Opacity' Value='1'/>" + Transition("Trigger", "ring", "Opacity", 0, 1) + @"</Trigger>
+          <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>";
+
         static string Hover(string target = "h", string setters = "") => "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='" + target + "' Property='Opacity' Value='1'/>" + setters + Transition("Trigger", target, "Opacity", 0, 1) + "</Trigger>";
 
         static string Press(string target = "r", bool squeeze = false) => "<Trigger Property='IsPressed' Value='True'><Setter TargetName='" + target + "' Property='Opacity' Value='0.75'/>"
@@ -557,6 +578,18 @@ namespace Duet
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key='Card' TargetType='Button'>
+      <Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/>
+      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
+        <Grid x:Name='r'>
+          <Border Background='{DynamicResource Surface}' CornerRadius='" + Number(DesignTokens.Radius.L) + @"'/>
+          <Border x:Name='h' Background='{DynamicResource SurfaceRaised}' CornerRadius='" + Number(DesignTokens.Radius.L) + @"' Opacity='0' IsHitTestVisible='False'/>
+        </Grid>
+        <ControlTemplate.Triggers>"
+            + Hover() + Press() + @"
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key='TileMore' TargetType='Button'>
       <Setter Property='Cursor' Value='Hand'/><Setter Property='FocusVisualStyle' Value='{StaticResource FocusRing}'/><Setter Property='Width' Value='36'/><Setter Property='Height' Value='36'/><Setter Property='Margin' Value='8'/><Setter Property='HorizontalAlignment' Value='Right'/><Setter Property='VerticalAlignment' Value='Top'/>
       <Setter Property='Foreground' Value='{DynamicResource TextMuted}'/>
@@ -626,25 +659,8 @@ namespace Duet
       <Setter Property='BorderBrush' Value='{DynamicResource Outline}'/><Setter Property='BorderThickness' Value='0,0,0,1'/><Setter Property='Padding' Value='0,12'/>
     </Style>
     <Style x:Key='SettingLabel' TargetType='TextBlock' BasedOn='{StaticResource Body}'><Setter Property='VerticalAlignment' Value='Center'/></Style>
-    <Style x:Key='Field' TargetType='TextBox'>
-      <Setter Property='Foreground' Value='{DynamicResource Text}'/><Setter Property='CaretBrush' Value='{DynamicResource Text}'/><Setter Property='SelectionBrush' Value='{DynamicResource Accent}'/>
-      <Setter Property='FontSize' Value='14'/><Setter Property='MinHeight' Value='38'/><Setter Property='FocusVisualStyle' Value='{x:Null}'/>
-      <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='TextBox'>
-        <Border x:Name='b' Background='{DynamicResource SurfaceRaised}' BorderBrush='Transparent' BorderThickness='1.5' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Padding='10,7'>
-          <Grid>
-            <Border x:Name='ring' Margin='-11.5,-8.5' BorderBrush='{DynamicResource Accent}' BorderThickness='1.5' CornerRadius='" + Number(DesignTokens.Radius.S) + @"' Opacity='0' IsHitTestVisible='False'/>
-            <TextBlock x:Name='hint' Text='{TemplateBinding Tag}' Foreground='{DynamicResource TextFaint}' FontSize='14' Margin='2,0' Visibility='Collapsed' IsHitTestVisible='False'/>
-            <ScrollViewer x:Name='PART_ContentHost' Focusable='False' VerticalScrollBarVisibility='Hidden' HorizontalScrollBarVisibility='Hidden'/>
-          </Grid>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property='Text' Value=''><Setter TargetName='hint' Property='Visibility' Value='Visible'/></Trigger>
-          <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='{DynamicResource Outline}'/></Trigger>
-          <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='ring' Property='Opacity' Value='1'/>" + Transition("Trigger", "ring", "Opacity", 0, 1) + @"</Trigger>
-          <Trigger Property='IsEnabled' Value='False'><Setter Property='Opacity' Value='0.45'/></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
+"
+            + FieldStyle("Field", "TextBox", "<TextBlock x:Name='hint' Text='{TemplateBinding Tag}' Foreground='{DynamicResource TextFaint}' FontSize='14' Margin='2,0' Visibility='Collapsed' IsHitTestVisible='False'/>", "<Trigger Property='Text' Value=''><Setter TargetName='hint' Property='Visibility' Value='Visible'/></Trigger>") + FieldStyle("Secret", "PasswordBox") + @"
     <Style x:Key='SeekRepeat' TargetType='RepeatButton'>
       <Setter Property='Focusable' Value='False'/><Setter Property='OverridesDefaultStyle' Value='True'/>
       <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='RepeatButton'>

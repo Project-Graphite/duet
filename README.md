@@ -12,8 +12,8 @@ I started Duet to hear my phone through my PC's speakers, and it does that. Then
 
 Duet for Windows and Duet for Android find each other on your Wi-Fi or over Bluetooth and talk directly. You
 answer the phone's texts from the PC's keyboard, use its screen and camera, and drag files across. It works the
-other way too: from the phone you can see the PC's displays, pause its music and answer the coding agents you
-left running on it. The PC only gets what you leave switched on in the phone, and the phone only sees the PC's
+other way too: from the phone you can see the PC's displays, pause its music and use the switches of
+other apps on it. The PC only gets what you leave switched on in the phone, and the phone only sees the PC's
 screen once you allow it at the PC.
 
 The rest of the story is on [project-graphite.com/duet](https://project-graphite.com/duet). Everybody in the
@@ -28,6 +28,8 @@ pictures is made up, and the phone called Fake phone is exactly that.
 - Lets the phone view and control the PC's screen. This is off by default and can be turned on only at the PC.
 - Away mode, off by default, keeps the phone connected from another network: through a [relay](relay/README.md)
   that you or someone you know runs, or straight to your PC.
+- Takes [mods](docs/mods.md) for what Duet doesn't do itself, such as the switches of another app on your PC. You add
+  them at the PC, and none is on before you switch it on.
 
 ## How it works
 
@@ -56,7 +58,7 @@ model.
 
 | | | |
 | :---: | :---: | :---: |
-| ![Duet for Android: Home with the PC's displays, four buttons, the keys of a personal mod and what the PC is playing](.images/android-home.png) | ![The Sharing page with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
+| ![Duet for Android: Home with the PC's displays, four buttons, the keys of a mod and what the PC is playing](.images/android-home.png) | ![The Sharing page with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
 | Home | Sharing, in Settings | Viewing the PC's screen |
 
 ## Install

@@ -28,6 +28,7 @@ namespace Duet.E2E
             using (var rsa = RSA.Create(2048))
             using (var created = new CertificateRequest("CN=duet-e2e", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1)))
                 certificate = new X509Certificate2(created.Export(X509ContentType.Pfx));
+            listener.Server.KeepFromPrograms();
             listener.Start();
             wifiPort = ((IPEndPoint)listener.LocalEndpoint).Port;
         }
@@ -39,7 +40,7 @@ namespace Duet.E2E
         public void ResumeWiFi()
         {
             listener = new TcpListener(IPAddress.Loopback, wifiPort);
-            listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            listener.Server.KeepFromPrograms().SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             listener.Start();
         }
 
@@ -68,6 +69,7 @@ namespace Duet.E2E
         public Task<(IDisposable, SslStream)> JoinAwayRaw(IPEndPoint endpoint, byte[] preface) => Task.Run(() =>
         {
             var client = new TcpClient(endpoint.AddressFamily) { ReceiveTimeout = 8000, SendTimeout = 4000 };
+            client.Client.KeepFromPrograms();
             try
             {
                 client.Connect(endpoint);
@@ -139,6 +141,7 @@ namespace Duet.E2E
             var accept = listener.AcceptTcpClientAsync();
             if (await Task.WhenAny(accept, Task.Delay(seconds * 1000)) != accept) throw new TimeoutException("waited " + seconds + " s for the PC to connect to the fake phone");
             var client = accept.Result;
+            client.Client.KeepFromPrograms();
             var stream = new SslStream(client.GetStream());
             await stream.AuthenticateAsServerAsync(certificate, false, SslProtocols.Tls12, false);
             return (client, stream);

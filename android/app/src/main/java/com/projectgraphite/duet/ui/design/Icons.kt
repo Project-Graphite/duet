@@ -9,6 +9,7 @@ const val ICON_STROKE = 1.75f
 object DuetIcons {
     val home: ImageVector by icon("M4 10.5 12 4l8 6.5V19a2 2 0 0 1-2 2h-3v-6H9v6H6a2 2 0 0 1-2-2z")
     val apps: ImageVector by icon("M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z")
+    val puzzle: ImageVector by icon("M14 7V5.5a2 2 0 1 0-4 0V7H6a1 1 0 0 0-1 1v3.5h1.5a2 2 0 1 1 0 4H5V19a1 1 0 0 0 1 1h3.5v-1a2 2 0 1 1 4 0v1H17a1 1 0 0 0 1-1v-3.5h1a2 2 0 1 0 0-4h-1V8a1 1 0 0 0-1-1z")
     val pin: ImageVector by icon("M9 4h6l-1 7 3 3H7l3-3zM12 14v6")
     val dashboard: ImageVector by icon("M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1zM5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1z")
     val folder: ImageVector by icon("M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z")
@@ -72,10 +73,13 @@ object DuetIcons {
     val resize: ImageVector by icon("M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7")
     val cursor: ImageVector by icon("M5 3l5.5 17 2.5-7 7-2.5z")
     val touch: ImageVector by icon("M9 14V5.5a1.5 1.5 0 0 1 3 0V11M12 10.5a1.5 1.5 0 0 1 3 0V12M15 11.5a1.5 1.5 0 0 1 3 0V16a5 5 0 0 1-5 5h-1a5 5 0 0 1-4-2l-3.2-4.3a1.5 1.5 0 0 1 2.3-1.8L9 15.5")
+    val bolt: ImageVector by icon("M13 3L5 13.5h6L10 21l8.5-11h-6z")
+    val clock: ImageVector by icon("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2")
 
     fun named(name: String): ImageVector? = when (name) {
         "home" -> home
         "apps" -> apps
+        "puzzle" -> puzzle
         "pin" -> pin
         "dashboard" -> dashboard
         "folder" -> folder
@@ -139,6 +143,8 @@ object DuetIcons {
         "resize" -> resize
         "cursor" -> cursor
         "touch" -> touch
+        "bolt" -> bolt
+        "clock" -> clock
         else -> null
     }
 }

@@ -7,7 +7,7 @@ class FeatureChoice(val id: String, @StringRes val title: Int, val entryPoints: 
 
 class Offered<out T : Feature>(val feature: T, val choice: FeatureChoice? = null)
 
-class Composition(val choices: List<FeatureChoice>, val features: List<Offered<Feature>>)
+class Composition(val choices: List<FeatureChoice>, val features: List<Offered<Feature>>, val olderChoices: Set<String> = emptySet())
 
 fun <T : Feature> FeatureChoice.offer(host: FeatureHost, build: (FeatureHost) -> T) = Offered(build(host.limitedTo(this)), this)
 

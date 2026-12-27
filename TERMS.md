@@ -1,6 +1,6 @@
 # Duet terms of use
 
-Last updated: 25 December 2026
+Last updated: 27 December 2026
 
 These terms apply to Duet for Windows and Duet for Android, published by Project Graphite at
 <https://github.com/Project-Graphite/duet>. By installing or using Duet you agree to them.
@@ -19,12 +19,16 @@ sharing these, especially when they include other people, can be restricted by l
 You are responsible for following those laws, including any rules about consent to record calls,
 video or messages.
 
-## Agents on your phone
+## Mods
 
-With "Agents on your phone" switched on in Settings on the PC, the paired phone can approve, deny and
-answer your coding agents' requests, send them prompts and start new ones. That is as powerful as
-using the PC itself. Turn it on only for a phone you trust, and you are responsible for what you
-approve from it. Your use of those agents, Beacon and Lattice is also governed by their own terms.
+Mods add things to Duet, and anyone can make one. A mod that runs a program can do on your PC
+whatever your Windows account can. Duet shows what a mod says it may do before you switch it on, but it
+cannot check what a program really does. Add a mod only when you trust who made it. A mod by
+someone else, and the program it works with, have their own terms.
+
+What you press or write on the phone goes to the mod on your PC. With a mod for coding agents, that can
+be an approval or a new instruction, which is as powerful as using the PC itself. You are responsible for
+what you approve from the phone.
 
 ## PC screen on the phone
 

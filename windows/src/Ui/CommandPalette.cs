@@ -85,7 +85,7 @@ namespace Duet
             container.Triggers.Add(heading);
             Results.ItemContainerStyle = container;
             Results.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) => Results.OpacityMask = e.VerticalOffset + e.ViewportHeight < e.ExtentHeight - 1 ? Fade : null));
-            Query.TextChanged += (s, e) => Fill();
+            Query.TextChanged += (s, e) => Fill(false);
             Query.PreviewKeyDown += (s, e) => e.Handled = Press(e.Key);
             Results.PreviewMouseLeftButtonUp += (s, e) =>
             {
@@ -108,8 +108,13 @@ namespace Duet
             Visibility = Visibility.Visible;
             Design.Enter((UIElement)root.FindName("Scrim"));
             Design.Pop((UIElement)root.FindName("Card"));
-            Fill();
+            Fill(false);
             Query.Focus();
+        }
+
+        public void Refresh()
+        {
+            if (IsOpen) Fill(true);
         }
 
         public void Close()
@@ -149,24 +154,32 @@ namespace Duet
             row.Entry.Open();
         }
 
-        void Fill()
+        IEnumerable<PaletteRow> Rows()
         {
-            var list = Results;
-            list.Items.Clear();
             var group = (string)null;
             foreach (var found in search(Query.Text.Trim()))
             {
                 if (found.Item1 != group)
                 {
                     group = found.Item1;
-                    list.Items.Add(new PaletteRow { Title = group, Heading = true });
+                    yield return new PaletteRow { Title = group, Heading = true };
                 }
-                list.Items.Add(new PaletteRow { Title = found.Item2.Title, Detail = found.Item2.Detail, Glyph = found.Item2.Glyph, Entry = found.Item2 });
+                yield return new PaletteRow { Title = found.Item2.Title, Detail = found.Item2.Detail, Glyph = found.Item2.Glyph, Entry = found.Item2 };
             }
-            var empty = list.Items.Count == 0;
-            ((UIElement)root.FindName("Nothing")).Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-            list.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-            list.SelectedItem = list.Items.OfType<PaletteRow>().FirstOrDefault(row => row.Entry != null);
+        }
+
+        void Fill(bool keep)
+        {
+            var list = Results;
+            var rows = Rows().ToList();
+            if (keep && rows.Select(row => row.ToString()).SequenceEqual(list.Items.OfType<PaletteRow>().Select(row => row.ToString()))) return;
+            var chosen = keep ? list.SelectedItem?.ToString() : null;
+            list.Items.Clear();
+            foreach (var row in rows) list.Items.Add(row);
+            ((UIElement)root.FindName("Nothing")).Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            list.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            var entries = rows.Where(row => row.Entry != null).ToList();
+            list.SelectedItem = entries.Find(row => row.ToString() == chosen) ?? entries.FirstOrDefault();
         }
     }
 }

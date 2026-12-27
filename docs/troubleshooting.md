@@ -7,6 +7,7 @@ This page lists problems that Duet reports or that follow from its design, with 
 | Windows SmartScreen or Android warns on install | The downloads are not code-signed | Verify the build attestation with `gh attestation verify Duet-Setup-x.y.z.exe --repo Project-Graphite/duet`, then continue |
 | The PC does not list the phone | The phone answers discovery only from private or link-local addresses on its own network | Put both on the same Wi-Fi network, or pair over Bluetooth |
 | "Bluetooth is off on this PC." or "This PC has no Bluetooth." | **Connect over** includes Bluetooth but the radio is off or missing | Turn Bluetooth on, or set **Connect over** to Wi-Fi |
+| "A VPN or firewall on this PC blocks your home network.", or Duet is in Away mode while both are at home | The VPN or firewall refuses connections to local addresses. A VPN can do that for every app, also for those its split tunneling leaves out | Allow local network traffic in it. In Windscribe: **Preferences**, **Connection**, **Allow LAN Traffic**. Duet then moves back to Wi-Fi by itself |
 | The PC cannot reach the phone while the screen is off | The phone is under battery restrictions | Allow unrestricted battery use for Duet on the phone |
 | "Away mode needs Connect over set to Auto" | Away mode works only on the `Auto` route | Set **Connect over** to Auto |
 | "Duet could not listen on TCP port 47824." | The Away listener did not start | Check `duet.log` and the Windows Firewall rule `Duet Away` that setup adds |

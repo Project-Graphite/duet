@@ -44,11 +44,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 
 internal sealed interface Piece {
-    data class Words(val text: String, val level: Int = 0) : Piece
-    data class Point(val mark: String, val text: String, val depth: Int = 0) : Piece
+    data class Words(val text: String, val level: Int = 0) : Piece {
+        val runs by lazy { runs(text) }
+    }
+
+    data class Point(val mark: String, val text: String, val depth: Int = 0) : Piece {
+        val runs by lazy { runs(text) }
+    }
+
     data class Code(val text: String) : Piece
     data class Quote(val pieces: List<Piece>) : Piece
-    data class Grid(val rows: List<List<String>>) : Piece
+
+    data class Grid(val rows: List<List<String>>) : Piece {
+        val cells by lazy { rows.map { row -> row.map { runs(it) } } }
+        val widest by lazy { rows.first().indices.map { column -> rows.maxOf { plain(it[column]).length } } }
+    }
+
     data object Divide : Piece
 }
 
@@ -173,6 +184,16 @@ internal fun runs(text: String, like: Run = Run("")): List<Run> = buildList {
     if (at < text.length) add(like.copy(text = text.substring(at)))
 }
 
+internal fun List<Piece>.prepare(): Unit = forEach { piece ->
+    when (piece) {
+        is Piece.Words -> piece.runs
+        is Piece.Point -> piece.runs
+        is Piece.Quote -> piece.pieces.prepare()
+        is Piece.Grid -> piece.cells to piece.widest
+        is Piece.Code, Piece.Divide -> Unit
+    }
+}
+
 private fun Piece.lines(): List<String> = when (this) {
     is Piece.Words -> listOf(text)
     is Piece.Point -> listOf(text)
@@ -186,8 +207,10 @@ internal fun plain(text: String) = pieces(text).joinToString("\n") { piece ->
     if (piece is Piece.Code) piece.text else piece.lines().joinToString("\n") { line -> runs(line).joinToString("") { it.text } }
 }
 
-internal fun inline(text: String, links: Boolean = false, codeBackground: Color = Color.Unspecified): AnnotatedString = buildAnnotatedString {
-    runs(text).forEach { run ->
+internal fun inline(text: String, links: Boolean = false) = inline(runs(text), links, Color.Unspecified)
+
+private fun inline(runs: List<Run>, links: Boolean, codeBackground: Color): AnnotatedString = buildAnnotatedString {
+    runs.forEach { run ->
         val web = run.link?.takeIf { links && (it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)) }
         val style = SpanStyle(
             fontWeight = if (run.bold) FontWeight.Bold else null,
@@ -202,17 +225,23 @@ internal fun inline(text: String, links: Boolean = false, codeBackground: Color 
 }
 
 @Composable
-internal fun rememberInline(text: String, links: Boolean = false): AnnotatedString {
+internal fun rememberInline(text: String) = rememberInline(remember(text) { runs(text) }, false)
+
+@Composable
+private fun rememberInline(runs: List<Run>, links: Boolean): AnnotatedString {
     val behind = Duet.colors.surfaceRaised
-    return remember(text, links, behind) { inline(text, links, behind) }
+    return remember(runs, links, behind) { inline(runs, links, behind) }
 }
 
 @Composable
 internal fun rememberPlain(text: String) = remember(text) { plain(text) }
 
 @Composable
-internal fun Markdown(text: String, modifier: Modifier = Modifier, links: Boolean = false) = Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-    remember(text) { pieces(text) }.forEach { Formatted(it, links) }
+internal fun Markdown(text: String, links: Boolean = false) = Markdown(remember(text) { pieces(text) }, links)
+
+@Composable
+internal fun Markdown(pieces: List<Piece>, links: Boolean = false) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+    pieces.forEach { Formatted(it, links) }
 }
 
 @Composable
@@ -220,13 +249,13 @@ private fun Formatted(piece: Piece, links: Boolean) {
     val colors = Duet.colors
     when (piece) {
         is Piece.Words -> Text(
-            rememberInline(piece.text, links),
+            rememberInline(piece.runs, links),
             if (piece.level > 0) Modifier.padding(top = Space.s).semantics { heading() } else Modifier,
             style = if (piece.level == 0) TypeScale.body else if (piece.level < 3) TypeScale.headline else TypeScale.bodyStrong,
         )
         is Piece.Point -> Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(start = POINT_INDENT * piece.depth), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             Text(piece.mark, Modifier.widthIn(min = POINT_MARK), colors.textMuted, style = TypeScale.body)
-            Text(rememberInline(piece.text, links), Modifier.weight(1f), style = TypeScale.body)
+            Text(rememberInline(piece.runs, links), Modifier.weight(1f), style = TypeScale.body)
         }
         is Piece.Code -> Box(Modifier.fillMaxWidth().clip(Shapes.medium).background(colors.surfaceRaised).horizontalScroll(rememberScrollState()).padding(Space.m)) {
             Text(piece.text, style = TypeScale.mono)
@@ -240,22 +269,22 @@ private fun Formatted(piece: Piece, links: Boolean) {
                 verticalArrangement = Arrangement.spacedBy(Space.s),
             ) { piece.pieces.forEach { Formatted(it, links) } }
         }
-        is Piece.Grid -> Table(piece.rows, links)
+        is Piece.Grid -> Table(piece, links)
         Piece.Divide -> Box(Modifier.padding(vertical = Space.s).fillMaxWidth().height(1.dp).background(colors.outlineStrong))
     }
 }
 
 @Composable
-private fun Table(rows: List<List<String>>, links: Boolean) {
+private fun Table(grid: Piece.Grid, links: Boolean) {
     val colors = Duet.colors
-    val wanted = remember(rows) { rows.first().indices.map { column -> LETTER * rows.maxOf { plain(it[column]).length }.coerceIn(SHORTEST_CELL, LONGEST_CELL) } }
+    val wanted = remember(grid) { grid.widest.map { LETTER * it.coerceIn(SHORTEST_CELL, LONGEST_CELL) } }
     BoxWithConstraints(Modifier.fillMaxWidth().clip(Shapes.medium).background(colors.surfaceRaised)) {
         val gaps = Space.m * (wanted.size + 1)
         val whole = wanted.fold(gaps) { total, width -> total + width }
         val fits = wanted.size <= FITTED_COLUMNS || whole <= maxWidth
         val scale = if (fits) (maxWidth - gaps) / (whole - gaps) else 1f
         Column(Modifier.then(if (fits) Modifier else Modifier.horizontalScroll(rememberScrollState())).width(if (fits) maxWidth else whole)) {
-            rows.forEachIndexed { index, row ->
+            grid.cells.forEachIndexed { index, row ->
                 if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineStrong))
                 Row(Modifier.padding(horizontal = Space.m, vertical = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                     row.forEachIndexed { column, cell -> Text(rememberInline(cell, links), Modifier.width(wanted[column] * scale), style = if (index == 0) TypeScale.label else TypeScale.small) }

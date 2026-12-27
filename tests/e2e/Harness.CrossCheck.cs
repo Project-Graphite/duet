@@ -123,60 +123,6 @@ namespace Duet.E2E
                 return "agreed: phone ringPc rang the PC (headless), pcRingState showed Stop ringing PC, stopRingPc stopped it and the phone went back to Ring PC";
             });
 
-            await Step("7 Beacon, with 4 clipboard", async () =>
-            {
-                var beacon = Of<BeaconFeature>();
-                using (var server = new BeaconServer(Environment.GetEnvironmentVariable("BEACON_HOME")))
-                {
-                    var clipboardResult = "not driven";
-                    try
-                    {
-                        server.Publish(BeaconState(true));
-                        beacon.SetEnabled(true);
-                        await OpenPhoneAgents();
-                        await Until("the phone to watch", () => beacon.Watching, 10);
-                        await phone.WaitForAsync("the pending tool request", node => node.Text == "echo ***", 15);
-                        var page = string.Join(" | ", (await phone.ScreenAsync()).Select(node => node.Text));
-
-                        var test = "duet-crosscheck-" + Guid.NewGuid().ToString("N").Substring(0, 8);
-                        var clipboard = Of<ClipboardFeature>();
-                        clipboard.Mode.Set("both");
-                        try
-                        {
-                            await Task.Delay(1500);
-                            clipboard.Copied(test);
-                            await Task.Delay(1500);
-                        }
-                        finally
-                        {
-                            clipboard.Mode.Set("off");
-                        }
-                        await phone.ShellAsync("input swipe 540 1800 540 900 300");
-                        var field = System.Text.RegularExpressions.Regex.Match(await phone.RunAsync("exec-out uiautomator dump /dev/tty"), @"class=""android.widget.EditText""[^>]*bounds=""\[(\d+),(\d+)\]\[(\d+),(\d+)\]""");
-                        if (field.Success)
-                        {
-                            await phone.ShellAsync("input tap " + (int.Parse(field.Groups[1].Value) + int.Parse(field.Groups[3].Value)) / 2 + " " + (int.Parse(field.Groups[2].Value) + int.Parse(field.Groups[4].Value)) / 2);
-                            await Task.Delay(700);
-                            await phone.ShellAsync("input keyevent 279");
-                            await Task.Delay(700);
-                            clipboardResult = (await phone.ScreenAsync()).Any(node => node.Text == test) ? "agreed: pasting on the phone gave the PC's test text" : "mismatch: the phone's paste did not show " + test + "; it shows " + string.Join(" | ", (await phone.ScreenAsync()).Select(node => node.Text));
-                            await phone.ShellAsync("input keyevent KEYCODE_BACK");
-                        }
-
-                        await phone.ShellAsync("input swipe 540 700 540 1800 300");
-                        await phone.TapScrolledAsync("Allow");
-                        await Until("decide at the fake pipe", () => server.Requests.Any(request => request.Str("op") == "decide"), 10);
-                        var decide = server.Requests.First(request => request.Str("op") == "decide");
-                        Console.WriteLine("  STEP 4 clipboard: " + clipboardResult);
-                        return (Json.Write(decide) == "{\"op\":\"decide\",\"id\":3,\"decision\":{\"type\":\"allow\"}}" ? "agreed" : "mismatch") + ": pipe got " + Json.Write(decide) + "; phone page showed " + page;
-                    }
-                    finally
-                    {
-                        beacon.SetEnabled(false);
-                    }
-                }
-            });
-
             await Step("5 screen", async () =>
             {
                 var screen = Of<ScreenFeature>();

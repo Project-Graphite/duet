@@ -3,6 +3,7 @@ namespace Duet
     static class LinkText
     {
         public const string NeedsLocal = "Needs the same network";
+        public const string LocalBlocked = "A VPN or firewall on this PC blocks your home network. Allow local network (LAN) traffic in it to use Wi-Fi.";
 
         public static string State(PhoneLink link) =>
             link.Phone == null ? (link.State == LinkState.Pairing ? "Pairing…" : "No phone paired")
@@ -25,9 +26,10 @@ namespace Duet
         public static string Detail(PhoneLink link)
         {
             var name = link.Phone?.Name ?? "your phone";
-            return link.State == LinkState.Connected ? (link.OverAway ? (link.Route.Relay == null ? "Directly over the internet." : "Through " + link.Route.Relay + ".") + (link.SavingData ? " Saving mobile data." : " May use mobile data.") : link.OverBluetooth ? "Some features need Wi-Fi." : null)
+            return link.State == LinkState.Connected ? (link.OverAway ? link.LocalBlocked ? LocalBlocked : (link.Route.Relay == null ? "Directly over the internet." : "Through " + link.Route.Relay + ".") + (link.SavingData ? " Saving mobile data." : " May use mobile data.") : link.OverBluetooth ? "Some features need Wi-Fi." : null)
                 : link.PhoneReinstalled ? "Duet on " + name + " was reinstalled or reset, so it no longer knows this PC."
                 : link.State == LinkState.Disconnected ? (link.DisconnectedHere == null && link.Settings.Away ? "Connect on both devices while away." : "Connect again here or on the phone.")
+                : link.LocalBlocked ? LocalBlocked
                 : link.Failure == "refused" ? name + " refused the connection. Open Duet on it."
                 : link.Failure == "wrong-pairing" ? name + " has a different pairing. Pair it again."
                 : link.Failure == "no-answer" ? name + " didn't answer. Keep both on the same network."

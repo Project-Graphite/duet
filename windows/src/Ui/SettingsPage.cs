@@ -42,7 +42,6 @@ namespace Duet
           <Button x:Name='PairOtherButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Margin='12,0,0,0'/>
         </Grid>
       </Border>
-      <StackPanel x:Name='ExtensionsHost'/>
       <Border x:Name='ForgetRow' Style='{DynamicResource SettingRow}' BorderThickness='0'>
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto' SharedSizeGroup='Control'/></Grid.ColumnDefinitions>
@@ -87,7 +86,7 @@ namespace Duet
             + ViewFrame.SwitchRow("LockSwitch", "Stop when the PC locks or sleeps")
             + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Received files'/><TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' TextWrapping='Wrap'/></StackPanel>", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Margin='12,0,0,0' Content='Open folder'/>") + @"
         <StackPanel x:Name='SectionsHost'/>"
-            + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Pop-ups show at'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Or drag one anywhere. Lattice, Beacon and Slate use the same place.'/></StackPanel>", ViewFrame.Segments("PopupPlaces", 2))
+            + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Pop-ups show at'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Or drag one anywhere. Other Graphite apps use the same place.'/></StackPanel>", ViewFrame.Segments("PopupPlaces", 2))
             + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='They stay at least'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Longer when there is more to read.'/></StackPanel>", ViewFrame.Segments("PopupSeconds"))
             + ViewFrame.SwitchRow("PopupGames", "Pop-ups over full-screen games and videos") + @"
         <Border Style='{DynamicResource SettingRow}'>
@@ -105,19 +104,17 @@ namespace Duet
         readonly RelaySection relay;
         readonly Page[] hosted;
         readonly Tuple<Feature, Page>[] sections;
-        readonly Tuple<Feature, Page>[] extensions;
         readonly List<Tuple<FeatureChoice, ToggleButton>> featureSwitches = new List<Tuple<FeatureChoice, ToggleButton>>();
         readonly List<Tuple<PopupKind, ToggleButton>> popupSwitches = new List<Tuple<PopupKind, ToggleButton>>();
 
-        public SettingsPage(PhoneLink link, Action pairAnother, Tuple<Feature, Page>[] sections, Tuple<Feature, Page>[] extensions, Page[] updates) : base(link, new Feature[0], Layout)
+        public SettingsPage(PhoneLink link, Action pairAnother, Tuple<Feature, Page>[] sections, Page[] updates) : base(link, new Feature[0], Layout)
         {
             this.sections = sections;
-            this.extensions = extensions;
             var about = new AboutSection(link, updates);
             Find<ContentControl>("AboutHost").Content = about;
             relay = new RelaySection(link);
             Find<ContentControl>("RelaySectionHost").Content = relay;
-            hosted = sections.Concat(extensions).Select(part => part.Item2).Concat(new Page[] { relay, about }).ToArray();
+            hosted = sections.Select(part => part.Item2).Concat(new Page[] { relay, about }).ToArray();
             foreach (var section in sections) Find<StackPanel>("SectionsHost").Children.Add(section.Item2);
             var settings = link.Settings;
             Options("ConnectOptions", "Connect over", new[] { Tuple.Create("Auto", (int)ConnectOver.Auto), Tuple.Create("Wi-Fi", (int)ConnectOver.WiFi), Tuple.Create("Bluetooth", (int)ConnectOver.Bluetooth) }, (int)settings.ConnectOver, value =>
@@ -198,8 +195,6 @@ namespace Duet
                 Confirming(false);
                 link.Forget();
             });
-            var host = Find<StackPanel>("ExtensionsHost");
-            foreach (var extension in extensions) host.Children.Add(extension.Item2);
         }
 
         public void ShowAbout() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => Find<FrameworkElement>("AboutHeading").BringIntoView()));
@@ -245,8 +240,7 @@ namespace Duet
                 item.Item2.IsChecked = settings.FeaturesSelected.Contains(item.Item1.Id);
                 item.Item2.Visibility = item.Item1.Features.Any(feature => feature.Offered) ? Visibility.Visible : Visibility.Collapsed;
             }
-            foreach (var part in sections.Concat(extensions).Where(part => Link.Chooses(part.Item1))) part.Item2.Visibility = part.Item1.Included ? Visibility.Visible : Visibility.Collapsed;
-            Show("ExtensionsHost", extensions.Any(extension => extension.Item1.Included));
+            foreach (var part in sections.Where(part => Link.Chooses(part.Item1))) part.Item2.Visibility = part.Item1.Included ? Visibility.Visible : Visibility.Collapsed;
             foreach (var item in popupSwitches)
             {
                 item.Item2.IsChecked = Popups.Allows(settings, item.Item1);

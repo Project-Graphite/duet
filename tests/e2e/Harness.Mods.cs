@@ -8,8 +8,8 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 
 namespace Duet.E2E
 {
@@ -123,36 +123,91 @@ namespace Duet.E2E
             return result;
         }
 
+        async Task<Mod> ModIs(string id, string state, int seconds = 10)
+        {
+            Mod mod = null;
+            await Until(id + " to be " + state, () => (mod = Of<ModsFeature>().Mods.SingleOrDefault(one => one.Id == id))?.State == state, seconds);
+            return mod;
+        }
+
+        async Task SwitchMod(string id, bool on)
+        {
+            var feature = Of<ModsFeature>();
+            await Until("the files of " + id + " to be read", () => !string.IsNullOrEmpty(feature.Mods.SingleOrDefault(one => one.Id == id)?.Fingerprint), 10);
+            var answer = await feature.Turn(feature.Mods.Single(one => one.Id == id), on);
+            Expect(answer.Error == null, id + " to be switched " + (on ? "on" : "off") + ", got " + answer.Error);
+        }
+
+        static Task DeleteMod(string folder) => Until("the program in " + folder + " to have ended", () =>
+        {
+            try
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                return true;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }, 10);
+
+        static string[] ModsOnInDuet()
+        {
+            var file = Path.Combine(Workshop.Shared, ".apps", "duet.json");
+            return File.Exists(file) ? ((Dictionary<string, object>)Json.Read(File.ReadAllText(file))["mods"]).Where(mod => ((Dictionary<string, object>)mod.Value).Bool("on")).Select(mod => mod.Key.Substring(mod.Key.IndexOf('/') + 1)).ToArray() : new string[0];
+        }
+
+        static ModCard Card(MainWindow window, string name) =>
+            Descendants<ModCard>(CurrentPage(window)).Single(card => AutomationProperties.GetName(OnCard(card, "Whole")) == name);
+
+        static Button OnCard(ModCard card, string name) => Descendants<Button>(card).Single(button => button.Name == name);
+
+        static string CardState(ModCard card)
+        {
+            var state = Descendants<ContentControl>(card).Single(one => one.Name == "State");
+            return state.Visibility == Visibility.Visible ? (string)state.Content : null;
+        }
+
+        static string ModState(MainWindow window) => OnPage<UIElement>(window, "StateRow").Visibility == Visibility.Visible ? OnPage<TextBlock>(window, "ModState").Text : null;
+
         async Task CheckModSwitch()
         {
             var feature = Of<ModsFeature>();
-            var mod = feature.Mods.Single(one => one.Id == "helper");
+            await ModIs("helper", "off");
             helper.Start();
             try
             {
                 fakeSession.Write(Json.Message("modsLook"));
-                Expect(!feature.Uses(mod) && !(await PcSent("no keys", message => message.Str("t") == "mods")).List("keys").Any(), "a mod to be off at first, even while its app runs");
+                Expect(!(await PcSent("no keys", message => message.Str("t") == "mods")).List("keys").Any(), "a mod to be off at first, even while its app runs");
                 var unasked = await PressHelper(5, "lights");
                 await feature.View(true);
                 await feature.View(false);
-                Expect(!unasked.Bool("ok") && helper.Asked.IsEmpty && !feature.Search("lights").Any(), "Duet to leave the app alone while its mod is off");
+                Expect(!unasked.Bool("ok") && helper.Asked.IsEmpty && !feature.Search("lights").Any(), "Duet to leave the app alone while its mod is off, got " + Json.Write(unasked) + " " + string.Join(", ", helper.Asked));
 
-                link.Settings.Mods.Add("helper");
                 var window = new MainWindow(link, features);
                 try
                 {
-                    Navigate(window, "Settings");
-                    var index = Array.IndexOf(feature.Mods, mod);
-                    var toggle = OnPage<ToggleButton>(window, "Mod" + index);
-                    var line = OnPage<TextBlock>(window, "ModState" + index);
-                    Expect(toggle.IsChecked == true && (string)toggle.Content == "Helper" && line.Text == "Helper is running", "Settings to say that the mod's app is running, got " + line.Text);
-                    var broken = OnPage<TextBlock>(window, "ModState" + (1 - index)).Text;
-                    Expect(!OnPage<ToggleButton>(window, "Mod" + (1 - index)).IsEnabled && broken.Contains("http://localhost:"), "a mod for another computer to be refused with the reason, got " + broken);
-                    Flip(toggle, false);
-                    Expect(!Settings.Load().Mods.Any() && line.Visibility == Visibility.Collapsed, "the switch to turn the mod off and save it");
-                    Flip(toggle, true);
-                    Expect((await HelperState()).Count == 3 && Settings.Load().Mods.Single() == "helper", "the phone to learn at once that the mod is on");
-                    OnPage<Expander>(window, "MoreOptions").IsExpanded = true;
+                    Navigate(window, "Mods");
+                    var broken = Card(window, "elsewhere");
+                    Expect(CardState(broken).Contains("http://localhost:") && (string)OnCard(broken, "Act").Content == "Open", "a mod for another computer to be refused with the reason, got " + CardState(broken));
+                    Click(OnCard(broken, "Act"));
+                    Expect(ModState(window) == CardState(broken) && !IsShown(window, "OnButton") && !IsShown(window, "OffButton"), "nothing to switch on for a mod that is refused");
+                    Click(OnPage<Button>(window, "BackButton"));
+                    var card = Card(window, "Helper");
+                    Expect((string)OnCard(card, "Act").Content == "Switch on" && CardState(card) == null, "a mod that is off to offer only Switch on, got " + CardState(card));
+                    Click(OnCard(card, "Act"));
+                    var may = string.Join(" | ", Descendants<TextBlock>(OnPage<StackPanel>(window, "MayRows")).Select(text => text.Text));
+                    Expect(OnPage<TextBlock>(window, "ModName").Text == "Helper" && may.Contains("Asks localhost:" + helper.Port + " on this PC") && may.Contains("When your phone looks at this PC's screen"), "the mod's page to say what it may do before it is on, got " + may);
+                    Expect(IsShown(window, "OnButton") && ModsOnInDuet().Length == 0, "nothing to be on before the person says yes");
+                    await Until("the button to switch it on", () => OnPage<Button>(window, "OnButton").IsEnabled, 10);
+                    Click(OnPage<Button>(window, "OnButton"));
+                    Expect((await HelperState()).Count == 3 && ModsOnInDuet().SequenceEqual(new[] { "helper" }), "the phone to learn at once that the mod is on, got " + string.Join(", ", ModsOnInDuet()));
+                    await Until("the page to say that the mod is on", () => ModState(window) == "On", 5);
+                    Click(OnPage<Button>(window, "OffButton"));
+                    Expect(!(await PcSent("no keys again", message => message.Str("t") == "mods")).List("keys").Any(), "the phone to lose the keys of a mod that was switched off");
+                    await ModIs("helper", "off");
+                    await SwitchMod("helper", true);
+                    await HelperState();
                     Snapshot(window, "mod-switch");
                 }
                 finally
@@ -172,7 +227,7 @@ namespace Duet.E2E
             fakeSession.Write(Json.Message("modsLook"));
             Expect(!(await HelperState(false)).Values.Any(on => on), "the phone to keep the mod's keys while its app is closed");
             var refused = await PressHelper(1, "lights");
-            Expect(!refused.Bool("ok") && refused.Str("text") == null && helper.Asked.IsEmpty, "a press without the app to fail, got " + Json.Write(refused));
+            Expect(!refused.Bool("ok") && refused.Str("text") == "Helper is not running" && helper.Asked.IsEmpty, "a press without the app to fail with the reason, got " + Json.Write(refused));
 
             helper.Start();
             try
@@ -193,6 +248,8 @@ namespace Duet.E2E
                 await PcSendsNo("modPressed", 700);
                 Expect(helper.Asked.SequenceEqual(new[] { "shortcut lights", "shortcut screens" }), "only real keys to reach the app, got " + string.Join(", ", helper.Asked));
 
+                Of<ModsFeature>().Search("every").ToList();
+                await Until("Ctrl+K to know that the app runs", () => Of<ModsFeature>().Search("every").Any(), 5);
                 var found = Of<ModsFeature>().Search("every").Single();
                 Expect(found.Title == "Everything off" && found.Detail == "Helper", "Ctrl+K to find Everything off, got " + found.Title);
                 found.Open();
@@ -214,15 +271,13 @@ namespace Duet.E2E
 
         async Task PhoneMods()
         {
-            var feature = Of<ModsFeature>();
-            var mod = feature.Mods.Single(one => one.Id == "helper");
             await PhoneHome();
             Expect((await phone.ScreenAsync()).All(node => node.Text != "Everything off"), "no keys of a mod that is off");
             helper.Start();
             try
             {
                 Expect(!await PhoneOffersModTile(), "no Quick Settings tile for a mod that is off");
-                feature.Use(mod, true);
+                await SwitchMod("helper", true);
                 await phone.WaitForAsync("the mod's keys once its app runs", node => node.Text == "Everything off", 15);
                 await phone.TapAsync("Lights");
                 await phone.WaitForAsync("what the app did", node => node.Text == "The lights are off", 10);
@@ -238,7 +293,7 @@ namespace Duet.E2E
             }
             await phone.WaitUntilGoneAsync("the keys after the app closed", node => node.Text == "Everything off", 15);
             Expect(await PhoneOffersModTile(), "the Quick Settings tile to stay while the app is closed");
-            feature.Use(mod, false);
+            await SwitchMod("helper", false);
             for (var deadline = DateTime.UtcNow.AddSeconds(10); await PhoneOffersModTile();)
             {
                 Expect(DateTime.UtcNow < deadline, "the Quick Settings tile to go with the switch");

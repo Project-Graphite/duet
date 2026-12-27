@@ -1,4 +1,4 @@
-param([switch]$Phone, [string[]]$Scenarios, [string[]]$Except, [string]$Serial = "emulator-5554", [switch]$Keep, [string]$Renders)
+param([switch]$Phone, [string[]]$Scenarios, [string[]]$Except, [string]$Serial = "emulator-5554", [switch]$Keep, [string]$Renders, [string]$Mods)
 $ErrorActionPreference = "Stop"
 
 $repo = Split-Path (Split-Path $PSScriptRoot)
@@ -9,9 +9,9 @@ if (-not $Scenarios) {
     $Scenarios = if ($Phone) {
         "startup", "discovery", "phone-pair-decline", "phone-pair-busy", "phone-pair-cancel", "phone-pair", "phone-grants", "phone-ring", "phone-clipboard", "phone-files",
         "phone-notification", "phone-screen-tier0", "phone-requests", "phone-setup", "phone-screen-tier1", "phone-audio", "phone-stop", "phone-camera",
-        "phone-away", "phone-handover", "phone-relay", "phone-pc-screen", "phone-pc-remote", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-malformed", "phone-forget", "shutdown"
+        "phone-away", "phone-handover", "phone-relay", "phone-pc-screen", "phone-pc-remote", "phone-disconnect-pc", "phone-disconnect-phone", "phone-reconnect", "phone-mods", "phone-mods-page", "phone-mods-notices", "phone-mods-long", "phone-malformed", "phone-forget", "shutdown"
     } else {
-        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-apps", "fake-pc-screen", "fake-pc-audio", "fake-pc-remote", "fake-mods", "fake-lock-service", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "ui-live", "ui-scale", "perf", "fake-beacon", "fake-agents", "fake-lattice", "fake-update", "fake-popups", "fake-cards", "fake-features", "fake-malformed", "fake-away", "fake-handover", "fake-relay", "fake-reinstalled", "shutdown"
+        "startup", "discovery", "ui-unpaired", "settings-compat", "fake-bad-nonce", "fake-pair", "ui-bindings", "ui-palette", "fake-stream", "fake-screen", "fake-wireless-scrcpy", "fake-apps", "fake-pc-screen", "fake-pc-audio", "fake-pc-remote", "fake-mods", "fake-mods-link", "fake-mods-notices", "fake-mods-acts", "fake-mods-page", "fake-mods-handover", "fake-lock-service", "fake-audio", "fake-grants", "fake-sync", "fake-storage", "fake-clipboard-image", "fake-notifications", "fake-media", "fake-messages", "fake-calls", "fake-photos", "fake-previews", "fake-safety", "fake-contract", "ui-gallery", "ui-live", "ui-scale", "perf", "fake-update", "fake-popups", "fake-cards", "fake-features", "fake-malformed", "fake-away", "fake-handover", "fake-relay", "fake-reinstalled", "shutdown"
     }
 }
 $Scenarios = $Scenarios | Where-Object { $_ -notin ($Except -split ",") }
@@ -19,7 +19,16 @@ $Scenarios = $Scenarios | Where-Object { $_ -notin ($Except -split ",") }
 & (Join-Path $repo "tools\generate-design.ps1") -Kotlin "" -CSharp (Join-Path $repo "windows\src\Ui\Design\DesignTokens.g.cs") -Namespace Duet
 . (Join-Path $repo "windows\compiler.ps1")
 . (Join-Path $repo "windows\notifications.ps1")
-$references += "System.Xml.dll", "System.Xml.Linq.dll" | ForEach-Object { "-reference:" + (Join-Path $framework $_) }
+. (Join-Path $repo "windows\mods.ps1")
+if ($Mods) {
+    $built = Join-Path $repo "windows\obj\mods"
+    foreach ($crate in @("Cargo.toml", "-p", "graphite-mods"), @("agents\Cargo.toml")) {
+        cargo build --locked --manifest-path (Join-Path $Mods $crate[0]) --target-dir $built @($crate | Select-Object -Skip 1)
+        if ($LASTEXITCODE) { throw "Building $($crate[0]) failed." }
+    }
+    $modsDll = Join-Path $built "debug\graphite_mods.dll"
+}
+$references += "System.IO.Compression.dll", "System.Xml.dll", "System.Xml.Linq.dll" | ForEach-Object { "-reference:" + (Join-Path $framework $_) }
 
 New-Item -ItemType Directory -Force $data | Out-Null
 $sources = @(Get-ChildItem (Join-Path $repo "windows\src") -Filter *.cs -Recurse | Where-Object { $_.FullName -ne (Join-Path $repo "windows\src\App\Program.cs") }) + @(Get-ChildItem $PSScriptRoot -Filter *.cs) | ForEach-Object FullName
@@ -30,10 +39,16 @@ if ($LASTEXITCODE) { throw "Driver build failed." }
 $adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
 $addedRedirects = @()
 $nativeTools = Join-Path $repo "windows\native\bin"
-Copy-Item $notificationsDll $work
+Copy-Item $notificationsDll, $modsDll $work
 if (Test-Path (Join-Path $nativeTools "DuetMedia.dll")) { Copy-Item (Join-Path $nativeTools "DuetMedia.dll") $work }
 $arguments = @("--data", $data, "--scenarios", ($Scenarios -join ","), "--native", $nativeTools, "--relay", (Join-Path $repo "relay\src\main.js"))
 if ($Renders) { $arguments += "--renders", $Renders }
+if ($Mods) {
+    $agents = Join-Path $work "agents"
+    New-Item -ItemType Directory -Force $agents | Out-Null
+    Copy-Item (Join-Path $built "debug\graphite-agents.exe"), (Join-Path $Mods "agents\mod.json") $agents
+    $arguments += "--agents", $agents
+}
 try {
     if ($Phone) {
         if ((& $adb -s $Serial get-state) -ne "device") { throw "$Serial is not attached. Boot the duet-test emulator first." }

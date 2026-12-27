@@ -241,6 +241,34 @@ namespace Duet.E2E
             Expect(Regex.Matches(log, "Away preface rejected: clock").Count == 1, "a wrong clock to leave exactly one rate-limited log line");
         }
 
+        static bool CanListen(IPEndPoint endpoint)
+        {
+            var listener = new TcpListener(endpoint) { ExclusiveAddressUse = true };
+            try
+            {
+                listener.Start();
+                return true;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
+        void FailWiFi(SocketError error)
+        {
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            typeof(PhoneLink).GetMethod("OnOpened", hidden).Invoke(link, new object[]
+            {
+                Task.FromException<TlsChannel>(new IOException("harness: no Wi-Fi", new SocketException((int)error))), Route.WiFi(IPAddress.Parse("192.0.2.1"), 47821), link.Phone,
+                typeof(PhoneLink).GetField("linkEpoch", hidden).GetValue(link), false, false
+            });
+        }
+
         async Task FakeAwayRoute()
         {
             AwayPrefaceVector();
@@ -322,6 +350,10 @@ namespace Duet.E2E
                 var announced = await PcSent("Away endpoints after welcome", message => message.Str("t") == "awayEndpoints");
                 Expect(((object[])announced["endpoints"]).Cast<string>().SequenceEqual(new[] { expected[0], expected[1], "[2001:db8::10]:" + endpoint.Port })
                     && LinkText.Detail(link) == "Directly over the internet. May use mobile data." && link.Phone.Port == previousPort, "Away endpoints, status, and saved Wi-Fi address");
+                FailWiFi(SocketError.AccessDenied);
+                Expect(LinkText.State(link) == "Connected · Away" && LinkText.Detail(link) == LinkText.LocalBlocked, "a blocked home network to be named while Away, got " + LinkText.Detail(link));
+                FailWiFi(SocketError.TimedOut);
+                Expect(LinkText.Detail(link) == "Directly over the internet. May use mobile data.", "a phone that is really away not to be blamed on a VPN, got " + LinkText.Detail(link));
                 await AwayControlFeatures();
                 Expect(Of<SetupFeature>().Status == LinkText.NeedsLocal && Of<ScrcpyFeature>().Status == LinkText.NeedsLocal
                     && Of<FilesFeature>().Status == "Ready" && Of<AudioFeature>().Quick != null && Of<ScreenFeature>().Quick != null,
@@ -376,6 +408,8 @@ namespace Duet.E2E
                 Of<ScreenFeature>().ChooseMethod("duet");
                 var removals = Volatile.Read(ref awayMapper.Removals);
                 Expect(link.Away.Set(false) && link.AwayListenEndpoint == null && await PrefaceReply(endpoint, fake.AwayOpening()) == -1, "Away off to close the listener");
+                Expect(CanListen(endpoint), "the port to be free although the program of a mod that started meanwhile still runs");
+                await SwitchMod(Workshop.Id, false);
                 await PcSent("the endpoints to be cleared with Away off", message => message.Str("t") == "awayEndpoints"
                     && ((object[])message["endpoints"]).Length == 0);
                 await Until("the fake mapping to be removed", () => Volatile.Read(ref awayMapper.Removals) > removals, 5);
@@ -478,23 +512,10 @@ namespace Duet.E2E
             fakeSession.Write(Json.Message("nowPlaying"));
             await PcSent("ring stopped", message => message.Str("t") == "pcRingState" && !message.Bool("ringing"));
 
-            using (var beacon = new BeaconServer(Environment.GetEnvironmentVariable("BEACON_HOME")))
-            {
-                beacon.Publish(BeaconState(true));
-                var extension = Of<BeaconFeature>();
-                var enabled = extension.Enabled;
-                try
-                {
-                    extension.SetEnabled(true);
-                    fakeSession.Write(Json.Message("beaconWatch", "on", true));
-                    await PcSent("Beacon agents over Away", message => message.Str("t") == "beacon" && message.Bool("available") && message.ContainsKey("pending") && List(message, "pending").Count == 2 && List(message, "sessions").Count == 1);
-                }
-                finally
-                {
-                    fakeSession.Write(Json.Message("beaconWatch", "on", false));
-                    extension.SetEnabled(enabled);
-                }
-            }
+            await WorkshopOn();
+            PhoneShows(false, false, Shown(60, "jobs"));
+            await Viewed(60, view => Rows(view) == "Mend the chair | Paint the door");
+            PhoneShows(false, false);
         }
 
         async Task<Tuple<IDisposable, SslStream>> AwayPcScreen(IPEndPoint endpoint)

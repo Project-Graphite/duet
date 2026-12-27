@@ -1,6 +1,6 @@
 # Configuration
 
-Duet is configured through the settings pages of the two apps; it has no environment variables and no account. A relay, if you run one, is configured on its server: see the [relay guide](https://github.com/Project-Graphite/duet/tree/main/relay#settings).
+Duet is configured through the settings pages of the two apps; it has no account. The only environment variable is `GRAPHITE_MODS`, the folder for [mods](mods.md). A relay, if you run one, is configured on its server: see the [relay guide](https://github.com/Project-Graphite/duet/tree/main/relay#settings).
 
 ## Files and folders
 
@@ -11,7 +11,9 @@ Duet is configured through the settings pages of the two apps; it has no environ
 | `%LOCALAPPDATA%\Duet\settings.json` | Duet settings (see below), the interface size, the window position and the ids of phones on which the hands-free extras were set up |
 | `%LOCALAPPDATA%\Duet\trust.json` | The paired phone: id, name, model, manufacturer, certificate fingerprint, last addresses, whether it may view and control the PC, and the pairing token encrypted with Windows Data Protection (DPAPI) |
 | `%LOCALAPPDATA%\Duet\away-mapping.json` | The router port forward Duet made, present only while the forward exists |
-| `%LOCALAPPDATA%\Duet\mods` | Your [personal mods](mods.md), one folder each. Duet only reads them |
+| `%LOCALAPPDATA%\Graphite\mods` | [Mods](mods.md), one folder each, with their settings, what they saved and what you agreed to. Shared with the other Graphite apps that take mods. `GRAPHITE_MODS` moves it |
+| `%LOCALAPPDATA%\Duet\mods` | Mods from Duet 3.0. Duet only reads them |
+| Windows Credential Manager | Passwords and keys you gave to a mod |
 | `%LOCALAPPDATA%\Duet\logs\duet.log` | Technical log, about 1 MB plus one older file `duet.log.old` |
 | `%LOCALAPPDATA%\Duet\cache` | App icons, thumbnails and previewed files. The cache is trimmed when it passes 256 MB; previews are kept up to 2 GB per phone, least recently used deleted first |
 | `Downloads\Duet` | Files received from the phone (**Open folder** under Settings opens it) |
@@ -19,13 +21,13 @@ Duet is configured through the settings pages of the two apps; it has no environ
 | `Videos\Duet` | Recordings of the phone screen |
 | `HKLM\SOFTWARE\ProjectGraphite\Duet` | Whether the lock screen option is on and what the service changed in the Ctrl+Alt+Del policy |
 
-The log does not contain notification text, clipboard text, file names, message text, phone numbers, photos or tokens. Check it before attaching it to an issue.
+The log does not contain notification text, clipboard text, file names, message text, phone numbers, photos or tokens. It does contain what a [mod](mods.md) writes to it. Check it before attaching it to an issue.
 
 ### Android
 
 | Location | Contents |
 | :--- | :--- |
-| Duet's private app storage | Settings, the install id, the paired PCs (id, name, SHA-256 hash of the pairing token, Away mode state and addresses) |
+| Duet's private app storage | Settings, the install id, the paired PCs (id, name, SHA-256 hash of the pairing token, Away mode state and addresses), and of the [mods](mods.md) on the PC their names, what they last showed and messages that are not sent yet |
 | Android Keystore | The phone's TLS key, and one key for each relay a paired PC uses |
 | `Downloads/Duet` | Files received from the PC |
 
@@ -70,9 +72,8 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `MirrorNotifications` | bool | `true` | Show the phone's notifications on the PC | Notifications |
 | `NotificationApps` | map of package to `Off`, `Feed`, `Banner` | empty | Per-app notification choice | Notifications |
 | `Hotkeys` | map of binding id to chord | empty | Overrides of the global shortcuts (see [Keyboard shortcuts](reference/shortcuts.md)) | Settings, **More options** |
-| `BeaconEnabled` | bool | `false` | Coding agents on the phone | Settings, **Agents on your phone** |
-| `Mods` | list of folder names | empty | The [personal mods](mods.md) that are on | Settings, **More options** |
-| `BeaconFolders` | list of folders | empty | The last 12 projects used by agent sessions, and those of every session listed now, offered on the phone for a new agent | Filled by Duet |
+
+Which mods are on is not in this file, but in `.apps\duet.json` in the mods folder. `BeaconEnabled`, `BeaconFolders` and `Mods` from Duet 3.0 are read once, to keep on what was on, and then removed.
 
 Interface settings (**Appearance**: System, Light or Dark; **Interface size**: 90, 100, 110, 125 or 150 percent; **Start Duet when I sign in**) are also on the Settings page.
 
@@ -83,7 +84,7 @@ Interface settings (**Appearance**: System, Light or Dark; **Interface size**: 9
 | **Lock Duet** | Off | Asks for the screen lock or fingerprint when Duet is opened again |
 | **Safe for banking apps** | On | Keeps the Duet control accessibility service off unless the PC is controlling the phone. Automatic phone-to-PC clipboard copying is off while it is on |
 | **Use Away on mobile data** | On | Turn off to keep Away from connecting over mobile data or other metered networks |
-| **Notify me about agents** | Off | Notifies when an agent needs you, finishes or stops on an error |
+| **Notify me about** a [mod](mods.md) | On | One for each mod that has sent a notification. For Agents it keeps what **Notify me about agents** was set to in 3.0 |
 | **Save mobile data** | On | Uses less data while Away runs over mobile data or another metered network. See [Features](features.md#save-mobile-data) |
 
 Android permissions are requested the first time a feature needs them. See [Features](features.md) and [PRIVACY.md](https://github.com/Project-Graphite/duet/blob/main/PRIVACY.md) for the list.
@@ -99,4 +100,4 @@ A setting shown in both apps has one owner and follows between the devices. A fe
 | **Allow this phone to view and control this PC** | Off | PC only. Tied to the current pairing and never writable from the phone |
 | **Also at the lock screen and administrator prompts** | Off | PC only. Needs administrator approval in Windows |
 | Away mode | Off | Switched on only at the PC. The phone can switch it off |
-| Agents on your phone | Off | PC only |
+| Every [mod](mods.md) | Off | PC only. What a mod may do is shown before it is switched on |

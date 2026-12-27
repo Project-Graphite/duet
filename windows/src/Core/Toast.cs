@@ -15,6 +15,7 @@ namespace Duet
     sealed class Toast
     {
         public PopupKind Kind { get; set; }
+        public bool Always { get; set; }
         public ToastTone Tone { get; set; }
         public string Tag { get; set; }
         public string Title { get; set; }

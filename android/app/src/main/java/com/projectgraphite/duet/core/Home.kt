@@ -52,8 +52,8 @@ class Page(
     val title: String,
     val icon: ImageVector,
     val badge: Int = 0,
-    val watching: (Boolean) -> Unit = { },
     val listed: Boolean = true,
+    val further: Boolean = false,
     val screen: @Composable (PageNavigation) -> Unit,
 )
 

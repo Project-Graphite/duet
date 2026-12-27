@@ -32,6 +32,8 @@ namespace Duet
 
         public static bool Allows(Settings settings, PopupKind kind) => settings.Popups.TryGetValue(kind.ToString(), out var on) && on;
 
+        public static bool Allows(Settings settings, Toast toast) => toast.Always || Allows(settings, toast.Kind);
+
         static readonly PopupKind[] Important = { PopupKind.Messages, PopupKind.Calls, PopupKind.Ringing };
 
         public static PopupLevel Level(Settings settings)

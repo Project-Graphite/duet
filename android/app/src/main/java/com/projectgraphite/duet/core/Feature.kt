@@ -26,6 +26,7 @@ enum class RouteKind(@StringRes val label: Int) { WiFi(R.string.route_wifi), Blu
 interface FeatureHost {
     val context: Context
     val preferences: AppPreferences
+    val pairedPcs: StateFlow<List<PairedPc>>
     val connectedPc: StateFlow<PairedPc?>
     val connectedPcApp: StateFlow<String?>
     val connectedRoute: StateFlow<RouteKind?>
