@@ -193,7 +193,7 @@ namespace Duet
 
         public IEnumerable<string> Sees(string right) => Say(right, topics.Select(topic => (topic.Id, topic.About)));
 
-        public IEnumerable<string> Can(string right) => Say(right, acts.Select(act => (act.Id, act.About)));
+        public IEnumerable<string> Can(string right) => Say(right, acts.Select(act => (act.Id, act.About)).Append(("terminal.run", "run commands in a terminal")));
 
         static IEnumerable<string> Say(string right, IEnumerable<(string Id, string About)> known) =>
             right == "*" ? new[] { "everything in Duet" } : known.Where(one => one.Id == right || one.Id.StartsWith(right + ".", StringComparison.Ordinal)).Select(one => one.About).DefaultIfEmpty(right);

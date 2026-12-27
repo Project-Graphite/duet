@@ -94,7 +94,8 @@ A new value comes when something changed. Duet does not ask the phone for more b
 
 | Act | With | What happens |
 | :--- | :--- | :--- |
-| `open` | `link`, `https` only | Opens it in the browser on the PC |
+| `open` | `link`: `https://`, or `http://localhost:` or `http://127.0.0.1:` and a port | Opens it in the browser on the PC |
+| `terminal.run` | `folder` and `run`, a list with the program and its arguments | Runs the program in a terminal window on the PC, which closes when the program ends |
 | `notify` | `title`, `text` | Shows a card on the PC. A new one takes the place of the mod's last one |
 | `phone.notify` | `title`, `text` | Shows a notification on the phone |
 | `phone.ring` | | Rings the phone |

@@ -38,7 +38,7 @@ namespace Duet.E2E
                 Json.Named("key", "tools", "title", "Tools on the wall", "ask", "lines", "hint", "One in a line")
             },
             "reads", new[] { "phone", "media", "pc-screen" },
-            "does", new[] { "open", "notify", "phone.notify", "phone.ring", "phone.send", "phone.clip" });
+            "does", new[] { "open", "notify", "phone.notify", "phone.ring", "phone.send", "phone.clip", "terminal.run" });
 
         public static string Program => Assembly.GetExecutingAssembly().Location;
 
