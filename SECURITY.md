@@ -17,18 +17,18 @@ acknowledge the report, keep you informed, and credit you in the release notes i
 ## Trust model
 
 - Pairing: the PC and the phone each commit to a random number before seeing the other's, and both
-  show a six-digit code derived from those numbers and the phone's certificate. The person accepts
-  only if the two codes match, so nobody in between can pair in their place.
+  show a six-digit code derived from those numbers and the phone's certificate. You accept only if
+  the two codes match, so nobody in between can pair instead.
 - After pairing, the PC pins the phone's certificate fingerprint, and the phone gives the PC a
   random 32-byte token, of which it keeps only a SHA-256 hash. Every session, file transfer and
   stream is a TLS connection on which the PC checks the certificate and the phone checks the token.
 - The phone answers only peers on private or link-local network addresses, its own Bluetooth
-  connections and, while Away mode is on, the connections it dialled to the PC itself, and limits
-  how many unidentified connections it holds.
+  connections and, while Away mode is on, connections it initiates to the PC, and limits how many
+  unidentified connections it holds.
 - Away mode (off by default, switched on only at the PC, never by the phone) connects directly,
   through a relay the PC joined, or both. Directly, the PC listens on TCP port 47824 and asks the
   router through UPnP to forward one port to it, so the PC is reachable from the internet on that
-  port meanwhile. The phone dials the PC and sends a 93-byte preface: a time, a random nonce and an
+  port meanwhile. The phone connects to the PC and sends a 93-byte preface: a time, a random nonce and an
   HMAC-SHA256 under a key derived from the pairing token.
   The PC closes without answering on a bad tag, a time more than 120 seconds off or a nonce it has
   seen in the last five minutes, and limits unfinished and failed connections per source address.
@@ -46,16 +46,16 @@ acknowledge the report, keep you informed, and credit you in the release notes i
   can remove a person at once. The relay limits attempts per address, and speed and monthly data
   per person. Opening a `duet:` link only fills in the invite; joining takes a click on Join.
 
-A paired PC can ask the phone to show its screen, play its audio or start its camera (the phone
-asks its person to agree once, and Android asks each time unless the hands-free extras are set
-up), receive its notifications if the person allowed that, put text on its clipboard, save files
-into Downloads/Duet, make it ring, change the phone's shared settings, read its device
-information, and tap, type, copy and paste on it while Duet's accessibility service is on during a
-screen session with control. When the phone holds the hands-free extras and "Show screen with" is
-set to scrcpy over Wi-Fi, a paired PC on the same Wi-Fi can also ask the phone to switch Developer
-options, USB debugging and wireless debugging on for a mirror; the phone restores all three when
-the mirror ends, the session is lost for 60 seconds, or Duet next starts. adb still accepts only
-computers the phone's person has authorised.
+A paired PC can ask the phone to show its screen, play its audio or start its camera (the phone asks
+you to agree once, and Android asks each time unless hands-free extras are set up). It can also
+receive notifications if you allowed access, write to the clipboard, save files to `Downloads/Duet`,
+ring the phone, change shared settings, read device information, and tap, type, copy and paste
+during a controlled screen session while Duet's accessibility service is active.
+
+When the phone has hands-free extras and "Show screen with" is set to scrcpy over Wi-Fi, a paired PC
+on the same Wi-Fi can also ask the phone to enable Developer options, USB debugging and wireless
+debugging for a mirror session; the phone restores all three when the session ends, disconnects for
+60 seconds, or when Duet next starts. `adb` still accepts only computers you have authorised.
 
 A paired phone can put text on the PC's clipboard, send files into the PC's Downloads\Duet, show
 notifications on the PC, ask the PC to start or stop playing its audio or showing its screen, make
@@ -69,10 +69,9 @@ saw a lock, or when the desktop that receives input is not the interactive one, 
 when it cannot tell. On the phone, the "Open on PC" share target shows a confirmation with the
 PC's name and the link's host, and only a tap on Open sends the request, so another app on the
 phone cannot trigger it silently. Both features work on every route and have no switch. Only when
-the PC's person has switched on a mod can the phone also see what that mod shows and press and write
-in it (see Mods).
+you have enabled a mod on the PC can the phone view its content and interact with it (see Mods).
 
-Only when the PC's person has switched on "Allow this phone to view and control this PC" (off by
+Only when you have enabled "Allow this phone to view and control this PC" on the PC (off by
 default, tied to the current pairing and never writable from the phone) can the paired phone view
 and control the PC's screen, and hear what the PC plays while it does. The phone does not ask for
 its screen lock before a session; "Lock Duet" in the phone's Settings, off by default, asks for the
@@ -84,25 +83,26 @@ the selected monitor and key allowlist.
 
 ### Mods
 
-Duet ships no mod. The person at the PC adds and switches on each one; the phone can do neither. A mod
-that brings a program runs it with the rights of the Windows account, not in a sandbox. So a mod is
-trusted like any program you install, and what Duet checks is what reaches Duet and what reaches the mod:
+Duet ships with no mods. You install and enable mods on the PC; the phone cannot do either. A mod
+that bundles a program runs with your Windows account's permissions (not sandboxed) and should be
+trusted like any installed program. Duet enforces these boundaries between Duet and each mod:
 
-- Before a mod is switched on, its page says whether it runs a program, what it reads from Duet, what it
-  does in Duet and which secrets it asks for. A request beyond that is refused. When a mod changes in what
-  it may do, or a file of a mod you put there yourself changes, it is off until you switch it on again.
-- A download is taken only over HTTPS and only when its size and SHA-256 are those in the list of mods,
-  or those GitHub gives for the file. It is unpacked only inside its own folder, and refused when it asks
-  for more than the list says. Updates are never installed by themselves.
-- A mod can send a file to the phone only after a person at the PC said yes to that file.
-- An app over HTTP is asked only on `localhost` or `127.0.0.1`.
-- What a mod shows is text and names of icons, never HTML. It opens a page in the PC's browser only when
-  it said that it may, and only over `https`.
-- Secrets that a mod asks for are in the Windows Credential Manager. A program that runs as the same
-  person can read them there.
-- The phone can press and write only in mods that are on. What a press does is up to the mod: with a mod
-  for coding agents it can be an approval or a new instruction. A mod can mark a button so that the phone
-  asks to be unlocked first.
+- Before you enable a mod, its page lists whether it runs a program, what it reads from Duet, what
+  actions it can take and which secrets it requests. Requests beyond those permissions are refused.
+  If a mod's requested permissions change, or any file in a manually installed mod changes, Duet
+  disables it until you re-enable it.
+- Downloads use HTTPS only and are verified against the size and SHA-256 hash from the mod catalogue
+  or GitHub. Files are extracted only into the mod's own folder and rejected if the mod requests
+  more permissions than listed. Updates are never installed automatically.
+- A mod can send a file to the phone only after you confirm that file on the PC.
+- Local HTTP mod requests are restricted to `localhost` or `127.0.0.1`.
+- Mod UI supports plain text and icon names only, never HTML. Opening a browser page on the PC is
+  allowed only when declared, and only over `https`.
+- Secrets requested by a mod are stored in Windows Credential Manager, where any program running under
+  the same Windows account can read them.
+- The phone can only interact with enabled mods. Each mod defines what its actions do; for example,
+  a coding-agent mod can approve an action or send a new instruction. A mod can mark sensitive
+  buttons to require unlocking the phone first.
 
 ### Lock screen and administrator prompts
 
@@ -145,8 +145,8 @@ first two extras.
 - The relay in `relay/`: joining without an invite, reaching another person's devices, reading or
   changing what passes through it.
 - The `DuetHost` service and its desktop helper.
-- What Duet and its mods library check: a mod that runs without being switched on, does more in Duet than
-  its page says, or is taken from a file that is not the one in the list.
+- What Duet and its mods library enforce: a mod running while disabled, exceeding its declared Duet
+  permissions, or installing a file that does not match its catalogue entry.
 
 ## Out of scope
 
@@ -159,8 +159,8 @@ first two extras.
 - The details the devices show before pairing to anyone on the same local network or paired over
   Bluetooth: the PC's computer name, and the phone's name, model and manufacturer.
 - Flooding or blocking the local network or Bluetooth.
-- What the program of a mod does with the rights of the Windows account once the person switched it on.
-  Please report a mod that does harm to us too, so that we can take it off the list.
-- Persuading the person to accept a pairing code they did not check.
+- What a mod's program does with your Windows account permissions once enabled. Please still report
+  any harmful mod so we can remove it from the catalogue.
+- Tricking a user into accepting a pairing code they did not verify.
 - Vulnerabilities in scrcpy, adb, FFmpeg, SDL, libusb, Android or Windows themselves. Please report
   those to their projects; tell us too if Duet ships an affected version.

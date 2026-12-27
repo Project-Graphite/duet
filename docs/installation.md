@@ -1,6 +1,6 @@
 # Installation
 
-Duet is installed as a Windows setup program on the PC and an APK on the phone, then paired once.
+Duet is installed with a Windows installer on the PC and an APK on the phone, then paired once.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ The installer offers these options:
 | Add Duet phone to the Send to menu in File Explorer | On | Adds a **Duet phone** entry to the Send to menu |
 | Add Send to phone with Duet to the right-click menu of files | Off | Adds a shell verb that runs `Duet.exe --send "<file>"` |
 
-The setup also installs the `DuetHost` service (`DuetService.exe`), which is disabled until the lock screen option is switched on, a Windows Firewall rule named `Duet Away` for Away mode, and the `duet:` link type, which opens relay invites.
+The installer also sets up the `DuetHost` service (`DuetService.exe`, disabled until the lock screen option is enabled), a Windows Firewall rule named `Duet Away` for Away mode, and the `duet:` URL handler for relay invites.
 
 > [!NOTE]
 > The downloads are not code-signed. Windows SmartScreen and Android show a warning on first run.

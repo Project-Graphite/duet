@@ -7,13 +7,13 @@ This policy covers Duet for Windows and Duet for Android, published by Project G
 
 ## In short
 
-Duet connects your Android phone to your Windows PC. Everything it does happens directly between
-those two devices: on your local network or over Bluetooth by default, and over the internet if you
-switch on Away mode (off by default). Away mode connects them directly, or through a relay if you
-join one: a small server run by you or by someone who invited you, which cannot read what passes
-through it. Duet has no account, no analytics, no advertising and no tracking, and it uses no relay
-unless you join one. Project Graphite cannot read anything that passes through Duet and never
-receives anything Duet stores on your devices.
+Duet connects your Android phone to your Windows PC. By default, everything travels directly between
+those two devices on your local network or over Bluetooth. If you switch on Away mode (off by
+default), they connect over the internet directly or through a relay you join: a small server run by
+you or someone who invited you, which cannot read what passes through it. Duet has no account, no
+analytics, no advertising and no tracking, and uses no relay unless you join one. Project Graphite
+cannot read anything that passes through Duet and never receives anything Duet stores on your
+devices.
 
 ## How the two devices talk
 
@@ -95,7 +95,7 @@ the owner leaves, only their devices are deleted, so their own access can be set
 ### In both cases
 
 Everything works over Away mode except pairing, discovery, Hands-free setup, scrcpy over USB, scrcpy
-over Wi-Fi and handing the phone its update, which need the same local network. Video is limited to
+over Wi-Fi and sending updates to the phone, which need the same local network. Video is limited to
 1280 pixels, 30 frames a second and 3 Mbit/s, and PC sound is compressed. To stop, turn Away mode
 off in Duet for Windows or on the phone.
 
@@ -127,16 +127,16 @@ Only what a feature needs, and only while you use it:
   from the PC, the PC sends your taps, scrolls, keys and typed text to the phone. With "Show screen
   with" set to scrcpy over Wi-Fi, the picture, sound and input travel through Android's wireless
   debugging on your local network instead (see the hands-free extras below).
-- PC screen: a video of the PC monitors you chose, while you view them on the phone, and the taps,
-  clicks, drags, scrolls, keys and typed text the phone sends back. This is off by default and can
-  only be switched on at the PC ("Allow this phone to view and control this PC"); the phone cannot
-  switch it on. While it is viewed, the PC shows an always-visible
-  indicator with a Stop button. Sharing stops when either side stops it, when the PC switch is
-  turned off, when the pairing is removed, and when the PC locks, sleeps or shows an administrator
-  prompt; it does not work while the PC is locked or shows an administrator prompt. If the
-  connection drops, the phone tries to resume for up to 30 seconds while the viewer stays open. The
-  picture is sent only to the paired phone over the same encrypted connection (at lower quality
-  when away) and is not recorded or stored by Duet. In Trackpad mode the PC also sends the shape of its mouse pointer.
+- PC screen: video of the PC monitors you select while viewing them on the phone, plus the taps,
+  clicks, drags, scrolls, keys and typed text sent back (and the mouse pointer shape in Trackpad
+  mode). It is off by default and can only be enabled on the PC ("Allow this phone to view and
+  control this PC"); the phone cannot enable it. While active, the PC shows an always-visible
+  indicator with a Stop button. Sharing stops when either side stops it, when the setting is turned
+  off, when the pairing is removed, or when the PC locks, sleeps or shows an administrator prompt
+  (it does not work while locked or at an administrator prompt). If the connection drops, the phone
+  tries to resume for up to 30 seconds while the viewer stays open. Video goes only to the paired
+  phone over the encrypted connection (at lower quality when away) and is not recorded or stored by
+  Duet.
 - Small pictures of the PC's displays: only while PC screen is allowed and the second PC-only switch
   "Show small pictures of the displays on the phone" is on (off by default; the phone cannot switch it
   on). While Home is open on the phone, the PC sends a picture of each display, at most 640 pixels
@@ -189,19 +189,20 @@ Only what a feature needs, and only while you use it:
   requests (deleted items go to a ".Duet recycle" folder on the phone). A preview downloads the
   file to Duet's cache on the PC (only the first 256 KB of a text file); Duet asks first when it is
   over 300 MB.
-- Clipboard: "Clipboard sync" chooses what goes across by itself: Off, PC to phone, Phone to PC or
-  Both ways (the default). PC to phone, text you copy on the PC goes to the phone at once. Phone to
-  PC, automatic copying is off while "Safe for banking apps" is on (the default); when it is off,
-  text goes to the PC when you copy while Duet control or the hands-free extras are on, otherwise
-  when you open Duet. In every mode, what you send on purpose ("Copy to PC" in the text selection
-  menu of other apps, Send clipboard, sharing text to Duet, Ctrl+V or copy in the mirror window)
-  goes across. Copied pictures follow the same rules as text, scaled down to fit 1 MB.
-  **Private clips are sent too.** A clip that an app marks private (as password managers do on the
-  PC, and as Android marks sensitive clips on the phone) follows the same rules as any other clip,
-  so with PC to phone sync on, a password you copy on the PC reaches the phone. Duet carries the
-  mark across: the receiving side keeps the clip out of Windows' clipboard history and cloud
-  clipboard, or marks it sensitive on Android, and Duet leaves its content out of its own messages
-  and its log. If you do not want that, set Clipboard sync to a mode without that direction.
+- Clipboard: "Clipboard sync" controls what syncs automatically: Off, PC to phone, Phone to PC or
+  Both ways (the default). From PC to phone, copied text syncs immediately. From phone to PC,
+  automatic syncing is off while "Safe for banking apps" is on (the default); when it is off, text
+  syncs when you copy while Duet control or the hands-free extras are enabled, or when you open
+  Duet. Anything you send manually ("Copy to PC" in the text selection menu, Send clipboard, sharing
+  text to Duet, Ctrl+V or copying in the mirror window) always transfers. Copied images follow the
+  same rules, scaled down to fit 1 MB.
+
+  **Private clips are sent too.** Clips marked private by an app (such as PC password managers or
+  Android sensitive clips) follow the same sync rules, so with PC to phone sync on, a copied PC
+  password reaches the phone. Duet preserves the private flag: the receiving side keeps it out of
+  Windows clipboard history and cloud clipboard, or marks it sensitive on Android, and Duet omits its
+  content from internal messages and logs. To prevent this, disable that sync direction in Clipboard
+  sync.
 - Apps: while Apps is on, the name, package name and icon of each app on the phone that has a
   launcher icon, so you can open it from the PC. The PC holds the list and the icons in memory only.
   Opening an app uses scrcpy over Wi-Fi, which shows it in a window on the PC.
@@ -211,8 +212,8 @@ Only what a feature needs, and only while you use it:
 - PC media: what plays on the PC in apps that Windows shows in its own media controls (title, artist,
   playing or paused, and the cover art; no cover art while saving mobile data), and which media or
   volume key you tap on the phone. The PC presses that key, and neither side keeps a record.
-- Mods (only those you add and switch on at the PC): what they show, and what you press or write in
-  them on the phone (see below).
+- Mods (only those you install and enable on the PC): what they display, and any actions you trigger
+  or text you send from the phone (see below).
 - Open on PC: the web link you share to "Open on PC" on the phone, and whether the PC opened it.
   The link is sent only after you tap Open in Duet's confirmation, which shows the PC's name and
   the link's address. The PC opens it in your default browser, only while it is unlocked, and the
@@ -224,37 +225,40 @@ Only what a feature needs, and only while you use it:
 
 ## Mods
 
-A mod adds something to Duet, such as the switches of another app or your coding agents. Duet comes with
-none. You add and switch on each one at the PC, and its page shows first what it may do.
+A mod adds extra features to Duet, such as controls for another app or your coding agents. Duet
+includes no mods by default. You install and enable each mod on the PC after reviewing its
+permissions.
 
-- **What a mod can learn from Duet**, only when its page says so: the phone's name and battery and whether
-  and how it is connected, what plays on the phone (app, title, artist and album), and whether the phone
-  looks at the PC's screen.
-- **What a mod can do through Duet**, only when its page says so: open a web page in your browser, show a
-  notification on the PC or the phone, ring the phone, put a text on the phone's clipboard, and send a
-  file to the phone, which Duet asks you about each time.
-- **What goes to the phone:** the name of each mod that is on, how it stands, its buttons and whether they
-  are on, and, when the phone shows them, the content of its widgets and pages and its notifications. The
-  mod decides what is in them. What you press or write there goes back to the mod on the PC. It travels
-  between your two devices like the rest of the session. Duet does not log it.
-- **What a mod does by itself:** a mod that runs a program has all the rights of your Windows account. It
-  can read your files and use the internet like any program you install, and Duet cannot see or limit
-  that. Its maker says what it does with your information. A mod for an app that is already on your PC runs
-  nothing: Duet asks that app on the same PC, never over the network.
-- **What is kept:** mods, their settings, what they save and which ones you switched on are in
-  `%LOCALAPPDATA%\Graphite\mods`, which the other Graphite apps that take mods share. For the texts you
-  send from the phone it holds the random names, and for up to a day the mod's answers. Passwords and keys
-  you give to a mod are in the Windows Credential Manager.
-- **What goes to the internet:** when you open the Mods page, Duet downloads the list of mods from GitHub,
-  and once a day while a mod from it is on. For each mod you added from another GitHub repository it
-  asks GitHub about that repository then too. "Add from GitHub" asks GitHub about the repository you name, and
-  adding or updating a mod downloads it from the address in the list or from GitHub. These requests say
-  `graphite-mods` and nothing about you, and the server sees your IP address as with any download.
+- **What a mod can read from Duet** (only when listed on its page): the phone's name, battery and
+  connection status (including route), what is playing on the phone (app, title, artist and album),
+  and whether the phone is viewing the PC's screen.
+- **What a mod can do through Duet** (only when listed on its page): open a web page in your
+  browser, show a notification on the PC or phone, ring the phone, copy text to the phone's
+  clipboard, and send a file to the phone (Duet asks for your confirmation each time).
+- **What is sent to the phone:** the name, status, buttons and button states of each enabled mod,
+  plus the content of its widgets, pages and notifications when displayed on the phone. The mod
+  controls that content. Anything you tap or enter goes back to the mod on the PC over the same
+  encrypted session and is not logged by Duet.
+- **What a mod can do on your PC:** a mod that runs a program has the full permissions of your
+  Windows account. It can read your files and access the internet like any installed program, and
+  Duet cannot inspect or limit that activity. Check with its author how it handles your
+  data. A mod for an app already installed on your PC does not run its own program; Duet talks to
+  that app locally on the same PC, never over the network.
+- **What is stored:** mods, their settings, their saved data and which ones are enabled are stored
+  in `%LOCALAPPDATA%\Graphite\mods`, shared with other Graphite apps that support mods. For messages
+  you send from the phone, it stores their random IDs and keeps the mod's replies for up to one day.
+  Passwords and keys you give a mod are stored in Windows Credential Manager.
+- **Internet connections:** Duet downloads the mod catalogue from GitHub when you open the Mods page,
+  and once a day while a catalogue mod is enabled. At the same time, it checks GitHub for updates to
+  any mod you added from another GitHub repository. "Add from GitHub" queries GitHub for the
+  repository you enter, and installing or updating a mod downloads it from the catalogue URL or
+  GitHub. These requests send the `graphite-mods` user agent and no personal information; the server
+  sees your IP address as with any download.
 
-If "Agents on your phone" was on in Duet 3.0, Duet downloads the Agents mod after the update and keeps it
-on, and gives it the list of folders that your agents used lately, which Duet had kept until then. What
-that mod shows and does is described
-[on its page](https://github.com/Project-Graphite/modules/tree/main/mods/agents).
+If "Agents on your phone" was enabled in Duet 3.0, Duet automatically downloads and enables the
+Agents mod after updating and transfers the list of recently used agent folders that Duet previously
+stored. See [the Agents mod page](https://github.com/Project-Graphite/modules/tree/main/mods/agents)
+for what it displays and does.
 
 ## What each device stores
 
@@ -289,13 +293,14 @@ On the PC, in %LOCALAPPDATA%\Duet, for your Windows account only:
 For everyone on the PC, written by setup and by Duet's service with administrator rights: the
 Windows Firewall rule "Duet Away", the `DuetHost` service entry, and under
 `HKLM\SOFTWARE\ProjectGraphite\Duet` whether the lock screen option is on and what the service
-changed in Windows' Ctrl+Alt+Del policy so it can put it back. None of it holds personal data.
+changed in Windows' Ctrl+Alt+Del policy so it can restore it. None of it holds personal data.
 
-Duet draws its pop-ups itself, for phone notifications too. It does not use Windows notifications, so
-Windows does not keep them in its notification centre. Where pop-ups show and how long they stay is
-in `%LOCALAPPDATA%\Graphite\notifications.json`, which Lattice, Beacon and Slate share; it holds no
-notification. Duet keeps the last 100 notifications, and the conversations, call history, photo list
-and folder listings it shows, in memory only, and forgets them when it quits.
+Duet renders its own pop-ups, including for phone notifications, instead of using Windows
+notifications, so Windows does not keep them in its notification centre. Pop-up position and
+duration are saved in `%LOCALAPPDATA%\Graphite\notifications.json`, shared with Lattice, Beacon and
+Slate; it stores no notification content. Duet keeps the last 100 notifications, along with
+conversations, call history, photo lists and folder listings, in memory only and clears them on
+exit.
 
 On the phone, in Duet's private app storage:
 
@@ -304,16 +309,16 @@ On the phone, in Duet's private app storage:
 - For each paired PC: its id, its name, a SHA-256 hash of the pairing token (not the token),
   whether Away mode is on for it and the addresses, and the relay, the PC gave for reaching it away
   from home.
-- While scrcpy over Wi-Fi is showing the screen: the values Developer options, USB debugging and
-  wireless debugging had before, so Duet can put them back.
+- While scrcpy over Wi-Fi is showing the screen: the previous states of Developer options, USB
+  debugging and wireless debugging, so Duet can restore them.
 - The phone's TLS key, and a key for each relay a paired PC uses, held in the Android Keystore.
-- The names of the mods that are on at the PC, and what their widgets and pages last showed, at most 40
-  of them, so you can read it while the PC is away. It is deleted for a mod that is switched off or
-  removed, and for all of them when you connect to another PC or unpair this one.
-- Messages you wrote in a mod that keeps them, such as to an agent, and that it doesn't show yet, at most
-  the last 40. They are deleted when it shows them, when you discard them or when you unpair the PC.
-- Which notifications of mods you had, as their names and not their text, so that one you closed
-  doesn't come back.
+- The names of enabled PC mods and the last cached content of up to 40 of their widgets and pages,
+  so you can view them offline. This is deleted when a mod is disabled or removed, or for all mods
+  when you connect to a different PC or unpair.
+- Up to 40 queued messages you wrote in a mod (such as to a coding agent) that have not appeared in
+  the mod yet. They are deleted once shown, discarded or when you unpair the PC.
+- The IDs (not the text) of mod notifications you have seen, so dismissed notifications do not
+  reappear.
 - Files you receive from the PC are saved to Downloads/Duet.
 
 Duet for Android opts out of Android's cloud backup and device-to-device transfer, so its settings
@@ -369,16 +374,16 @@ input the paired PC sends during a screen session with control. It stores nothin
 else of what it sees.
 
 By default, "Safe for banking apps" is on in Duet's phone settings. While it is on, Duet keeps Duet
-control off unless the PC is controlling the phone at that moment, because some banking apps (such
-as InstaPay) refuse to open while any accessibility service is on. In that mode, controlling the
-phone from the PC needs the hands-free extras below, and copying from the phone to the PC is manual
-("Copy to PC" in the text selection menu, or "Send clipboard"). The setting also offers to turn off
-USB debugging. If you turn "Safe for banking apps" off, Duet control also watches for copies while
-phone-to-PC clipboard sync is on: it looks at the label of a button you tap for the words Copy or
-Cut, and at the fact that an app showed a short pop-up message (not at what the message says), and
-then reads the clipboard once to send it to the PC if it changed. It keeps none of this. If you turn
-Duet control on yourself in Android's accessibility settings, it stays on until you turn it off
-there, and with the hands-free extras Duet turns it on when needed and off when done.
+control off unless the PC is actively controlling the phone, because some banking apps (such as
+InstaPay) refuse to open while any accessibility service is active. In this mode, PC control
+requires the hands-free extras below, phone-to-PC copying is manual ("Copy to PC" in the text
+selection menu, or "Send clipboard"), and the setting also offers to turn off USB debugging.
+
+If you turn "Safe for banking apps" off, Duet control also watches for copies while phone-to-PC
+clipboard sync is on: it checks tapped button labels for "Copy" or "Cut" and detects short toast
+notifications (without reading their text), then reads the clipboard once to sync any change. It
+stores none of this. If you enable Duet control manually in Android's accessibility settings, it
+stays on until you disable it there; with hands-free extras, Duet turns it on only when needed.
 
 The optional hands-free extras are three permissions Android does not offer to normal apps. Duet
 for Windows grants them once, with your consent, over a USB cable with USB debugging on, using
@@ -393,7 +398,7 @@ these adb commands:
   turn off USB debugging when you ask it to under "Safe for banking apps", once, to turn wireless
   debugging on and off for phones set up with Duet 1.0 or 1.1, and, when you open an app on the PC
   or "Show screen with" is set to scrcpy over Wi-Fi, to turn Developer options, USB debugging and
-  wireless debugging on while those windows are open and put all three back as they were afterwards (also after a lost connection
+  wireless debugging on while those windows are open and restore all three afterwards (including after a lost connection
   or a restart). A setting that was on before stays on, and one you switch off yourself during a
   mirror stays off. While those are on, the phone accepts adb connections from computers you have
   already authorised, on the Wi-Fi networks you allowed for wireless debugging.
@@ -406,32 +411,32 @@ these adb commands:
 
 ## What the PC app accesses
 
-Duet for Windows watches your clipboard while clipboard sync includes PC to phone, reads it when you
-send it, and puts text on it when the phone sends some. It reads only the files you drop on its
-window or choose to send, and saves received files to Downloads\Duet. It uses the local network,
-Bluetooth and paired Bluetooth devices (and, while Away mode is on, a listening port for the paired
-phone and your router's UPnP service), plays audio (including an alarm sound when the phone rings
-the PC), opens its own window for the phone's screen, offers the Duet camera to apps on Windows 11,
-locks the PC when the phone asks, reads basic facts about the PC (name, Windows version, battery,
-uptime, and for PC status its processor use, memory, free disk space, network type and the time
-since the last input), watches whether the PC locks or sleeps, and can add a shortcut to your
-Startup folder. While "Allow this phone to view and control this PC" is on and the phone starts a
-PC screen session, it captures the chosen monitor, captures the sound the PC is playing while Sound
-is on, and sends the phone's mouse, scroll and keyboard input to your Windows session. It
-runs or asks the mods you switched on (see Mods). It keeps the
-last 10 texts that crossed between the devices in memory for "Recent text", without the private ones,
-until you clear the list, forget the phone or quit Duet. For showing the screen over USB,
-scrcpy over Wi-Fi and the hands-free extras it runs its own copy of adb, which lists the Android
-devices connected by USB.
+Duet for Windows accesses only what its active features require:
 
-Setup installs a Windows service, `DuetHost` (DuetService.exe), disabled. It is enabled only while
-"Also at the lock screen and administrator prompts" is on. It then runs with system rights, talks
-only to the installed Duet of the person signed in at the PC, over local pipes and never over the
-network, and during a PC screen session starts a helper (DuetDesktopHost.exe) that captures the
-screen and passes on the phone's input on the lock screen, sign-in screen and administrator
-prompts. To let the phone send Ctrl+Alt+Del it may change Windows' `SoftwareSASGeneration` policy,
-and puts the old value back when you turn the option off or uninstall Duet, unless something else
-changed it since. The service and the helper store and send nothing themselves.
+- **Clipboard and files:** watches your clipboard while PC-to-phone sync is enabled, reads it when
+  you send it, and writes clips received from the phone. Keeps the last 10 non-private synced texts
+  in memory for "Recent text" until cleared, unpaired or closed. Reads only files you drop or select
+  to send, and saves received files to `Downloads\Duet`.
+- **Network, audio, display and system:** uses the local network, Bluetooth and paired Bluetooth
+  devices (plus a listening port and router UPnP when Away mode connects directly); plays audio
+  (including a ringtone when the phone rings the PC); opens a window for the phone's screen;
+  provides the Duet virtual camera on Windows 11; locks the PC on request; reads system info (name,
+  Windows version, battery, uptime, CPU, memory, free disk space, network type and idle time);
+  monitors lock/sleep state; and optionally adds a Startup folder shortcut.
+- **PC screen and mods:** while "Allow this phone to view and control this PC" is enabled and a
+  session is active, captures the selected monitors, captures PC audio when Sound is on, and injects
+  the phone's mouse, scroll and keyboard input. Runs or communicates with enabled mods (see Mods).
+- **USB and wireless debugging:** runs its bundled copy of `adb` (which lists USB-connected Android
+  devices) for scrcpy over USB, scrcpy over Wi-Fi and hands-free extras.
+
+Setup installs the `DuetHost` Windows service (`DuetService.exe`), disabled by default. It is enabled
+only while "Also at the lock screen and administrator prompts" is on. It runs with system rights,
+talks only to the signed-in user's installed Duet over local pipes (never the network), and starts a
+helper (`DuetDesktopHost.exe`) during PC screen sessions to capture and control the lock screen,
+sign-in screen and administrator prompts. To support Ctrl+Alt+Del, it may update Windows'
+`SoftwareSASGeneration` policy and restores the previous value when the option is turned off or Duet
+is uninstalled, unless another program changed it since. Neither the service nor the helper stores
+or sends data directly.
 
 ## Connections to anything else
 
@@ -443,8 +448,9 @@ By default, Duet connects to nothing but the paired device:
   PC also talks to your router on the local network to open and close the port.
 - If you joined a relay, both apps connect to it while Away mode is on: the PC all the time, the
   phone when it is away.
-- When you use mods, Duet for Windows downloads the list of mods and the mods you add from the internet, and
-  talks to them on the same PC (see Mods). What a mod connects to by itself is up to the mod.
+- When you use mods, Duet for Windows downloads the mod catalogue and any mods you install from the
+  internet, and communicates with them locally on the PC (see Mods). Any other connections a mod
+  makes are controlled by the mod.
 - Duet's copy of adb runs a local server on this PC (port 5038) and talks to the phone over USB,
   over the local network while scrcpy over Wi-Fi shows the screen, or once over the local network
   for phones set up with Duet 1.0 or 1.1.
@@ -473,17 +479,18 @@ from the paired PC, over the encrypted link.
 - If you joined a relay, choose Leave in Duet's settings on the PC before uninstalling, so the relay
   deletes your name, devices and usage.
 - Turn Away mode off before uninstalling, so Duet removes the port forward from your router. If you
-  forwarded a port by hand, remove it in the router.
-- Remove your mods on the Mods page before uninstalling, with "Delete its settings and what it saved too",
-  which also deletes the passwords you gave them. Otherwise they stay in %LOCALAPPDATA%\Graphite\mods, which
-  other Graphite apps may still use.
-- Uninstall Duet for Windows in Windows Settings, then delete %LOCALAPPDATA%\Duet and, if you wish,
-  Downloads\Duet. Uninstalling removes the service, puts the Ctrl+Alt+Del policy back and removes
+  forwarded a port manually, remove it in your router settings.
+- Remove your mods on the Mods page before uninstalling, with "Delete its settings and what it saved
+  too", which also deletes any saved passwords. Otherwise they remain in `%LOCALAPPDATA%\Graphite\mods`,
+  which other Graphite apps may still use.
+- Uninstall Duet for Windows in Windows Settings, then delete `%LOCALAPPDATA%\Duet` and, if you wish,
+  `Downloads\Duet`. Uninstalling removes the service, restores the Ctrl+Alt+Del policy and removes
   the firewall rule.
-- Uninstall Duet for Android like any app. That removes its settings, pairings, key and grants.
-  Received files stay in Downloads/Duet until you delete them.
-- If you turned on USB debugging or wireless debugging for Duet yourself, you can turn them off in
-  Developer options. What Duet turns on for scrcpy over Wi-Fi it turns off again itself.
+- Uninstall Duet for Android like any app. That removes its settings, pairings, keys and grants.
+  Received files stay in `Downloads/Duet` until you delete them.
+- If you enabled USB debugging or wireless debugging yourself for Duet, you can turn them off in
+  Developer options. Duet automatically turns off any debugging settings it enabled for scrcpy over
+  Wi-Fi.
 
 ## Other people's information and children
 

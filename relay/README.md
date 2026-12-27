@@ -16,15 +16,15 @@ docker compose up -d
 docker compose logs relay
 ```
 
-The log shows a link. Open it on your PC, choose **Open in Duet**, then **Join**. You are now the owner, and your paired phone joins by itself.
+The log prints an invite link. Open it on your PC, choose **Open in Duet**, then **Join**. You are now the owner, and your paired phone joins automatically.
 
-`compose.yaml` includes Caddy, which gets the HTTPS certificate. If you already have a reverse proxy, leave `https` out and send the proxy's traffic for the host to port 8080 of `relay`. WebSockets must be allowed.
+`compose.yaml` includes Caddy to obtain the HTTPS certificate automatically. If you already run a reverse proxy, omit the `https` service and forward traffic for the host to port 8080 of `relay` with WebSockets enabled.
 
 ## Invite people
 
-In Duet on your PC, open **Settings**, then **Use Duet anywhere**. Under **Invite someone**, enter their name and choose **Create link**. Send the link to that person. It works once, for one day. The same page shows who joined and how much they used, and removes them.
+In Duet on your PC, open **Settings**, then **Use Duet anywhere**. Under **Invite someone**, enter their name and choose **Create link**. Send the link to that person. It works once, for one day. The same page shows who has joined, their monthly usage, and lets you remove them.
 
-If you lose the PC you own the relay with, print a new owner link on the server. It adds your new PC to you, and your people stay:
+If you lose access to the PC that owns the relay, generate a new owner link on the server. It links your new PC as owner while keeping existing users:
 
 ```sh
 docker compose exec relay npm run owner-link
@@ -43,7 +43,7 @@ docker compose exec relay npm run owner-link
 
 ## What the relay stores
 
-For each person: the name you gave them, their devices' names and public keys, when a device was last seen, and how many bytes they used each month. Invites are stored as hashes. It keeps no content and no addresses.
+For each user: the name you assigned, their devices' names and public keys, each device's last-seen time, and monthly byte usage. Invites are stored as hashes. No traffic content or IP addresses are stored.
 
 ## How it works
 

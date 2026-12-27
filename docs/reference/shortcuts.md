@@ -40,4 +40,4 @@ The shortcuts work from anywhere in Windows. Each chord needs Ctrl, Alt or the W
 | `F12` | Screenshot, saved to `Pictures\Duet` and copied to the clipboard |
 | `Shift+F12` | Start or stop a recording, saved to `Videos\Duet` |
 
-Right-click in the window sends Back and middle-click sends Home. With scrcpy, only recording works.
+Right-click in the Duet screen window sends Back and middle-click sends Home. When using scrcpy, recording is supported (via `Ctrl+Alt+R`, the Capture panel or the tray), while screenshots require the Duet screen method.

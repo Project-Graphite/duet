@@ -21,20 +21,20 @@ video or messages.
 
 ## Mods
 
-Mods add things to Duet, and anyone can make one. A mod that runs a program can do on your PC
-whatever your Windows account can. Duet shows what a mod says it may do before you switch it on, but it
-cannot check what a program really does. Add a mod only when you trust who made it. A mod by
-someone else, and the program it works with, have their own terms.
+Mods add extra features to Duet, and anyone can create one. A mod that runs a program can do on your
+PC whatever your Windows account can. Duet shows a mod's declared permissions before you enable it,
+but cannot verify everything an external program does. Install a mod only if you trust its author.
+Third-party mods and the programs they work with have their own terms.
 
-What you press or write on the phone goes to the mod on your PC. With a mod for coding agents, that can
-be an approval or a new instruction, which is as powerful as using the PC itself. You are responsible for
-what you approve from the phone.
+Actions you trigger and text you send from the phone go to the mod on your PC. With a coding-agent
+mod, that can approve commands or send new instructions, with the same effect as using the PC
+directly. You are responsible for what you approve from the phone.
 
 ## PC screen on the phone
 
 With "Allow this phone to view and control this PC" switched on, the paired phone can see your PC's
 screen, hear what it plays and control it with touch and a keyboard whenever the PC is unlocked.
-That is as powerful as sitting at the PC. Turn it on only for a phone you trust, keep a screen lock
+That gives the phone the same access as sitting at the PC. Turn it on only for a phone you trust, keep a screen lock
 on that phone, and switch the permission off on the PC when you do not need it. You are responsible
 for anything done on the PC from the phone.
 
@@ -65,9 +65,8 @@ mobile data that your provider charges for.
 
 ## Scrcpy over Wi-Fi
 
-With "Show screen with" set to scrcpy over Wi-Fi, Duet switches on Developer options, USB
-debugging and wireless debugging on the phone while it shows the screen, and puts them back
-afterwards.
+With "Show screen with" set to scrcpy over Wi-Fi, Duet enables Developer options, USB debugging and
+wireless debugging on the phone while showing the screen, and restores them afterwards.
 Some apps, including banking apps, refuse to run or behave differently while those are on.
 
 ## Safe for banking apps

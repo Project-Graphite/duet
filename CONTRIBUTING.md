@@ -1,7 +1,7 @@
 # Contributing to Duet
 
-Thank you for helping. This page covers building both apps, running the tests, the structure the
-code follows and how to propose a change.
+Thank you for helping. This page covers building both apps, running the tests, the code structure
+and how to propose a change.
 
 ## Build
 
@@ -14,8 +14,8 @@ Duet for Windows:
   which it downloads and checks against their SHA-256.
 - `windows\build.ps1 -Setup` also builds `dist\Duet-Setup-X.Y.Z.exe`. `-Version X.Y.Z` sets the
   version; without it the latest `vX.Y.Z` tag is used.
-- `windows\build.ps1 -SkipNative` skips the C++ build and takes the DLLs already in
-  `windows\native\bin`. `windows\native\build.ps1` builds them on their own, with the test tools.
+- `windows\build.ps1 -SkipNative` skips the C++ build and uses the DLLs already in
+  `windows\native\bin`. `windows\native\build.ps1` builds the native DLLs and test tools separately.
 - The Duet camera only works once `DuetCamera.dll` is registered for the whole machine, which the
   installer does.
 
@@ -30,18 +30,19 @@ Pushing a `vX.Y.Z` tag builds both and publishes a release.
 
 ## Test
 
-`tests\e2e\run.ps1` compiles the Windows sources with the harness and runs the offline scenarios:
-the real Windows code against a fake phone on loopback, with its data in a temporary folder, never
-`%LOCALAPPDATA%\Duet`. Discovery is limited to loopback, so a run never finds a real phone on your
-network, and the mods scenarios use a mods folder of their own. The default scenarios are listed at the top of
-`run.ps1`. The screen and audio scenarios use `DuetMedia.dll` and the test tools from
-`windows\native\bin`, so build the native components first. The native build also makes
-`DuetCameraTest.dll`, which listens on its own test pipe so that `DuetCameraClient.exe` and
-`DuetLatency.exe` can try the camera without feeding the installed Duet camera.
-`-Scenarios a,b` runs only the scenarios you name, `-Keep` keeps the work folder and prints
-its path, and `-Renders <folder>` saves pictures of the window there. `-Mods <folder>` builds the mods
-library and the Agents mod from a checkout of the modules repository, which `fake-mods-get`,
-`fake-mods-agents` and the phone scenarios with the Agents mod need. Several offline runs can go side by side.
+`tests\e2e\run.ps1` compiles the Windows app with the test harness and runs the offline scenarios
+against a fake phone on loopback. Data stays in a temporary folder (never `%LOCALAPPDATA%\Duet`),
+discovery stays on loopback, and mods scenarios use an isolated mods folder. Default scenarios are
+listed at the top of `run.ps1`. Several offline runs can run in parallel.
+
+- Build the native components first for screen, audio and camera scenarios (`DuetMedia.dll`, test
+  tools in `windows\native\bin`, and `DuetCameraTest.dll` on its own test pipe for
+  `DuetCameraClient.exe` and `DuetLatency.exe`).
+- `-Scenarios a,b` runs only the named scenarios.
+- `-Keep` keeps the temporary work folder and prints its path.
+- `-Renders <folder>` saves window screenshots to that folder.
+- `-Mods <folder>` builds the mods library and Agents mod from a checkout of the modules repository
+  (required by `fake-mods-get`, `fake-mods-agents` and phone scenarios using the Agents mod).
 
 `tests\e2e\run.ps1 -Phone` runs the phone scenarios against the debug APK installed in an Android
 emulator (`emulator-5554` unless you pass `-Serial`). It clears the app's data on that emulator.
