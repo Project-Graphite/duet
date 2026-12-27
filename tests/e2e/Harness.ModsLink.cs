@@ -284,6 +284,10 @@ namespace Duet.E2E
             var opened = linkOpener.Opened.Count;
             Expect(!(await ModDoes("open", "link", "https://example.com/bench")).ContainsKey("error") && linkOpener.Opened.Last() == "https://example.com/bench", "a page to open");
             Expect((await ModDoes("open", "link", "file:///C:/Windows")).Str("error") != null && linkOpener.Opened.Count == opened + 1, "anything but https not to open");
+            Expect(!(await ModDoes("open", "link", "http://localhost:3004/bench")).ContainsKey("error") && linkOpener.Opened.Last() == "http://localhost:3004/bench", "a page of this PC to open");
+            Expect((await ModDoes("open", "link", "http://example.com/bench")).Str("error") != null && linkOpener.Opened.Count == opened + 2, "a plain page of another computer not to open");
+            Expect((await ModDoes("terminal.run", "folder", Path.Combine(Workshop.Shared, "nowhere"), "run", new[] { "cmd.exe" })).Str("error")?.StartsWith("There is no folder") == true, "a command in a folder that is not there to be refused");
+            Expect(Of<ModsFeature>().Can("terminal.run").Single() == "run commands in a terminal", "words for running commands before a mod is added");
             ModSays(Json.Message("do", "id", 9001, "do", Json.Named("act", "phone.notify", "title", "Ring", "text", "Come down")));
             var notified = await PcSent("a notification for the phone", message => message.Str("t") == "modNotify");
             Expect(notified.Str("mod") == Workshop.Id && notified.Str("title") == "Ring" && notified.Str("text") == "Come down", "the notification for the phone, got " + Json.Write(notified));

@@ -3,6 +3,19 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 3.2.0 - 2026-12-27
+
+### Added
+
+- **Mods can run commands in a terminal.** The command runs in a terminal window on your PC, where you see it
+  and can type in it. The page of a mod says so before you switch the mod on.
+- **Mods can open pages that run on your PC,** such as `http://localhost:3000`, in your browser.
+
+### Fixed
+
+- **The list of mods keeps up on a busy PC.** After you switched or added a mod, Duet could hear that it was
+  done before it got the changed list.
+
 ## 3.1.0 - 2026-12-27
 
 ### Added
