@@ -66,6 +66,7 @@ namespace Duet
         public bool BankingControlBlocked => BankingSafe.Value as bool? == true && Grants?.SecureSettings == false;
         public SharedSetting Away { get; }
         public string Failure { get; private set; }
+        public bool LocalBlocked { get; private set; }
         public string ConnectionProblem { get; private set; }
         public bool HadSession { get; private set; }
         public bool? DisconnectedHere { get; private set; }
@@ -713,12 +714,14 @@ namespace Duet
             if (opened.IsFaulted)
             {
                 var error = opened.Exception.GetBaseException();
+                var refusal = (error as SocketException ?? error.InnerException as SocketException)?.SocketErrorCode;
+                if (route?.Kind == RouteKind.WiFi) LocalBlocked = refusal == SocketError.AccessDenied;
                 var failure = "connect " + (route?.ToString() ?? "over Bluetooth") + ": " + Log.Describe(error);
                 if (connectFailures.Add(failure)) Log.Write(failure);
                 if (overBluetooth) BackOffBluetooth();
                 else if (OverBluetooth) noMoveBefore = DateTime.UtcNow.AddSeconds(60);
                 if (session == null && route != null && route.Equals(lastAnnounced))
-                    Failure = error is AuthenticationException ? "wrong-pairing" : (error as SocketException ?? error.InnerException as SocketException)?.SocketErrorCode == SocketError.ConnectionRefused ? "refused" : "no-answer";
+                    Failure = error is AuthenticationException ? "wrong-pairing" : refusal == SocketError.ConnectionRefused ? "refused" : "no-answer";
                 if (error is AuthenticationException && !identityWarned && route?.Kind == RouteKind.WiFi && route.Host.ToString() == phone.Host && route.Port == phone.Port)
                 {
                     identityWarned = true;
@@ -730,6 +733,7 @@ namespace Duet
             }
             connectFailures.Clear();
             var channel = opened.Result;
+            if (channel.Route.Kind == RouteKind.WiFi) LocalBlocked = false;
             if (((session != null || Held) && !CanMoveTo(channel.Route.Kind)) || Phone == null || Phone.Id != phone.Id || State == LinkState.Pairing
                 || (Phone.Disconnected && !phoneResumed && !(channel.Route.Kind == RouteKind.Away && DisconnectedHere == false))
                 || (channel.Route.Kind == RouteKind.Bluetooth && !AllowsBluetooth) || (channel.Route.Kind == RouteKind.WiFi && !AllowsWiFi))

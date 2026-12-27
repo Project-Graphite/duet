@@ -63,7 +63,7 @@ Shows the PC's screen on the phone and accepts touch and keyboard input. Off by 
 - The PC shows an always-on-top indicator with a **Stop** button while the screen is viewed.
 - A session ends, and held keys and buttons are released, on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop. After a dropped connection the phone tries to resume for up to 30 seconds.
 - **Show small pictures of the displays on the phone** (off by default, only on the PC) keeps a small picture of each display on the phone's Home: every 4 seconds on Wi-Fi and once a minute otherwise, only while Home is open and the PC is unlocked. The PC shows no indicator for these pictures.
-- Input modes: **Trackpad** and **Touch**. A full PC keyboard (function keys, arrows, Home, End, Page Up, Page Down) and the phone keyboard are available. **Typing** modes: **Live**, **Preview** and **Compose**.
+- Input modes: **Trackpad** and **Touch**. A full PC keyboard (function keys, arrows, Home, End, Page Up, Page Down) and the phone keyboard are available. **Typing** modes: **Live**, **Preview** and **Compose**. The phone keyboard learns from what you type, as in any app. Type passwords on the PC keyboard, which Duet draws itself.
 - Displays that sleep wake up when the phone opens the PC screen and stay on while it is open. A PC that sleeps itself stays out of reach.
 - All displays appear in one picture. The session menu selects a display, leaves one out or chooses **Fit all displays**. **Fit to screen** is available.
 - Defaults on a new install: **Saver** quality and 30 frames a second.

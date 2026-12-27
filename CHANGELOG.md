@@ -3,6 +3,17 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## Unreleased
+
+### Fixed
+
+- **Your phone's keyboard is no longer in incognito mode on the PC screen.** Duet asked it not to learn
+  from what you type there, so it left out your own words. For a password, use the **Full** keyboard,
+  which is Duet's own.
+- **Duet says when a VPN keeps it off your Wi-Fi.** Some VPNs block every device in your home while they are
+  on, also for apps they leave out, and Duet then connected as if you were away without saying why. It now
+  tells you to allow local network (LAN) traffic in the VPN.
+
 ## 3.0.0 - 2026-12-26
 
 ### Added
