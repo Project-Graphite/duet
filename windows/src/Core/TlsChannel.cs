@@ -43,6 +43,7 @@ namespace Duet
                 : new Socket(route.Host.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try
             {
+                socket.KeepFromPrograms();
                 using (stop.Register(socket.Dispose))
                 {
                     if (stop.IsCancellationRequested) throw new IOException("Connection cancelled");

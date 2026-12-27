@@ -1,4 +1,6 @@
 using System.IO;
+using System.Linq;
+using System.Reflection;
 
 namespace Duet
 {
@@ -24,6 +26,6 @@ namespace Duet
             return settings;
         }
 
-        public void Save() => Json.Save(FilePath, this);
+        public void Save() => Json.Save(FilePath, typeof(Settings).GetFields(BindingFlags.Public | BindingFlags.Instance).Where(field => field.GetValue(this) != null).ToDictionary(field => field.Name, field => field.GetValue(this)));
     }
 }

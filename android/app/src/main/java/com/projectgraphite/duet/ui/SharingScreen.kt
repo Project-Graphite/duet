@@ -29,7 +29,6 @@ import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.Need
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.link.Link
-import com.projectgraphite.duet.feature.beacon.BeaconFeature
 import com.projectgraphite.duet.ui.design.ButtonStyle
 import com.projectgraphite.duet.ui.design.CardRows
 import com.projectgraphite.duet.ui.design.Duet
@@ -69,7 +68,6 @@ private val FROM_PC = listOf(
     Shared("pcScreen", DuetIcons.monitor, R.string.sharing_pc_screen),
     Shared("pcRemote", DuetIcons.play, R.string.sharing_pc_remote),
     Shared("ring", DuetIcons.locate, R.string.sharing_ring),
-    Shared("agents", DuetIcons.sparkle, R.string.sharing_agents),
 )
 
 internal val SHARED = FROM_PHONE + FROM_PC
@@ -78,7 +76,6 @@ internal val SHARED = FROM_PHONE + FROM_PC
 fun SharingScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: () -> Unit) {
     val homes by link.homes.collectAsState(emptyList())
     val pcs by link.trust.pcs.collectAsState()
-    val agents by remember { link.features.filterIsInstance<BeaconFeature>().first() }.offered.state.collectAsState()
     val needs = rememberNeeds(link, resumeCount, homes)
     val name = pcs.singleOrNull()?.name ?: stringResource(R.string.ui_your_pc_title)
     var shown by rememberSaveable { mutableStateOf<String?>(null) }
@@ -90,7 +87,7 @@ fun SharingScreen(link: Link, resumeCount: Int, open: (String) -> Unit, back: ()
             {
                 Column {
                     SectionTitle(stringResource(R.string.sharing_from_pc, name))
-                    SharedRows(link, homes, needs, FROM_PC.filter { agents || it.choice != "agents" }) { shown = it }
+                    SharedRows(link, homes, needs, FROM_PC) { shown = it }
                 }
             },
         ))

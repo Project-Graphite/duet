@@ -80,6 +80,7 @@ import com.projectgraphite.duet.core.Page
 import com.projectgraphite.duet.core.SHARING
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature.files.FilesFeature
+import com.projectgraphite.duet.feature.mods.MOD_PAGE
 import com.projectgraphite.duet.feature.updates.CHANGELOG
 import com.projectgraphite.duet.feature.updates.ChangelogScreen
 import com.projectgraphite.duet.ui.design.Appear
@@ -137,6 +138,11 @@ fun DuetUi(link: Link, resumeCount: Int, requested: String?, handled: () -> Unit
         if (chosen == applied) return@LaunchedEffect
         applied = chosen
         if (routes.first() !in link.homes.first().flatMap(FeatureHome::pages).filter(Page::listed).map { it.id } + HOME + SETTINGS) select(HOME)
+    }
+    LaunchedEffect(homes) {
+        if (homes.isEmpty()) return@LaunchedEffect
+        val pages = homes.flatMap(FeatureHome::pages).map { it.id }
+        if (routes.removeAll { it.startsWith(MOD_PAGE) && it.substringBefore('/') !in pages } && routes.isEmpty()) routes.add(HOME)
     }
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(link, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { link.feedback.collect { message = it } } }

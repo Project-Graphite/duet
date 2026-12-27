@@ -34,7 +34,7 @@ namespace Duet
             door = new AwayDoor(PrefaceMilliseconds, authentic, preface => admit(this, preface));
             this.failed = failed;
             listener = new TcpListener(endpoint);
-            listener.Server.ExclusiveAddressUse = true;
+            listener.Server.KeepFromPrograms().ExclusiveAddressUse = true;
             if (endpoint.Address.Equals(IPAddress.IPv6Any)) listener.Server.DualMode = true;
             listener.Start(64);
             Endpoint = (IPEndPoint)listener.LocalEndpoint;
@@ -59,6 +59,7 @@ namespace Duet
                 try
                 {
                     client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                    client.Client.KeepFromPrograms();
                 }
                 catch (SocketException error) when (!stopped && (error.SocketErrorCode == SocketError.ConnectionReset || error.SocketErrorCode == SocketError.ConnectionAborted))
                 {

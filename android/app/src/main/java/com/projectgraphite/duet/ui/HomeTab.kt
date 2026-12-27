@@ -41,17 +41,17 @@ import com.projectgraphite.duet.core.FeatureHome
 import com.projectgraphite.duet.core.HomeAction
 import com.projectgraphite.duet.core.LinkState
 import com.projectgraphite.duet.core.LinkStatus
+import com.projectgraphite.duet.core.Page
 import com.projectgraphite.duet.core.Tone
 import com.projectgraphite.duet.core.Waiting
 import com.projectgraphite.duet.core.link.Link
 import com.projectgraphite.duet.feature
-import com.projectgraphite.duet.feature.beacon.BeaconFeature
-import com.projectgraphite.duet.feature.beacon.BusyAgents
-import com.projectgraphite.duet.feature.beacon.WaitingAgents
 import com.projectgraphite.duet.feature.files.FilesFeature
 import com.projectgraphite.duet.feature.info.InfoFeature
 import com.projectgraphite.duet.feature.info.PcFacts
 import com.projectgraphite.duet.feature.info.PcStateSheet
+import com.projectgraphite.duet.feature.mods.AskingMods
+import com.projectgraphite.duet.feature.mods.ModWidgets
 import com.projectgraphite.duet.feature.mods.ModsFeature
 import com.projectgraphite.duet.feature.pcremote.PcMediaCard
 import com.projectgraphite.duet.feature.pcremote.PcRemoteFeature
@@ -71,6 +71,7 @@ import com.projectgraphite.duet.ui.design.Duet
 import com.projectgraphite.duet.ui.design.DuetButton
 import com.projectgraphite.duet.ui.design.DuetIcon
 import com.projectgraphite.duet.ui.design.DuetIcons
+import com.projectgraphite.duet.ui.design.NavRow
 import com.projectgraphite.duet.ui.design.PageScaffold
 import com.projectgraphite.duet.ui.design.QuickActions
 import com.projectgraphite.duet.ui.design.QuickSwitches
@@ -132,13 +133,11 @@ private fun Requests(link: Link, homes: List<FeatureHome>, status: LinkStatus, o
     val ring = remember { context.feature<RingFeature>() }
     val ringing by ring.phoneRinging.collectAsState()
     val update by remember { context.feature<UpdatesFeature>() }.state.collectAsState()
-    val agents = remember { context.feature<BeaconFeature>() }
-    val chosen by link.selection.collectAsState()
     if (ringing) WaitingCard(Waiting(stringResource(R.string.ui_pc_ringing_this_phone), HomeAction(stringResource(R.string.ui_pc_stop_ringing)) { ring.stopRinging() }))
     capture?.let { WaitingCard(Waiting(it, HomeAction(stringResource(R.string.ui_allow)) { link.capture.allow() })) }
     if (disclosure > 0) WaitingCard(Waiting(stringResource(R.string.home_pc_asking_to_share), HomeAction(stringResource(R.string.home_read_and_agree)) { open(DISCLOSURE) }))
     homes.mapNotNull(FeatureHome::waiting).forEach { WaitingCard(it) }
-    if (chosen.includes(link.choiceOf(agents))) WaitingAgents(agents, open)
+    AskingMods(remember { context.feature<ModsFeature>() }, open)
     update?.takeUnless { status.away }?.let { UpdateRow(it, card = true) { open(ABOUT) } }
 }
 
@@ -202,14 +201,13 @@ private fun Latest(link: Link, homes: List<FeatureHome>, open: (String) -> Unit)
     val context = LocalContext.current
     val chosen by link.selection.collectAsState()
     val facts by remember { context.feature<InfoFeature>().facts }.collectAsState(PcFacts())
-    val agents = remember { context.feature<BeaconFeature>() }
     val files = remember { context.feature<FilesFeature>() }
     val history by files.history.collectAsState()
     var details by rememberSaveable { mutableStateOf(false) }
     val last = history.firstOrNull().takeIf { chosen.includes(link.choiceOf(files)) }
     Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-        homes.flatMap(FeatureHome::pages).firstOrNull { it.id == BeaconFeature.PAGE }?.let { BusyAgents(agents, it, open) }
-        val rows = listOfNotNull<@Composable () -> Unit>(
+        ModWidgets(remember { context.feature<ModsFeature>() }, open)
+        val rows = homes.flatMap(FeatureHome::pages).filter { it.further }.map<Page, @Composable () -> Unit> { page -> { NavRow(page.title, null, icon = page.icon) { open(page.id) } } } + listOfNotNull(
             last?.let { file ->
                 {
                     Glance(if (file.sent) DuetIcons.upload else DuetIcons.download, stringResource(if (file.sent) R.string.files_sent else R.string.files_received_label), stringResource(R.string.files_recent), file.name) { open(FilesFeature.FILES) }

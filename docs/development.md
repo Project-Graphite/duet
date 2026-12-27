@@ -34,7 +34,7 @@ Duet is built with its own PowerShell scripts for Windows and Gradle for Android
 
 | Command | Description |
 | :--- | :--- |
-| `windows\build.ps1` | Builds `windows\bin`: `Duet.exe`, `DuetMedia.dll`, `camera\DuetCamera.dll`, the service, the helper and the pinned releases of `graphite_notifications.dll` and scrcpy in `engine\` (downloaded and checked against their SHA-256) |
+| `windows\build.ps1` | Builds `windows\bin`: `Duet.exe`, `DuetMedia.dll`, `camera\DuetCamera.dll`, the service, the helper and the pinned releases of `graphite_notifications.dll`, `graphite_mods.dll` and scrcpy in `engine\` (downloaded and checked against their SHA-256) |
 | `windows\build.ps1 -Setup` | Also builds `dist\Duet-Setup-X.Y.Z.exe` |
 | `windows\build.ps1 -Version X.Y.Z` | Sets the version. Without it the latest `vX.Y.Z` tag is used |
 | `windows\build.ps1 -SkipNative` | Skips the C++ build and uses the DLLs in `windows\native\bin` |
@@ -48,12 +48,13 @@ Duet is built with its own PowerShell scripts for Windows and Gradle for Android
 | `npm test` in `relay` | Runs the relay's tests. Needs Node 22.24 or later, no packages |
 | `tests\e2e\run.ps1 -Keep` | Keeps the work folder and prints its path |
 | `tests\e2e\run.ps1 -Renders <folder>` | Saves pictures of the window to the folder |
+| `tests\e2e\run.ps1 -Mods <folder>` | Builds the mods library and the Agents mod from the `mods` folder of a checkout of [modules](https://github.com/Project-Graphite/modules) and uses them. Needs Rust. `fake-mods-get`, `fake-mods-agents` and the phone scenarios `phone-mods-agents`, `phone-mods-requests`, `phone-mods-lattice` and `phone-mods-wide` run only with it |
 
 Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Gradle command stops Gradle and Kotlin leaving background processes running.
 
 ## Tests
 
-- The offline scenarios run the real Windows code against a fake phone on loopback, with data in a temporary folder and never `%LOCALAPPDATA%\Duet`. Discovery is limited to loopback. The Beacon scenario uses a fake Beacon. `fake-relay` starts the real relay on loopback and needs Node 22.24 or later.
+- The offline scenarios run the real Windows code against a fake phone on loopback, with data in a temporary folder and never `%LOCALAPPDATA%\Duet`. Discovery is limited to loopback. The mods scenarios use a folder for mods, a catalogue and an app over HTTP of their own, never `%LOCALAPPDATA%\Graphite\mods`. `fake-mods-agents` runs the real Agents mod against a fake Beacon. `fake-relay` starts the real relay on loopback and needs Node 22.24 or later.
 - The screen, audio and camera scenarios use `DuetMedia.dll` and the test tools from `windows\native\bin`. Build the native components first.
 - The default scenarios are listed at the top of `tests\e2e\run.ps1`. Several offline runs can go side by side, each with its own `-Scenarios`. Phone runs share the emulator, so run those one at a time.
 - Android unit tests are in `android/app/src/test`.

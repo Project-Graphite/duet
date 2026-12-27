@@ -77,7 +77,7 @@ namespace Duet
                 };
                 feature.RichToast += toast =>
                 {
-                    if (Popups.Allows(link.Settings, toast.Kind)) Toasts.Show(toast);
+                    if (Popups.Allows(link.Settings, toast)) Toasts.Show(toast);
                 };
             }
             BuildMenu();

@@ -10,8 +10,8 @@ Duet for Windows:
 - Needs Visual Studio Build Tools with the MSBuild component and the MSVC C++ x64 tools, a Windows
   SDK that has `mfvirtualcamera.h`, and Inno Setup 6 for the installer.
 - `windows\build.ps1` builds `windows\bin`: `Duet.exe`, `DuetMedia.dll`, `camera\DuetCamera.dll`,
-  and the pinned releases of `graphite_notifications.dll` and scrcpy (in `engine\`), which it downloads
-  and checks against their SHA-256.
+  and the pinned releases of `graphite_notifications.dll`, `graphite_mods.dll` and scrcpy (in `engine\`),
+  which it downloads and checks against their SHA-256.
 - `windows\build.ps1 -Setup` also builds `dist\Duet-Setup-X.Y.Z.exe`. `-Version X.Y.Z` sets the
   version; without it the latest `vX.Y.Z` tag is used.
 - `windows\build.ps1 -SkipNative` skips the C++ build and takes the DLLs already in
@@ -33,14 +33,15 @@ Pushing a `vX.Y.Z` tag builds both and publishes a release.
 `tests\e2e\run.ps1` compiles the Windows sources with the harness and runs the offline scenarios:
 the real Windows code against a fake phone on loopback, with its data in a temporary folder, never
 `%LOCALAPPDATA%\Duet`. Discovery is limited to loopback, so a run never finds a real phone on your
-network, and the Beacon scenario uses a fake Beacon. The default scenarios are listed at the top of
+network, and the mods scenarios use a mods folder of their own. The default scenarios are listed at the top of
 `run.ps1`. The screen and audio scenarios use `DuetMedia.dll` and the test tools from
 `windows\native\bin`, so build the native components first. The native build also makes
 `DuetCameraTest.dll`, which listens on its own test pipe so that `DuetCameraClient.exe` and
 `DuetLatency.exe` can try the camera without feeding the installed Duet camera.
 `-Scenarios a,b` runs only the scenarios you name, `-Keep` keeps the work folder and prints
-its path, and `-Renders <folder>` saves pictures of the window there. Several offline runs can go
-side by side.
+its path, and `-Renders <folder>` saves pictures of the window there. `-Mods <folder>` builds the mods
+library and the Agents mod from a checkout of the modules repository, which `fake-mods-get`,
+`fake-mods-agents` and the phone scenarios with the Agents mod need. Several offline runs can go side by side.
 
 `tests\e2e\run.ps1 -Phone` runs the phone scenarios against the debug APK installed in an Android
 emulator (`emulator-5554` unless you pass `-Serial`). It clears the app's data on that emulator.

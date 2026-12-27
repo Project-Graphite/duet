@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.IO;
 using System.Linq;
 
 namespace Duet
@@ -54,9 +56,10 @@ namespace Duet
             LockFeature lockPc;
             PcRemoteFeature pcRemote;
             ModsFeature mods = null;
-            BeaconFeature beacon;
+            BatteryFeature battery;
             AppsFeature apps;
             var wireless = new WirelessScrcpy(link);
+            var browser = NativeMedia.Headless ? linkOpener : new ShellLinkOpener();
             Groups = new[]
             {
                 new Feature[]
@@ -94,12 +97,42 @@ namespace Duet
                     scrcpy = new ScrcpyFeature(link, wireless),
                     setup = new SetupFeature(link),
                     apps = new AppsFeature(link, wireless, () => setup.RequestOpen()),
-                    new BatteryFeature(link),
+                    battery = new BatteryFeature(link),
                     lockPc = new LockFeature(link),
-                    pcRemote = new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), NativeMedia.Headless ? linkOpener : new ShellLinkOpener(),
+                    pcRemote = new PcRemoteFeature(link, NativeMedia.Headless ? mediaKeys : new WindowsMediaKeys(), browser,
                         NativeMedia.Headless ? nowPlaying : new WindowsNowPlaying(link.OnUi)),
-                    mods = new ModsFeature(link),
-                    beacon = new BeaconFeature(link),
+                    mods = new ModsFeature(link, new[]
+                    {
+                        new ModTopic("phone", "your phone's name and battery, and whether it is connected", battery, () => new { name = link.Phone?.Name, connected = link.IsConnected, over = link.IsConnected ? link.Route.Kind.ToString().ToLowerInvariant() : null, battery = battery.Level, charging = battery.Charging }),
+                        new ModTopic("media", "what plays on your phone", media, () => media.Included && link.IsConnected && media.Present ? new { app = media.App, title = media.Track, artist = media.Artist, album = media.Album, playing = media.Playing } : null),
+                        new ModTopic("pc-screen", "whether your phone looks at this PC's screen", pcScreen, () => new { viewing = pcScreen.Active })
+                    }, new[]
+                    {
+                        new ModAct("open", "open a page in your browser", null, (mod, act) =>
+                        {
+                            try
+                            {
+                                browser.Open(act.Str("link"));
+                                return null;
+                            }
+                            catch (Win32Exception)
+                            {
+                                return "This PC has no browser that opens it";
+                            }
+                        }),
+                        new ModAct("phone.ring", "ring your phone", ring, (mod, act) =>
+                        {
+                            if (!ring.Ringing) ring.Ring();
+                            return null;
+                        }),
+                        new ModAct("phone.send", "send a file to your phone when you say yes to it", files, (mod, act) =>
+                        {
+                            if (!File.Exists(act.Str("path"))) return "There is no such file";
+                            files.SendFiles(new[] { act.Str("path") });
+                            return null;
+                        }) { Question = act => File.Exists(act.Str("path")) ? "Send " + Path.GetFileName(act.Str("path")) + " to " + link.Phone.Name + "?" : null },
+                        new ModAct("phone.clip", "put a text on your phone's clipboard", clipboard, (mod, act) => string.IsNullOrEmpty(act.Str("text")) ? "There is no text" : clipboard.Pasted(act.Str("text")) ? null : "The text is too long")
+                    }),
                     Hotkeys = new HotkeysFeature(link),
                     new UpdateFeature(link)
                 }
@@ -125,7 +158,6 @@ namespace Duet
                 new FeatureChoice("ring", "Find & lock", new Feature[] { ring, lockPc }, PopupKind.Ringing),
                 new FeatureChoice("dnd", "Status and Do Not Disturb", new Feature[] { status }),
                 new FeatureChoice("pcRemote", "PC media and Open on PC", new Feature[] { pcRemote }),
-                new FeatureChoice("agents", "Agents", new Feature[] { beacon }),
                 new FeatureChoice("apps", "Apps", new Feature[] { apps })
             });
             Tabs = new[]
@@ -135,7 +167,8 @@ namespace Duet
                 Alone("Notifications", notifications),
                 Alone("Photos", photos),
                 Alone("Files", files),
-                Alone("Apps", apps)
+                Alone("Apps", apps),
+                Alone("Mods", mods)
             };
             PhonePages = new[]
             {

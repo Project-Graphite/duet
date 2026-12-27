@@ -102,8 +102,6 @@ namespace Duet
             if (MainAction != null) yield return MainAction;
         }
 
-        public virtual System.Windows.FrameworkElement CreateExtension() => null;
-
         public virtual System.Windows.FrameworkElement CreateSettingsSection() => null;
 
         public virtual System.Windows.FrameworkElement CreateAboutSection() => null;

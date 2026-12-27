@@ -9,6 +9,7 @@ Duet puts an Android phone's screen, sound, camera, notifications, files and cli
 - Shows the phone's notifications, SMS messages, calls and photos on the PC.
 - Browses the phone's storage and sends files in both directions.
 - Synchronises the clipboard.
+- Takes mods, which add what Duet doesn't do itself, such as the switches of another app on the PC.
 - Shows the PC's screen on the phone and accepts touch and keyboard control (off by default, enabled only at the PC).
 - Away mode (off by default) keeps the phone connected from another network, through an invite-only relay that anyone can run, or directly to the PC.
 
@@ -29,7 +30,8 @@ Duet puts an Android phone's screen, sound, camera, notifications, files and cli
 - [Installation](installation.md): requirements, install, pairing, verification and removal.
 - [Configuration](configuration.md): settings on both devices, files and where they live.
 - [Features](features.md): behaviour, limits and settings of each feature.
-- [Mods of your own](mods.md): put the switches of an app on your PC on the phone.
+- [Mods](mods.md): add one, or write your own.
+- [Mods between the PC and the phone](mods-link.md): what the two apps say to each other about mods.
 - [Architecture](architecture.md): components, discovery, pairing, routes, channels and storage.
 - [Reference](reference/README.md): ports, protocol limits, command line and keyboard shortcuts.
 - [Development](development.md): repository layout, build, test and CI.

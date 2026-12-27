@@ -9,15 +9,17 @@ namespace Duet
 {
     static class Json
     {
+        public const int Depth = 200;
+
         [ThreadStatic]
         static JavaScriptSerializer writer;
 
         [ThreadStatic]
         static JavaScriptSerializer reader;
 
-        public static string Write(object value) => (writer ?? (writer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue })).Serialize(value);
+        public static string Write(object value) => (writer ?? (writer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = Depth })).Serialize(value);
 
-        public static Dictionary<string, object> Read(string line) => (reader ?? (reader = new JavaScriptSerializer())).DeserializeObject(line) as Dictionary<string, object>;
+        public static Dictionary<string, object> Read(string line) => (reader ?? (reader = new JavaScriptSerializer { RecursionLimit = Depth })).DeserializeObject(line) as Dictionary<string, object>;
 
         public static T Load<T>(string path) where T : class
         {
@@ -49,12 +51,21 @@ namespace Duet
             else File.Move(temp, path);
         }
 
-        public static Dictionary<string, object> Message(string type, params object[] fields)
+        public static Dictionary<string, object> Message(string type, params object[] fields) => Named("t", type, fields);
+
+        public static Dictionary<string, object> Named(string key, object value, params object[] fields)
         {
-            var message = new Dictionary<string, object> { { "t", type } };
-            for (int i = 0; i + 1 < fields.Length; i += 2) message[(string)fields[i]] = fields[i + 1];
-            return message;
+            var named = new Dictionary<string, object> { { key, value } };
+            for (int i = 0; i + 1 < fields.Length; i += 2) named[(string)fields[i]] = fields[i + 1];
+            return named;
         }
+
+        public static string Sorted(object value) => Write(InOrder(value));
+
+        static object InOrder(object value) =>
+            value is Dictionary<string, object> fields ? fields.OrderBy(field => field.Key, StringComparer.Ordinal).ToDictionary(field => field.Key, field => InOrder(field.Value))
+            : value is object[] items ? items.Select(InOrder).ToArray()
+            : value;
 
         public static IEnumerable<Dictionary<string, object>> List(this Dictionary<string, object> message, string key) =>
             message.TryGetValue(key, out var value) && value is object[] items ? items.OfType<Dictionary<string, object>>() : Enumerable.Empty<Dictionary<string, object>>();

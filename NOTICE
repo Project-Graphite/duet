@@ -30,6 +30,54 @@ memchr
   Copyright (c) 2015 Andrew Gallant
   Source: https://github.com/BurntSushi/memchr
 
+Mods are found, started and talked to by graphite_mods.dll 0.1.0, which is also Project Graphite's own
+code under the MIT License (https://github.com/Project-Graphite/modules/tree/main/mods). It is written in
+Rust and has these libraries built in. Under the MIT License, whose terms are in the file LICENSE:
+
+windows-sys and windows-link, serde, serde_core, serde_json, itoa, zmij and memchr, as above
+
+adler2, Copyright (C) Jonas Schievink, https://github.com/oyvindln/adler2
+base64, Copyright (c) 2025 Alice Maz, Marshall Pierce, https://github.com/marshallpierce/rust-base64
+bitflags and log, Copyright (c) 2014 The Rust Project Developers, https://github.com/bitflags/bitflags
+  and https://github.com/rust-lang/log
+bytes, Copyright (c) 2018 Carl Lerche, https://github.com/tokio-rs/bytes
+cfg-if and flate2, Copyright (c) 2014 Alex Crichton, https://github.com/rust-lang/cfg-if and
+  https://github.com/rust-lang/flate2-rs
+crc32fast, Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors,
+  https://github.com/srijs/rust-crc32fast
+getrandom, Copyright (c) 2018-2024 The rust-random Project Developers,
+  https://github.com/rust-random/getrandom
+http, Copyright (c) 2017 http-rs authors, https://github.com/hyperium/http
+httparse, Copyright (c) 2015-2025 Sean McArthur, https://github.com/seanmonstar/httparse
+miniz_oxide, Copyright 2013-2014 RAD Game Tools and Valve Software, Copyright 2010-2014 Rich Geldreich
+  and Tenacious Software LLC, Copyright (c) 2017 Frommi, https://github.com/Frommi/miniz_oxide
+notify-types, Copyright (c) 2023 Notify Contributors, https://github.com/notify-rs/notify
+once_cell, by Aleksey Kladov, https://github.com/matklad/once_cell
+percent-encoding, Copyright (c) 2013-2025 The rust-url developers, https://github.com/servo/rust-url
+rustls, Copyright (c) 2016 Joseph Birr-Pixton, https://github.com/rustls/rustls
+rustls-pki-types, Copyright (c) 2023 Dirkjan Ochtman, https://github.com/rustls/pki-types
+same-file, walkdir and winapi-util, Copyright (c) 2015-2017 Andrew Gallant,
+  https://github.com/BurntSushi
+simd-adler32, Copyright (c) 2021 Marvin Countryman, https://github.com/mcountryman/simd-adler32
+ureq and ureq-proto, Copyright (c) 2019-2022 Martin Algesten, https://github.com/algesten
+utf8-zero, by Simon Sapin and Martin Algesten, https://github.com/algesten/utf8-zero
+zeroize, Copyright (c) 2018-2026 The RustCrypto Project Developers, https://github.com/RustCrypto/utils
+
+Under other licences, whose texts are in legal\graphite-mods-licences.txt where they ask for it:
+
+ring, Copyright 2015-2025 Brian Smith, with code from BoringSSL
+  Apache License 2.0 (legal\Apache-2.0.txt) and ISC License, https://github.com/briansmith/ring
+rustls-webpki and untrusted, Copyright 2015-2016 Brian Smith
+  ISC License, https://github.com/rustls/webpki and https://github.com/briansmith/untrusted
+subtle, Copyright (c) 2016-2024 Isis Agora Lovecruft, Henry de Valence
+  BSD 3-Clause License, https://github.com/dalek-cryptography/subtle
+webpki-roots, Mozilla's list of certificate authorities
+  Community Data License Agreement - Permissive 2.0, https://github.com/rustls/webpki-roots
+notify, https://github.com/notify-rs/notify
+  Creative Commons CC0 1.0
+xxhash-rust, by Douman, https://github.com/DoumanAsh/xxhash-rust
+  Boost Software License 1.0
+
 For USB mirroring, Duet for Windows ships the unmodified files of the scrcpy 5.0.1 release for
 64-bit Windows (https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1) in its engine folder,
 leaving out the release's two helper scripts (open_a_terminal_here.bat and

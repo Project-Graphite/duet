@@ -241,6 +241,24 @@ namespace Duet.E2E
             Expect(Regex.Matches(log, "Away preface rejected: clock").Count == 1, "a wrong clock to leave exactly one rate-limited log line");
         }
 
+        static bool CanListen(IPEndPoint endpoint)
+        {
+            var listener = new TcpListener(endpoint) { ExclusiveAddressUse = true };
+            try
+            {
+                listener.Start();
+                return true;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
+            finally
+            {
+                listener.Stop();
+            }
+        }
+
         void FailWiFi(SocketError error)
         {
             const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
@@ -390,6 +408,8 @@ namespace Duet.E2E
                 Of<ScreenFeature>().ChooseMethod("duet");
                 var removals = Volatile.Read(ref awayMapper.Removals);
                 Expect(link.Away.Set(false) && link.AwayListenEndpoint == null && await PrefaceReply(endpoint, fake.AwayOpening()) == -1, "Away off to close the listener");
+                Expect(CanListen(endpoint), "the port to be free although the program of a mod that started meanwhile still runs");
+                await SwitchMod(Workshop.Id, false);
                 await PcSent("the endpoints to be cleared with Away off", message => message.Str("t") == "awayEndpoints"
                     && ((object[])message["endpoints"]).Length == 0);
                 await Until("the fake mapping to be removed", () => Volatile.Read(ref awayMapper.Removals) > removals, 5);
@@ -492,23 +512,10 @@ namespace Duet.E2E
             fakeSession.Write(Json.Message("nowPlaying"));
             await PcSent("ring stopped", message => message.Str("t") == "pcRingState" && !message.Bool("ringing"));
 
-            using (var beacon = new BeaconServer(Environment.GetEnvironmentVariable("BEACON_HOME")))
-            {
-                beacon.Publish(BeaconState(true));
-                var extension = Of<BeaconFeature>();
-                var enabled = extension.Enabled;
-                try
-                {
-                    extension.SetEnabled(true);
-                    fakeSession.Write(Json.Message("beaconWatch", "on", true));
-                    await PcSent("Beacon agents over Away", message => message.Str("t") == "beacon" && message.Bool("available") && message.ContainsKey("pending") && List(message, "pending").Count == 2 && List(message, "sessions").Count == 1);
-                }
-                finally
-                {
-                    fakeSession.Write(Json.Message("beaconWatch", "on", false));
-                    extension.SetEnabled(enabled);
-                }
-            }
+            await WorkshopOn();
+            PhoneShows(false, false, Shown(60, "jobs"));
+            await Viewed(60, view => Rows(view) == "Mend the chair | Paint the door");
+            PhoneShows(false, false);
         }
 
         async Task<Tuple<IDisposable, SslStream>> AwayPcScreen(IPEndPoint endpoint)

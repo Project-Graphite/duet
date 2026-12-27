@@ -164,12 +164,17 @@ object DuetNotifications {
 class FeatureNotifications(private val context: Context, owner: Feature) {
     private val tag = owner::class.java.name
 
-    fun show(id: Int, notification: Notification, item: String? = null) = post(context, if (item == null) tag else "$tag/$item", id, notification)
+    private fun tagged(item: String?) = if (item == null) tag else "$tag/$item"
 
-    fun shown(id: Int): Notification? =
-        context.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.tag == tag && it.id == id }?.notification
+    private fun active() = context.getSystemService(NotificationManager::class.java).activeNotifications.asSequence()
 
-    fun cancel(id: Int) = withdraw(context, tag, id)
+    fun show(id: Int, notification: Notification, item: String? = null) = post(context, tagged(item), id, notification)
+
+    fun shown(id: Int, item: String? = null): Notification? = active().firstOrNull { it.tag == tagged(item) && it.id == id }?.notification
+
+    fun items(id: Int): Set<String> = active().filter { it.id == id && it.tag.orEmpty().startsWith("$tag/") }.map { it.tag.removePrefix("$tag/") }.toSet()
+
+    fun cancel(id: Int, item: String? = null) = withdraw(context, tagged(item), id)
 }
 
 private fun post(context: Context, tag: String?, id: Int, notification: Notification) {

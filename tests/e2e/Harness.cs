@@ -21,6 +21,7 @@ namespace Duet.E2E
         readonly string nativeTools;
         readonly string renders;
         readonly string relayCode;
+        readonly string agentsMod;
         readonly List<Tuple<string, string, string>> toasts = new List<Tuple<string, string, string>>();
         readonly List<Toast> richToasts = new List<Toast>();
         public readonly List<Exception> Unhandled = new List<Exception>();
@@ -30,13 +31,14 @@ namespace Duet.E2E
         DiscoveryRelay relay;
         double startupMs;
 
-        public Harness(Dispatcher dispatcher, Phone phone, string nativeTools, string renders, string relayCode)
+        public Harness(Dispatcher dispatcher, Phone phone, string nativeTools, string renders, string relayCode, string agentsMod)
         {
             this.dispatcher = dispatcher;
             this.phone = phone;
             this.nativeTools = nativeTools;
             this.renders = renders;
             this.relayCode = relayCode;
+            this.agentsMod = agentsMod;
         }
 
         Dictionary<string, Func<Task>> Scenarios() => new Dictionary<string, Func<Task>>
@@ -59,7 +61,13 @@ namespace Duet.E2E
             ["fake-lock-service"] = FakeLockService,
             ["fake-pc-remote"] = FakePcRemote,
             ["fake-mods"] = FakeMods,
-            ["fake-lattice"] = FakeLattice,
+            ["fake-mods-link"] = FakeModsLink,
+            ["fake-mods-notices"] = FakeModsNotices,
+            ["fake-mods-acts"] = FakeModsActs,
+            ["fake-mods-page"] = FakeModsPage,
+            ["fake-mods-handover"] = FakeModsHandover,
+            ["fake-mods-get"] = FakeModsGet,
+            ["fake-mods-agents"] = FakeModsAgents,
             ["fake-audio"] = FakeAudio,
             ["fake-grants"] = FakeGrants,
             ["fake-sync"] = FakeSync,
@@ -73,8 +81,6 @@ namespace Duet.E2E
             ["fake-previews"] = FakePreviews,
             ["fake-safety"] = FakeSafety,
             ["fake-contract"] = FakeContract,
-            ["fake-beacon"] = FakeBeacon,
-            ["fake-agents"] = FakeAgents,
             ["fake-update"] = FakeUpdate,
             ["fake-popups"] = FakePopups,
             ["fake-cards"] = FakeCards,
@@ -108,10 +114,14 @@ namespace Duet.E2E
             ["phone-malformed"] = PhoneMalformed,
             ["phone-forget"] = PhoneForget,
             ["phone-crosscheck"] = PhoneCrossCheck,
-            ["phone-beacon"] = PhoneBeacon,
-            ["phone-agents"] = PhoneAgents,
-            ["phone-lattice"] = PhoneLattice,
             ["phone-mods"] = PhoneMods,
+            ["phone-mods-page"] = PhoneModsPage,
+            ["phone-mods-notices"] = PhoneModsNotices,
+            ["phone-mods-agents"] = PhoneModsAgents,
+            ["phone-mods-requests"] = PhoneModsRequests,
+            ["phone-mods-lattice"] = PhoneModsLattice,
+            ["phone-mods-wide"] = PhoneModsWide,
+            ["phone-mods-long"] = PhoneModsLong,
             ["phone-changelog"] = PhoneChangelog,
             ["phone-crosscheck-2"] = PhoneCrossCheck2,
             ["perf"] = Perf,
@@ -143,6 +153,7 @@ namespace Duet.E2E
                 port => phone == null ? new[] { "[2001:db8::10]:" + port } : new string[0]);
             link.Settings.CameraEnabled = false;
             helper.Install();
+            OpenShop();
             features = new Features(link, LockServiceHost(), pcAudioHost, mediaKeys, linkOpener, nowPlaying);
             startupMs = startup.Elapsed.TotalMilliseconds;
             link.Settings.ConnectOver = ConnectOver.WiFi;
@@ -155,9 +166,9 @@ namespace Duet.E2E
                 feature.Toast += Record;
                 feature.RichToast += toast =>
                 {
-                    if (!Popups.Allows(link.Settings, toast.Kind)) return;
+                    if (!Popups.Allows(link.Settings, toast)) return;
                     richToasts.Add(toast);
-                    Record(toast.Kind, toast.Title, toast.Text, null);
+                    Keep(toast.Title, toast.Text, null);
                 };
             }
             var failed = new List<string>();
@@ -197,7 +208,11 @@ namespace Duet.E2E
 
         void Record(PopupKind kind, string title, string text, string path)
         {
-            if (!Popups.Allows(link.Settings, kind)) return;
+            if (Popups.Allows(link.Settings, kind)) Keep(title, text, path);
+        }
+
+        void Keep(string title, string text, string path)
+        {
             toasts.Add(Tuple.Create(title, text, path));
             Console.WriteLine("  toast: " + title + " | " + text);
         }

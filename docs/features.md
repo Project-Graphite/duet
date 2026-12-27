@@ -6,8 +6,8 @@ This page describes the behaviour, limits and settings of each Duet feature. Eac
 
 | App | Layout |
 | :--- | :--- |
-| Duet for Windows | The menu on the left has Home, Messages, Calls, Notifications, Photos, Files, Apps and Settings. The phone's name above it opens the **Phone** page, with the clipboard, Do Not Disturb, the hands-free extras and the phone's details. Screens, Audio and Camera open from the arrow on their tile on Home. Search is at the top right |
-| Duet for Android | Tabs: **Home**, **Agents** while the PC offers them, and **Settings**. Home controls the PC and shows what came from it. **Sharing**, in Settings, lists what the PC can use from the phone |
+| Duet for Windows | The menu on the left has Home, Messages, Calls, Notifications, Photos, Files, Apps, Mods and Settings. The phone's name above it opens the **Phone** page, with the clipboard, Do Not Disturb, the hands-free extras and the phone's details. Screens, Audio and Camera open from the arrow on their tile on Home. Search is at the top right |
+| Duet for Android | Tabs: **Home**, up to two pages of [mods](mods.md) that are on, and **Settings**. Home controls the PC and shows what came from it. **Sharing**, in Settings, lists what the PC can use from the phone |
 
 Both apps show the settings that most people change. The rest is under **More options**.
 
@@ -22,12 +22,12 @@ Both apps show the settings that most people change. The rest is under **More op
 ### Home on the phone
 
 - The PC's name and connection are at the top. Tap them for the ways to reach the PC (Wi-Fi, Bluetooth and internet), Away mode, mobile data and **Disconnect**.
-- An agent's waiting question comes first, with its answers.
+- What a [mod](mods.md) asks you comes first, such as an agent's question, with its answers.
 - **PC screen** draws the PC's displays as they stand on the desk. Tap one to open PC screen on it. With **Show small pictures of the displays on the phone** on at the PC, each one shows what is on it.
 - Four buttons send files, send the clipboard, ring the PC and lock it.
-- The keys of your [personal mods](mods.md), while their app runs.
+- The buttons of your mods, while they work.
 - What the PC is playing, with its media buttons. The speaker button shows the volume keys.
-- Up to three agents that are at work, the last file that went across, and whether the PC is in use with its CPU, memory, drive and battery. Tap that row for the PC's details.
+- The widgets of your mods, the last file that went across, and whether the PC is in use with its CPU, memory, drive and battery. Tap that row for the PC's details.
 
 ### Sharing on the phone
 
@@ -189,7 +189,7 @@ On by default; changed on the phone's Home, after a tap on the PC's name. Applie
 ## Global shortcuts, tray and Quick Settings
 
 - Global shortcuts work from anywhere in Windows. See [Keyboard shortcuts](reference/shortcuts.md).
-- Android Quick Settings tiles: PC screen, Send clipboard, Ring PC, PC connection and one key of a [personal mod](mods.md).
+- Android Quick Settings tiles: PC screen, Send clipboard, Ring PC, PC connection and one button of a [mod](mods.md).
 - Android widgets: PC media controls, quick actions and connection status.
 - Each paired PC appears in Android's share sheet (Direct Share).
 - Arabic is available on Android through the per-app language setting.
@@ -198,24 +198,14 @@ On by default; changed on the phone's Home, after a tap on the PC's name. Applie
 
 Optional permissions granted once over USB with adb (`PROJECT_MEDIA`, `SYSTEM_ALERT_WINDOW`, `WRITE_SECURE_SETTINGS`, and optionally `REQUEST_INSTALL_PACKAGES`, Do Not Disturb access and `MANAGE_EXTERNAL_STORAGE`). They let the screen, audio and camera start without Android's sharing dialog, enable scrcpy over Wi-Fi and let Duet turn its accessibility service on only when needed. Set up under **Phone**, **Hands-free extras**.
 
-## Agents on your phone
+## Mods
 
-Shows the PC's Beacon agent sessions (Claude Code, Codex, Antigravity, GitHub Copilot and external agents) on the phone's **Agents** page, with pending requests first. Off by default; switched on at the PC under Settings, **Agents on your phone**.
+Mods add things that Duet doesn't do itself, such as the switches of an app on your PC or your coding agents. None is on before you switch it on. See [Mods](mods.md).
 
-- **Requests:** approve, deny or answer them on the page or from their notification.
-- **Conversation:** opening a Claude Code or Codex session shows its messages and the steps between them, read from the session's transcript on the PC. System text, the agent's thinking and tool output stay on the PC. For other agents the phone shows the last message and Beacon's step list. The info button shows the model, project, branch, tasks and latest steps.
-- **With Lattice:** while [Lattice](https://github.com/Project-Graphite/lattice) is open on the PC with its **Duet** mod on (**Slate and Duet** in Lattice 0.10 and earlier), agents that run in it can be messaged and stopped from the phone, whichever agent it is. The info button in a conversation has **Show in Lattice on your PC**. New and continued sessions open there, Antigravity included, and the Agents page shows the plan limits that Lattice reads.
-- **Messages:** a message to a Claude Code session outside Lattice goes through Beacon, which hands it over when the current turn ends. When Beacon can't wake a session, Duet continues it in a new terminal window on the PC with `claude --resume` or `codex resume`. A message written while the PC isn't connected is kept on the phone and sent when it connects.
-- **New agent:** starts Claude Code or Codex in Lattice or in a new terminal window on the PC, in the project of a session that Beacon or Lattice knows. The phone can't choose another folder or program.
-
-With **Notify me about agents** on (Settings on the phone, off by default), the phone says when a turn ends, fails or gets stuck, with **Reply** in the notification, and raises a notification for each pending request. It stays quiet while you are with your agents:
-
-- **At the PC:** while the PC is unlocked and its keyboard or mouse was used in the last 2 minutes, the phone raises none of these, whichever window is in front. Once you leave, it raises the requests that still wait and the turns that ended after you last used the PC. Using the PC again takes them off the phone.
-- **On the phone:** the conversation on the screen raises none about itself. A request that still waits when you leave the conversation raises one then.
-
-## Personal mods
-
-A mod connects an app of your own that runs on the PC: its switches appear on the phone's Home and in `Ctrl+K`, and one of them can be a widget action and a Quick Settings tile. A mod is a small file you put in Duet's folder, and it is off until you switch it on at the PC under Settings, **More options**. See [Mods of your own](mods.md).
+- **Mods**, in the menu on the PC, lists what is installed and what can be added. **Add from GitHub** takes the address of a repository and shows what is there first.
+- The page of a mod says what it brings and what it may do, and has its settings, its version and where it comes from, with **Remove**.
+- The buttons of a mod are on the phone's Home and in `Ctrl+K`, and one of them can be a widget action and a Quick Settings tile. A mod can also have widgets, pages and notifications. See [What the phone shows](mods.md#what-the-phone-shows).
+- Coding agents are such a mod, called **Agents**. It works with [Beacon](https://github.com/Project-Graphite/beacon) and [Lattice](https://github.com/Project-Graphite/lattice). When **Agents on your phone** was on in Duet 3.0, Duet gets the mod and switches it on by itself.
 
 ## Duet control (accessibility service)
 

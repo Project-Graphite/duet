@@ -78,6 +78,7 @@ namespace Duet
 
         public Discovery(string pcId, string pcName)
         {
+            udp.Client.KeepFromPrograms();
             request = Json.Message("discover", "v", 1, "pcId", pcId, "pcName", pcName);
             probe = Encoding.UTF8.GetBytes(Json.Write(request));
             NetworkChange.NetworkAddressChanged += ForgetBroadcasts;
