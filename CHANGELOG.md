@@ -11,11 +11,6 @@ made for each other.
   and can type in it. The page of a mod says so before you switch the mod on.
 - **Mods can open pages that run on your PC,** such as `http://localhost:3000`, in your browser.
 
-### Fixed
-
-- **The list of mods keeps up on a busy PC.** After you switched or added a mod, Duet could hear that it was
-  done before it got the changed list.
-
 ## 3.1.0 - 2026-12-27
 
 ### Added
