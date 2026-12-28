@@ -55,7 +55,7 @@ namespace Duet
             catch (Exception error) when (error is InvalidOperationException || error is DllNotFoundException)
             {
                 Log.Write("mods: " + Log.Describe(error));
-                onUi(() => Fail(error is DllNotFoundException ? "A file of Duet is missing. Install Duet again to use mods." : error.Message));
+                onUi(() => Fail(error is DllNotFoundException ? "Duet file missing. Reinstall Duet to use mods." : error.Message));
             }
         }
 

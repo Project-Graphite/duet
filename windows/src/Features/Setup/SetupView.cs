@@ -24,18 +24,18 @@ namespace Duet
       <ContentControl x:Name='SummaryBadge' Style='{DynamicResource Pill}'/>
       <TextBlock x:Name='GrantsNote' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
       <StackPanel x:Name='AwayNotice' Margin='0,12,0,0'>
-        <ContentControl x:Name='AwayBadge' Style='{DynamicResource Pill}' Foreground='{DynamicResource Warning}' Content='Needs the same network'/>
-        <TextBlock Style='{DynamicResource Muted}' Margin='14,2,0,0' Text='Connect your phone and PC to the same network to use this.'/>
+        <ContentControl x:Name='AwayBadge' Style='{DynamicResource Pill}' Foreground='{DynamicResource Warning}' Content='Same network required'/>
+        <TextBlock Style='{DynamicResource Muted}' Margin='14,2,0,0' Text='Connect your phone and PC to the same network.'/>
       </StackPanel>
       <Expander x:Name='Details' Style='{DynamicResource Disclosure}' Header='Details' Margin='0,12,0,0'>
         <StackPanel>"
-            + Row("ProjectMediaBadge", "No prompt on the phone when you start")
-            + Row("OverlayBadge", "Start while the phone is locked or in your pocket")
+            + Row("ProjectMediaBadge", "Share screen and audio without a prompt")
+            + Row("OverlayBadge", "Start sharing while your phone is locked")
             + Row("SecureSettingsBadge", "Control the phone from this PC")
-            + Row("InstallUpdatesBadge", "Update the phone app without a settings trip", "InstallUpdatesRow")
+            + Row("InstallUpdatesBadge", "Update Duet without opening phone settings", "InstallUpdatesRow")
             + Row("DndAccessBadge", "Change Do Not Disturb from this PC", "DndAccessRow")
             + Row("AllFilesBadge", "Browse the phone&apos;s files from this PC", "AllFilesRow") + @"
-          <TextBlock Style='{DynamicResource Muted}' Margin='0,16,0,0' Text='Optional. One USB cable, once. Without a prompt, the phone shares its screen and audio straight away. From the background, it can start while locked. Control turns on Duet&apos;s accessibility service only while the screen shows here. Everything works without these, with a tap on the phone instead.'/>
+          <TextBlock Style='{DynamicResource Muted}' Margin='0,16,0,0' Text='Optional USB setup lets this PC start screen and audio sharing without a prompt, even while your phone is locked. Duet can enable its accessibility service for remote control and, if Safe for banking apps is off, phone-to-PC clipboard sync.'/>
         </StackPanel>
       </Expander>
     </StackPanel>
@@ -82,7 +82,7 @@ namespace Duet
             var complete = grants?.Complete == true;
             var reported = new[] { grants?.ProjectMedia, grants?.Overlay, grants?.SecureSettings, grants?.InstallUpdates, grants?.DndAccess, grants?.AllFiles }.Where(on => on != null).ToList();
             Badge("SummaryBadge", grants == null ? "Not reported" : complete ? "All on" : reported.Count(on => on == true) + " of " + reported.Count + " on", complete ? "Positive" : "TextMuted");
-            Text("GrantsNote", grants == null ? (Link.IsConnected ? "The phone hasn't reported these. Update Duet on it." : "Connect your phone to see these.") : "");
+            Text("GrantsNote", grants == null ? (Link.IsConnected ? "Update Duet on your phone to check permissions." : "Connect your phone to view.") : "");
             Show("GrantsNote", grants == null && !away);
             Show("SummaryBadge", !away);
             Show("Details", grants != null);
@@ -98,7 +98,7 @@ namespace Duet
                 : seen ? "Found"
                 : "Turn on USB debugging in Developer options first.");
             Step(2, setup.Usb == UsbState.Ready, seen);
-            Text("Step2Text", setup.Usb == UsbState.Ready ? "Allowed" : "Tick Always allow, then tap Allow.");
+            Text("Step2Text", setup.Usb == UsbState.Ready ? "Allowed" : "Select Always allow, then tap Allow.");
             Step(3, complete, setup.Usb == UsbState.Ready);
             Text("Step3Text", setup.Usb == UsbState.Ready ? "Afterwards you can turn USB debugging off." : "After the steps above");
             var run = Find<Button>("RunButton");

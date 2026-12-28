@@ -11,7 +11,7 @@ Duet is configured through the settings pages of the two apps; it has no account
 | `%LOCALAPPDATA%\Duet\settings.json` | Duet settings (see below), the interface size, the window position and the ids of phones on which the hands-free extras were set up |
 | `%LOCALAPPDATA%\Duet\trust.json` | The paired phone: id, name, model, manufacturer, certificate fingerprint, last addresses, whether it may view and control the PC, and the pairing token encrypted with Windows Data Protection (DPAPI) |
 | `%LOCALAPPDATA%\Duet\away-mapping.json` | The router port forward Duet made, present only while the forward exists |
-| `%LOCALAPPDATA%\Graphite\mods` | [Mods](mods.md), one folder each, with their settings, what they saved and what you agreed to. Shared with the other Graphite apps that take mods. `GRAPHITE_MODS` moves it |
+| `%LOCALAPPDATA%\Graphite\mods` | [Mods](mods.md), one folder each, containing their settings, saved data and approved permissions. Shared with other Graphite apps that support mods. Override with `GRAPHITE_MODS` |
 | `%LOCALAPPDATA%\Duet\mods` | Mods from Duet 3.0. Duet only reads them |
 | Windows Credential Manager | Passwords and keys you gave to a mod |
 | `%LOCALAPPDATA%\Duet\logs\duet.log` | Technical log, about 1 MB plus one older file `duet.log.old` |
@@ -27,7 +27,7 @@ The log does not contain notification text, clipboard text, file names, message 
 
 | Location | Contents |
 | :--- | :--- |
-| Duet's private app storage | Settings, the install id, the paired PCs (id, name, SHA-256 hash of the pairing token, Away mode state and addresses), and of the [mods](mods.md) on the PC their names, what they last showed and messages that are not sent yet |
+| Duet's private app storage | Settings, install id, paired PCs (id, name, SHA-256 hash of the pairing token, Away mode state and addresses), and cached [mod](mods.md) names, last shown content and unsent queued messages |
 | Android Keystore | The phone's TLS key, and one key for each relay a paired PC uses |
 | `Downloads/Duet` | Files received from the PC |
 
@@ -35,7 +35,7 @@ Duet for Android opts out of Android cloud backup and device-to-device transfer.
 
 ## Windows settings
 
-The following fields are stored in `settings.json`. They are changed from the pages named in the last column. The rarer ones are under **More options** on that page.
+The following fields are stored in `settings.json` and configured on the pages listed in the last column. Less common settings are under **More options** on that page.
 
 | Name | Type | Default | Description | Page |
 | :--- | :--- | :--- | :--- | :--- |
@@ -43,11 +43,11 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `StopOnLock` | bool | `true` | End screen and audio sessions when the PC locks or sleeps | Settings, **Stop when the PC locks or sleeps** |
 | `Away` | bool | `false` | Away mode. Switched on only at the PC. Joining a relay switches it on | Settings, **Away mode** |
 | `Relay` | object | none | The relay this PC joined: its host, this PC's device id there, its key encrypted with DPAPI, and the phone's public key | Settings, **Join a relay** |
-| `AwayDirect` | bool | `true` | Also connect without the relay, which opens a port on the router. Off when joining a relay switched Away mode on. Without a relay, Away mode always connects directly | Settings, **Connect directly too** |
+| `AwayDirect` | bool | `true` | Also connect directly without the relay (opens a port on the router). Turned off automatically if joining a relay enabled Away mode. Without a relay, Away mode always connects directly | Settings, **Connect directly too** |
 | `AwayAddress` | string | empty | Custom address (host name or IP, optional port) the phone uses to connect directly | Settings, **Custom address** |
 | `FeaturesOnly` | bool | `false` | Only selected features | Settings, **Only selected features** |
 | `FeaturesSelected` | list of feature ids | empty | The features kept when `FeaturesOnly` is on | Settings |
-| `Popups` | map of pop-up kind to bool | empty | Which pop-up kinds are shown: banners, messages, calls, screenshots, ringing, updates, connection, phone and errors. **Important** keeps messages, calls and ringing. Their place, time and use over full-screen games are shared with the other Graphite apps, in `%LOCALAPPDATA%\Graphite\notifications.json` | Settings, **Pop-ups** |
+| `Popups` | map of pop-up kind to bool | empty | Which pop-up kinds are shown: banners, messages, calls, screenshots, ringing, updates, connection, phone and errors. **Important** keeps messages, calls and ringing. Their screen position, display duration and behaviour over full-screen games are shared with other Graphite apps in `%LOCALAPPDATA%\Graphite\notifications.json` | Settings, **Pop-ups** |
 | `CheckForUpdates` | bool | `true` | Check GitHub for a newer release | Settings, About |
 | `ScreenMethod` | `duet`, `scrcpy` | `duet` | How the phone's screen is shown (`scrcpy` covers Wi-Fi and USB) | Screens |
 | `ScreenFps` | `auto`, `30`, `60`, `90`, `120` | `auto` | Frame rate of the phone screen. `auto` follows the monitor refresh rate, from 30 to 120 | Screens |
@@ -57,7 +57,7 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `PcScreenFps` | `auto`, `30`, `60`, `90`, `120` | `30` | Frame rate of the PC screen sent to the phone | Screens |
 | `PcScreenSize` | `1280`, `1920`, `2560`, `native` | `1920` | Picture size in pixels | Screens |
 | `PcScreenQuality` | `saver`, `balanced`, `high` | `saver` | Bitrate scale for the PC screen | Screens |
-| `PcScreenPictures` | bool | `false` | Show small pictures of the displays on the phone's Home while PC screen is allowed | Screens |
+| `PcScreenPictures` | bool | `false` | Show display previews on your phone's Home while PC screen is allowed | Screens |
 | `AudioOver` | `WiFi`, `Bluetooth`, `Auto`, `Scrcpy` | `Auto` | How phone audio reaches the PC. `Auto` prefers paired Bluetooth and uses Wi-Fi otherwise | Audio |
 | `AudioPlaybackVolume` | int | `100` | Volume of phone audio played on the PC | Audio |
 | `PinnedApps` | list of package names | empty | Apps kept first on the Apps tab | Apps |
@@ -73,7 +73,7 @@ The following fields are stored in `settings.json`. They are changed from the pa
 | `NotificationApps` | map of package to `Off`, `Feed`, `Banner` | empty | Per-app notification choice | Notifications |
 | `Hotkeys` | map of binding id to chord | empty | Overrides of the global shortcuts (see [Keyboard shortcuts](reference/shortcuts.md)) | Settings, **More options** |
 
-Which mods are on is not in this file, but in `.apps\duet.json` in the mods folder. `BeaconEnabled`, `BeaconFolders` and `Mods` from Duet 3.0 are read once, to keep on what was on, and then removed.
+Enabled mods are stored in `.apps\duet.json` in the mods folder instead of this file. `BeaconEnabled`, `BeaconFolders` and `Mods` from Duet 3.0 are migrated once to keep previously enabled mods active, then removed.
 
 Interface settings (**Appearance**: System, Light or Dark; **Interface size**: 90, 100, 110, 125 or 150 percent; **Start Duet when I sign in**) are also on the Settings page.
 
@@ -91,13 +91,13 @@ Android permissions are requested the first time a feature needs them. See [Feat
 
 ## Shared settings
 
-A setting shown in both apps has one owner and follows between the devices. A feature declares it with `PhoneLink.Share` (owned by the PC) or `PhoneLink.SharePhone` (owned by the phone) on Windows, and with `toggle` or `pick` on Android. Examples: **Only selected features**, the phone screen method and the clipboard mode. See [Architecture](architecture.md).
+A setting shown in both apps has one owner and syncs between the devices. A feature declares it with `PhoneLink.Share` (owned by the PC) or `PhoneLink.SharePhone` (owned by the phone) on Windows, and with `toggle` or `pick` on Android. Examples: **Only selected features**, the phone screen method and the clipboard mode. See [Architecture](architecture.md).
 
 ## Privacy switches
 
 | Switch | Default | Where it is changed |
 | :--- | :--- | :--- |
 | **Allow this phone to view and control this PC** | Off | PC only. Tied to the current pairing and never writable from the phone |
-| **Also at the lock screen and administrator prompts** | Off | PC only. Needs administrator approval in Windows |
+| **Include lock screen and administrator prompts** | Off | PC only. Needs administrator approval in Windows |
 | Away mode | Off | Switched on only at the PC. The phone can switch it off |
 | Every [mod](mods.md) | Off | PC only. What a mod may do is shown before it is switched on |

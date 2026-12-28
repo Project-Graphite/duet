@@ -46,26 +46,26 @@ namespace Duet
     </StackPanel>
   </Border>
   <duet:SectionFlow>"
-            + Titled("May", "What it may do", @"
+            + Titled("May", "Permissions", @"
       <StackPanel x:Name='MayRows'/>
-      <Border x:Name='Unknown' Style='{DynamicResource Callout}' Margin='0,16,0,0'><TextBlock Style='{DynamicResource Body}' Text='Nobody at Project Graphite has looked at this mod. Add it only when you trust who made it.'/></Border>
+      <Border x:Name='Unknown' Style='{DynamicResource Callout}' Margin='0,16,0,0'><TextBlock Style='{DynamicResource Body}' Text='Project Graphite hasn&apos;t reviewed the mod. Add it only if you trust the author.'/></Border>
       <Button x:Name='OnButton' Style='{DynamicResource AccentButton}' Margin='0,20,0,0' Content='Switch on'/>")
-            + Titled("Brings", "What it brings", "<StackPanel x:Name='BringsRows'/><TextBlock x:Name='OlderPhone' Style='{DynamicResource Muted}' Margin='0,16,0,0' Text='Your phone needs a newer Duet to show more of it than its buttons.'/>")
+            + Titled("Brings", "What it adds", "<StackPanel x:Name='BringsRows'/><TextBlock x:Name='OlderPhone' Style='{DynamicResource Muted}' Margin='0,16,0,0' Text='Update Duet on your phone to see more than the mod&apos;s buttons.'/>")
             + Titled("Setup", "Settings", @"
       <TextBlock x:Name='Help' Style='{DynamicResource Muted}' Margin='0,0,0,16'/>
       <StackPanel x:Name='Fields'/>
       <Button x:Name='SaveButton' Style='{DynamicResource AccentButton}' Content='Save'/>")
-            + Titled("Origin", "Where it comes from", @"
+            + Titled("Origin", "Source", @"
       <TextBlock x:Name='FromText' Style='{DynamicResource Body}'/>
       <TextBlock x:Name='VersionText' Style='{DynamicResource Muted}' Margin='0,2,0,0'/>
       <WrapPanel x:Name='OriginButtons' Margin='0,14,0,-8'>
-        <Button x:Name='HomeButton' Style='{DynamicResource Button}' Margin='0,0,8,8' Content='Open its page'/>
-        <Button x:Name='FolderButton' Style='{DynamicResource Button}' Margin='0,0,8,8' Content='Open its folder'/>
+        <Button x:Name='HomeButton' Style='{DynamicResource Button}' Margin='0,0,8,8' Content='Open page'/>
+        <Button x:Name='FolderButton' Style='{DynamicResource Button}' Margin='0,0,8,8' Content='Open folder'/>
         <Button x:Name='RemoveButton' Style='{DynamicResource DangerButton}' Margin='0,0,8,8' Content='Remove'/>
       </WrapPanel>
       <StackPanel x:Name='RemoveConfirm' Margin='0,14,0,0'>
         <TextBlock x:Name='RemoveQuestion' Style='{DynamicResource Body}' Margin='0,0,0,12'/>
-        <ToggleButton x:Name='DataSwitch' Style='{DynamicResource Switch}' Content='Delete its settings and what it saved too'/>
+        <ToggleButton x:Name='DataSwitch' Style='{DynamicResource Switch}' Content='Also delete settings and saved data'/>
         <WrapPanel>
           <Button x:Name='RemoveYesButton' Style='{DynamicResource DangerButton}' Margin='0,0,8,0' Content='Remove'/>
           <Button x:Name='RemoveNoButton' Style='{DynamicResource Button}' Content='Cancel'/>
@@ -184,7 +184,7 @@ namespace Duet
                 removing = false;
                 mods.Done(mod.Name, mod.Personal ? "It is off. Its files are still in " + done.Str("folder") + "."
                     : done.Bool("gone") ? "Removed."
-                    : "Removed from Duet. It is still on in " + string.Join(", ", Mod.Texts(done, "on_in")) + ".");
+                    : "Removed from Duet. Still enabled in " + string.Join(", ", Mod.Texts(done, "on_in")) + ".");
                 if (!mod.Personal && Shows == mod.Id) back();
             }
             Refresh();
@@ -228,8 +228,8 @@ namespace Duet
             var state = getting ? mod == null ? "Adding…" : "Updating…"
                 : mod != null ? mod.StateText
                 : !string.IsNullOrEmpty(offer.Why) ? offer.Why
-                : !mods.Allows(offer) ? "Your own mod " + id + " has this name. Remove its folder first"
-                : replaces ? "Another mod with this name is here. This one takes its place"
+                : !mods.Allows(offer) ? "Your own mod " + id + " already uses this name. Remove its folder first"
+                : replaces ? "This will replace another mod with the same name"
                 : null;
             Text("ModState", state ?? "");
             Show("StateRow", state != null);
@@ -300,11 +300,11 @@ namespace Duet
         void DrawRights(Mod mod, ModOffer offer)
         {
             Find<Panel>("MayRows").Children.Clear();
-            var runs = mod != null ? mod.Runs : offer.Runs ? "Runs a program. A program has all the rights of your account" : offer.Ticket != null ? "You see what it may do after you add it, before you switch it on" : "Runs nothing";
+            var runs = mod != null ? mod.Runs : offer.Runs ? "Runs a program with all your account permissions" : offer.Ticket != null ? "Review permissions after adding the mod and before turning it on" : "Runs no programs";
             if (!string.IsNullOrEmpty(runs)) Row("MayRows", mod == null && offer.Ticket != null ? "eye" : "monitor", Line("Body", runs));
-            Rights("eye", "It sees", mod?.Reads ?? offer.Reads.SelectMany(mods.Sees));
-            Rights("touch", "It can", mod?.Does ?? offer.Does.SelectMany(mods.Can));
-            Rights("lock", "It asks you for, and keeps in Windows' password store", mod?.Settings.Where(setting => setting.Str("ask") == "secret").Select(setting => setting.Str("title")) ?? offer.Secrets);
+            Rights("eye", "Data access", mod?.Reads ?? offer.Reads.SelectMany(mods.Sees));
+            Rights("touch", "Actions", mod?.Does ?? offer.Does.SelectMany(mods.Can));
+            Rights("lock", "Details the mod requests and stores in the Windows password store", mod?.Settings.Where(setting => setting.Str("ask") == "secret").Select(setting => setting.Str("title")) ?? offer.Secrets);
             Show("Unknown", (mod?.Source ?? offer.Source).StartsWith("github.", StringComparison.Ordinal));
             Section("May", !string.IsNullOrEmpty(runs));
         }
@@ -315,7 +315,7 @@ namespace Duet
             if (mod != null)
             {
                 foreach (var widget in mod.WidgetList) Row("BringsRows", widget.Str("icon") ?? mod.Icon, Line("Body", widget.Str("name")), Line("Muted", string.Join(". ", new[] { widget.Str("about"), widget.Bool("page") ? "A page and a widget on your phone" : "A widget on your phone" }.Where(text => !string.IsNullOrEmpty(text)))));
-                foreach (var key in mod.Keys) Row("BringsRows", key.Icon, Line("Body", key.Title), Line("Muted", key.Tile ? "A button on your phone, in its quick settings and in Ctrl+K" : "A button on your phone and in Ctrl+K"));
+                foreach (var key in mod.Keys) Row("BringsRows", key.Icon, Line("Body", key.Title), Line("Muted", key.Tile ? "A button on your phone, in Quick Settings and in Ctrl+K" : "A button on your phone and in Ctrl+K"));
             }
             else
             {
@@ -369,7 +369,7 @@ namespace Duet
                 else if (field is PasswordBox secret) AutomationProperties.SetHelpText(secret, setting.Bool("set") ? "Saved" : setting.Str("hint") ?? "");
                 if (field.Tag is TextBlock note)
                 {
-                    note.Text = setting.Bool("set") ? "Saved. Write a new one to change it." : setting.Str("hint") ?? "";
+                    note.Text = setting.Bool("set") ? "Saved. Enter a new value to replace it." : setting.Str("hint") ?? "";
                     note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
                 }
             }

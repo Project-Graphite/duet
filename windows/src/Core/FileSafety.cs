@@ -72,7 +72,7 @@ namespace Duet
         {
             if (size > MaxDownload) throw new IOException("The phone offered " + size + " bytes, more than the 4 GiB Duet accepts");
             if (GetDiskFreeSpaceEx(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, out var available, out _, out _) && (ulong)size > available)
-                throw new IOException("There is not enough free space on that drive for " + size / 1000000 + " MB");
+                throw new IOException("Not enough free space on the drive for " + size / 1000000 + " MB");
         }
     }
 }

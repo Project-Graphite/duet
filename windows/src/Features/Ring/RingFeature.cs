@@ -21,7 +21,7 @@ namespace Duet
             {
                 Ringing = message.Bool("ringing");
                 var error = message.Str("error");
-                if (error != null) ReportError("Your phone didn't ring", error == "blocked" ? "Android kept its alarm volume down. Open Duet on the phone and try again." : "The phone has no alarm sound it can play.");
+                if (error != null) ReportError("Your phone didn't ring", error == "blocked" ? "Android limited the alarm volume. Open Duet on your phone and try again." : "Phone has no playable alarm sound.");
                 else if (Ringing) ClearResult();
                 Notify();
             });
@@ -62,7 +62,7 @@ namespace Duet
         public override IEnumerable<FeedItem> Feed()
         {
             if (PcRinging) yield return new FeedItem { Key = "ring pc", Now = true, Time = DateTime.Now, Title = Link.Phone?.Name + " is ringing this PC", Kind = "Someone is looking for this PC", Glyph = Glyph, Actions = new[] { new FeatureAction("Stop ringing", StopRingPc) }, Open = RequestOpen };
-            if (Ringing) yield return new FeedItem { Key = "ring phone", Now = true, Time = DateTime.Now, Title = "Ringing " + Link.Phone?.Name, Kind = "It rings even when it is silenced", Glyph = Glyph, Actions = new[] { new FeatureAction("Stop ringing", Ring) }, Open = RequestOpen };
+            if (Ringing) yield return new FeedItem { Key = "ring phone", Now = true, Time = DateTime.Now, Title = "Ringing " + Link.Phone?.Name, Kind = "Rings even in silent mode", Glyph = Glyph, Actions = new[] { new FeatureAction("Stop ringing", Ring) }, Open = RequestOpen };
         }
 
         public override FeatureAction Quick => new FeatureAction("Ring phone", Ring);

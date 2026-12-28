@@ -17,7 +17,7 @@ namespace Duet
   <Border x:Name='JoinRow' Style='{DynamicResource SettingRow}' BorderThickness='0,1,0,0'>
     <StackPanel>
       <TextBlock Style='{DynamicResource SettingLabel}' Text='Join a relay'/>
-      <TextBlock Style='{DynamicResource Muted}' Text='A relay connects your phone and PC from any network, without opening a port on your router. The person who runs it has to invite you.'/>
+      <TextBlock Style='{DynamicResource Muted}' Text='A relay connects your devices across networks without opening a router port. Ask the relay operator for an invite link.'/>
       <DockPanel Margin='0,12,0,0'>
         <Button x:Name='JoinButton' DockPanel.Dock='Right' Style='{DynamicResource AccentButton}' Content='Join' Margin='8,0,0,0'/>
         <TextBox x:Name='InviteLink' Style='{DynamicResource Field}' Tag='Paste your invite link' AutomationProperties.Name='Invite link'/>
@@ -42,7 +42,7 @@ namespace Duet
       <Border Style='{DynamicResource SettingRow}' BorderThickness='0,1,0,0'>
         <StackPanel>
           <TextBlock Style='{DynamicResource SettingLabel}' Text='Invite someone'/>
-          <TextBlock Style='{DynamicResource Muted}' Text='They get their own access. They can use the relay, but not see you or your devices.'/>
+          <TextBlock Style='{DynamicResource Muted}' Text='Guests get separate relay access. They can’t see you or your devices.'/>
           <DockPanel Margin='0,12,0,0'>
             <Button x:Name='InviteButton' DockPanel.Dock='Right' Style='{DynamicResource Button}' Content='Create link' Margin='8,0,0,0'/>
             <TextBox x:Name='GuestName' Style='{DynamicResource Field}' Tag='Their name' MaxLength='60' AutomationProperties.Name='Name of the person to invite'/>
@@ -74,8 +74,8 @@ namespace Duet
             {
                 var parsed = RelayInvite.Parse(invite.Text);
                 Find<Button>("JoinButton").IsEnabled = parsed != null;
-                Note("JoinNote", parsed != null ? "Joins " + parsed.Host + ". Whoever runs it can see when you use it and how much data you send, but not what you send."
-                    : invite.Text.Trim().Length == 0 ? null : "That isn't a whole invite link. Copy it again.");
+                Note("JoinNote", parsed != null ? "Joins " + parsed.Host + ". The relay operator can see when you connect and how much data you send, but can’t read the content."
+                    : invite.Text.Trim().Length == 0 ? null : "Copy the full invite link and try again.");
             };
             Find<Button>("JoinButton").IsEnabled = false;
             On("JoinButton", () => Join(RelayInvite.Parse(invite.Text)));
@@ -94,7 +94,7 @@ namespace Duet
                 try
                 {
                     Clipboard.SetText(Find<TextBox>("CreatedLink").Text);
-                    Text("CreatedNote", "Copied. It works once, for one day.");
+                    Text("CreatedNote", "Copied. The link is valid for one day and works once.");
                 }
                 catch (COMException)
                 {
@@ -149,10 +149,10 @@ namespace Duet
         {
             switch ((error as RelayRefused)?.Reason)
             {
-                case null: return "Couldn't reach the relay. Check the internet connection and try again.";
-                case "invalid-invite": return "This invite was used already or has expired. Ask for a new one.";
-                case "already-joined": return "This PC already uses this relay.";
-                case "bad-proof": return "The relay runs under a different name than this link. Tell the person who runs it.";
+                case null: return "Relay unavailable. Check the internet connection and try again.";
+                case "invalid-invite": return "Invite expired or already used. Ask for a new one.";
+                case "already-joined": return "Relay already in use on this PC.";
+                case "bad-proof": return "Relay name doesn't match the invite link. Contact the relay operator.";
                 case "too-many-tries": return "Too many tries. Wait a minute.";
                 default: return error.Message + ".";
             }
@@ -213,7 +213,7 @@ namespace Duet
             var remove = new Button { Style = Look("Button"), Content = "Remove", Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             System.Windows.Automation.AutomationProperties.SetName(remove, "Remove " + person.Name);
             DockPanel.SetDock(remove, Dock.Right);
-            Confirmed(remove, "Remove for good?", async () =>
+            Confirmed(remove, "Remove access?", async () =>
             {
                 try
                 {
@@ -245,7 +245,7 @@ namespace Duet
             Text("RelayHost", relay.Host);
             Text("RelayStatus", !Link.Settings.Away ? "Off while Away mode is off."
                 : Link.Settings.ConnectOver != ConnectOver.Auto ? "Away mode needs Connect over set to Auto."
-                : relay.State == RelayState.Unreachable ? "Can't reach the relay. Trying again."
+                : relay.State == RelayState.Unreachable ? "Relay unavailable. Trying again."
                 : relay.State == RelayState.Connecting ? "Connecting…"
                 : "Ready. " + FileTransfer.FormatSize(relay.Used) + (relay.Limit > 0 ? " of " + FileTransfer.FormatSize(relay.Limit) : "") + " used this month.");
             if (owner && !listed) ListPeople();

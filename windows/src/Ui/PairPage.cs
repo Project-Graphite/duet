@@ -69,9 +69,9 @@ namespace Duet
         {
             var pairing = Link.State == LinkState.Pairing;
             var over = Link.Settings.ConnectOver;
-            Text("PairIntro", "Open Duet on your phone, " + (over == ConnectOver.WiFi ? "on the same Wi-Fi as this PC."
-                : over == ConnectOver.Bluetooth ? "paired with this PC in Windows Bluetooth settings."
-                : "on the same Wi-Fi or paired over Bluetooth."));
+            Text("PairIntro", "Open Duet on your phone. " + (over == ConnectOver.WiFi ? "Connect both devices to the same Wi-Fi network."
+                : over == ConnectOver.Bluetooth ? "Pair your phone with this PC in Windows Bluetooth settings."
+                : "Use the same Wi-Fi network or pair the devices over Bluetooth."));
             Text("HelpText", "Check that Duet is open on the phone" + (over == ConnectOver.Bluetooth ? ", Bluetooth is on and the phone is paired with this PC." : over == ConnectOver.WiFi ? " and both are on the same Wi-Fi." : ", and that both are on the same Wi-Fi or paired over Bluetooth."));
             Show("BluetoothSettingsButton", over != ConnectOver.WiFi);
             Text("PairProblem", Link.ConnectionProblem ?? "");
@@ -84,7 +84,7 @@ namespace Duet
                 Text("CodeTitle", Link.PairingCode == null ? "Connecting to " + name + "…" : "Confirm on " + name);
                 Text("PairCode", Link.PairingCode == null ? "" : Link.PairingCode.Substring(0, 3) + " " + Link.PairingCode.Substring(3));
                 Show("PairCode", Link.PairingCode != null);
-                Text("CodeHint", Link.PairingCode == null ? "This usually takes a few seconds." : "Check that your phone shows the same code, then tap Pair on the phone.");
+                Text("CodeHint", Link.PairingCode == null ? "Usually takes a few seconds." : "If the codes match, tap Pair on your phone.");
                 return;
             }
             var candidates = Link.NearbyPhones;
@@ -92,7 +92,7 @@ namespace Duet
             searching.Visibility = candidates.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             var bluetoothOff = over == ConnectOver.Bluetooth && Link.BluetoothRadio != BluetoothRadio.On;
             searching.Content = bluetoothOff ? "Bluetooth is off on this PC" : "Looking for phones running Duet…";
-            searching.Tag = bluetoothOff ? "Turn on Bluetooth to look for phones over Bluetooth." : "Phones show up here as soon as Duet is open on them.";
+            searching.Tag = bluetoothOff ? "Turn on Bluetooth to find nearby phones." : "Phones show up here as soon as Duet is open on them.";
             var list = Find<StackPanel>("FoundList");
             list.Children.Clear();
             foreach (var nearby in candidates)

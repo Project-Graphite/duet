@@ -243,13 +243,13 @@ namespace Duet
             DialError = null;
             if (!Regex.IsMatch(number, @"^\+?\d+$"))
             {
-                DialError = "Duet can only dial numbers made of digits, with a + at the start for international calls.";
+                DialError = "Use digits only. For international calls, start with +.";
                 Notify();
                 return;
             }
             if (!Link.Send(Json.Message("call", "number", number)))
             {
-                DialError = "Your phone isn't connected to Duet right now.";
+                DialError = "Phone not connected to Duet.";
                 Notify();
                 return;
             }
@@ -423,9 +423,9 @@ namespace Duet
             var error = message.Str("error");
             var action = message.Str("action");
             ControlError = message.Bool("ok") ? null
-                : error == "no-access" ? (action == "silence" ? "Allow Do Not Disturb access for Duet on the phone to silence the ringer from this PC." : "Allow Phone for Duet on the phone to answer or decline from this PC.")
-                : error == "no-call" ? "That call is already over."
-                : "The phone could not do that.";
+                : error == "no-access" ? (action == "silence" ? "Allow Do Not Disturb access for Duet on the phone to silence the ringer from this PC." : "To answer or decline calls here, grant Duet the Phone permission on your phone.")
+                : error == "no-call" ? "Call already over."
+                : "Action failed on your phone. Try again.";
             UpdateCard();
             Notify();
         }
@@ -436,8 +436,8 @@ namespace Duet
             Placing = null;
             DialError = message.Str("message", 200)
                 ?? (error == "emergency" ? "Call emergency numbers from the phone."
-                : error == "no-access" ? "Duet is not allowed to place calls. Allow Phone for Duet on the phone."
-                : "The phone could not dial that number.");
+                : error == "no-access" ? "To make calls, grant Duet the Phone permission on your phone."
+                : "Phone couldn't dial the number.");
             Notify();
         }
 

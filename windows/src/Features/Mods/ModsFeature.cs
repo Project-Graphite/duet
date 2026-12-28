@@ -249,7 +249,7 @@ namespace Duet
         string Against(Feature through) =>
             through == null ? null
                 : !through.Included ? through.Title + " is switched off in Duet"
-                : !Link.IsConnected ? "The phone is not connected"
+                : !Link.IsConnected ? "Phone not connected"
                 : null;
 
         void TellTopics()

@@ -3,6 +3,14 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 3.3.0 - 2026-12-28
+
+### Changed
+
+- **Shorter, clearer words everywhere,** in both apps: settings, menus, notices, errors and help. An error
+  now says what happened in a few words, such as "Phone not connected".
+- **The README and the docs are shorter** and name everything the way the apps do.
+
 ## 3.2.0 - 2026-12-27
 
 ### Added

@@ -311,7 +311,7 @@ namespace Duet
         public TransferRoute TransferOpener(PairedPhone phone, string kind, CancellationToken stop = default(CancellationToken))
         {
             var conversation = Conversation;
-            if (Phone != phone || !IsConnected || conversation == null || delivery == null && session.IsClosed) throw new IOException("The phone is not connected");
+            if (Phone != phone || !IsConnected || conversation == null || delivery == null && session.IsClosed) throw new IOException("Phone not connected");
             return new TransferRoute(() =>
             {
                 var channel = ChannelOpener(Carrying(conversation, stop), phone.Fingerprint, kind, true)(stop);
@@ -395,7 +395,7 @@ namespace Duet
             if (!reinstallToasted)
             {
                 reinstallToasted = true;
-                Warn("Pair " + Phone.Name + " again", "Duet on " + Phone.Name + " was reinstalled or reset, so it no longer knows this PC. Open Duet on this PC and choose Pair again.");
+                Warn("Pair " + Phone.Name + " again", "Duet on " + Phone.Name + " was reinstalled or reset. Open Duet on this PC and choose Pair again.");
             }
             Notify();
         }
@@ -944,9 +944,9 @@ namespace Duet
                 var name = PairingWith.Name;
                 switch (reason)
                 {
-                    case "timeout": Warn("Pairing didn't finish", name + " waited a minute for you to tap Pair. Try again."); break;
+                    case "timeout": Warn("Pairing didn't finish", name + " didn't pair within a minute. Try again and tap Pair on your phone."); break;
                     case "busy": Warn("Pairing didn't start", name + " is handling another pairing request. Try again in a moment."); break;
-                    case "malformed": Warn("Update Duet on your phone", name + " has an older Duet than this PC. Update Duet on the phone, then pair again."); break;
+                    case "malformed": Warn("Update Duet on your phone", name + " runs an older version of Duet. Update it on your phone and pair again."); break;
                     default: Warn("Pairing declined", name + " did not pair with this PC."); break;
                 }
                 Log.Write("pairing rejected: " + reason);
@@ -966,7 +966,7 @@ namespace Duet
         {
             var name = Phone?.Name;
             ForgetPhone(Phone.Id);
-            Warn("Pair again", name + " no longer knows this PC. Pair it again from Duet.");
+            Warn("Pair again", name + " is no longer paired with this PC. Pair it again in Duet.");
         }
 
         public void StartPairing(FoundPhone nearby)
@@ -996,7 +996,7 @@ namespace Duet
                 {
                     Log.Write("pair connect: " + Log.Describe(opened.Exception));
                     CancelPairing();
-                    Warn("Could not reach " + announce.Name, announce.Route.Kind == RouteKind.Bluetooth ? "Check that Duet is open on the phone and Bluetooth is on." : "Check that Duet is open on the phone and both are on the same Wi-Fi.");
+                    Warn("No connection to " + announce.Name, announce.Route.Kind == RouteKind.Bluetooth ? "Check that Duet is open on the phone and Bluetooth is on." : "Open Duet on your phone and connect both devices to the same Wi-Fi network.");
                     return;
                 }
                 Attach(new PhoneSession(opened.Result) { SilenceLimit = PhoneSession.PairingSilenceLimit });
@@ -1011,7 +1011,7 @@ namespace Duet
             var nonce = message.Str("nonce");
             if (phoneNonce != null || nonce == null || !Regex.IsMatch(nonce, "^[A-Za-z0-9+/]{22}==$"))
             {
-                Warn("Pairing stopped", PairingWith.Name + " sent a pairing reply Duet can't use. Try again.");
+                Warn("Pairing stopped", PairingWith.Name + " sent an invalid pairing response. Try again.");
                 CancelPairing();
                 return;
             }

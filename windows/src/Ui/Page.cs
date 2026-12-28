@@ -215,7 +215,7 @@ namespace Duet
             {
                 toggle.IsChecked = setting.Value as bool? == true;
                 toggle.IsEnabled = setting.Changeable;
-                toggle.Tag = setting.Changeable ? detail : Link.IsConnected ? "The phone hasn't reported this yet." : "Connect your phone to change this.";
+                toggle.Tag = setting.Changeable ? detail : Link.IsConnected ? "Not reported by phone yet." : "Connect your phone to change.";
             });
         }
 

@@ -118,7 +118,7 @@ namespace Duet
             {
                 var request = Json.Message(type, fields);
                 request["id"] = id;
-                await (line ?? throw new IOException("The relay is not connected")).Say(request, stopped.Token).ConfigureAwait(false);
+                await (line ?? throw new IOException("Relay not connected")).Say(request, stopped.Token).ConfigureAwait(false);
                 if (await Task.WhenAny(reply.Task, Task.Delay(AnswerMilliseconds, stopped.Token)).ConfigureAwait(false) != reply.Task) throw new IOException("The relay did not answer in time");
                 var answer = await reply.Task.ConfigureAwait(false);
                 return answer.Str("error") is string error ? throw new RelayRefused(error) : answer;

@@ -17,15 +17,15 @@ namespace Duet
     {
         public static readonly Tuple<PopupKind, string, string>[] Kinds =
         {
-            Tuple.Create(PopupKind.Banners, "Phone notifications", "For the apps set to Banner on the Notifications page."),
-            Tuple.Create(PopupKind.Messages, "New messages", "A text message arrives, with a reply box."),
-            Tuple.Create(PopupKind.Calls, "Incoming calls", "A card stays up while the phone rings, with Answer on phone, Decline, Silence ringer and Decline with a message, and keeps missed calls until you dismiss them."),
-            Tuple.Create(PopupKind.Screenshots, "New screenshots", "A screenshot was taken on the phone."),
-            Tuple.Create(PopupKind.Ringing, "PC ringing window", "A window with a Stop button while the phone rings this PC. The sound plays either way."),
-            Tuple.Create(PopupKind.Updates, "Updates", "A Duet update is ready to install."),
-            Tuple.Create(PopupKind.Connection, "Connection and pairing", "Pairing results, a lost connection or a phone that needs pairing again."),
-            Tuple.Create(PopupKind.Phone, "Phone status", "The phone's battery is low, or hands-free extras changed."),
-            Tuple.Create(PopupKind.Errors, "Errors and transfers", "Failures, taps the phone is waiting for, and files sent or received.")
+            Tuple.Create(PopupKind.Banners, "Phone notifications", "Shows alerts from apps set to Banner in Notifications."),
+            Tuple.Create(PopupKind.Messages, "New messages", "Reply to texts from the pop-up."),
+            Tuple.Create(PopupKind.Calls, "Incoming calls", "Answer on your phone, decline, silence the ringer or decline with a message. Missed calls stay visible until dismissed."),
+            Tuple.Create(PopupKind.Screenshots, "New screenshots", "Shows new screenshots from your phone."),
+            Tuple.Create(PopupKind.Ringing, "PC ringing window", "Shows a Stop button when your phone rings this PC. The PC rings even with the window off."),
+            Tuple.Create(PopupKind.Updates, "Updates", "Duet update ready to install."),
+            Tuple.Create(PopupKind.Connection, "Connection and pairing", "Pairing results, lost connections and requests to pair again."),
+            Tuple.Create(PopupKind.Phone, "Phone status", "Low battery alerts and changes to Hands-free extras."),
+            Tuple.Create(PopupKind.Errors, "Errors and transfers", "Errors, actions needed on your phone and file transfers.")
         };
 
         public static event Action Changed;

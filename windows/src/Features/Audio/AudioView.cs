@@ -60,10 +60,10 @@ namespace Duet
             Text("AudioNote", Link.Settings.AudioOver == AudioOver.Scrcpy
                 ? "Plays uncompressed audio without screen sharing. Set up Hands-free extras once over USB."
                 : Link.OverBluetooth || Link.Settings.AudioOver == AudioOver.Bluetooth
-                ? "Routes media audio to this PC through your Bluetooth pairing."
+                ? "Plays phone audio through this PC over Bluetooth."
                 : Link.Settings.AudioOver == AudioOver.Auto && bluetoothAvailable
-                    ? "Uses paired Bluetooth when available. Wi-Fi playback needs Android approval."
-                    : "Plays uncompressed audio and needs Android approval.");
+                    ? "Uses Bluetooth when available. Wi-Fi playback requires approval on your phone."
+                    : "Plays uncompressed audio. Approve playback on your phone.");
         }
     }
 }

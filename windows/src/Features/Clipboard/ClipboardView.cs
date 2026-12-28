@@ -23,11 +23,11 @@ namespace Duet
         <TextBlock Style='{DynamicResource SettingLabel}' Text='Recent text' VerticalAlignment='Center'/>
       </DockPanel>
       <StackPanel x:Name='RecentRows' Margin='0,8,0,0'/>
-      <TextBlock Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Click a row to copy it again. The list is not saved, and private text never appears in it.'/>
+      <TextBlock Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Click an item to copy again. Duet excludes private text and never saves the list.'/>
     </StackPanel>
   </Border>", "SendButton");
 
-        const string FromPhone = "The phone sends its copies by itself when Duet control is on in Accessibility or Hands-free extras are set up; otherwise when you open Duet or tap Send clipboard.";
+        const string FromPhone = "For automatic sync from your phone, enable Duet control in Accessibility settings or set up Hands-free extras. Otherwise, open Duet or tap Send clipboard on your phone.";
 
         readonly ClipboardFeature clipboard;
 
@@ -71,10 +71,10 @@ namespace Duet
             var mode = Link.Settings.ClipboardMode;
             var fromPhone = Link.BankingSafe.Value as bool? == true
                 ? "Phone to PC is manual while Safe for banking apps is on: on the phone, select text and choose Copy to PC, or use Send clipboard." : FromPhone;
-            Text("ModeNote", mode == "both" ? "Copies on this PC go to the phone. " + fromPhone
-                : mode == "pcToPhone" ? "Copies on this PC go to the phone."
+            Text("ModeNote", mode == "both" ? "What you copy here syncs to your phone. " + fromPhone
+                : mode == "pcToPhone" ? "What you copy here syncs to your phone."
                 : mode == "phoneToPc" ? fromPhone
-                : "Nothing syncs by itself. Send your clipboard to the phone once with the button above.");
+                : "Automatic sync is off. Use Send clipboard for a one-time transfer.");
             Find<Button>("SendButton").IsEnabled = Link.IsConnected;
             RenderRecent();
         }

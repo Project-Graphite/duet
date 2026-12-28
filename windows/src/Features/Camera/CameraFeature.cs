@@ -284,7 +284,7 @@ namespace Duet
             Set(CameraState.WaitingOnPhone, reason);
             if (reason == toasted || (reason != "tap" && reason != "permission")) return;
             toasted = reason;
-            if (reason == "tap") ShowToast(PopupKind.Errors, "Tap Duet on " + Link.Phone.Name, "An app on this PC wants the camera. Tap the Duet notification on the phone to start it.");
+            if (reason == "tap") ShowToast(PopupKind.Errors, "Tap Duet on " + Link.Phone.Name, "An app on this PC wants to use your camera. Tap the Duet notification on your phone to start sharing.");
             else ShowToast(PopupKind.Errors, "Allow the camera on " + Link.Phone.Name, "Open Duet on the phone and allow camera access so this PC can use it.");
         }
 

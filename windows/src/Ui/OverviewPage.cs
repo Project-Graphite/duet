@@ -44,7 +44,7 @@ namespace Duet
       </StackPanel>
       <StackPanel VerticalAlignment='Center'>
         <TextBlock Style='{DynamicResource Headline}' Text='Set up hands-free'/>
-        <TextBlock Style='{DynamicResource Muted}' Margin='0,2,0,0' Text='Your phone is on a USB cable. One setup lets Duet share the screen and take control without a tap on the phone.'/>
+        <TextBlock Style='{DynamicResource Muted}' Margin='0,2,0,0' Text='Phone connected by USB. Set up Hands-free extras to share and control its screen without confirming on your phone.'/>
       </StackPanel>
     </DockPanel>
   </Border>
@@ -67,7 +67,7 @@ namespace Duet
         <StackPanel VerticalAlignment='Center'><Border Style='{DynamicResource Skeleton}' Width='140' Height='12' HorizontalAlignment='Left' Margin='0,0,0,8'/><Border Style='{DynamicResource Skeleton}' Width='220' Height='10' HorizontalAlignment='Left' Margin='0'/></StackPanel>
       </DockPanel>", 6)) + @"
     </StackPanel>
-    <ScrollViewer x:Name='Stream' Style='{DynamicResource Scroller}' Padding='0,0,8,0' AutomationProperties.Name='What is new'/>
+    <ScrollViewer x:Name='Stream' Style='{DynamicResource Scroller}' Padding='0,0,8,0' AutomationProperties.Name='What&apos;s new'/>
   </Grid>
   </DockPanel>
   </Border>

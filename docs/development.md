@@ -38,7 +38,7 @@ Duet is built with its own PowerShell scripts for Windows and Gradle for Android
 | `windows\build.ps1 -Setup` | Also builds `dist\Duet-Setup-X.Y.Z.exe` |
 | `windows\build.ps1 -Version X.Y.Z` | Sets the version. Without it the latest `vX.Y.Z` tag is used |
 | `windows\build.ps1 -SkipNative` | Skips the C++ build and uses the DLLs in `windows\native\bin` |
-| `windows\native\build.ps1` | Builds the native components and test tools on their own |
+| `windows\native\build.ps1` | Builds the native components and test tools separately |
 | `android\gradlew.bat assembleDebug` | Builds the debug APK |
 | `android\gradlew.bat testDebugUnitTest` | Runs the Android unit tests |
 | `tests\e2e\run.ps1` | Runs the offline end-to-end scenarios |
@@ -54,9 +54,9 @@ Adding `--no-daemon "-Pkotlin.compiler.execution.strategy=in-process"` to a Grad
 
 ## Tests
 
-- The offline scenarios run the real Windows code against a fake phone on loopback, with data in a temporary folder and never `%LOCALAPPDATA%\Duet`. Discovery is limited to loopback. The mods scenarios use a folder for mods, a catalogue and an app over HTTP of their own, never `%LOCALAPPDATA%\Graphite\mods`. `fake-mods-agents` runs the real Agents mod against a fake Beacon. `fake-relay` starts the real relay on loopback and needs Node 22.24 or later.
+- The offline scenarios run the real Windows code against a fake phone on loopback, with data in a temporary folder (never `%LOCALAPPDATA%\Duet`). Discovery is limited to loopback. The mods scenarios use an isolated mods folder, catalogue and local HTTP server (never `%LOCALAPPDATA%\Graphite\mods`). `fake-mods-agents` runs the real Agents mod against a fake Beacon. `fake-relay` starts the real relay on loopback and requires Node 22.24 or later.
 - The screen, audio and camera scenarios use `DuetMedia.dll` and the test tools from `windows\native\bin`. Build the native components first.
-- The default scenarios are listed at the top of `tests\e2e\run.ps1`. Several offline runs can go side by side, each with its own `-Scenarios`. Phone runs share the emulator, so run those one at a time.
+- The default scenarios are listed at the top of `tests\e2e\run.ps1`. Several offline runs can run in parallel, each with its own `-Scenarios`. Phone runs share the emulator, so run those one at a time.
 - Android unit tests are in `android/app/src/test`.
 
 ## Continuous integration

@@ -305,7 +305,7 @@ namespace Duet
                             }, () => Expand(true));
                             break;
                         case PreviewKind.Media:
-                            player = new PreviewPlayer(path, () => ShowStatus("This PC cannot play this file"), () => Expand(true), chosen.Poster?.Invoke());
+                            player = new PreviewPlayer(path, () => ShowStatus("This PC can't play the file"), () => Expand(true), chosen.Poster?.Invoke());
                             body.Content = player;
                             break;
                         case PreviewKind.Pdf:
@@ -354,8 +354,8 @@ namespace Duet
                         return;
                     }
                     Log.Write("preview: " + Log.Describe(error));
-                    ShowStatus(Kind == PreviewKind.Media && path != null ? "This PC cannot play this file"
-                        : path == null ? error.Message : "This PC cannot preview this file", allowRetry: path == null);
+                    ShowStatus(Kind == PreviewKind.Media && path != null ? "This PC can't play the file"
+                        : path == null ? error.Message : "This PC can't preview the file", allowRetry: path == null);
                 }
                 finally
                 {

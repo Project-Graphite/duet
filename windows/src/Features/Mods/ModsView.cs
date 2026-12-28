@@ -14,7 +14,7 @@ namespace Duet
 <StackPanel x:Name='Shelf'>
   <TextBlock x:Name='HereTitle' Style='{DynamicResource Section}' Margin='4,0,0,10' Text='Installed'/>
   <duet:CardGrid x:Name='Here'/>
-  <TextBlock x:Name='MoreTitle' Style='{DynamicResource Section}' Margin='4,24,0,10' Text='To add'/>
+  <TextBlock x:Name='MoreTitle' Style='{DynamicResource Section}' Margin='4,24,0,10' Text='Available'/>
   <duet:CardGrid x:Name='More'/>
   <TextBlock x:Name='Trouble' Style='{DynamicResource Muted}' Margin='4,16,0,0'/>
 </StackPanel>
@@ -27,7 +27,7 @@ namespace Duet
     <StackPanel>
       <DockPanel>
         <Button x:Name='FindButton' DockPanel.Dock='Right' Style='{DynamicResource AccentButton}' VerticalAlignment='Center' Margin='8,0,0,0'/>
-        <TextBox x:Name='Address' Style='{DynamicResource Field}' Tag='github.com/owner/repository' AutomationProperties.Name='Address on GitHub'/>
+        <TextBox x:Name='Address' Style='{DynamicResource Field}' Tag='github.com/owner/repository' AutomationProperties.Name='GitHub URL'/>
       </DockPanel>
       <TextBlock x:Name='FindTrouble' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Margin='0,10,0,0' Visibility='Collapsed' AutomationProperties.LiveSetting='Assertive'/>
     </StackPanel>
@@ -143,8 +143,8 @@ namespace Duet
             var others = mods.Offers.Where(offer => !mods.Mods.Any(mod => mod.Id == offer.Id && mod.Source == offer.Source)).ToList();
             var empty = !detail && !finder && mods.Mods.Length == 0 && others.Count == 0;
             if (!empty) ShowEmpty(null);
-            else if (mods.Problem != null) ShowEmpty("Mods are not working", mods.Problem, "Puzzle");
-            else ShowEmpty(looking || !mods.Ready ? "Looking for mods…" : "No mods yet", trouble ?? "Mods bring more to Duet. Add one from GitHub.", "Puzzle");
+            else if (mods.Problem != null) ShowEmpty("Mods unavailable", mods.Problem, "Puzzle");
+            else ShowEmpty(looking || !mods.Ready ? "Looking for mods…" : "No mods yet", trouble ?? "Add a mod from GitHub.", "Puzzle");
             Show("Shelf", !detail && !finder);
             Show("Finder", !detail && finder);
             Show("Within", detail);

@@ -104,7 +104,7 @@ namespace Duet
         {
             if (notification.ReplyText.Trim().Length == 0) return;
             if (Run(notification.ReplyAction, notification.ReplyText)) notification.ReplyText = "";
-            else ReportError("Not sent to " + notification.App, "Your phone isn't connected to Duet right now.");
+            else ReportError("Not sent to " + notification.App, "Phone not connected to Duet.");
         }
 
         public void Dismiss(PhoneNotification notification)
@@ -253,7 +253,7 @@ namespace Duet
                 {
                     var action = notification.Actions.FirstOrDefault(candidate => candidate.Id == id);
                     if (action == null) RequestOpen();
-                    else if (!Run(action, text)) ReportError("Not sent to " + notification.App, "Your phone isn't connected to Duet right now.");
+                    else if (!Run(action, text)) ReportError("Not sent to " + notification.App, "Phone not connected to Duet.");
                 }
             };
             foreach (var action in notification.Chips.Concat(notification.Actions.Where(candidate => candidate == notification.ReplyAction)))

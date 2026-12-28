@@ -47,7 +47,7 @@ namespace Duet
             held.Clear();
             var taker = features.Included.FirstOrDefault(feature => feature.TakeFiles(paths));
             if (taker != null) taker.RequestOpen();
-            else MessageBox.Show("Files is off in Duet. Turn it on under Settings, Paired phone, then send again.", "Duet", MessageBoxButton.OK, MessageBoxImage.Information);
+            else MessageBox.Show("In Duet, open Settings, expand More options and enable Files under Only selected features. Then try again.", "Duet", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

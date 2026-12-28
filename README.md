@@ -11,13 +11,12 @@
 I started Duet to hear my phone through my PC's speakers, and it does that. Then I kept going.
 
 Duet for Windows and Duet for Android find each other on your Wi-Fi or over Bluetooth and talk directly. You
-answer the phone's texts from the PC's keyboard, use its screen and camera, and drag files across. It works the
-other way too: from the phone you can see the PC's displays, pause its music and use the switches of
-other apps on it. The PC only gets what you leave switched on in the phone, and the phone only sees the PC's
-screen once you allow it at the PC.
+answer texts from the PC's keyboard, use your phone's screen and camera, and drag files across. It works the
+other way too: from your phone you can view the PC's displays, control its music and trigger actions in
+other PC apps. The PC only receives what you enable on the phone, and the phone only sees the PC's
+screen once you allow it on the PC.
 
-The rest of the story is on [project-graphite.com/duet](https://project-graphite.com/duet). Everybody in the
-pictures is made up, and the phone called Fake phone is exactly that.
+More details are on [project-graphite.com/duet](https://project-graphite.com/duet).
 
 ## What it does
 
@@ -28,8 +27,8 @@ pictures is made up, and the phone called Fake phone is exactly that.
 - Lets the phone view and control the PC's screen. This is off by default and can be turned on only at the PC.
 - Away mode, off by default, keeps the phone connected from another network: through a [relay](relay/README.md)
   that you or someone you know runs, or straight to your PC.
-- Takes [mods](docs/mods.md) for what Duet doesn't do itself, such as the switches of another app on your PC. You add
-  them at the PC, and none is on before you switch it on.
+- Supports [mods](docs/mods.md) to extend Duet, such as controls for other apps on your PC. You install
+  and enable them on the PC; none are active by default.
 
 ## How it works
 
@@ -58,7 +57,7 @@ model.
 
 | | | |
 | :---: | :---: | :---: |
-| ![Duet for Android: Home with the PC's displays, four buttons, the keys of a mod and what the PC is playing](.images/android-home.png) | ![The Sharing page with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
+| ![Duet for Android: Home with the PC's displays, four buttons, mod buttons and what the PC is playing](.images/android-home.png) | ![The Sharing page with a switch for each thing the PC can use from the phone](.images/android-sharing.png) | ![The PC screen viewer with its session drawer open](.images/android-viewer.png) |
 | Home | Sharing, in Settings | Viewing the PC's screen |
 
 ## Install
@@ -70,7 +69,7 @@ Download both from the [latest release](https://github.com/Project-Graphite/duet
 
 Open Duet on both, choose your phone on the PC, check that both show the same code, and tap **Pair**.
 
-The downloads are not code-signed yet, so Windows SmartScreen and Android will warn about them.
+The downloads are not code-signed, so Windows SmartScreen and Android will show a warning on first run.
 Releases are built by GitHub Actions and carry a build attestation:
 `gh attestation verify Duet-Setup-x.y.z.exe --repo Project-Graphite/duet`.
 

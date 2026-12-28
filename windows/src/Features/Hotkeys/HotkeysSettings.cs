@@ -40,7 +40,7 @@ namespace Duet
 
         static string Build(HotkeyBinding[] bindings) => "<StackPanel>"
             + "<TextBlock Style='{DynamicResource BodyStrong}' Margin='0,12,0,0' Text='Global shortcuts'/>"
-            + "<TextBlock Style='{DynamicResource Muted}' Margin='0,2,0,0' Text='They work from any app while Duet runs. Click a shortcut, then press the keys you want. Backspace turns it off and Esc cancels.'/>"
+            + "<TextBlock Style='{DynamicResource Muted}' Margin='0,2,0,0' Text='Shortcuts work in any app while Duet runs. Click a shortcut and press new keys. Backspace disables it. Esc cancels.'/>"
             + string.Concat(bindings.Select((binding, index) => ViewFrame.LabelledRow(
                 "<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='" + binding.Label + "'/>"
                 + "<TextBlock x:Name='Problem" + index + "' Style='{DynamicResource Muted}' Foreground='{DynamicResource Danger}' Visibility='Collapsed'/></StackPanel>",
@@ -69,7 +69,7 @@ namespace Duet
             var chord = Chord.Pressed(Keyboard.Modifiers, key);
             if (!chord.Valid)
             {
-                hint = "Include Ctrl, Alt or the Windows key so typing isn't taken over.";
+                hint = "Include Ctrl, Alt or the Windows key to avoid conflicts while typing.";
                 Render();
                 return;
             }

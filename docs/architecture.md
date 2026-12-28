@@ -10,8 +10,8 @@ Duet is two applications, Duet for Windows and Duet for Android, that discover e
 | :--- | :--- | :--- |
 | Duet for Windows (`Duet.exe`) | C# on .NET Framework, WPF | UI, discovery, pairing, trust store, session, features, update checks |
 | `DuetMedia.dll` | C++ | Capture, encode, decode and play audio and video; desktop capture for PC screen |
-| `graphite_notifications.dll` | Rust | The pop-ups, from [the shared notifications module](https://github.com/Project-Graphite/modules/tree/main/notifications). `Core\Toasts.cs` calls it |
-| `graphite_mods.dll` | Rust | Finds, gets, starts and talks to [mods](mods.md), from [the shared mods module](https://github.com/Project-Graphite/modules/tree/main/mods). `Features\Mods` calls it |
+| `graphite_notifications.dll` | Rust | Pop-up notifications, from [the shared notifications module](https://github.com/Project-Graphite/modules/tree/main/notifications). `Core\Toasts.cs` calls it |
+| `graphite_mods.dll` | Rust | Discovers, downloads, runs and communicates with [mods](mods.md), from [the shared mods module](https://github.com/Project-Graphite/modules/tree/main/mods). `Features\Mods` calls it |
 | `DuetCamera.dll` | C++ | Virtual camera registered with Windows 11 that shows the phone's camera |
 | `DuetService.exe` (`DuetHost`) | C++ | Windows service, disabled unless the lock screen option is on |
 | `DuetDesktopHost.exe` | C++ | Helper started by the service during a PC screen session to capture and inject input on secure desktops |
@@ -39,7 +39,7 @@ Discovery details are not encrypted. Everything after discovery is.
 
 1. The PC and the phone each commit to a random number before seeing the other's.
 2. Both show a six-digit code derived from those numbers and the phone's certificate.
-3. The person accepts only if the codes match.
+3. You accept only if the codes match.
 4. The PC pins the phone's certificate fingerprint. The phone gives the PC a random 32-byte token and keeps only its SHA-256 hash.
 
 Every later session, file transfer and stream is a TLS connection on which the PC checks the certificate and the phone checks the token.
@@ -51,7 +51,7 @@ Every later session, file transfer and stream is a TLS connection on which the P
 | Wi-Fi | Local network, found through discovery |
 | Bluetooth | Over paired Bluetooth devices, using two Bluetooth service UUIDs (session and transfer) |
 | Away, through a relay | Both devices open a WebSocket to the relay the PC joined, and the relay joins them |
-| Away, directly | The PC listens on TCP port 47824; the phone dials it. The only Away route without a relay, optional with one |
+| Away, directly | The PC listens on TCP port 47824; the phone connects to it. The only Away route without a relay, optional with one |
 
 Away works only while **Connect over** is `Auto` and is switched on only at the PC. When both Away routes are possible, the phone gives the direct one a head start of 0.7 seconds and then tries both; the first that answers is used, and streams and transfers follow the session's route.
 
@@ -67,14 +67,14 @@ The relay speaks WebSocket at `wss://<host>/duet` and has one owner, who invites
 4. The phone opens a connection with `call`. The relay sends the PC a one-time ticket, and the PC opens a second connection with `answer`. The relay then passes bytes both ways and doesn't read them.
 5. If the PC isn't listening, the phone's call waits on the relay on Wi-Fi. On a metered network the phone closes it and tries again later.
 
-Every stream and transfer is a call of its own. The relay limits each person's speed and monthly data, sends a beat over listening lines every 45 seconds and over calling and joined lines every 90 to 95 seconds, and drops a line that doesn't answer. Invites work once, for a day, and are stored as hashes.
+Every stream and transfer uses its own relay call. The relay limits each user's speed and monthly data, sends a heartbeat on listening connections every 45 seconds and on calling and joined connections every 90 to 95 seconds, and drops unresponsive connections. Invites work once, expire after one day, and are stored as hashes.
 
 ### Changing routes
 
-The session is one lasting conversation that moves between routes. When the phone leaves or joins a network, the next route takes over and nothing restarts.
+A session stays active as it moves between routes. When the phone switches networks, the next route takes over without restarting the session.
 
-- Both sides number the messages they send and keep them, up to 4 MiB, until the other side confirms them with `received`. The connection that takes over says how many it received, and each side sends what the other is missing.
-- A connection that drops without a goodbye is held for 30 seconds on the PC and 40 seconds on the phone. Both show **Switching networks…** after 2 seconds. A deliberate end is announced with `ending` and takes effect at once. The PC also ends the session at once when the phone closes its Wi-Fi connection, because that means its app was stopped. A phone that closes the connection because it lost Wi-Fi says `moving` first, so the PC waits for the next route.
+- Both sides number outgoing messages and buffer up to 4 MiB until acknowledged with `received`. When a new connection takes over, it reports its last received count and each side resends any missed messages.
+- A connection that drops unexpectedly is held for 30 seconds on the PC and 40 seconds on the phone. Both show **Switching networks…** after 2 seconds. A deliberate disconnect sends `ending` and closes immediately. The PC also ends the session immediately if the phone closes its Wi-Fi connection (indicating the phone app stopped). When the phone closes a connection due to losing Wi-Fi, it sends `moving` first so the PC waits for the next route.
 - When the phone gets a local address while it is connected over another route, it sends `reachable`, and the PC connects over Wi-Fi before it lets go of the old route.
 - Streams have an id. The PC opens a stream again with `rejoin`, asks for a complete picture and sets the bitrate for the new route. A stream that still waits for an answer on the phone moves the same way, so a permission dialog stays open.
 - File transfers continue from the last byte that arrived.
@@ -83,7 +83,7 @@ A 2.16 or older app on either side doesn't offer this, and its session starts ag
 
 ### Saving mobile data
 
-The phone sends `saver` when it uses Away over a metered network and **Save mobile data** is on. While it is on, `StreamLimits.Saving` replaces the Away limits on the PC, check-ins go from every 45 seconds to every 90 seconds, changes of mods, their views and their notices are sent at most every 3 seconds instead of every half second, and neither app sends pictures by itself (copied images, album art and app icons).
+The phone sends `saver` when it uses Away over a metered network and **Save mobile data** is on. While it is on, `StreamLimits.Saving` replaces the Away limits on the PC, check-ins go from every 45 seconds to every 90 seconds, changes of mods, their views and their notices are sent at most every 3 seconds instead of every half second, and neither app sends images automatically (copied images, album art and app icons).
 
 ## Channels
 
@@ -93,17 +93,17 @@ The phone sends `saver` when it uses Away over a metered network and **Save mobi
 | Transfer | Files in both directions |
 | Streams | Phone screen, phone audio, PC sound, phone camera and PC screen. Packets are limited to 4 MiB |
 | scrcpy | Phone screen over Wi-Fi or USB, and app windows over Wi-Fi, through the pinned scrcpy release and adb |
-| Mods | Only on this PC, and only with a [mod](mods.md) that is on: standard input and output of the program it brings, or HTTP on a port of the same PC for an app that is already there. What the phone shows of them goes [over the session](mods-link.md) |
+| Mods | Local to this PC, for enabled [mods](mods.md) only: stdio for bundled programs, or local HTTP for apps already installed on the PC. Mod UI and actions travel [over the session](mods-link.md) |
 
 ## Mods
 
-What Duet doesn't do itself comes from [mods](mods.md). `Features\Mods` plugs `graphite_mods.dll` in:
+Extra features can be added through [mods](mods.md). `Features\Mods` integrates `graphite_mods.dll`:
 
-- The library is opened on a thread of its own once Duet has started and is idle, so the start does not wait for it. Its events come to the UI thread, and everything else in Duet touches mods only there.
-- Duet tells it what mods may read and do (the topics and acts in `App\Features.cs`), where mods from Duet 3.0 are, and in one place its limits (`ModsHost.cs`).
-- The library decides what a mod may do. It checks each request against what the person agreed to, before Duet hears of it.
-- Programs of mods end with Duet. Closing Duet, also for an update, waits at most 3 seconds for them.
-- Duet's source names no mod, except in `ModsHandover.cs`, which keeps on what was on in 3.0.
+- The library loads on a background thread once startup is idle so launch is not delayed. Events are marshalled to the UI thread, where all other Duet code accesses mods.
+- Duet registers the available topics and actions (`App\Features.cs`), the legacy Duet 3.0 mods folder, and its limits (`ModsHost.cs`).
+- The library enforces permissions, checking every request against what you approved before forwarding it to Duet.
+- Mod processes exit when Duet closes. Duet waits up to 3 seconds for them to stop, including before an update.
+- Duet's source references no specific mods, except `ModsHandover.cs`, which migrates mods that were enabled in Duet 3.0.
 
 ## Data flow
 
@@ -118,10 +118,10 @@ See [Configuration](configuration.md) for the files on each device. Conversation
 
 ## Security model
 
-- The phone answers only peers on private or link-local addresses, its own Bluetooth connections and, while Away mode is on, connections it dialled itself.
+- The phone answers only peers on private or link-local addresses, its own Bluetooth connections and, while Away mode is on, connections it initiates itself.
 - The PC refuses an Away connection before TLS unless the preface is valid, also when a relay delivers it.
 - The relay is not trusted. It can refuse or cut a connection and see how much data passes, but TLS and the pinned certificate run between the phone and the PC.
 - PC screen control is off by default and bound to the current pairing. By default the PC uses no privileged service.
-- With **Also at the lock screen and administrator prompts** on, `DuetService.exe` (SYSTEM) and `DuetDesktopHost.exe` are reachable only through local named pipes that refuse remote clients and accept only the installed `Duet.exe` running as the active console user. Pairing, the phone link and input rules still run in `Duet.exe`.
+- With **Include lock screen and administrator prompts** on, `DuetService.exe` (SYSTEM) and `DuetDesktopHost.exe` are reachable only through local named pipes that refuse remote clients and accept only the installed `Duet.exe` running as the active console user. Pairing, the phone link and input rules still run in `Duet.exe`.
 
 The full trust model and reporting process are in [SECURITY.md](https://github.com/Project-Graphite/duet/blob/main/SECURITY.md); data handling is in [PRIVACY.md](https://github.com/Project-Graphite/duet/blob/main/PRIVACY.md).

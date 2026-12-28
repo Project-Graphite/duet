@@ -16,7 +16,7 @@ namespace Duet
         <Border Style='{DynamicResource Skeleton}'/>
         <Border Style='{DynamicResource Skeleton}' Margin='0'/>
       </StackPanel>
-      <TextBlock x:Name='Waiting' Style='{DynamicResource Muted}' Text='Connect your phone to see this.'/>
+      <TextBlock x:Name='Waiting' Style='{DynamicResource Muted}' Text='Connect your phone to view.'/>
       <Expander x:Name='Facts' Style='{DynamicResource Disclosure}' Header='Details'><StackPanel x:Name='Rows'/></Expander>
     </StackPanel>
   </Border>");
@@ -60,7 +60,7 @@ namespace Duet
             var display = Part(phone, "display");
             var network = Part(phone, "network");
             Add(rows, null, Tuple.Create("Model", phone.Str("model")), Tuple.Create("Android", phone.Str("android")), Tuple.Create("Security update", phone.Str("securityPatch")),
-                Tuple.Create("Duet", phone.Str("app")), Tuple.Create("Up for", Duration(Number(phone, "uptimeSeconds"))),
+                Tuple.Create("Duet", phone.Str("app")), Tuple.Create("Uptime", Duration(Number(phone, "uptimeSeconds"))),
                 Tuple.Create("Safe for banking apps", Link.BankingSafe.Value is bool safe ? (safe ? "On" : "Off") : null));
             Add(rows, "Battery and storage", Tuple.Create("Level", Number(battery, "level") == null ? null : Number(battery, "level") + "%"), Tuple.Create("Charging", battery == null || !battery.ContainsKey("charging") ? null : battery.Bool("charging") ? "Yes" : "No"),
                 Tuple.Create("Temperature", Number(battery, "temperature")?.ToString("0.0") + (Number(battery, "temperature") == null ? null : " °C")), Tuple.Create("Health", Health(battery?.Str("health"))),
