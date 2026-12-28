@@ -258,7 +258,7 @@ namespace Duet
             var what = message.Str("what");
             if (what != "press" && what != "open")
             {
-                link.Send(Json.Message("modAnswer", "request", request, "error", "Update Duet on your PC to do this"));
+                link.Send(Json.Message("modAnswer", "request", request, "error", "Update Duet on your PC"));
                 return;
             }
             var ask = Json.Named("do", what, "mod", message.Str("mod") ?? "", "on", "device");
@@ -326,7 +326,7 @@ namespace Duet
         }
 
         public string Notify(Mod mod, string title, string text) =>
-            !speaks ? "Update Duet on the phone to show this there"
+            !speaks ? "Update Duet on the phone to show it"
                 : !Notices ? "The phone shows no notifications from mods now"
                 : link.Send(Json.Message("modNotify", "mod", mod.Id, "title", title, "text", text)) ? null : "Too long for a notification";
     }

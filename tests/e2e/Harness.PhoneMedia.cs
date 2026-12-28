@@ -523,7 +523,7 @@ namespace Duet.E2E
                 var reset = await Toasted("An update reset", mark, 10);
                 await phone.ShellAsync("appops set " + Phone.Package + " PROJECT_MEDIA default");
                 await Task.Delay(2000);
-                Expect(toasts.Skip(mark).Count(t => t.Item1.StartsWith("An update reset")) == 1 && reset.Item1.Contains("starting from the background"), "one reset notice naming the overlay grant, got " + string.Join(" | ", toasts.Skip(mark).Select(t => t.Item1)));
+                Expect(toasts.Skip(mark).Count(t => t.Item1.StartsWith("An update reset")) == 1 && reset.Item1.Contains("background access"), "one reset notice naming the overlay grant, got " + string.Join(" | ", toasts.Skip(mark).Select(t => t.Item1)));
                 Expect(badge("OverlayBadge") == "Off", "the Setup page to show the reset grant as off");
                 Snapshot(window, "63-phone-grants-reset");
             }

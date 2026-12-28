@@ -72,7 +72,7 @@ namespace Duet.E2E
                     await ServeAppList(36);
                     await Until("the extras to be what is missing", () => apps.Need == AppsNeed.Extras, 5);
                     var fix = OnPage<Button>(window, "BlockerButton");
-                    Expect(OnPage<TextBlock>(window, "BlockerText").Text == "Apps need the Hands-free extras set up on Fake phone." && (string)fix.Content == "Set up extras", "the extras to be explained with a button");
+                    Expect(OnPage<TextBlock>(window, "BlockerText").Text == "To open apps, set up Hands-free extras on Fake phone." && (string)fix.Content == "Set up extras", "the extras to be explained with a button");
                     apps.Open(App("Mail"));
                     Expect(!apps.Active && engine.ScrcpyCalls().Length == 0, "nothing to start while the extras are missing");
                     Click(fix);

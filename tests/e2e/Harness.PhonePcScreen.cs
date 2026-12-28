@@ -150,7 +150,7 @@ namespace Duet.E2E
         async Task StopPcScreenOnPc(PcScreenFeature screen)
         {
             screen.StopAction.Run();
-            await phone.WaitForAsync("the line saying the PC stopped", n => n.Text == "PC screen stopped on your PC.", 15);
+            await phone.WaitForAsync("the line saying the PC stopped", n => n.Text == "Your PC stopped sharing its screen.", 15);
             await Until("the PC to be idle with its input released", () => screen.State == StreamState.Idle && !pcScreenHost.IndicatorVisible && !pcScreenHost.Sink.Held, 10);
             await phone.TapAsync("Close");
         }

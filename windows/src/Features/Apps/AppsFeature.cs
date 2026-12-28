@@ -114,7 +114,7 @@ namespace Duet
                 var name = Link.Phone?.Name ?? "your phone";
                 return Need == AppsNeed.SameWiFi ? "Connect " + name + " and this PC to the same Wi-Fi network to open apps."
                     : Need == AppsNeed.NewerAndroid ? "Apps need Android 11 or later on " + name + "."
-                    : Need == AppsNeed.Extras ? "Apps need the Hands-free extras set up on " + name + "."
+                    : Need == AppsNeed.Extras ? "To open apps, set up Hands-free extras on " + name + "."
                     : null;
             }
         }

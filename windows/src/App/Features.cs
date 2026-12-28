@@ -103,8 +103,8 @@ namespace Duet
                         NativeMedia.Headless ? nowPlaying : new WindowsNowPlaying(link.OnUi)),
                     mods = new ModsFeature(link, new[]
                     {
-                        new ModTopic("phone", "your phone's name and battery, and whether it is connected", battery, () => new { name = link.Phone?.Name, connected = link.IsConnected, over = link.IsConnected ? link.Route.Kind.ToString().ToLowerInvariant() : null, battery = battery.Level, charging = battery.Charging }),
-                        new ModTopic("media", "what plays on your phone", media, () => media.Included && link.IsConnected && media.Present ? new { app = media.App, title = media.Track, artist = media.Artist, album = media.Album, playing = media.Playing } : null),
+                        new ModTopic("phone", "your phone's name, battery level, charging status and connection details", battery, () => new { name = link.Phone?.Name, connected = link.IsConnected, over = link.IsConnected ? link.Route.Kind.ToString().ToLowerInvariant() : null, battery = battery.Level, charging = battery.Charging }),
+                        new ModTopic("media", "media playing on your phone", media, () => media.Included && link.IsConnected && media.Present ? new { app = media.App, title = media.Track, artist = media.Artist, album = media.Album, playing = media.Playing } : null),
                         new ModTopic("pc-screen", "whether your phone looks at this PC's screen", pcScreen, () => new { viewing = pcScreen.Active })
                     }, new[]
                     {
@@ -125,9 +125,9 @@ namespace Duet
                             if (!ring.Ringing) ring.Ring();
                             return null;
                         }),
-                        new ModAct("phone.send", "send a file to your phone when you say yes to it", files, (mod, act) =>
+                        new ModAct("phone.send", "send a file to your phone with your approval", files, (mod, act) =>
                         {
-                            if (!File.Exists(act.Str("path"))) return "There is no such file";
+                            if (!File.Exists(act.Str("path"))) return "File not found";
                             files.SendFiles(new[] { act.Str("path") });
                             return null;
                         }) { Question = act => File.Exists(act.Str("path")) ? "Send " + Path.GetFileName(act.Str("path")) + " to " + link.Phone.Name + "?" : null },

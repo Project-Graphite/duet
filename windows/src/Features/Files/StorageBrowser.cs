@@ -129,7 +129,7 @@ namespace Duet
 
         public Func<string[]> ChooseUploads { get; set; } = () =>
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Upload to this folder on the phone" };
+            var dialog = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Upload to folder on phone" };
             return dialog.ShowDialog() == true ? dialog.FileNames : null;
         };
 
@@ -151,10 +151,10 @@ namespace Duet
 
         static string Explain(string reason) =>
             reason == "permission" || reason == "storage-permission" ? "Allow file access for Duet on the phone, then try again."
-            : reason == "no-space" ? "The phone doesn't have enough free space for that."
-            : reason == "exists" ? "Something with that name is already there on the phone."
+            : reason == "no-space" ? "Not enough free space on your phone. Free up space and try again."
+            : reason == "exists" ? "That name is already in use on your phone. Choose another."
             : reason == "protected" ? "This location is protected. Choose a folder outside Android."
-            : reason == "disconnected" || reason == "no-session" ? "The phone has not finished connecting to this PC. Try again in a moment."
+            : reason == "disconnected" || reason == "no-session" ? "Wait for your phone to connect, then try again."
             : reason == "too-large" ? "This file is too large. Try a smaller file."
             : reason;
 

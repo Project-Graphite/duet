@@ -108,7 +108,7 @@ namespace Duet
             var controllable = viaScrcpy || (!blocked && (Link.Grants?.Accessibility == true || Link.Grants?.SecureSettings == true));
             var controlling = mirroring || (on && (screen.Via == "scrcpy" || (!viaScrcpy && screen.Control && !blocked)));
             Badge("ControlBadge", controlling ? "On" : on || !controllable ? "Off" : "Ready", controlling ? "Positive" : "TextMuted");
-            Text("ControlText", viaScrcpy ? "scrcpy controls the phone without Duet control."
+            Text("ControlText", viaScrcpy ? "scrcpy works without the Duet control service."
                 : blocked ? "Needs Hands-free extras while Safe for banking apps is on."
                 : "Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.");
             Show("ControlText", viaScrcpy || !(controlling || controllable));

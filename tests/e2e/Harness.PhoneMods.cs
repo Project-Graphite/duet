@@ -166,14 +166,14 @@ namespace Duet.E2E
 
             await Task.Delay(TimeSpan.FromSeconds(31));
             link.Disconnect();
-            await phone.WaitForAsync("that this is the last state", node => node.Text.StartsWith("Your PC isn't connected. This is what it last showed"), 10);
+            await phone.WaitForAsync("that this is the last state", node => node.Text.StartsWith("PC disconnected. Showing the last available information"), 10);
             await phone.ShellAsync("am force-stop " + Phone.Package);
             await phone.LaunchAsync();
             await PhoneTab("Jobs");
             await phone.WaitForAsync("the last view after a restart without the PC", node => node.Text == "Half done", 10);
             await SnapshotPhone("mod-away");
             link.Reconnect();
-            await phone.WaitUntilGoneAsync("the mark once the PC is there", node => node.Text.StartsWith("Your PC isn't connected"), 40);
+            await phone.WaitUntilGoneAsync("the mark once the PC is there", node => node.Text.StartsWith("PC disconnected"), 40);
 
             await SwitchMod(Workshop.Id, false);
             await phone.WaitUntilGoneAsync("the tab of a mod that is off", node => node.Text == "Jobs", 15);
@@ -369,7 +369,7 @@ namespace Duet.E2E
                     await phone.LaunchAsync();
 
                     link.Disconnect();
-                    await phone.WaitForAsync("the last conversation while the PC is away", node => node.Text.StartsWith("Your PC isn't connected. This is what it last showed"), 10);
+                    await phone.WaitForAsync("the last conversation while the PC is away", node => node.Text.StartsWith("PC disconnected. Showing the last available information"), 10);
                     await PhoneWrites("Message", "Tag it");
                     await phone.TapAsync("Send");
                     await phone.WaitForAsync("the message kept while the PC is away", node => node.Text == "Sends when your PC connects", 10);

@@ -377,8 +377,8 @@ namespace Duet.E2E
             (phoneSide, _) = await AcceptFirstLine("screen");
             phoneSide.Write(Json.Message("rejected", "reason", "declined"));
             await PcState("screenState", "idle", "declined");
-            await Toasted("Showing the screen stopped", mark, 5);
-            Expect(screen.ResultLine == "Showing the screen stopped. Sharing was declined on the phone." && screen.ResultFailed && screen.Attention == 1 && Badge(shell, "Screens") == "1", "the stop reason kept as a line in the view and counted on the rail item, got " + screen.ResultLine);
+            await Toasted("Screen sharing stopped", mark, 5);
+            Expect(screen.ResultLine == "Screen sharing stopped. Sharing was declined on the phone." && screen.ResultFailed && screen.Attention == 1 && Badge(shell, "Screens") == "1", "the stop reason kept as a line in the view and counted on the rail item, got " + screen.ResultLine);
             Snapshot(shell, "44-screen-declined");
             await RenderStates("screen-declined", "Screens");
             phoneSide.Dispose();
@@ -403,7 +403,7 @@ namespace Duet.E2E
             phoneSide.WriteBytes(ScreenReady(1280, 720, true));
             await PcState("screenState", "on");
             phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.End, 0, Encoding.UTF8.GetBytes("capture-lost")));
-            Expect((await Toasted("Showing the screen stopped", mark, 5)).Item2 == "The phone stopped sharing its screen.", "the capture-lost explanation");
+            Expect((await Toasted("Screen sharing stopped", mark, 5)).Item2 == "The phone stopped sharing its screen.", "the capture-lost explanation");
             await PcState("screenState", "idle");
             phoneSide.Dispose();
 
@@ -517,7 +517,7 @@ namespace Duet.E2E
             await PcState("audioState", "on");
             phoneSide.WriteBytes(StreamRecorder.Encode(PacketFlags.None, 0, new byte[3]));
             await PcState("audioState", "idle", "unavailable");
-            Expect((await Toasted("Phone audio stopped", mark, 5)).Item2.StartsWith("The phone sent audio Duet can't play"), "a packet the player refuses to end the stream with an explanation");
+            Expect((await Toasted("Phone audio stopped", mark, 5)).Item2.StartsWith("Phone sent audio Duet can't play"), "a packet the player refuses to end the stream with an explanation");
             await Until("the refused packet to close the phone stream", () => phoneSide.EndReason != null, 5);
             phoneSide.Dispose();
 
@@ -553,7 +553,7 @@ namespace Duet.E2E
             Expect(link.Grants.Complete && settings.HandsFreePhones.Contains(FakePhone.Id) && Settings.Load().HandsFreePhones.Contains(FakePhone.Id), "the phone remembered as set up, in memory and in settings.json");
             fakeSession.Write(Grants(true, true, true, true, false));
             fakeSession.Write(Grants(true, false, true, true, false));
-            Expect((await Toasted("An update reset", mark, 5)).Item1 == "An update reset starting from the background on Fake phone", "the reset notice to name the missing grant");
+            Expect((await Toasted("An update reset", mark, 5)).Item1 == "An update reset background access on Fake phone", "the reset notice to name the missing grant");
             fakeSession.Write(Grants(true, false, true, true, false));
             await Task.Delay(700);
             Expect(toasts.Skip(mark).Count(t => t.Item1 == "Hands-free extras are on") == 1 && toasts.Skip(mark).Count(t => t.Item1.StartsWith("An update reset")) == 1, "one notice each for set up and reset, however often the phone repeats its grants");

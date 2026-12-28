@@ -110,7 +110,7 @@ namespace Duet
         public static string Missing(PhoneGrants grants) => string.Join(", ", new[]
         {
             grants.ProjectMedia ? null : "screen capture without a prompt",
-            grants.Overlay ? null : "starting from the background",
+            grants.Overlay ? null : "background access",
             grants.SecureSettings ? null : "automatic phone control"
         }.Where(name => name != null));
 

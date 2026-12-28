@@ -258,7 +258,7 @@ namespace Duet.E2E
                 await Task.Yield();
                 var leave = OnPage<Button>(window, "LeaveButton");
                 leave.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Expect(link.Relay.Joined && (string)leave.Content == "Leave for good?", "leaving to ask first");
+                Expect(link.Relay.Joined && (string)leave.Content == "Leave relay?", "leaving to ask first");
                 leave.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 await Until("the PC to leave the relay", () => !link.Relay.Joined, 10);
                 await Until("Away to be off again", () => !link.Settings.Away && Settings.Load().Relay == null && link.Settings.AwayDirect, 5);

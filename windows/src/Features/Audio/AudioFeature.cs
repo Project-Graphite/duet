@@ -404,7 +404,7 @@ namespace Duet
                 }
                 if (result >= 0 || Failure != null) return;
                 Log.Write("audio: the player refused a packet of " + length + " bytes (0x" + result.ToString("X8") + ")");
-                Failure = "The phone sent audio Duet can't play (0x" + result.ToString("X8") + "). Update Duet on both devices and try again.";
+                Failure = "Phone sent audio Duet can't play (0x" + result.ToString("X8") + "). Update Duet on both devices and try again.";
                 Channel.Close("player-failed");
             }
 

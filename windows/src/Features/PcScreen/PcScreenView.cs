@@ -32,7 +32,7 @@ namespace Duet
             + "</StackPanel><StackPanel x:Name='ElevatedRows' Visibility='Collapsed'>"
             + ViewFrame.SwitchRow("Elevated", "Include lock screen and administrator prompts", null, true,
                 "<Border x:Name='ElevatedCallout' Style='{DynamicResource Callout}' CornerRadius='10' Padding='14,12' Margin='0,10,0,4' Visibility='Collapsed'><TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' Foreground='{DynamicResource Text}' TextWrapping='Wrap' Visibility='Collapsed' "
-                + "Text='While this is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC. Turn it on only on a PC you trust.'/></Border>")
+                + "Text='Turn this on only on a PC you trust. While it is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC.'/></Border>")
             + "</StackPanel>") + "</Border>"));
 
         readonly PcScreenFeature screen;

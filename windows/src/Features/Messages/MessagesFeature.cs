@@ -87,7 +87,7 @@ namespace Duet
         public bool HasStateText => StateText != null;
         public bool Failed => state == "failed";
 
-        public string StateText => state == "pending" ? "Sending…" : state == "failed" ? "Not sent: " + (error ?? "the phone could not send it") : null;
+        public string StateText => state == "pending" ? "Sending…" : state == "failed" ? "Not sent: " + (error ?? "your phone couldn't send it") : null;
 
         public string Separator
         {
@@ -191,12 +191,12 @@ namespace Duet
 
         static string Explain(string error) =>
             error == "invalid" ? "number can't be texted"
-            : error == "too-many" ? "a message can go to 10 numbers at most"
+            : error == "too-many" ? "choose up to 10 recipients"
             : error == "emergency" ? "text emergency numbers directly from your phone"
-            : error == "no-access" ? "Duet is not allowed to send texts. Allow SMS for Duet on the phone"
-            : error == "rate-limited" ? "too many messages: the phone allows 30 a minute"
+            : error == "no-access" ? "grant Duet SMS permission on your phone"
+            : error == "rate-limited" ? "you've reached the limit of 30 messages a minute. Wait and try again"
             : error == "too-long" || error == "too-large" ? "shorten the message to 2,000 characters or fewer"
-            : error == "not-sent" || error == null ? "the phone could not send it"
+            : error == "not-sent" || error == null ? "your phone couldn't send it"
             : error;
 
         static string Digits(string number) => new string((number ?? "").Where(char.IsDigit).ToArray());
