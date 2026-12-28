@@ -109,9 +109,9 @@ namespace Duet
 
         public static string Missing(PhoneGrants grants) => string.Join(", ", new[]
         {
-            grants.ProjectMedia ? null : "screen capture without asking",
+            grants.ProjectMedia ? null : "screen capture without a prompt",
             grants.Overlay ? null : "starting from the background",
-            grants.SecureSettings ? null : "turning on control by itself"
+            grants.SecureSettings ? null : "automatic phone control"
         }.Where(name => name != null));
 
         void OnGrants()
@@ -125,7 +125,7 @@ namespace Duet
             {
                 remembered.Add(phone.Id);
                 Link.Settings.Save();
-                ShowToast(PopupKind.Phone, "Hands-free extras are on", phone.Name + " can now start sharing and take control from this PC without a tap.");
+                ShowToast(PopupKind.Phone, "Hands-free extras are on", phone.Name + " can now share its screen and accept control from this PC without confirmation on the phone.");
             }
             else if (!grants.Complete && remembered.Remove(phone.Id))
             {
@@ -181,17 +181,17 @@ namespace Duet
             try
             {
                 var serials = await Task.Run(() => Adb.PhoneSerials(Adb.UsbDevices(), phone.Model));
-                if (serials.Length == 0) Problem = "Connect " + phone.Name + " to this PC with a USB cable, turn on USB debugging in Developer options and allow this PC on the phone, then try again.";
+                if (serials.Length == 0) Problem = "Connect " + phone.Name + " by USB. On your phone, enable USB debugging in Developer options and allow this PC. Then try again.";
                 else if (serials.Length > 1) Problem = "More than one " + phone.Model + " is connected. Unplug the others so Duet sets up " + phone.Name + ", then try again.";
                 else if (Link.OverAway) Problem = LinkText.NeedsLocal;
-                else if (!Link.IsConnected) Problem = "Open Duet on " + phone.Name + " so it's connected to this PC, then try again. Duet needs it to confirm the setup.";
+                else if (!Link.IsConnected) Problem = "Open Duet on " + phone.Name + " and connect to this PC so Duet can confirm setup. Then try again.";
                 else if (!await Task.Run(() =>
                 {
                     var granted = Grant(serials[0], Commands);
                     if (granted)
                         foreach (var command in Optional) Grant(serials[0], new[] { command });
                     return granted;
-                })) Problem = "The phone refused a setup command. On Xiaomi phones, also turn on USB debugging (Security settings) in Developer options, then try again.";
+                })) Problem = "Your phone rejected a setup command. On Xiaomi phones, also enable USB debugging (Security settings) in Developer options. Then try again.";
                 else
                 {
                     confirmed = new TaskCompletionSource<bool>();

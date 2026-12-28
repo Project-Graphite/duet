@@ -18,9 +18,9 @@ namespace Duet
     </DockPanel>
   </Border>"
             + ViewFrame.Sheet(
-            ViewFrame.SwitchRow("Allow", Permission, "A small window on this PC shows while the phone is viewing. To ask for a screen lock on the phone first, turn on Lock Duet there.", true)
+            ViewFrame.SwitchRow("Allow", Permission, "A window appears on this PC during screen sharing. For a fingerprint or screen lock check when you open Duet, enable Lock Duet on your phone.", true)
             + "<StackPanel x:Name='PicturesRow' Visibility='Collapsed'>"
-            + ViewFrame.SwitchRow("Pictures", "Show small pictures of the displays on the phone", "Home on the phone keeps them current while it is open. This PC shows no notice for them.", true)
+            + ViewFrame.SwitchRow("Pictures", "Show display previews on your phone", "Previews refresh while Home is open on your phone. This PC shows no notification for previews.", true)
             + "</StackPanel>"
             + "<Border x:Name='QualityRows' BorderThickness='0,1,0,0' BorderBrush='{DynamicResource Outline}'><StackPanel>"
             + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"), true)
@@ -30,7 +30,7 @@ namespace Duet
             + ViewFrame.SettingRow("Smoothness", ViewFrame.Segments("FpsOptions"))
             + ViewFrame.SettingRow("Sharpness", ViewFrame.Segments("SizeOptions"))
             + "</StackPanel><StackPanel x:Name='ElevatedRows' Visibility='Collapsed'>"
-            + ViewFrame.SwitchRow("Elevated", "Also at the lock screen and administrator prompts", null, true,
+            + ViewFrame.SwitchRow("Elevated", "Include lock screen and administrator prompts", null, true,
                 "<Border x:Name='ElevatedCallout' Style='{DynamicResource Callout}' CornerRadius='10' Padding='14,12' Margin='0,10,0,4' Visibility='Collapsed'><TextBlock x:Name='ElevatedWarning' Style='{DynamicResource Muted}' Foreground='{DynamicResource Text}' TextWrapping='Wrap' Visibility='Collapsed' "
                 + "Text='While this is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC. Turn it on only on a PC you trust.'/></Border>")
             + "</StackPanel>") + "</Border>"));

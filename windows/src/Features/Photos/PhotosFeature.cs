@@ -256,7 +256,7 @@ namespace Duet
                 if (reply.Bool("confirm")) ListAgainSoon(photo.Id);
                 else Remove(photo.Id);
             }
-            else ReportError(photo.IsVideo ? "Could not delete the video" : "Could not delete the photo", reply == null ? "The phone didn't answer." : "The phone kept it.");
+            else ReportError(photo.IsVideo ? "Could not delete the video" : "Could not delete the photo", reply == null ? "The phone didn't answer." : "The file remains on your phone.");
             Notify();
         }
 

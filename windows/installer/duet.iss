@@ -60,9 +60,9 @@ ClickFinish=Click Finish to close Setup.
 [Tasks]
 Name: "startup"; Description: "Start Duet when I sign in"; Check: not IsUpgrade
 Name: "desktopicon"; Description: "Add a shortcut to the desktop"; Flags: unchecked
-Name: "camera"; Description: "Offer the phone as a camera on this PC"; MinVersion: 10.0.22000
-Name: "sendto"; Description: "Add Duet phone to the Send to menu in File Explorer"
-Name: "shellverb"; Description: "Add Send to phone with Duet to the right-click menu of files"; Flags: unchecked
+Name: "camera"; Description: "Use your phone as a webcam on this PC"; MinVersion: 10.0.22000
+Name: "sendto"; Description: "Add “Duet phone” to the Send to menu in File Explorer"
+Name: "shellverb"; Description: "Add “Send to phone with Duet” to the right-click menu for files"; Flags: unchecked
 
 [Files]
 Source: "{#SourceDir}\Duet.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -112,7 +112,7 @@ Filename: "{app}\DuetService.exe"; Parameters: "--uninstall"; RunOnceId: "DuetSe
 const
   ProfileList = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C8365C98-0A79-490F-947E-29451C267A86}_is1';
-  FilesInUse = 'Duet''s files are still in use. Quit Duet for everyone signed in to this PC (right-click the Duet icon next to the clock, then Quit) and close any app that is using the Duet camera, then try again. Restarting the PC also frees them.';
+  FilesInUse = 'Duet files are in use. For each signed-in user, right-click the Duet icon next to the clock and select Quit. Close apps using the Duet camera and try again, or restart the PC.';
 
 var
   Acknowledgement: TNewCheckBox;
@@ -174,7 +174,7 @@ begin
   PhoneText.Parent := WizardForm.FinishedPage;
   PhoneText.AutoSize := False;
   PhoneText.WordWrap := True;
-  PhoneText.Caption := 'Scan the code with the phone''s camera, or open this address on the phone:' + #13#10 + '{#ReleasesUrl}';
+  PhoneText.Caption := 'Scan the code with your phone or open this address on it:' + #13#10 + '{#ReleasesUrl}';
   PhoneText.SetBounds(PhoneTitle.Left, PhoneTitle.Top + PhoneTitle.Height + ScaleY(6), WizardForm.FinishedPage.ClientWidth - PhoneTitle.Left - ScaleX(16), ScaleY(60));
   PhoneText.Anchors := [akLeft, akRight, akBottom];
   WizardForm.AdjustLabelHeight(PhoneText);

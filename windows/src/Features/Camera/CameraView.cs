@@ -36,7 +36,7 @@ namespace Duet
 
     sealed class CameraView : Page
     {
-        static readonly string Layout = ViewFrame.Xaml("Camera settings", ViewFrame.Sheet(ViewFrame.SettingRow("Which camera", ViewFrame.Segments("FacingOptions"))
+        static readonly string Layout = ViewFrame.Xaml("Camera settings", ViewFrame.Sheet(ViewFrame.SettingRow("Camera", ViewFrame.Segments("FacingOptions"))
             + ViewFrame.More(ViewFrame.SettingRow("Orientation", ViewFrame.Segments("OrientationOptions"))
             + ViewFrame.SettingRow("Quality", ViewFrame.Segments("QualityOptions"))
             + ViewFrame.SettingRow("Frame rate", ViewFrame.Segments("FpsOptions"), true)
@@ -47,7 +47,7 @@ namespace Duet
         public CameraView(PhoneLink link, CameraFeature camera) : base(link, new Feature[] { camera }, Layout)
         {
             this.camera = camera;
-            Options("FacingOptions", "Which camera", new[] { Tuple.Create("Back", "back"), Tuple.Create("Front", "front") }, camera.Facing);
+            Options("FacingOptions", "Camera", new[] { Tuple.Create("Back", "back"), Tuple.Create("Front", "front") }, camera.Facing);
             Options("OrientationOptions", "Orientation", new[] { Tuple.Create("Auto", "auto"), Tuple.Create("Landscape", "landscape"), Tuple.Create("Portrait", "portrait") }, camera.Orientation);
             Options("QualityOptions", "Quality", StreamQuality.Choices, camera.Quality);
             Options("FpsOptions", "Frame rate", new[] { Tuple.Create("30", 30), Tuple.Create("60", 60) }, camera.Fps);
@@ -60,7 +60,7 @@ namespace Duet
             Allow("FacingOptions", 1, !missing.Contains("front"));
             var sixty = camera.Rates?.Contains(60) == true;
             Allow("FpsOptions", 1, sixty);
-            Text("CameraNote", missing.Count > 0 ? "This phone has no " + missing[0] + " camera." : sixty ? "" : "60 needs a phone camera that offers it.");
+            Text("CameraNote", missing.Count > 0 ? "This phone has no " + missing[0] + " camera." : sixty ? "" : "60 fps requires a compatible phone camera.");
             Show("CameraNote", missing.Count > 0 || !sixty);
         }
     }

@@ -133,7 +133,7 @@ namespace Duet
         public void SendImage(BitmapSource image, bool isPrivate = false) => OfferImage(image, true, isPrivate, sent =>
         {
             if (sent) ReportDone("Sent to " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The clipboard picture is on your phone.");
-            else ReportError("Picture too large to send", "Even resized it doesn't fit. Save it to a file and send the file instead.");
+            else ReportError("Picture too large to send", "Save the image as a file and send it instead.");
         });
 
         void Read(Action<(string text, BitmapSource image, bool isPrivate)?> done) =>
@@ -250,14 +250,14 @@ namespace Duet
                 var (text, image, isPrivate) = clipboard.Value;
                 if (text.Length == 0)
                 {
-                    if (image == null) ReportError("Nothing to send", "The clipboard has no text or picture.");
+                    if (image == null) ReportError("Nothing to send", "Copy text or an image first.");
                     else SendImage(image, isPrivate);
                     return;
                 }
                 var message = Message("clipboard", "text", text, true, isPrivate);
                 if (!Fits(message))
                 {
-                    ReportError("Too much text to send", "Save the text to a file and send the file instead.");
+                    ReportError("Too much text to send", "Save the text as a file and send it instead.");
                     return;
                 }
                 sent = (text, isPrivate);

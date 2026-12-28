@@ -219,7 +219,7 @@ namespace Duet
                 : awayListener == null ? "Duet could not listen on TCP port 47824."
                 : !string.IsNullOrEmpty(custom) ? "Using your address " + custom
                 : mapped != null || ipv6.Length != 0 ? "Reachable at " + (mapped ?? ipv6[0])
-                : mappedEndpoint != null ? "Your internet provider gives this network no public address, so Away mode cannot work here."
+                : mappedEndpoint != null ? "This network has no public IP address for a direct connection. Use a relay for Away mode."
                 : checkingMapping ? "Checking your network…"
                 : "Your router did not open a port. Forward TCP port 47824 to this PC.";
             var relay = AwayWanted && Relay.State != RelayState.Removed ? Relay.Device : null;

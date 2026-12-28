@@ -20,10 +20,10 @@ Common issues, their causes and how to fix them.
 | Video quality or frame rate is lower away from home | **Save mobile data** is on while the phone uses mobile data | On the phone's Home, tap the PC's name and turn **Save mobile data** off |
 | Pairing, scrcpy, hands-free setup or updates do not work in Away mode | These need the same local network | Connect both devices to the same network |
 | PC screen is not available on the phone | **Allow this phone to view and control this PC** is off, which is the default | Switch it on at the PC |
-| PC screen ends when the PC locks | Sessions end on lock, sleep or a secure desktop unless the lock screen option is on | Switch on **Also at the lock screen and administrator prompts** if required (sleep still ends the session) |
+| PC screen ends when the PC locks | Sessions end on lock, sleep or a secure desktop unless the lock screen option is on | Switch on **Include lock screen and administrator prompts** if required (sleep still ends the session) |
 | Copying on the phone does not reach the PC | **Safe for banking apps** is on, so automatic phone-to-PC copying is off | Use **Copy to PC**, **Send clipboard**, or turn **Safe for banking apps** off |
 | A banking app refuses to open | An accessibility service is on | Keep **Safe for banking apps** on, so Duet control stays off unless the PC is controlling the phone |
-| The phone camera does not appear on the PC | Requires Windows 11 and the installer's camera option | Run setup again and select **Offer the phone as a camera on this PC** |
+| The phone camera does not appear on the PC | Requires Windows 11 and the installer's camera option | Run setup again and select **Use your phone as a webcam on this PC** |
 | Messages cannot be read | The SMS permission is missing, or Android restricts it | Allow **Restricted settings** for Duet, then grant the SMS permission |
 | Silence ringer does nothing | Do Not Disturb access is not granted | Grant Do Not Disturb access on the phone |
 | The router keeps a port forward after Duet crashed | Duet removes the forward when Away mode is switched off, on exit and on the next start | Start Duet, or remove the forward in the router |

@@ -138,7 +138,7 @@ Only what a feature needs, and only while you use it:
   phone over the encrypted connection (at lower quality when away) and is not recorded or stored by
   Duet.
 - Small pictures of the PC's displays: only while PC screen is allowed and the second PC-only switch
-  "Show small pictures of the displays on the phone" is on (off by default; the phone cannot switch it
+  "Show display previews on your phone" is on (off by default; the phone cannot switch it
   on). While Home is open on the phone, the PC sends a picture of each display, at most 640 pixels
   wide or high, every 4 seconds on Wi-Fi and once a minute on any other connection. **The PC shows no
   indicator for these pictures.** None is taken while the PC is locked, asleep or shows an administrator
@@ -149,8 +149,8 @@ Only what a feature needs, and only while you use it:
   there. The PC's speakers are not muted. It has no permission of its own: it is allowed exactly
   when PC screen is allowed, runs only during a session, and stops with it. Duet does not use the
   PC's microphone and does not record or store the sound.
-- Lock screen and administrator prompts: only while the second PC-only switch "Also at the lock
-  screen and administrator prompts" is on (off by default; turning it on or off needs an
+- Lock screen and administrator prompts: only while the second PC-only switch "Include lock screen and
+  administrator prompts" is on (off by default; turning it on or off needs an
   administrator's approval in Windows). The PC screen session then continues when the PC locks and
   shows Windows' lock screen, sign-in screen and administrator prompts, the phone can type on them
   (including your Windows password or PIN, which travel over the encrypted connection like any
@@ -430,7 +430,7 @@ Duet for Windows accesses only what its active features require:
   devices) for scrcpy over USB, scrcpy over Wi-Fi and hands-free extras.
 
 Setup installs the `DuetHost` Windows service (`DuetService.exe`), disabled by default. It is enabled
-only while "Also at the lock screen and administrator prompts" is on. It runs with system rights,
+only while "Include lock screen and administrator prompts" is on. It runs with system rights,
 talks only to the signed-in user's installed Duet over local pipes (never the network), and starts a
 helper (`DuetDesktopHost.exe`) during PC screen sessions to capture and control the lock screen,
 sign-in screen and administrator prompts. To support Ctrl+Alt+Del, it may update Windows'

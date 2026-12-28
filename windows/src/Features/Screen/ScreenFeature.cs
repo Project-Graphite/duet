@@ -284,7 +284,7 @@ namespace Duet
         public void Screenshot()
         {
             if (CanScreenshot) stream.Snapshot();
-            else if (ScrcpyShowing) ReportError("Screenshots need the Duet method", "scrcpy shows the phone in its own window. Choose Duet as the method to take screenshots.");
+            else if (ScrcpyShowing) ReportError("Screenshots need the Duet method", "Select Duet under Show screen with to take screenshots. scrcpy displays the screen in a separate window.");
             else ReportError("No phone screen to capture", "Show the phone screen first.");
         }
 
@@ -335,7 +335,7 @@ namespace Duet
         {
             Notify();
             if (File.Exists(path)) ScreenCapture.Announce("Recording saved", note ?? Path.GetFileName(path), path, null);
-            else ReportError("Nothing was recorded", "No picture arrived from the phone before the recording stopped.");
+            else ReportError("Nothing was recorded", "Recording stopped before your phone sent any video.");
         }
 
         void ScreenshotSaved(BitmapSource image, byte[] png, string path)
@@ -382,7 +382,7 @@ namespace Duet
             {
                 phoneAsked = false;
                 Set(StreamState.Idle, null, "needs-wifi");
-                ReportError("Showing the screen needs Wi-Fi", Link.Phone.Name + " is connected over Bluetooth. Connect both to the same Wi-Fi, or choose scrcpy (USB).");
+                ReportError("Screen sharing needs Wi-Fi", Link.Phone.Name + " is connected over Bluetooth. Connect both to the same Wi-Fi, or choose scrcpy (USB).");
                 return;
             }
             if (UsingScrcpy)
@@ -444,7 +444,7 @@ namespace Duet
             scrcpyRecordPath = null;
             Set(StreamState.Idle, null, failure.Code);
             ReportError(failure.Code == "needs-extras" ? "Hands-free extras needed"
-                : failure.Code == "needs-wifi" ? "Showing the screen needs Wi-Fi"
+                : failure.Code == "needs-wifi" ? "Screen sharing needs Wi-Fi"
                 : failure.Code == "network-not-allowed" ? "Allow wireless debugging on this Wi-Fi"
                 : failure.Code == "not-authorised" ? "Connect the USB cable once to allow this PC"
                 : "Could not show your phone's screen", failure.Message);
@@ -497,7 +497,7 @@ namespace Duet
             stream = null;
             Set(StreamState.Idle, null, from.Failure != null ? "unavailable" : StreamErrors.For(reason));
             var explanation = from.Failure ?? (reason == "declined" ? "Sharing was declined on the phone."
-                : reason == "timeout" ? "Nobody allowed sharing on the phone in time."
+                : reason == "timeout" ? "Approval timed out. Try again."
                 : reason == "capture-lost" ? "The phone stopped sharing its screen."
                 : reason == "connection-lost" || reason == "protocol-error" ? "The connection to the phone dropped."
                 : reason == "busy" || reason == "unavailable" ? "The phone can't share its screen right now."
@@ -679,7 +679,7 @@ namespace Duet
                 }
                 if (result >= 0 || Failure != null) return;
                 Log.Write("screen: the screen window stopped taking the picture (0x" + result.ToString("X8") + ")");
-                Failure = "Windows stopped showing the picture (0x" + result.ToString("X8") + "). Try again; restarting the PC helps if it keeps happening.";
+                Failure = "Windows stopped showing the picture (0x" + result.ToString("X8") + "). Try again. If the problem continues, restart your PC.";
                 Channel.Close("window-failed");
             }
 

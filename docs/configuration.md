@@ -57,7 +57,7 @@ The following fields are stored in `settings.json` and configured on the pages l
 | `PcScreenFps` | `auto`, `30`, `60`, `90`, `120` | `30` | Frame rate of the PC screen sent to the phone | Screens |
 | `PcScreenSize` | `1280`, `1920`, `2560`, `native` | `1920` | Picture size in pixels | Screens |
 | `PcScreenQuality` | `saver`, `balanced`, `high` | `saver` | Bitrate scale for the PC screen | Screens |
-| `PcScreenPictures` | bool | `false` | Show small pictures of the displays on the phone's Home while PC screen is allowed | Screens |
+| `PcScreenPictures` | bool | `false` | Show display previews on your phone's Home while PC screen is allowed | Screens |
 | `AudioOver` | `WiFi`, `Bluetooth`, `Auto`, `Scrcpy` | `Auto` | How phone audio reaches the PC. `Auto` prefers paired Bluetooth and uses Wi-Fi otherwise | Audio |
 | `AudioPlaybackVolume` | int | `100` | Volume of phone audio played on the PC | Audio |
 | `PinnedApps` | list of package names | empty | Apps kept first on the Apps tab | Apps |
@@ -98,6 +98,6 @@ A setting shown in both apps has one owner and syncs between the devices. A feat
 | Switch | Default | Where it is changed |
 | :--- | :--- | :--- |
 | **Allow this phone to view and control this PC** | Off | PC only. Tied to the current pairing and never writable from the phone |
-| **Also at the lock screen and administrator prompts** | Off | PC only. Needs administrator approval in Windows |
+| **Include lock screen and administrator prompts** | Off | PC only. Needs administrator approval in Windows |
 | Away mode | Off | Switched on only at the PC. The phone can switch it off |
 | Every [mod](mods.md) | Off | PC only. What a mod may do is shown before it is switched on |

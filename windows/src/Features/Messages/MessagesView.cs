@@ -98,7 +98,7 @@ namespace Duet
   </Border>
   <Border x:Name='ThreadPane' Grid.Column='1' Style='{DynamicResource Panel}' Padding='12' Margin='0'>
     <Grid>
-      <ContentControl x:Name='NoThread' Style='{DynamicResource Empty}' VerticalAlignment='Center' Content='Pick a conversation' Tag='Or start a new message with a number. Only SMS and MMS pictures can be sent from here.'/>
+      <ContentControl x:Name='NoThread' Style='{DynamicResource Empty}' VerticalAlignment='Center' Content='Pick a conversation' Tag='Enter a number to start a conversation. You can send SMS and view MMS pictures.'/>
       <Grid x:Name='ThreadBody' MaxWidth='760'>
         <Grid.RowDefinitions><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
         <DockPanel Margin='0,0,0,8'>
@@ -233,7 +233,7 @@ namespace Duet
 
             var empty = messages.Threads.Count == 0;
             var loading = empty && connected && messages.LoadingThreads;
-            if (empty && !connected && !open) ShowEmpty(LinkText.State(Link), "Your text conversations appear here once your phone is connected.", "Message");
+            if (empty && !connected && !open) ShowEmpty(LinkText.State(Link), "Connect your phone to see your conversations.", "Message");
             else ShowEmpty(null);
             Show("ConversationSkeleton", loading);
             Show("NoConversations", empty && connected && !loading);

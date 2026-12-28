@@ -270,7 +270,7 @@ namespace Duet
             Show("ItemActions", selected.Count > 0);
             Show("EditRow", editing == Editing.Rename || editing == Editing.NewFolder);
             Show("DeleteRow", editing == Editing.Delete);
-            if (editing == Editing.Delete) Text("DeleteText", (selected.Count == 1 ? "Move " + selected[0].DisplayName : "Move " + selected.Count + " items") + " to .Duet recycle on the phone? It stays there until you remove it.");
+            if (editing == Editing.Delete) Text("DeleteText", (selected.Count == 1 ? "Move " + selected[0].DisplayName : "Move " + selected.Count + " items") + " to .Duet recycle on your phone? Items stay there until you remove them.");
             var loading = storage.Items.Count == 0 && storage.Busy;
             Show("StorageSkeleton", loading);
             Find<ContentControl>("EmptyFolder").Content = "This folder is empty";

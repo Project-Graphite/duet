@@ -122,7 +122,7 @@ namespace Duet
                 {
                     stop.ThrowIfCancellationRequested();
                     var read = channel.Stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
-                    if (read <= 0) throw new IOException("The phone stopped with " + remaining + " bytes left");
+                    if (read <= 0) throw new IOException("Transfer stopped with " + remaining + " bytes left");
                     TransferRoute.Locally(() => target.Write(buffer, 0, read));
                     remaining -= read;
                     got += read;

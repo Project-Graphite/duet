@@ -60,11 +60,11 @@ namespace Duet
             + ViewFrame.Sheet(ViewFrame.SwitchRow("AwaySwitch", "Away mode", AwayDetail, true) + @"
       <ContentControl x:Name='RelaySectionHost' Focusable='False'/>
       <Border x:Name='DirectRow' BorderBrush='{DynamicResource Outline}' BorderThickness='0,1,0,0'>"
-            + ViewFrame.SwitchRow("DirectSwitch", "Connect directly too", "Faster when it works. Opens one port on your router.", true) + @"
+            + ViewFrame.SwitchRow("DirectSwitch", "Connect directly too", "Opens a port on your router for a direct connection, which may be faster.", true) + @"
       </Border>
       <StackPanel x:Name='AwayDetails'>
       <TextBlock x:Name='AwayReachability' Style='{DynamicResource Muted}' Margin='0,0,0,8'/>
-      <TextBlock Style='{DynamicResource Muted}' Margin='0,0,0,8' Text='If your home address changes while you are away, your phone cannot learn the new address until it connects at home again. If Duet is closed unexpectedly, the port can stay open on your router until Duet next runs.'/>
+      <TextBlock Style='{DynamicResource Muted}' Margin='0,0,0,8' Text='If your home IP address changes while you’re away, your phone gets the new address only after reconnecting at home. If Duet closes unexpectedly, the router port may stay open until Duet runs again.'/>
       <Border Style='{DynamicResource SettingRow}' BorderThickness='0'>
         <Expander x:Name='AwayDisclosure' Style='{DynamicResource Disclosure}' Header='Custom address'>
           <StackPanel>
@@ -86,8 +86,8 @@ namespace Duet
             + ViewFrame.SwitchRow("LockSwitch", "Stop when the PC locks or sleeps")
             + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Received files'/><TextBlock x:Name='ReceiveText' Style='{DynamicResource Muted}' TextWrapping='Wrap'/></StackPanel>", "<Button x:Name='FolderButton' Grid.Column='1' Style='{DynamicResource Button}' HorizontalAlignment='Right' Margin='12,0,0,0' Content='Open folder'/>") + @"
         <StackPanel x:Name='SectionsHost'/>"
-            + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Pop-ups show at'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Or drag one anywhere. Other Graphite apps use the same place.'/></StackPanel>", ViewFrame.Segments("PopupPlaces", 2))
-            + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='They stay at least'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Longer when there is more to read.'/></StackPanel>", ViewFrame.Segments("PopupSeconds"))
+            + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Pop-up position'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Drag a pop-up to move it. Other Graphite apps use the same position.'/></StackPanel>", ViewFrame.Segments("PopupPlaces", 2))
+            + ViewFrame.LabelledRow(@"<StackPanel VerticalAlignment='Center'><TextBlock Style='{DynamicResource SettingLabel}' Text='Minimum duration'/><TextBlock Style='{DynamicResource Muted}' TextWrapping='Wrap' Text='Longer messages get extra time.'/></StackPanel>", ViewFrame.Segments("PopupSeconds"))
             + ViewFrame.SwitchRow("PopupGames", "Pop-ups over full-screen games and videos") + @"
         <Border Style='{DynamicResource SettingRow}'>
           <Expander x:Name='PopupsDisclosure' Style='{DynamicResource Disclosure}' Header='Choose each pop-up'><StackPanel x:Name='PopupSwitches'/></Expander>
@@ -98,7 +98,7 @@ namespace Duet
   </Border>
   <TextBlock x:Name='AboutHeading' Style='{DynamicResource Section}' Text='About and updates'/>
   <ContentControl x:Name='AboutHost' Focusable='False'/>");
-        const string OnlyDetail = "Everything else is switched off and removed from Duet on this PC and on your phone.";
+        const string OnlyDetail = "Duet turns off and removes unselected features on both devices.";
         const string AwayDetail = "Stay connected when the phone and PC are on different networks.";
         string shownAway;
         readonly RelaySection relay;
@@ -172,11 +172,11 @@ namespace Duet
                 if (value != (int)Popups.Level(settings)) Popups.Use(settings, (PopupLevel)value);
             });
             var cards = Toasts.Settings();
-            Options("PopupPlaces", "Pop-ups show at", new[] { "Top left", "Top", "Top right", "Bottom left", "Bottom", "Bottom right" }.Select(Tuple.Create<string, int>).ToArray(), Array.IndexOf(Places, cards.Str("place")), value =>
+            Options("PopupPlaces", "Pop-up position", new[] { "Top left", "Top", "Top right", "Bottom left", "Bottom", "Bottom right" }.Select(Tuple.Create<string, int>).ToArray(), Array.IndexOf(Places, cards.Str("place")), value =>
             {
                 if (Places[value] != Toasts.Settings().Str("place")) Toasts.Change("place", Places[value]);
             });
-            Options("PopupSeconds", "Pop-ups stay at least", Seconds.Select(seconds => Tuple.Create(seconds + " s", seconds)).ToArray(), cards.Int("seconds") ?? 0, value =>
+            Options("PopupSeconds", "Minimum duration", Seconds.Select(seconds => Tuple.Create(seconds + " s", seconds)).ToArray(), cards.Int("seconds") ?? 0, value =>
             {
                 if (value != Toasts.Settings().Int("seconds")) Toasts.Change("seconds", value);
             });
@@ -249,7 +249,7 @@ namespace Duet
             var level = Popups.Level(settings);
             var levels = Find<Panel>("PopupLevels").Children;
             for (var index = 0; index < levels.Count; index++) ((RadioButton)levels[index]).IsChecked = (int)level == index;
-            Text("PopupsNote", level == PopupLevel.Off ? "Everything waits in the app and the tray." : level == PopupLevel.Important ? "Calls, messages and your phone ringing this PC." : level == PopupLevel.All ? "Everything that happens on your phone." : "Your own choice, under More options.");
+            Text("PopupsNote", level == PopupLevel.Off ? "Pop-ups are off." : level == PopupLevel.Important ? "Calls, messages and requests to ring this PC." : level == PopupLevel.All ? "All pop-up categories are enabled." : "Custom selection under More options.");
             var cards = Toasts.Settings();
             var places = Find<Panel>("PopupPlaces").Children;
             for (var index = 0; index < places.Count; index++) ((RadioButton)places[index]).IsChecked = Places[index] == cards.Str("place");

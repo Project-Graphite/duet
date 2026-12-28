@@ -500,7 +500,7 @@ namespace Duet
             }
             catch (Win32Exception error) when (error.NativeErrorCode == 1223)
             {
-                ReportError("Update not installed", "Windows asked for permission and it wasn't given.", PopupKind.Updates);
+                ReportError("Update not installed", "To install the update, try again and approve the Windows prompt.", PopupKind.Updates);
             }
             catch (Exception error) when (error is UpdateProblem || error is IOException || error is UnauthorizedAccessException || error is Win32Exception)
             {

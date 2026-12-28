@@ -115,7 +115,7 @@ namespace Duet
                 return;
             }
             ReportDone(files.Count == 1 ? "Sending " + Path.GetFileName(files[0]) + " to " + phone.Name + "…" : "Sending " + files.Count + " files to " + phone.Name + "…",
-                Link.OverBluetooth ? "Files travel slowly over Bluetooth. Duet tells you when they're on your phone." : "Duet tells you when they're on your phone.");
+                Link.OverBluetooth ? "Bluetooth transfers may take longer. Duet will notify you when the files arrive." : "Duet will notify you when the files arrive.");
             var route = Link.TransferOpener(phone, "filePut");
             var transfers = files.Select(file => Track(Path.GetFileName(file), new FileInfo(file).Length, false)).ToList();
             Notify();

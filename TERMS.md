@@ -40,7 +40,7 @@ for anything done on the PC from the phone.
 
 ## Lock screen and administrator prompts
 
-"Also at the lock screen and administrator prompts" enables a Windows service that runs with system
+"Include lock screen and administrator prompts" enables a Windows service that runs with system
 rights, so the paired phone can also use the PC while it is locked, sign in, answer administrator
 prompts and send Ctrl+Alt+Del. While it is on, another program running under your Windows account,
 or anyone who controls your paired phone, could use Duet to get administrator rights on the PC.

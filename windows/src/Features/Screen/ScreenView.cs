@@ -115,9 +115,9 @@ namespace Duet
             Show("ShortcutExpander", !viaScrcpy);
             Show("CapturePanel", screen.CanRecord);
             Find<Button>("ScreenshotButton").IsEnabled = screen.CanScreenshot;
-            Find<Button>("ScreenshotButton").ToolTip = screen.CanScreenshot ? null : "Screenshots need the Duet method.";
+            Find<Button>("ScreenshotButton").ToolTip = screen.CanScreenshot ? null : "Choose Duet under Show screen with to take screenshots.";
             Find<Button>("RecordButton").Content = screen.Recording ? "Stop recording" : "Record";
-            Find<Button>("RecordButton").ToolTip = screen.CanScreenshot ? null : "Restarts scrcpy to start or stop the recording.";
+            Find<Button>("RecordButton").ToolTip = screen.CanScreenshot ? null : "Starting or stopping a recording restarts scrcpy.";
             Text("CaptureText", screen.Recording ? "Recording to " + ScreenCapture.VideosFolder + "."
                 : "Screenshots go to " + ScreenCapture.PicturesFolder + " and the clipboard, recordings to " + ScreenCapture.VideosFolder + (viaScrcpy ? "." : ". In the phone window, F12 takes a screenshot and Shift+F12 starts or stops recording."));
             Text("RateText", screen.ActualFps + " fps" + (screen.DisplayRefresh != null ? " · phone display " + screen.DisplayRefresh + " Hz" : ""));

@@ -236,7 +236,7 @@ namespace Duet
             Show("DialError", calls.DialError != null);
             var empty = calls.History.Count == 0;
             var loading = empty && connected && calls.LoadingLog;
-            if (empty && !connected) ShowEmpty(LinkText.State(Link), "Your calls and the dial pad appear here once your phone is connected.", "Call");
+            if (empty && !connected) ShowEmpty(LinkText.State(Link), "Connect your phone to see calls and use the dial pad.", "Call");
             else ShowEmpty(null);
             Show("HistorySkeleton", loading);
             Show("NoHistory", empty && connected && !loading);

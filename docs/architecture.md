@@ -122,6 +122,6 @@ See [Configuration](configuration.md) for the files on each device. Conversation
 - The PC refuses an Away connection before TLS unless the preface is valid, also when a relay delivers it.
 - The relay is not trusted. It can refuse or cut a connection and see how much data passes, but TLS and the pinned certificate run between the phone and the PC.
 - PC screen control is off by default and bound to the current pairing. By default the PC uses no privileged service.
-- With **Also at the lock screen and administrator prompts** on, `DuetService.exe` (SYSTEM) and `DuetDesktopHost.exe` are reachable only through local named pipes that refuse remote clients and accept only the installed `Duet.exe` running as the active console user. Pairing, the phone link and input rules still run in `Duet.exe`.
+- With **Include lock screen and administrator prompts** on, `DuetService.exe` (SYSTEM) and `DuetDesktopHost.exe` are reachable only through local named pipes that refuse remote clients and accept only the installed `Duet.exe` running as the active console user. Pairing, the phone link and input rules still run in `Duet.exe`.
 
 The full trust model and reporting process are in [SECURITY.md](https://github.com/Project-Graphite/duet/blob/main/SECURITY.md); data handling is in [PRIVACY.md](https://github.com/Project-Graphite/duet/blob/main/PRIVACY.md).

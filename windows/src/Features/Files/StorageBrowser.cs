@@ -153,15 +153,15 @@ namespace Duet
             reason == "permission" || reason == "storage-permission" ? "Allow file access for Duet on the phone, then try again."
             : reason == "no-space" ? "The phone doesn't have enough free space for that."
             : reason == "exists" ? "Something with that name is already there on the phone."
-            : reason == "protected" ? "That part of the phone's storage is protected. Pick a folder outside Android."
+            : reason == "protected" ? "This location is protected. Choose a folder outside Android."
             : reason == "disconnected" || reason == "no-session" ? "The phone has not finished connecting to this PC. Try again in a moment."
-            : reason == "too-large" ? "That is too large for the phone to handle."
+            : reason == "too-large" ? "This file is too large. Try a smaller file."
             : reason;
 
         static string Problem(Dictionary<string, object> reply) =>
-            reply == null ? "The phone didn't answer."
+            reply == null ? "Your phone didn't respond. Try again."
             : reply.Str("error") is string error ? Explain(error)
-            : reply.ContainsKey("ok") && !reply.Bool("ok") ? "The phone couldn't do that."
+            : reply.ContainsKey("ok") && !reply.Bool("ok") ? "Your phone couldn't complete the action. Try again."
             : null;
 
         Task Reject(string text)
@@ -236,10 +236,10 @@ namespace Duet
 
         public Task Refresh() => Navigate(Folder);
 
-        public Task Rename(StorageItem item, string name) => !Valid(name) ? Reject("A name can't be empty or contain /.")
+        public Task Rename(StorageItem item, string name) => !Valid(name) ? Reject("Enter a name without a slash (/).")
             : Work("Renaming…", async () => await Change(Json.Message("fsRename", "path", item.Path, "name", name.Trim())) ?? await List(Folder));
 
-        public Task NewFolder(string name) => !Valid(name) ? Reject("A name can't be empty or contain /.")
+        public Task NewFolder(string name) => !Valid(name) ? Reject("Enter a name without a slash (/).")
             : Work("Creating the folder…", async () => await Change(Json.Message("fsMkdir", "path", Folder, "name", name.Trim())) ?? await List(Folder));
 
         public Task Delete(IReadOnlyList<StorageItem> items) => Work("Moving to the recycle folder…", async () =>
@@ -272,7 +272,7 @@ namespace Duet
                     return null;
                 }
                 RevealFile(file);
-                return "Duet won't run " + item.DisplayName + " from the phone, because programs and scripts can harm this PC. Its folder is open with the file selected.";
+                return "Duet won't run " + item.DisplayName + " from your phone. Programs and scripts can harm this PC. The file is selected in its folder.";
             });
         }
 
@@ -329,7 +329,7 @@ namespace Duet
         public Task Upload(IEnumerable<string> paths)
         {
             var files = paths.Where(File.Exists).Select(path => new FileInfo(path)).ToList();
-            if (files.Count == 0) return Reject("Only files can be uploaded, not folders.");
+            if (files.Count == 0) return Reject("Select individual files to upload. Folders aren't supported.");
             return Work("Uploading…", async () =>
             {
                 for (var index = 0; index < files.Count; index++)

@@ -131,7 +131,7 @@ namespace Duet
                             files.SendFiles(new[] { act.Str("path") });
                             return null;
                         }) { Question = act => File.Exists(act.Str("path")) ? "Send " + Path.GetFileName(act.Str("path")) + " to " + link.Phone.Name + "?" : null },
-                        new ModAct("phone.clip", "put a text on your phone's clipboard", clipboard, (mod, act) => string.IsNullOrEmpty(act.Str("text")) ? "There is no text" : clipboard.Pasted(act.Str("text")) ? null : "The text is too long")
+                        new ModAct("phone.clip", "copy text to your phone's clipboard", clipboard, (mod, act) => string.IsNullOrEmpty(act.Str("text")) ? "There is no text" : clipboard.Pasted(act.Str("text")) ? null : "The text is too long")
                     }),
                     Hotkeys = new HotkeysFeature(link),
                     new UpdateFeature(link)

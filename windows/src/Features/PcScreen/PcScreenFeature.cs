@@ -53,7 +53,7 @@ namespace Duet
     sealed class PcScreenFeature : Feature
     {
         const int PictureSide = 640;
-        public string AwayNote => Link.SavingData ? "Saving mobile data, so the picture is smaller and less smooth." : "Away mode · Capped at 1280p, 30 fps · May use mobile data.";
+        public string AwayNote => Link.SavingData ? "Duet reduces resolution and frame rate to save mobile data." : "Away mode · Capped at 1280p, 30 fps · May use mobile data.";
         readonly IPcScreenHost host;
         readonly PcAudioController audio;
         readonly IPcScreenService service;
@@ -393,8 +393,8 @@ namespace Duet
         {
             switch (reason)
             {
-                case "disabled": return "Allow PC screen on your PC.";
-                case "needs-stream-route": return "PC screen needs a connection that supports streaming.";
+                case "disabled": return "Turn on PC screen in Duet on your PC.";
+                case "needs-stream-route": return "Use Wi-Fi or Away mode to share your PC screen.";
                 case "no-session": return "Your phone is not connected to this PC.";
                 case "declined": return "PC screen was declined.";
                 case "timeout": return "PC screen timed out.";

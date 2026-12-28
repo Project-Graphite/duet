@@ -23,7 +23,7 @@ The installer offers these options:
 | :--- | :--- | :--- |
 | Start Duet when I sign in | On for a new install | Adds a Startup shortcut that runs `Duet.exe --background` |
 | Add a shortcut to the desktop | Off | Adds `Duet.lnk` to the desktop |
-| Offer the phone as a camera on this PC | On (Windows 11 only) | Registers `DuetCamera.dll` for the whole machine |
+| Use your phone as a webcam on this PC | On (Windows 11 only) | Registers `DuetCamera.dll` for the whole machine |
 | Add Duet phone to the Send to menu in File Explorer | On | Adds a **Duet phone** entry to the Send to menu |
 | Add Send to phone with Duet to the right-click menu of files | Off | Adds a shell verb that runs `Duet.exe --send "<file>"` |
 

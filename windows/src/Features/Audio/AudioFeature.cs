@@ -43,7 +43,7 @@ namespace Duet
             link.SessionEnding += Stop;
             link.SessionClosed += () =>
             {
-                if (wireless.IsOwnedBy(this) || (link.Route == null && State != StreamState.Idle)) Stop("Your phone is out of reach, so Duet stopped its audio.");
+                if (wireless.IsOwnedBy(this) || (link.Route == null && State != StreamState.Idle)) Stop("Phone audio stopped because the connection was lost.");
             };
             link.PcAway += Stop;
             Over = link.Share("audio.over", value => value is string over && (over == "auto" || over == "wifi" || over == "bluetooth" || over == "scrcpy"),
@@ -84,7 +84,7 @@ namespace Duet
         public override bool Active => State == StreamState.On;
 
         public override string Status => !Link.IsConnected ? null
-            : State == StreamState.On ? (Via == "bluetooth" ? "Playing over Bluetooth" : Via == "scrcpy" ? "Playing over Wi-Fi with scrcpy" : SilencePhone.Value as bool? == false ? "Playing · the phone plays too" : "Playing")
+            : State == StreamState.On ? (Via == "bluetooth" ? "Playing over Bluetooth" : Via == "scrcpy" ? "Playing over Wi-Fi with scrcpy" : SilencePhone.Value as bool? == false ? "Playing on PC and phone" : "Playing")
             : State == StreamState.Connecting ? StreamText.Waiting(Waiting)
             : StreamText.Problem(Error) ?? "Ready";
 
@@ -184,8 +184,8 @@ namespace Duet
             if (reason == toasted) return;
             toasted = reason;
             if (reason == "tap") AskForPhone("Tap Duet on " + Link.Phone.Name, "Tap the notification on the phone to share its audio with this PC.");
-            else if (reason == "consent") AskForPhone("Allow audio sharing on " + Link.Phone.Name, "Approve the Android dialog to share phone audio.");
-            else if (reason == "permission") AskForPhone("Allow audio recording on " + Link.Phone.Name, "Open Duet on the phone and allow it to record audio, so it can share what plays.");
+            else if (reason == "consent") AskForPhone("Allow audio sharing on " + Link.Phone.Name, "Confirm audio sharing on your phone.");
+            else if (reason == "permission") AskForPhone("Allow audio recording on " + Link.Phone.Name, "Open Duet on your phone and allow audio recording to share playback.");
         }
 
         void OnReady(AudioStream from, string problem)
@@ -208,7 +208,7 @@ namespace Duet
             stream = null;
             Set(StreamState.Idle, null, from.Failure != null ? "unavailable" : StreamErrors.For(reason));
             var explanation = from.Failure ?? (reason == "declined" ? "Sharing was declined on the phone."
-                : reason == "timeout" ? "Nobody allowed sharing on the phone in time."
+                : reason == "timeout" ? "Approval timed out. Try again."
                 : reason == "capture-lost" ? "The phone stopped sharing its audio."
                 : reason == "silent" ? "Nothing played on the phone for 5 minutes."
                 : reason == "needs-wifi" ? "Audio from the phone needs Wi-Fi."
@@ -221,7 +221,7 @@ namespace Duet
         async Task StartBluetoothAsync(int current)
         {
             if (!BluetoothAudio.Supported) throw new StreamFailure("bluetooth-unavailable", "Bluetooth audio needs Windows 10 version 2004 or later.");
-            if (Link.BluetoothRadio == BluetoothRadio.Missing) throw new StreamFailure("bluetooth-unavailable", "This PC has no Bluetooth, so it can't play your phone's audio over Bluetooth.");
+            if (Link.BluetoothRadio == BluetoothRadio.Missing) throw new StreamFailure("bluetooth-unavailable", "Bluetooth isn't available on this PC.");
             if (Link.BluetoothRadio == BluetoothRadio.Off) throw new StreamFailure("bluetooth-unavailable", "Bluetooth is off on this PC. Turn it on in Windows settings, then try again.");
             var name = Link.Phone.Name;
             var notReachable = Link.PhoneBluetooth == "denied" ? "Allow Nearby devices for Duet on " + name + ", then try again."
@@ -404,7 +404,7 @@ namespace Duet
                 }
                 if (result >= 0 || Failure != null) return;
                 Log.Write("audio: the player refused a packet of " + length + " bytes (0x" + result.ToString("X8") + ")");
-                Failure = "The phone sent audio Duet can't play (0x" + result.ToString("X8") + "). Updating Duet on the phone and on this PC usually fixes this.";
+                Failure = "The phone sent audio Duet can't play (0x" + result.ToString("X8") + "). Update Duet on both devices and try again.";
                 Channel.Close("player-failed");
             }
 

@@ -26,12 +26,12 @@ export function joinPage(host, nonce) {
 <main>
   <div id="invited">
     <h1>You're invited to use Duet anywhere</h1>
-    <p>This connects your PC and phone through ${escape(host)} when they are on different networks. The link works once, for one day.</p>
+    <p>Connect your PC and phone through ${escape(host)} when they are on different networks. This link is valid for one day and works once.</p>
     <a class="open" id="open" href="#">Open in Duet</a>
     <ol>
-      <li>Do this on your PC. Your phone joins by itself.</li>
-      <li>No Duet yet? <a href="https://github.com/Project-Graphite/duet/releases/latest">Install it</a>, pair your phone, then come back to this page.</li>
-      <li>If nothing opens, <button id="copy" type="button">copy the link</button> and paste it in Duet under Settings, Use Duet anywhere.</li>
+      <li>Open this link on your PC. Your paired phone joins automatically.</li>
+      <li><a href="https://github.com/Project-Graphite/duet/releases/latest">Install Duet</a> if needed, pair your phone, then return here.</li>
+      <li>If nothing opens, <button id="copy" type="button">copy the link</button> and paste it in Duet under Settings, then Use Duet anywhere.</li>
     </ol>
   </div>
   <div id="empty" hidden>

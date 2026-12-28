@@ -10,7 +10,7 @@ namespace Duet
 
         public static string Problem(string error) =>
             error == "declined" ? "Declined on the phone"
-            : error == "timeout" ? "Not allowed in time"
+            : error == "timeout" ? "Approval timed out"
             : error == "unavailable" ? "The phone can't share right now"
             : error == "needs-wifi" ? "Needs Wi-Fi"
             : error == "needs-extras" ? "Needs Hands-free extras"

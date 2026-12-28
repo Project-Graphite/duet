@@ -85,7 +85,7 @@ namespace Duet
             }
             Show("TransferRows", shown.Count > 0);
             Show("DropButton", Link.IsConnected);
-            Text("DropText", "Drop files anywhere to send them, or click to choose");
+            Text("DropText", "Drop files anywhere or click to choose files");
         }
     }
 }

@@ -23,7 +23,7 @@ Both apps show the most common settings up front. Additional settings are under 
 
 - The PC's name and connection are at the top. Tap them for the ways to reach the PC (Wi-Fi, Bluetooth and internet), Away mode, mobile data and **Disconnect**.
 - Pending [mod](mods.md) prompts appear first, such as a coding agent's question with its response buttons.
-- **PC screen** shows the PC's display layout. Tap a display to view and control it. With **Show small pictures of the displays on the phone** enabled on the PC, each display shows a live preview.
+- **PC screen** shows the PC's display layout. Tap a display to view and control it. With **Show display previews on your phone** enabled on the PC, each display shows a live preview.
 - Four quick-action buttons send files, send the clipboard, ring the PC and lock it.
 - Buttons from active mods.
 - What the PC is playing, with media controls. Tap the speaker button for volume controls.
@@ -62,13 +62,13 @@ Shows the PC's screen on the phone and accepts touch and keyboard input. Off by 
 - Enabled only on the PC with **Allow this phone to view and control this PC**. The setting is tied to the current pairing and cannot be written from the phone.
 - The PC shows an always-on-top indicator with a **Stop** button while the screen is viewed.
 - A session ends, and held keys and buttons are released, on Stop, switch-off, disconnect, unpair, lock, sleep or a secure desktop. After a dropped connection the phone tries to resume for up to 30 seconds.
-- **Show small pictures of the displays on the phone** (off by default, only on the PC) keeps a small picture of each display on the phone's Home: every 4 seconds on Wi-Fi and once a minute otherwise, only while Home is open and the PC is unlocked. The PC shows no indicator for these pictures.
+- **Show display previews on your phone** (off by default, only on the PC) keeps a small picture of each display on the phone's Home: every 4 seconds on Wi-Fi and once a minute otherwise, only while Home is open and the PC is unlocked. The PC shows no indicator for these pictures.
 - Input modes: **Trackpad** and **Touch**. Both a full PC keyboard (function keys, arrows, Home, End, Page Up, Page Down) and the phone keyboard are available, with **Live**, **Preview** and **Compose** typing modes. Because the phone keyboard can learn from what you type, use Duet's built-in full PC keyboard for passwords.
 - Sleeping displays wake up when the phone opens PC screen and stay awake during the session. A sleeping PC cannot be reached.
 - All displays appear together by default. Use the session menu to select or hide displays, or switch between **Fit all displays** and **Fit to screen**.
 - Defaults on a new install: **Saver** quality and 30 frames a second.
 - **PC sound**: while a session runs and **Sound** is on in the viewer (default), the PC's default output is also played on the phone. The PC's speakers are not muted.
-- **Also at the lock screen and administrator prompts** (off by default, needs administrator approval) lets a session continue on the lock screen, sign-in screen and administrator prompts through the `DuetHost` service. See [Architecture](architecture.md).
+- **Include lock screen and administrator prompts** (off by default, needs administrator approval) lets a session continue on the lock screen, sign-in screen and administrator prompts through the `DuetHost` service. See [Architecture](architecture.md).
 
 ## Phone audio
 
@@ -84,7 +84,7 @@ Plays the sound that apps on the phone produce on the PC.
 
 Offers the phone's camera as a webcam to Windows apps.
 
-- Needs Windows 11 and the **Offer the phone as a camera on this PC** installer option (registers `DuetCamera.dll`).
+- Needs Windows 11 and the **Use your phone as a webcam on this PC** installer option (registers `DuetCamera.dll`).
 - Settings: back or front camera, orientation (`auto`, `landscape`, `portrait`), quality and frame rate.
 - Video only; no sound.
 

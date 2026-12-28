@@ -10,10 +10,10 @@ Mods extend Duet with buttons, widgets, pages and notifications on your phone. M
 
 ## Add a mod
 
-Open **Mods** in the left menu of Duet on your PC. **Installed** shows your installed mods, and **To add** lists available mods from the [Project Graphite catalogue](https://github.com/Project-Graphite/modules/blob/main/mods/catalogue.json).
+Open **Mods** in the left menu of Duet on your PC. **Installed** shows your installed mods, and **Available** lists available mods from the [Project Graphite catalogue](https://github.com/Project-Graphite/modules/blob/main/mods/catalogue.json).
 
 1. Choose **Add** on a mod. Duet downloads it and opens its page.
-2. Read **What it may do**. It says whether the mod runs a program, what it sees, what it can do and which passwords or keys it asks for.
+2. Read **Permissions**. It says whether the mod runs a program, what it sees, what it can do and which passwords or keys it asks for.
 3. Choose **Switch on**.
 
 A mod that runs a program has all the rights of your Windows account. Add one only when you trust who made it.
@@ -27,9 +27,9 @@ A mod that runs a program has all the rights of your Windows account. Add one on
 | Part | What it is for |
 | :--- | :--- |
 | The top | Current status, including anything missing or any errors, along with **Update**, **Try again** and **Switch off** when applicable |
-| **What it brings** | Its widgets, pages and buttons |
+| **What it adds** | Its widgets, pages and buttons |
 | **Settings** | Configuration options for the mod. Passwords and keys are stored in Windows Credential Manager and are not shown again |
-| **Where it comes from** | Source repository or folder, version, author and the **Remove** button |
+| **Source** | Source repository or folder, version, author and the **Remove** button |
 
 - **Updates** are never installed automatically. When an update is available, the mod's card shows an **Update** button. If a new version requests additional permissions, Duet disables the mod until you re-enable it.
 - **Remove** disables and deletes the mod, unless another Graphite app has it enabled. Its settings and saved data are kept unless you select **Delete its settings and what it saved too**. Manually installed mod folders are never deleted.

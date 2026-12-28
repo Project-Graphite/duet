@@ -112,7 +112,7 @@ namespace Duet
             header.Enabled = false;
             menu.Items.Add(new ToolStripSeparator());
             var waiting = features.Included.Where(feature => feature.Title != null && feature.Attention > 0).ToList();
-            foreach (var feature in waiting) menu.Items.Add(feature.Title + " · " + feature.Attention + (feature.Unread > 0 ? " new" : " needs a look"), null, (s, e) =>
+            foreach (var feature in waiting) menu.Items.Add(feature.Title + " · " + feature.Attention + (feature.Unread > 0 ? " new" : " pending"), null, (s, e) =>
             {
                 open();
                 feature.RequestOpen();
