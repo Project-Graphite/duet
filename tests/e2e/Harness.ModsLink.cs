@@ -104,7 +104,7 @@ namespace Duet.E2E
             var both = Json.Named("say", new object[0], "answer", Json.Named("say", "Cut", "close", true));
             Expect(Json.Sorted((await Answered(Press(both)))["value"]) == Json.Sorted(both["answer"]), "an answer to come back as the mod gave it");
             Expect((await Answered(Press(Json.Named("long", 1100000)))).Str("error") == "Too long to show here", "an answer that does not fit on a line to say so");
-            foreach (var wrong in new[] { Tuple.Create(Workshop.Id, "burn", "Update Duet on your PC to do this"), Tuple.Create("elsewhere", "press", (string)null), Tuple.Create("nobody", "press", (string)null) })
+            foreach (var wrong in new[] { Tuple.Create(Workshop.Id, "burn", "Update Duet on your PC"), Tuple.Create("elsewhere", "press", (string)null), Tuple.Create("nobody", "press", (string)null) })
             {
                 fakeSession.Write(Json.Message("modAsk", "request", ++modAsks, "mod", wrong.Item1, "what", wrong.Item2, "with", Json.Named("x", 1)));
                 var refused = (await Answered(modAsks)).Str("error");
@@ -314,7 +314,7 @@ namespace Duet.E2E
             await Until("the second question", () => richToasts.Count > mark, 5);
             richToasts.Last().Activated("no", null);
             await Until("the mod to hear the no", () => Workshop.Heard().Any(said => said.Str("t") == "answer" && said.Long("id") == 9005 && said.Str("error") == "The person said no"), 5);
-            Expect((await ModDoes("phone.send", "path", plan + "x")).Str("error") == "There is no such file", "a file that is not there");
+            Expect((await ModDoes("phone.send", "path", plan + "x")).Str("error") == "File not found", "a file that is not there");
 
             var selected = link.Settings.FeaturesSelected;
             link.Settings.FeaturesSelected = link.Choices.Select(choice => choice.Id).Where(id => id != "ring").ToList();
@@ -330,7 +330,7 @@ namespace Duet.E2E
             }
             await NewSession(true);
             await Until("the older phone", () => Of<ModsFeature>().PhoneIsOlder, 5);
-            Expect((await ModDoes("phone.notify", "title", "Ring")).Str("error") == "Update Duet on the phone to show this there", "an older phone to be named as the reason");
+            Expect((await ModDoes("phone.notify", "title", "Ring")).Str("error") == "Update Duet on the phone to show it", "an older phone to be named as the reason");
             ModSays(Json.Message("watch", "topics", new Dictionary<string, object>()));
         }
 

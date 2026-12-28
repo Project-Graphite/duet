@@ -104,8 +104,8 @@ namespace Duet.E2E
                 Click(OnCard(Card(window, "Workshop"), "Whole"));
                 CheckNames(window, "on the page of an offer");
                 var may = string.Join(" | ", Descendants<TextBlock>(OnPage<Panel>(window, "MayRows")).Select(text => text.Text));
-                Expect(may.Contains("Runs a program") && may.Contains("What plays on your phone") && may.Contains("Ring your phone") && may.EndsWith(" | Code") && !IsShown(window, "Unknown"), "what the offer may do before it is added, got " + may);
-                Expect(OnPage<TextBlock>(window, "FromText").Text == "The mods of Project Graphite" && OnPage<TextBlock>(window, "VersionText").Text.StartsWith("Version 1.2.0 · Duet E2E · "), "where the offer comes from, got " + OnPage<TextBlock>(window, "VersionText").Text);
+                Expect(may.Contains("Runs a program") && may.Contains("Media playing on your phone") && may.Contains("Ring your phone") && may.EndsWith(" | Code") && !IsShown(window, "Unknown"), "what the offer may do before it is added, got " + may);
+                Expect(OnPage<TextBlock>(window, "FromText").Text == "Project Graphite mods" && OnPage<TextBlock>(window, "VersionText").Text.StartsWith("Version 1.2.0 · Duet E2E · "), "where the offer comes from, got " + OnPage<TextBlock>(window, "VersionText").Text);
                 Click(OnPage<Button>(window, "AddButton"));
                 await Until("the mod to be there with the question", () => feature.Mods.Any(mod => mod.Id == Workshop.Id && !mod.On) && IsShown(window, "OnButton") && OnPage<Button>(window, "OnButton").IsEnabled, 20);
                 Expect(ModsOnInDuet().All(id => id != Workshop.Id), "nothing to be on by itself");

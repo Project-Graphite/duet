@@ -79,7 +79,7 @@ namespace Duet
                 else engine.Launch(serials[0], Link.Settings, phone.Name, (failed, reason) =>
                 {
                     Notify();
-                    if (failed) ReportError("Showing the screen stopped", reason);
+                    if (failed) ReportError("Screen sharing stopped", reason);
                 }, RecordPath, RecordingFinished);
             }
             catch (Win32Exception error)

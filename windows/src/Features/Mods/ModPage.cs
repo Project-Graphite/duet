@@ -182,7 +182,7 @@ namespace Duet
             {
                 var done = (Dictionary<string, object>)answer.Value;
                 removing = false;
-                mods.Done(mod.Name, mod.Personal ? "It is off. Its files are still in " + done.Str("folder") + "."
+                mods.Done(mod.Name, mod.Personal ? "Off. Files remain in " + done.Str("folder") + "."
                     : done.Bool("gone") ? "Removed."
                     : "Removed from Duet. Still enabled in " + string.Join(", ", Mod.Texts(done, "on_in")) + ".");
                 if (!mod.Personal && Shows == mod.Id) back();
@@ -258,7 +258,7 @@ namespace Duet
             }
             Show("RemoveConfirm", removing);
             Show("OriginButtons", !removing);
-            Text("RemoveQuestion", mod?.Personal == true ? "Switch " + name + " off and take it out of Duet? Its folder stays, and you can delete it yourself." : "Remove " + name + "?");
+            Text("RemoveQuestion", mod?.Personal == true ? "Switch " + name + " off and remove it from Duet? Its folder will stay on this PC until you delete it." : "Remove " + name + "?");
             Find<Button>("RemoveYesButton").IsEnabled = !busy;
             RenderSetup(mod);
         }
@@ -335,7 +335,7 @@ namespace Duet
             var author = mod?.Author ?? offer.Author;
             var homepage = mod?.Homepage ?? offer.Homepage;
             var parts = source.Split(new[] { '.' }, 3);
-            Text("FromText", mod?.Personal == true ? "Your own mod, from a folder on this PC" : parts[0] == "github" ? "github.com/" + parts[1] + "/" + parts[2] : "The mods of Project Graphite");
+            Text("FromText", mod?.Personal == true ? "Your own mod, from a folder on this PC" : parts[0] == "github" ? "github.com/" + parts[1] + "/" + parts[2] : "Project Graphite mods");
             Text("VersionText", string.Join(" · ", new[] { string.IsNullOrEmpty(version) ? null : "Version " + version, author, mod == null && offer.Size > 0 ? StorageText(offer.Size) : null }.Where(part => !string.IsNullOrEmpty(part))));
             Show("VersionText", Find<TextBlock>("VersionText").Text.Length > 0);
             Find<Button>("HomeButton").Visibility = homepage?.StartsWith("https://", StringComparison.Ordinal) == true ? Visibility.Visible : Visibility.Collapsed;

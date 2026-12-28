@@ -260,7 +260,7 @@ namespace Duet.E2E
                     await Until("download progress", () => pane.Downloading && pane.DownloadProgress > 0 && pane.DownloadProgress < 1, 5);
                 PreviewRender(window, "preview-files-downloading");
                     Click(PreviewButton(pane, "Cancel"));
-                    Expect(!pane.Downloading && pane.StatusText == "Download canceled", "Cancel to stop the active preview");
+                    Expect(!pane.Downloading && pane.StatusText == "Download cancelled", "Cancel to stop the active preview");
                     stream.ReadTimeout = 5000;
                     Expect(await Task.Run(() =>
                     {

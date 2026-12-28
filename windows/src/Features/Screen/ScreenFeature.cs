@@ -436,7 +436,7 @@ namespace Duet
                 return;
             }
             Set(StreamState.Idle, null, failed ? "unavailable" : null);
-            if (failed) ReportError("Showing the screen stopped", reason);
+            if (failed) ReportError("Screen sharing stopped", reason);
         }
 
         void WirelessFailed(StreamFailure failure)
@@ -502,7 +502,7 @@ namespace Duet
                 : reason == "connection-lost" || reason == "protocol-error" ? "The connection to the phone dropped."
                 : reason == "busy" || reason == "unavailable" ? "Phone can't share screen right now."
                 : null);
-            if (explanation != null) ReportError("Showing the screen stopped", explanation);
+            if (explanation != null) ReportError("Screen sharing stopped", explanation);
         }
 
         public override void Shutdown()

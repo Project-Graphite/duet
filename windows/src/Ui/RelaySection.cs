@@ -80,7 +80,7 @@ namespace Duet
             Find<Button>("JoinButton").IsEnabled = false;
             On("JoinButton", () => Join(RelayInvite.Parse(invite.Text)));
             On("HostButton", () => Process.Start(AppInfo.RelayGuideUrl));
-            Confirmed(Find<Button>("LeaveButton"), "Leave for good?", () => Work("LeaveButton", null, link.LeaveRelay));
+            Confirmed(Find<Button>("LeaveButton"), "Leave relay?", () => Work("LeaveButton", null, link.LeaveRelay));
             On("InviteButton", () => Work("InviteButton", "OwnerNote", async () =>
             {
                 var name = Find<TextBox>("GuestName").Text.Trim();
@@ -244,7 +244,7 @@ namespace Duet
             if (relay.State == RelayState.Removed && Find<TextBox>("InviteLink").Text.Length == 0) Note("JoinNote", "This PC no longer has access to " + relay.Host + ". Ask for a new invite.");
             Text("RelayHost", relay.Host);
             Text("RelayStatus", !Link.Settings.Away ? "Off while Away mode is off."
-                : Link.Settings.ConnectOver != ConnectOver.Auto ? "Away mode needs Connect over set to Auto."
+                : Link.Settings.ConnectOver != ConnectOver.Auto ? "Set Connect over to Auto to use Away mode."
                 : relay.State == RelayState.Unreachable ? "Relay unavailable. Trying again."
                 : relay.State == RelayState.Connecting ? "Connecting…"
                 : "Ready. " + FileTransfer.FormatSize(relay.Used) + (relay.Limit > 0 ? " of " + FileTransfer.FormatSize(relay.Limit) : "") + " used this month.");

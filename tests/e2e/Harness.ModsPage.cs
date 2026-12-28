@@ -112,7 +112,7 @@ namespace Duet.E2E
                 CheckNames(view, "on the page of a mod");
                 string Texts(string panel) => string.Join(" | ", Descendants<TextBlock>(OnPage<FrameworkElement>(view, panel)).Select(text => text.Text));
                 Expect(Texts("MayRows").StartsWith("Runs DuetE2E.exe. A program has all the rights of your account"), "the first line to say that it runs a program, got " + Texts("MayRows"));
-                foreach (var right in new[] { "Your phone's name and battery, and whether it is connected", "What plays on your phone", "Send a file to your phone when you say yes to it", "Code of the door" }) Expect(Texts("MayRows").Contains(right), "the page to say " + right + ", got " + Texts("MayRows"));
+                foreach (var right in new[] { "Your phone's name, battery level, charging status and connection details", "Media playing on your phone", "Send a file to your phone with your approval", "Code of the door" }) Expect(Texts("MayRows").Contains(right), "the page to say " + right + ", got " + Texts("MayRows"));
                 Expect(Texts("BringsRows").Contains("Jobs") && Texts("BringsRows").Contains("Sharpen"), "what it brings, got " + Texts("BringsRows"));
                 Expect(OnPage<TextBlock>(view, "FromText").Text == "Your own mod, from a folder on this PC" && OnPage<TextBlock>(view, "VersionText").Text == "Version 1.2.0 · Duet E2E" && !IsShown(view, "HomeButton") && IsShown(view, "FolderButton"), "where it comes from, got " + Texts("Origin"));
                 Expect(IsShown(view, "OnButton") && !IsShown(view, "OffButton"), "the question before it is on");
@@ -158,13 +158,13 @@ namespace Duet.E2E
                 await Until("a mod that changed to ask again", () => ModState(view)?.StartsWith("Workshop changed.") == true && IsShown(view, "OnButton"), 10);
                 Expect(Descendants<TextBlock>(OnPage<Panel>(view, "MayRows")).Any(text => text.Text == "Everything in Duet"), "the new right on the page");
                 Click(OnPage<Button>(view, "RemoveButton"));
-                Expect(IsShown(view, "RemoveConfirm") && OnPage<TextBlock>(view, "RemoveQuestion").Text.Contains("Its folder stays"), "Remove to ask first");
+                Expect(IsShown(view, "RemoveConfirm") && OnPage<TextBlock>(view, "RemoveQuestion").Text.Contains("Its folder will stay"), "Remove to ask first");
                 Click(OnPage<Button>(view, "RemoveNoButton"));
                 Expect(!IsShown(view, "RemoveConfirm"), "Cancel to change nothing");
                 Click(OnPage<Button>(view, "RemoveButton"));
                 Flip(OnPage<ToggleButton>(view, "DataSwitch"), true);
                 Click(OnPage<Button>(view, "RemoveYesButton"));
-                await Until("the folder of a mod of your own to be named", () => feature.ResultLine == "Workshop. It is off. Its files are still in " + Path.Combine(Workshop.Shared, Workshop.Id) + ".", 10);
+                await Until("the folder of a mod of your own to be named", () => feature.ResultLine == "Workshop. Off. Files remain in " + Path.Combine(Workshop.Shared, Workshop.Id) + ".", 10);
                 Expect(!Directory.Exists(Path.Combine(Workshop.Shared, ".data", "personal", Workshop.Id)) && File.Exists(Path.Combine(Workshop.Shared, Workshop.Id, "mod.json")), "what it saved to be gone and its files to stay");
                 await DeleteMod(Path.Combine(Workshop.Shared, Workshop.Id));
                 await Until("the page of a mod that is gone to close", () => IsShown(view, "Shelf") && Descendants<ModCard>(CurrentPage(view)).All(one => System.Windows.Automation.AutomationProperties.GetName(OnCard(one, "Whole")) != "Workshop"), 10);

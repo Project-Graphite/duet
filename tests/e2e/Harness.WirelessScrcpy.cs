@@ -204,7 +204,7 @@ static class Program
                     Expect(OnPage<UIElement>(window, "DisplayPowerSettings").Visibility == Visibility.Visible, "wireless scrcpy to expose the display toggle");
                     await PcSettings("screen.method scrcpy", values => values.Str("screen.method") == "scrcpy");
                     Expect(Settings.Load().ScreenMethod == "scrcpy", "screen.method persisted to settings.json");
-                    Expect(OnPage<TextBlock>(window, "ControlText").Visibility == Visibility.Visible && OnPage<TextBlock>(window, "ControlText").Text == "scrcpy controls the phone without Duet control.", "Control section explains scrcpy without Duet control even when Safe for banking apps is on");
+                    Expect(OnPage<TextBlock>(window, "ControlText").Visibility == Visibility.Visible && OnPage<TextBlock>(window, "ControlText").Text == "scrcpy works without the Duet control service.", "Control section explains scrcpy without Duet control even when Safe for banking apps is on");
 
                     string id;
                     screen.Size.Set(1280);

@@ -67,7 +67,7 @@ namespace Duet.E2E
                     {
                         var badge = (string)((ContentControl)Root(window).FindName("StatusBadge")).Content;
                         Expect(badge == "Reinstalled on the phone", "the header badge to say the phone was reinstalled, got " + badge);
-                        Expect(OnPage<TextBlock>(window, "LinkTitle").Text == "Reinstalled on the phone" && OnPage<TextBlock>(window, "LinkText").Text == "Duet on Fake phone was reinstalled or reset, so it no longer knows this PC." && OnPage<Button>(window, "PairAgainButton").Visibility == Visibility.Visible && OnPage<Button>(window, "ConnectButton").Visibility != Visibility.Visible,
+                        Expect(OnPage<TextBlock>(window, "LinkTitle").Text == "Reinstalled on the phone" && OnPage<TextBlock>(window, "LinkText").Text == "Duet on Fake phone was reinstalled or reset. Pair your phone again." && OnPage<Button>(window, "PairAgainButton").Visibility == Visibility.Visible && OnPage<Button>(window, "ConnectButton").Visibility != Visibility.Visible,
                             "the overview card to explain the reinstall with Pair again as its one action");
                         Snapshot(window, "70-reinstalled-overview");
                         await Task.Delay(3000);

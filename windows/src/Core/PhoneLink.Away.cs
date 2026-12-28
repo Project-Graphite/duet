@@ -214,10 +214,10 @@ namespace Duet
             var endpoints = awayListener == null ? new string[0]
                 : new[] { custom, mapped }.Concat(ipv6).Where(address => !string.IsNullOrEmpty(address)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             AwayReachability = !Settings.Away ? null
-                : Settings.ConnectOver != ConnectOver.Auto ? "Away mode needs Connect over set to Auto"
+                : Settings.ConnectOver != ConnectOver.Auto ? "Set Connect over to Auto to use Away mode"
                 : !DirectWanted ? null
                 : awayListener == null ? "TCP port 47824 unavailable to Duet."
-                : !string.IsNullOrEmpty(custom) ? "Using your address " + custom
+                : !string.IsNullOrEmpty(custom) ? "Using custom address " + custom
                 : mapped != null || ipv6.Length != 0 ? "Reachable at " + (mapped ?? ipv6[0])
                 : mappedEndpoint != null ? "This network has no public IP address for a direct connection. Use a relay for Away mode."
                 : checkingMapping ? "Checking your network…"

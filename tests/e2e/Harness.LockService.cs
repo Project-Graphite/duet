@@ -13,7 +13,7 @@ namespace Duet.E2E
 {
     sealed partial class Harness
     {
-        const string ElevatedWarning = "While this is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC. Turn it on only on a PC you trust.";
+        const string ElevatedWarning = "Turn this on only on a PC you trust. While it is on, another program running under your Windows account, or anyone who controls your paired phone, could use Duet to get administrator rights on this PC.";
         string lockPrefix;
         IntPtr lockHost;
         volatile bool lockEnabled;

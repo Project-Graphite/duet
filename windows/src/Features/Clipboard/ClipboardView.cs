@@ -70,7 +70,7 @@ namespace Duet
         {
             var mode = Link.Settings.ClipboardMode;
             var fromPhone = Link.BankingSafe.Value as bool? == true
-                ? "Phone to PC is manual while Safe for banking apps is on: on the phone, select text and choose Copy to PC, or use Send clipboard." : FromPhone;
+                ? "With Safe for banking apps on, send manually from your phone. Select text and choose Copy to PC, or tap Send clipboard." : FromPhone;
             Text("ModeNote", mode == "both" ? "What you copy here syncs to your phone. " + fromPhone
                 : mode == "pcToPhone" ? "What you copy here syncs to your phone."
                 : mode == "phoneToPc" ? fromPhone

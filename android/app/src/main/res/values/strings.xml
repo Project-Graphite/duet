@@ -242,7 +242,7 @@
     <string name="ui_pc_not_connected">%1$s isn\'t connected.</string>
     <string name="ui_percent">%1$d%%</string>
     <string name="ui_ready">Ready</string>
-    <string name="ui_scrcpy_controls">scrcpy controls the phone without Duet control.</string>
+    <string name="ui_scrcpy_controls">scrcpy works without the Duet control service.</string>
     <string name="ui_cant_share">Duet can\'t send it.</string>
     <string name="ui_that_pc">That PC</string>
     <string name="ui_turn_on_control">Turn on Duet control in Accessibility settings on the phone, or set up Hands-free extras.</string>
@@ -326,7 +326,7 @@
     <string name="pcscreen_reason_needs_stream_route">Use Wi-Fi or Away mode to share your PC screen.</string>
     <string name="pcscreen_reason_no_session">Phone not connected to this PC.</string>
     <string name="pcscreen_reason_secure_desktop">Your PC opened a secure screen.</string>
-    <string name="pcscreen_reason_stopped_on_pc">PC screen stopped on your PC.</string>
+    <string name="pcscreen_reason_stopped_on_pc">Your PC stopped sharing its screen.</string>
     <string name="pcscreen_reason_timeout">PC screen timed out.</string>
     <string name="pcscreen_reason_too_old">Update Duet on your PC to enable.</string>
     <string name="pcscreen_reason_unavailable">PC screen is unavailable.</string>
@@ -699,7 +699,7 @@
     <string name="mod_ago_days">%1$d d</string>
     <string name="mod_toggle_notify">Notify me about %1$s</string>
     <string name="mod_toggle_notify_detail">Get alerts for requests and updates.</string>
-    <string name="mod_last_seen">Your PC isn\'t connected. This is what it last showed.</string>
+    <string name="mod_last_seen">PC disconnected. Showing the last available information.</string>
     <string name="mod_latest">Go to the latest</string>
     <string name="mod_waiting">Waiting for your PC</string>
     <string name="mod_waits_for_pc">Sends when your PC connects</string>

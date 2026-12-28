@@ -35,7 +35,7 @@ namespace Duet.E2E
                 await more;
                 Expect(storage.Items.Select(item => item.Name).SequenceEqual(new[] { "Pictures", "b.txt", "c.txt" }) && storage.Next == null, "the next page appended and no more to load");
 
-                foreach (var refusal in new[] { Tuple.Create("no-space", "free space"), Tuple.Create("exists", "already there"), Tuple.Create("protected", "protected") })
+                foreach (var refusal in new[] { Tuple.Create("no-space", "free space"), Tuple.Create("exists", "already in use"), Tuple.Create("protected", "protected") })
                 {
                     var uploading = storage.Upload(new[] { upload });
                     await TakeFsPut("/up.bin", Line(Json.Message("rejected", "reason", refusal.Item1)));
@@ -56,7 +56,7 @@ namespace Duet.E2E
 
                 Navigate(window, "Messages");
                 Expect(OnPage<TextBox>(window, "Composer").MaxLength == 2000, "the composer to hold 2,000 characters at most");
-                foreach (var failure in new[] { Tuple.Create("emergency", "emergency numbers"), Tuple.Create("rate-limited", "30 a minute"), Tuple.Create("too-many", "10 numbers"), Tuple.Create("no-access", "Allow SMS"), Tuple.Create("invalid", "can't be texted"), Tuple.Create("not-sent", "could not send") })
+                foreach (var failure in new[] { Tuple.Create("emergency", "emergency numbers"), Tuple.Create("rate-limited", "30 messages a minute"), Tuple.Create("too-many", "10 recipients"), Tuple.Create("no-access", "Duet SMS permission"), Tuple.Create("invalid", "can't be texted"), Tuple.Create("not-sent", "couldn't send") })
                 {
                     var sending = messages.Send("+15550999", "hello");
                     var sent = await PcSent("smsSend for " + failure.Item1, message => message.Str("t") == "smsSend");

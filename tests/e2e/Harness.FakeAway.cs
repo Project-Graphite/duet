@@ -305,13 +305,13 @@ namespace Duet.E2E
                     return announcedEndpoints && announcedSettings;
                 });
                 Expect(Settings.Load().Away && Volatile.Read(ref awayMapper.MappedPort) == endpoint.Port
-                    && link.AwayReachability == "Using your address " + expected[0] && !link.OverAway,
+                    && link.AwayReachability == "Using custom address " + expected[0] && !link.OverAway,
                     "no route change while Wi-Fi stays up, and the fake mapping to target the listening port");
                 await RenderAwaySettings("valid", null);
                 await RenderAwaySettings("valid-open", null, true);
                 link.Settings.ConnectOver = ConnectOver.WiFi;
                 link.ApplyConnectOver();
-                Expect(link.AwayListenEndpoint == null && link.AwayReachability == "Away mode needs Connect over set to Auto" && await PrefaceReply(endpoint, fake.AwayOpening()) == -1,
+                Expect(link.AwayListenEndpoint == null && link.AwayReachability == "Set Connect over to Auto to use Away mode" && await PrefaceReply(endpoint, fake.AwayOpening()) == -1,
                     "Away to stop listening and say so when Connect over is not Auto");
                 link.Settings.ConnectOver = ConnectOver.Auto;
                 link.ApplyConnectOver();

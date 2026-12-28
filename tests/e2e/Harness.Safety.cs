@@ -125,7 +125,7 @@ namespace Duet.E2E
                     stream.Flush();
                     await refused;
                 }
-                Expect(storage.Notice.Contains("finished connecting") && !storage.Busy, "an explicit open refused with no-session to show an error line, got " + storage.Notice);
+                Expect(storage.Notice.Contains("Wait for your phone to connect") && !storage.Busy, "an explicit open refused with no-session to show an error line, got " + storage.Notice);
                 var photo = new Photo { Id = "r1", Date = PhotoBase, Stamp = "1|" + PhotoBase, Mime = "image/png" };
                 var thumbnail = photos.Full(photo);
                 var (photoClient, photoStream) = await fake.AcceptRawAsync(10);

@@ -9,7 +9,7 @@ Common issues, their causes and how to fix them.
 | "Bluetooth is off on this PC." or "This PC has no Bluetooth." | **Connect over** includes Bluetooth but the radio is off or missing | Turn Bluetooth on, or set **Connect over** to Wi-Fi |
 | "A VPN or firewall on this PC blocks your home network.", or Duet is in Away mode while both are at home | The VPN or firewall blocks local network connections (some VPNs do this even for apps excluded from split tunnelling) | Allow local network traffic in your VPN or firewall (in Windscribe: **Preferences**, **Connection**, **Allow LAN Traffic**). Duet then switches back to Wi-Fi automatically |
 | The PC cannot reach the phone while the screen is off | The phone is under battery restrictions | Allow unrestricted battery use for Duet on the phone |
-| "Away mode needs Connect over set to Auto" | Away mode works only on the `Auto` route | Set **Connect over** to Auto |
+| "Set Connect over to Auto to use Away mode" | Away mode works only on the `Auto` route | Set **Connect over** to Auto |
 | "TCP port 47824 unavailable to Duet." | The Away listener did not start | Check `duet.log` and the Windows Firewall rule `Duet Away` that setup adds |
 | "Your router did not open a port. Forward TCP port 47824 to this PC." | UPnP is off or unsupported on the router | Enable UPnP, manually forward TCP port 47824 to the PC, or enter a custom address |
 | "Your internet provider gives this network no public address, so Away mode cannot work here." | The network has no public IPv4 address, so nothing can connect to it directly | Join a relay under Settings, **Use Duet anywhere**, or enter a custom address that is reachable |
