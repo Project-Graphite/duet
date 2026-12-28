@@ -328,6 +328,6 @@ namespace Duet
         public string Notify(Mod mod, string title, string text) =>
             !speaks ? "Update Duet on the phone to show this there"
                 : !Notices ? "The phone shows no notifications from mods now"
-                : link.Send(Json.Message("modNotify", "mod", mod.Id, "title", title, "text", text)) ? null : "This is too long for a notification";
+                : link.Send(Json.Message("modNotify", "mod", mod.Id, "title", title, "text", text)) ? null : "Too long for a notification";
     }
 }

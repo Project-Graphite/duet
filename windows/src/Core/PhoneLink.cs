@@ -311,7 +311,7 @@ namespace Duet
         public TransferRoute TransferOpener(PairedPhone phone, string kind, CancellationToken stop = default(CancellationToken))
         {
             var conversation = Conversation;
-            if (Phone != phone || !IsConnected || conversation == null || delivery == null && session.IsClosed) throw new IOException("The phone is not connected");
+            if (Phone != phone || !IsConnected || conversation == null || delivery == null && session.IsClosed) throw new IOException("Phone not connected");
             return new TransferRoute(() =>
             {
                 var channel = ChannelOpener(Carrying(conversation, stop), phone.Fingerprint, kind, true)(stop);
@@ -996,7 +996,7 @@ namespace Duet
                 {
                     Log.Write("pair connect: " + Log.Describe(opened.Exception));
                     CancelPairing();
-                    Warn("Could not reach " + announce.Name, announce.Route.Kind == RouteKind.Bluetooth ? "Check that Duet is open on the phone and Bluetooth is on." : "Open Duet on your phone and connect both devices to the same Wi-Fi network.");
+                    Warn("No connection to " + announce.Name, announce.Route.Kind == RouteKind.Bluetooth ? "Check that Duet is open on the phone and Bluetooth is on." : "Open Duet on your phone and connect both devices to the same Wi-Fi network.");
                     return;
                 }
                 Attach(new PhoneSession(opened.Result) { SilenceLimit = PhoneSession.PairingSilenceLimit });

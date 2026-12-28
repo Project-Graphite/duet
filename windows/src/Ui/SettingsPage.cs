@@ -45,7 +45,7 @@ namespace Duet
       <Border x:Name='ForgetRow' Style='{DynamicResource SettingRow}' BorderThickness='0'>
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width='Auto' SharedSizeGroup='Control'/></Grid.ColumnDefinitions>
-          <TextBlock Style='{DynamicResource SettingLabel}' Text='Forget this phone'/>
+          <TextBlock Style='{DynamicResource SettingLabel}' Text='Forget phone'/>
           <Button x:Name='ForgetButton' Grid.Column='1' Style='{DynamicResource DangerButton}' HorizontalAlignment='Right' Margin='12,0,0,0' Content='Forget'/>
         </Grid>
       </Border>
@@ -261,7 +261,7 @@ namespace Duet
             Find<Button>("PairOtherButton").Content = phone == null ? "Pair a phone" : "Pair a different phone";
             Allow("ConnectOptions", 2, radio != BluetoothRadio.Missing);
             Text("ConnectNote", radio == BluetoothRadio.Missing ? "This PC has no Bluetooth."
-                : radio == BluetoothRadio.Off && settings.ConnectOver != ConnectOver.WiFi ? "Bluetooth is off on this PC."
+                : radio == BluetoothRadio.Off && settings.ConnectOver != ConnectOver.WiFi ? "Bluetooth is off on this PC"
                 : "");
             Show("ConnectNote", radio == BluetoothRadio.Missing || (radio == BluetoothRadio.Off && settings.ConnectOver != ConnectOver.WiFi));
             RenderAwaySettings();

@@ -75,7 +75,7 @@ namespace Duet
                 Stop(caller);
                 Log.Write("wireless scrcpy: " + Log.Describe(error));
                 throw new StreamFailure("unavailable", error.NativeErrorCode == 2 || error.NativeErrorCode == 3 || error.NativeErrorCode == 267
-                    ? "Duet's scrcpy engine is missing. Reinstall Duet." : "Windows couldn't start wireless scrcpy: " + error.Message);
+                    ? "Duet's scrcpy engine is missing. Reinstall Duet." : "Couldn't start wireless scrcpy: " + error.Message);
             }
             catch (StreamFailure)
             {
@@ -125,7 +125,7 @@ namespace Duet
                 ? await Task.Run(() => Adb.DeviceState(target)) : null;
             if (request != id) return null;
             if (device == "unauthorized") throw NotAuthorized(phone.Name);
-            if (device != "device") throw new StreamFailure("unavailable", "Could not connect to " + phone.Name + " over wireless debugging.");
+            if (device != "device") throw new StreamFailure("unavailable", "No connection to " + phone.Name + " over wireless debugging.");
             return target;
         }
 

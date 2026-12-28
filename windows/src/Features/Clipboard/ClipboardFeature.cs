@@ -115,8 +115,8 @@ namespace Duet
         {
             Link.Retry(() => Place(clip.Text, false), placed =>
             {
-                if (placed) ReportDone("Copied", "The text is on the clipboard.");
-                else ReportError("Could not copy it", "Another app is holding the clipboard. Try again.");
+                if (placed) ReportDone("Copied", "Text on clipboard.");
+                else ReportError("Couldn't copy", "Another app is holding the clipboard. Try again.");
             });
         }
 
@@ -132,7 +132,7 @@ namespace Duet
 
         public void SendImage(BitmapSource image, bool isPrivate = false) => OfferImage(image, true, isPrivate, sent =>
         {
-            if (sent) ReportDone("Sent to " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The clipboard picture is on your phone.");
+            if (sent) ReportDone("Sent to " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "Clipboard picture on your phone.");
             else ReportError("Picture too large to send", "Save the image as a file and send it instead.");
         });
 
@@ -197,8 +197,8 @@ namespace Duet
                 Link.Retry(() => PlaceImage(decoded.Result), placed =>
                 {
                     if (placed) Keep(null, isPrivate, true);
-                    if (!placed) ReportError("Could not copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
-                    else if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The picture is on the clipboard.");
+                    if (!placed) ReportError("Couldn't copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
+                    else if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "Picture on clipboard.");
                 });
             }));
         }
@@ -230,7 +230,7 @@ namespace Duet
             Link.Retry(() => Place(text, isPrivate), placed =>
             {
                 if (placed) Keep(text, isPrivate, true);
-                if (!placed) ReportError("Could not copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
+                if (!placed) ReportError("Couldn't copy from " + Link.Phone.Name, "Another app is holding the clipboard. Try again.");
                 else if (manual && !PhoneSends) ReportDone("Copied from " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : text.Length + (text.Length == 1 ? " character is" : " characters are") + " on the clipboard.");
             });
         }
@@ -244,7 +244,7 @@ namespace Duet
             {
                 if (clipboard == null)
                 {
-                    ReportError("Could not read the clipboard", "Another app is holding the clipboard. Try again.");
+                    ReportError("Couldn't read clipboard", "Another app is holding the clipboard. Try again.");
                     return;
                 }
                 var (text, image, isPrivate) = clipboard.Value;
@@ -263,7 +263,7 @@ namespace Duet
                 sent = (text, isPrivate);
                 Link.Send(message);
                 Keep(text, isPrivate, false);
-                ReportDone("Sent to " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "The clipboard text is on your phone.");
+                ReportDone("Sent to " + Link.Phone.Name, isPrivate ? "Copied to the clipboard." : "Clipboard text on your phone.");
             });
         }
     }

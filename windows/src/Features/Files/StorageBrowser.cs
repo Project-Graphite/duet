@@ -117,7 +117,7 @@ namespace Duet
 
         public Func<string> ChooseFolder { get; set; } = () =>
         {
-            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Copy to this folder" })
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Copy to folder" })
                 return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dialog.SelectedPath : null;
         };
 
@@ -161,7 +161,7 @@ namespace Duet
         static string Problem(Dictionary<string, object> reply) =>
             reply == null ? "Your phone didn't respond. Try again."
             : reply.Str("error") is string error ? Explain(error)
-            : reply.ContainsKey("ok") && !reply.Bool("ok") ? "Your phone couldn't complete the action. Try again."
+            : reply.ContainsKey("ok") && !reply.Bool("ok") ? "Action failed on your phone. Try again."
             : null;
 
         Task Reject(string text)

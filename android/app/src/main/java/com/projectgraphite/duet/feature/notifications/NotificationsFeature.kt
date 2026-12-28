@@ -172,7 +172,7 @@ class NotificationsFeature(private val host: FeatureHost) : Feature {
                 action.actionIntent.send(context, 0, reply)
             }
         } catch (gone: PendingIntent.CanceledException) {
-            Log.i(LOG_TAG, "A notification action was no longer available")
+            Log.i(LOG_TAG, "Notification action no longer available")
         }
     }
 

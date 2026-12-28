@@ -21,8 +21,8 @@ namespace Duet
             Tuple.Create(PopupKind.Messages, "New messages", "Reply to texts from the pop-up."),
             Tuple.Create(PopupKind.Calls, "Incoming calls", "Answer on your phone, decline, silence the ringer or decline with a message. Missed calls stay visible until dismissed."),
             Tuple.Create(PopupKind.Screenshots, "New screenshots", "Shows new screenshots from your phone."),
-            Tuple.Create(PopupKind.Ringing, "PC ringing window", "Shows a Stop button when your phone rings this PC. The PC rings even with this window off."),
-            Tuple.Create(PopupKind.Updates, "Updates", "A Duet update is ready to install."),
+            Tuple.Create(PopupKind.Ringing, "PC ringing window", "Shows a Stop button when your phone rings this PC. The PC rings even with the window off."),
+            Tuple.Create(PopupKind.Updates, "Updates", "Duet update ready to install."),
             Tuple.Create(PopupKind.Connection, "Connection and pairing", "Pairing results, lost connections and requests to pair again."),
             Tuple.Create(PopupKind.Phone, "Phone status", "Low battery alerts and changes to Hands-free extras."),
             Tuple.Create(PopupKind.Errors, "Errors and transfers", "Errors, actions needed on your phone and file transfers.")

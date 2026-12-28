@@ -216,7 +216,7 @@ namespace Duet
             AwayReachability = !Settings.Away ? null
                 : Settings.ConnectOver != ConnectOver.Auto ? "Away mode needs Connect over set to Auto"
                 : !DirectWanted ? null
-                : awayListener == null ? "Duet could not listen on TCP port 47824."
+                : awayListener == null ? "TCP port 47824 unavailable to Duet."
                 : !string.IsNullOrEmpty(custom) ? "Using your address " + custom
                 : mapped != null || ipv6.Length != 0 ? "Reachable at " + (mapped ?? ipv6[0])
                 : mappedEndpoint != null ? "This network has no public IP address for a direct connection. Use a relay for Away mode."

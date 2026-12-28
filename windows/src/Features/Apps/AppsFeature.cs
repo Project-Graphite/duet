@@ -233,7 +233,7 @@ namespace Duet
             }
             catch (StreamFailure failure)
             {
-                ReportError("Could not open " + app.Label, failure.Message);
+                ReportError("Couldn't open " + app.Label, failure.Message);
             }
             Notify();
         }

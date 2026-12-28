@@ -25,7 +25,7 @@ namespace Duet
       <TextBlock x:Name='GrantsNote' Style='{DynamicResource Muted}' Margin='0,4,0,0'/>
       <StackPanel x:Name='AwayNotice' Margin='0,12,0,0'>
         <ContentControl x:Name='AwayBadge' Style='{DynamicResource Pill}' Foreground='{DynamicResource Warning}' Content='Same network required'/>
-        <TextBlock Style='{DynamicResource Muted}' Margin='14,2,0,0' Text='Connect your phone and PC to the same network to use this.'/>
+        <TextBlock Style='{DynamicResource Muted}' Margin='14,2,0,0' Text='Connect your phone and PC to the same network.'/>
       </StackPanel>
       <Expander x:Name='Details' Style='{DynamicResource Disclosure}' Header='Details' Margin='0,12,0,0'>
         <StackPanel>"
@@ -82,7 +82,7 @@ namespace Duet
             var complete = grants?.Complete == true;
             var reported = new[] { grants?.ProjectMedia, grants?.Overlay, grants?.SecureSettings, grants?.InstallUpdates, grants?.DndAccess, grants?.AllFiles }.Where(on => on != null).ToList();
             Badge("SummaryBadge", grants == null ? "Not reported" : complete ? "All on" : reported.Count(on => on == true) + " of " + reported.Count + " on", complete ? "Positive" : "TextMuted");
-            Text("GrantsNote", grants == null ? (Link.IsConnected ? "Update Duet on your phone to check these permissions." : "Connect your phone to see these.") : "");
+            Text("GrantsNote", grants == null ? (Link.IsConnected ? "Update Duet on your phone to check permissions." : "Connect your phone to view.") : "");
             Show("GrantsNote", grants == null && !away);
             Show("SummaryBadge", !away);
             Show("Details", grants != null);

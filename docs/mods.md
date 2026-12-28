@@ -32,7 +32,7 @@ A mod that runs a program has all the rights of your Windows account. Add one on
 | **Source** | Source repository or folder, version, author and the **Remove** button |
 
 - **Updates** are never installed automatically. When an update is available, the mod's card shows an **Update** button. If a new version requests additional permissions, Duet disables the mod until you re-enable it.
-- **Remove** disables and deletes the mod, unless another Graphite app has it enabled. Its settings and saved data are kept unless you select **Delete its settings and what it saved too**. Manually installed mod folders are never deleted.
+- **Remove** disables and deletes the mod, unless another Graphite app has it enabled. Its settings and saved data are kept unless you select **Also delete settings and saved data**. Manually installed mod folders are never deleted.
 - Other Graphite apps that support mods share this folder. A mod installed in one app is available in the others with the same settings, and is enabled per app.
 
 ## What the phone shows
@@ -102,7 +102,7 @@ Updates are pushed whenever a value changes. Duet does not poll the phone extra 
 | `phone.send` | `path` | Sends a file to the phone after you confirm on the PC |
 | `phone.clip` | `text` | Copies text to the phone's clipboard |
 
-If an act cannot run, Duet returns a plain-text error such as "The phone is not connected" or "Files is switched off in Duet".
+If an act cannot run, Duet returns a plain-text error such as "Phone not connected" or "Files is switched off in Duet".
 
 ### Icons
 

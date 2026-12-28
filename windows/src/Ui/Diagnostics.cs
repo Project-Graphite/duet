@@ -81,7 +81,7 @@ namespace Duet
                 }
                 catch (COMException)
                 {
-                    button.Content = "Couldn't copy";
+                    button.Content = "Copy failed";
                 }
                 Design.Settle(button);
                 reset.Stop();

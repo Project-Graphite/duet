@@ -395,12 +395,12 @@ namespace Duet
             {
                 case "disabled": return "Turn on PC screen in Duet on your PC.";
                 case "needs-stream-route": return "Use Wi-Fi or Away mode to share your PC screen.";
-                case "no-session": return "Your phone is not connected to this PC.";
+                case "no-session": return "Phone not connected to this PC.";
                 case "declined": return "PC screen was declined.";
                 case "timeout": return "PC screen timed out.";
-                case "locked": return "Your PC is locked.";
+                case "locked": return "PC locked";
                 case "secure-desktop": return "Your PC opened a secure screen.";
-                case "monitor-lost": return "The PC display is no longer available.";
+                case "monitor-lost": return "PC display no longer available.";
                 case "connection-lost": return "Connection to PC screen lost.";
                 default: return "PC screen is unavailable.";
             }

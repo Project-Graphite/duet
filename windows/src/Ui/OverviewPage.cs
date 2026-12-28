@@ -44,7 +44,7 @@ namespace Duet
       </StackPanel>
       <StackPanel VerticalAlignment='Center'>
         <TextBlock Style='{DynamicResource Headline}' Text='Set up hands-free'/>
-        <TextBlock Style='{DynamicResource Muted}' Margin='0,2,0,0' Text='Your phone is connected by USB. Set up Hands-free extras to share and control its screen without confirming on your phone.'/>
+        <TextBlock Style='{DynamicResource Muted}' Margin='0,2,0,0' Text='Phone connected by USB. Set up Hands-free extras to share and control its screen without confirming on your phone.'/>
       </StackPanel>
     </DockPanel>
   </Border>

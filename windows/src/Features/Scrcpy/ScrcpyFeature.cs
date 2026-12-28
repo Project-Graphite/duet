@@ -51,7 +51,7 @@ namespace Duet
             if (Starting || Running || !Available) return;
             if (wireless.Busy)
             {
-                ReportError("Could not show your phone's screen", "Stop the wireless scrcpy session before starting USB mirroring.");
+                ReportError("Couldn't show your phone's screen", "Stop the wireless scrcpy session before starting USB mirroring.");
                 return;
             }
             var current = ++attempt;
@@ -85,8 +85,8 @@ namespace Duet
             catch (Win32Exception error)
             {
                 Log.Write("scrcpy (USB): " + Log.Describe(error));
-                title = "Could not show your phone's screen";
-                problem = new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? EngineMissing : "Windows couldn't start scrcpy (USB): " + error.Message;
+                title = "Couldn't show your phone's screen";
+                problem = new[] { 2, 3, 267 }.Contains(error.NativeErrorCode) ? EngineMissing : "Couldn't start scrcpy (USB): " + error.Message;
             }
             finally
             {

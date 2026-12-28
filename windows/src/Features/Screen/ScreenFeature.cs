@@ -304,7 +304,7 @@ namespace Duet
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
                 Log.Write("recording folder: " + Log.Describe(error));
-                ReportError("Could not start recording", "Duet can't write to " + ScreenCapture.VideosFolder + ".");
+                ReportError("Couldn't start recording", "Duet can't write to " + ScreenCapture.VideosFolder + ".");
                 return;
             }
             Notify();
@@ -395,7 +395,7 @@ namespace Duet
             {
                 phoneAsked = false;
                 Set(StreamState.Idle, null, "unavailable");
-                ReportError("Could not show your phone's screen", NativeMedia.UnusableMessage);
+                ReportError("Couldn't show your phone's screen", NativeMedia.UnusableMessage);
                 return;
             }
             var opening = new ScreenStream(this, Link.Phone.Name, phoneAsked);
@@ -447,7 +447,7 @@ namespace Duet
                 : failure.Code == "needs-wifi" ? "Screen sharing needs Wi-Fi"
                 : failure.Code == "network-not-allowed" ? "Allow wireless debugging on this Wi-Fi"
                 : failure.Code == "not-authorised" ? "Connect the USB cable once to allow this PC"
-                : "Could not show your phone's screen", failure.Message);
+                : "Couldn't show your phone's screen", failure.Message);
         }
 
         public void StopAll()
@@ -488,7 +488,7 @@ namespace Duet
             stream = null;
             from.Channel.Close("window-failed");
             Set(StreamState.Idle, null, "unavailable");
-            ReportError("Could not show your phone's screen", problem);
+            ReportError("Couldn't show your phone's screen", problem);
         }
 
         void OnEnded(ScreenStream from, string reason)
@@ -500,7 +500,7 @@ namespace Duet
                 : reason == "timeout" ? "Approval timed out. Try again."
                 : reason == "capture-lost" ? "The phone stopped sharing its screen."
                 : reason == "connection-lost" || reason == "protocol-error" ? "The connection to the phone dropped."
-                : reason == "busy" || reason == "unavailable" ? "The phone can't share its screen right now."
+                : reason == "busy" || reason == "unavailable" ? "Phone can't share screen right now."
                 : null);
             if (explanation != null) ReportError("Showing the screen stopped", explanation);
         }
@@ -572,7 +572,7 @@ namespace Duet
                 lock (gate) result = video == IntPtr.Zero ? NativeMedia.NotSupported : NativeMedia.DuetVideoSnapshot(video, out width, out height, out pixels);
                 if (result < 0)
                 {
-                    feature.Link.OnUi(() => feature.ReportError("Could not take the screenshot", result == unchecked((int)0x800700E8) ? phoneName + " hasn't sent a picture yet." : "Windows couldn't read the picture (0x" + result.ToString("X8") + ")."));
+                    feature.Link.OnUi(() => feature.ReportError("Couldn't take screenshot", result == unchecked((int)0x800700E8) ? phoneName + " hasn't sent a picture yet." : "Couldn't read picture (0x" + result.ToString("X8") + ")."));
                     return;
                 }
                 BitmapSource image;
@@ -594,7 +594,7 @@ namespace Duet
                 catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                 {
                     Log.Write("screenshot: " + Log.Describe(error));
-                    feature.Link.OnUi(() => feature.ReportError("Could not save the screenshot", "Duet can't write to " + ScreenCapture.PicturesFolder + "."));
+                    feature.Link.OnUi(() => feature.ReportError("Couldn't save screenshot", "Duet can't write to " + ScreenCapture.PicturesFolder + "."));
                 }
             });
 
@@ -609,7 +609,7 @@ namespace Duet
                 catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
                 {
                     Log.Write("recording folder: " + Log.Describe(error));
-                    feature.ReportError("Could not start recording", "Duet can't write to " + ScreenCapture.VideosFolder + ".");
+                    feature.ReportError("Couldn't start recording", "Duet can't write to " + ScreenCapture.VideosFolder + ".");
                     return;
                 }
                 recordingBusy = true;
@@ -623,7 +623,7 @@ namespace Duet
                         recordingBusy = false;
                         if (result < 0)
                         {
-                            feature.ReportError(path == null ? "Could not finish the recording" : "Could not start recording", "Windows couldn't write the video (0x" + result.ToString("X8") + ").");
+                            feature.ReportError(path == null ? "Couldn't finish recording" : "Couldn't start recording", "Couldn't write video (0x" + result.ToString("X8") + ").");
                             return;
                         }
                         RecordingPath = path;
@@ -641,7 +641,7 @@ namespace Duet
                 RecordingPath = null;
                 Retitle();
                 feature.RecordingSaved(path, code == 0 ? "The phone's screen changed size, so the recording stopped." : null);
-                if (code != 0) feature.ReportError("Recording stopped", "Windows couldn't keep writing the video (0x" + code.ToString("X8") + ").");
+                if (code != 0) feature.ReportError("Recording stopped", "Couldn't keep writing the video (0x" + code.ToString("X8") + ").");
             }
 
             public void Pending(string reason) => feature.Link.OnUi(() => feature.OnPending(this, reason));
@@ -665,7 +665,7 @@ namespace Duet
                 {
                     feature.DisplayRefresh = refresh;
                     feature.ActualFps = fps;
-                    feature.OnReady(this, result < 0 ? "Windows couldn't open the screen window (0x" + result.ToString("X8") + ")." : null);
+                    feature.OnReady(this, result < 0 ? "Couldn't open screen window (0x" + result.ToString("X8") + ")." : null);
                 });
             }
 

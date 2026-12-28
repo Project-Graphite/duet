@@ -55,7 +55,7 @@ namespace Duet
                             for (var start = got; got < size;)
                             {
                                 var read = channel.Stream.Read(buffer, 0, (int)Math.Min(buffer.Length, size - got));
-                                if (read <= 0) throw new IOException(got == 0 ? "The phone no longer has " + name + " ready. Share it again from the phone." : "The phone stopped sending " + name + " with " + (size - got) + " bytes left");
+                                if (read <= 0) throw new IOException(got == 0 ? "Phone no longer has " + name + " ready. Share it again from the phone." : "The phone stopped sending " + name + " with " + (size - got) + " bytes left");
                                 if (got == start && Rejection(buffer, read) is string reason) throw new TransferRefused(reason);
                                 TransferRoute.Locally(() => file.Write(buffer, 0, read));
                                 got += read;
@@ -86,7 +86,7 @@ namespace Duet
                     var reason = reply?.Str("t") == "fileSaved" ? null : reply?.Str("reason") ?? "no answer";
                     if (reason == "disconnected" || reason == "no-session") throw new TransferRefused(reason);
                     if (reason == "storage-permission") throw new IOException("Allow Storage for Duet on the phone, then send " + info.Name + " again.");
-                    if (reason == "save-failed") throw new IOException("The phone couldn't save " + info.Name + ". Its storage may be full.");
+                    if (reason == "save-failed") throw new IOException("Phone couldn't save " + info.Name + ". Its storage may be full.");
                     if (reason != null) throw new IOException("The phone did not save " + info.Name + ": " + reason);
                     return reply.Str("name") ?? info.Name;
                 }

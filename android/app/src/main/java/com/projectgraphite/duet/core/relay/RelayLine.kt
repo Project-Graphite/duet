@@ -56,14 +56,14 @@ internal class RelayLine private constructor(val socket: Socket, private val pee
     private fun ask(key: RelayKey, waits: Boolean) {
         val (type, body) = hear()
         val challenge = if (type == "challenge") body.decode<RelayChallenge>() else null
-        if (challenge?.v != 1) throw IOException("${peer.host} is not a Duet relay this version can use")
+        if (challenge?.v != 1) throw IOException("${peer.host} is incompatible with this Duet version")
         val call = RelayCall(key.device, peer.device, key.prove(peer.host, challenge.nonce, "call", peer.device))
         DuetJson.encodeToString(call).toByteArray().let { writeFrame(TEXT, it, 0, it.size) }
         while (true) {
             val (answer, details) = hear()
             when (answer) {
                 "joined" -> return
-                "waiting" -> if (waits) socket.soTimeout = WAITING_SILENCE_MILLIS else throw IOException("The PC is not connected to ${peer.host}")
+                "waiting" -> if (waits) socket.soTimeout = WAITING_SILENCE_MILLIS else throw IOException("PC not connected to ${peer.host}")
                 else -> throw IOException("${peer.host} refused the call: " + if (answer == "refused") details.decode<RelayRefusal>().reason else answer)
             }
         }
@@ -71,7 +71,7 @@ internal class RelayLine private constructor(val socket: Socket, private val pee
 
     private fun hear(): Pair<String, JsonObject> {
         if (!nextFrame()) throw EOFException("${peer.host} closed the connection")
-        if (left > MAX_MESSAGE_BYTES) throw IOException("${peer.host} sent a message that is too long")
+        if (left > MAX_MESSAGE_BYTES) throw IOException("Message from ${peer.host} too long")
         val message = ByteArray(left.toInt()).also(source::readFully)
         left = 0
         return parseMessage(String(message, Charsets.UTF_8)) ?: throw IOException("${peer.host} sent an unreadable message")

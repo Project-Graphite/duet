@@ -78,7 +78,7 @@ namespace Duet
                     var incoming = new FileInfo(partial).Length;
                     if (incoming > PreviewCap)
                     {
-                        if (!allowTemporary) throw new IOException("This file is too large to open from the cache. Save a copy instead.");
+                        if (!allowTemporary) throw new IOException("File too large to open from cache. Save a copy instead.");
                         var temporary = Path.Combine(Scope(phoneId), TemporaryPreviews);
                         Directory.CreateDirectory(temporary);
                         return PublishPreview(partial, Path.Combine(temporary, Guid.NewGuid().ToString("N") + extension));
@@ -100,7 +100,7 @@ namespace Duet
                             Log.Write("cache: kept a preview in use, " + Log.Describe(error));
                         }
                     }
-                    if (total + incoming > PreviewCap) throw new IOException("There is not enough room in the preview cache");
+                    if (total + incoming > PreviewCap) throw new IOException("Not enough room in the preview cache");
                     return PublishPreview(partial, path);
                 }
             }

@@ -256,7 +256,7 @@ namespace Duet
                 if (reply.Bool("confirm")) ListAgainSoon(photo.Id);
                 else Remove(photo.Id);
             }
-            else ReportError(photo.IsVideo ? "Could not delete the video" : "Could not delete the photo", reply == null ? "The phone didn't answer." : "The file remains on your phone.");
+            else ReportError(photo.IsVideo ? "Couldn't delete video" : "Couldn't delete photo", reply == null ? "The phone didn't answer." : "The file remains on your phone.");
             Notify();
         }
 
@@ -343,7 +343,7 @@ namespace Duet
             catch (Exception error)
             {
                 Log.Write("photo: " + Log.Describe(error));
-                ReportError(photo.IsVideo ? "Could not use the video" : "Could not use the photo", error.Message);
+                ReportError(photo.IsVideo ? "Couldn't use video" : "Couldn't use photo", error.Message);
             }
         }
 
@@ -351,7 +351,7 @@ namespace Duet
         {
             if (FileSafety.IsDangerous(photo.Name))
             {
-                ReportError("Could not open the file", "Duet won't run programs or scripts from the phone.");
+                ReportError("Couldn't open file", "Duet won't run programs or scripts from the phone.");
                 return;
             }
             Use(photo, path => Launch(path));
@@ -365,7 +365,7 @@ namespace Duet
         public void Copy(Photo photo) => Use(photo, async path =>
         {
             if (photo.IsVideo) CopyFile(path);
-            else if (!CopyImage(path, await Images.Decode(path, 0))) ReportError("Could not copy the photo", "Another app is using the clipboard.");
+            else if (!CopyImage(path, await Images.Decode(path, 0))) ReportError("Couldn't copy photo", "Another app is using the clipboard.");
         });
 
         public async void SaveAs(Photo photo)
@@ -390,7 +390,7 @@ namespace Duet
             catch (Exception error)
             {
                 Log.Write("photo save: " + Log.Describe(error));
-                ReportError(photo.IsVideo ? "Could not save the video" : "Could not save the photo", error.Message);
+                ReportError(photo.IsVideo ? "Couldn't save video" : "Couldn't save photo", error.Message);
             }
         }
 

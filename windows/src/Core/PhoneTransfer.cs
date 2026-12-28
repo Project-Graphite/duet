@@ -99,7 +99,7 @@ namespace Duet
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");
             if (expectedPhone != null && !ReferenceEquals(phone, expectedPhone)) throw new IOException("The paired phone changed");
-            if (!link.IsConnected) throw new IOException("The phone is not connected");
+            if (!link.IsConnected) throw new IOException("Phone not connected");
             first["pcId"] = link.PcId;
             first["token"] = phone.Token;
             var got = 0L;
@@ -113,9 +113,9 @@ namespace Duet
                 var header = Json.Read(ReadLine(channel.Stream) ?? throw new IOException("The phone closed the transfer")) ?? throw new IOException("The phone sent an unreadable header");
                 if (header.Str("t") == "rejected") throw new TransferRefused(header.Str("reason"));
                 if (header.Str("error") is string error) throw new IOException("The phone could not send it: " + error);
-                var offered = header.Number("size", 0, Math.Min(cap, FileSafety.MaxDownload)) ?? throw new IOException("The phone offered a size that is missing, negative or more than " + cap);
+                var offered = header.Number("size", 0, Math.Min(cap, FileSafety.MaxDownload)) ?? throw new IOException("Invalid size from phone: missing, negative or over " + cap);
                 if (size < 0) TransferRoute.Locally(() => accept?.Invoke(offered));
-                else if (size != offered) throw new IOException("The file changed on the phone while Duet was copying it");
+                else if (size != offered) throw new IOException("File changed on the phone during copy");
                 size = offered;
                 var buffer = new byte[81920];
                 for (var remaining = Math.Min(size, prefix) - got; remaining > 0;)
@@ -134,7 +134,7 @@ namespace Duet
         public static Dictionary<string, object> Put(PhoneLink link, Dictionary<string, object> first, Stream source)
         {
             var phone = link.Phone ?? throw new IOException("No phone is paired");
-            if (!link.IsConnected) throw new IOException("The phone is not connected");
+            if (!link.IsConnected) throw new IOException("Phone not connected");
             first["pcId"] = link.PcId;
             first["token"] = phone.Token;
             return Put(link.TransferOpener(phone, first.Str("t")), first, source);

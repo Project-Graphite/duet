@@ -48,7 +48,7 @@ namespace Duet
   <duet:SectionFlow>"
             + Titled("May", "Permissions", @"
       <StackPanel x:Name='MayRows'/>
-      <Border x:Name='Unknown' Style='{DynamicResource Callout}' Margin='0,16,0,0'><TextBlock Style='{DynamicResource Body}' Text='Project Graphite hasn&apos;t reviewed this mod. Add it only if you trust the author.'/></Border>
+      <Border x:Name='Unknown' Style='{DynamicResource Callout}' Margin='0,16,0,0'><TextBlock Style='{DynamicResource Body}' Text='Project Graphite hasn&apos;t reviewed the mod. Add it only if you trust the author.'/></Border>
       <Button x:Name='OnButton' Style='{DynamicResource AccentButton}' Margin='0,20,0,0' Content='Switch on'/>")
             + Titled("Brings", "What it adds", "<StackPanel x:Name='BringsRows'/><TextBlock x:Name='OlderPhone' Style='{DynamicResource Muted}' Margin='0,16,0,0' Text='Update Duet on your phone to see more than the mod&apos;s buttons.'/>")
             + Titled("Setup", "Settings", @"

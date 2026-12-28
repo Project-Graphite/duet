@@ -10,10 +10,10 @@ Common issues, their causes and how to fix them.
 | "A VPN or firewall on this PC blocks your home network.", or Duet is in Away mode while both are at home | The VPN or firewall blocks local network connections (some VPNs do this even for apps excluded from split tunnelling) | Allow local network traffic in your VPN or firewall (in Windscribe: **Preferences**, **Connection**, **Allow LAN Traffic**). Duet then switches back to Wi-Fi automatically |
 | The PC cannot reach the phone while the screen is off | The phone is under battery restrictions | Allow unrestricted battery use for Duet on the phone |
 | "Away mode needs Connect over set to Auto" | Away mode works only on the `Auto` route | Set **Connect over** to Auto |
-| "Duet could not listen on TCP port 47824." | The Away listener did not start | Check `duet.log` and the Windows Firewall rule `Duet Away` that setup adds |
+| "TCP port 47824 unavailable to Duet." | The Away listener did not start | Check `duet.log` and the Windows Firewall rule `Duet Away` that setup adds |
 | "Your router did not open a port. Forward TCP port 47824 to this PC." | UPnP is off or unsupported on the router | Enable UPnP, manually forward TCP port 47824 to the PC, or enter a custom address |
 | "Your internet provider gives this network no public address, so Away mode cannot work here." | The network has no public IPv4 address, so nothing can connect to it directly | Join a relay under Settings, **Use Duet anywhere**, or enter a custom address that is reachable |
-| "Can't reach the relay. Trying again." | The PC is offline or the relay is down | Open `https://<relay>/health` in a browser. It says `ok` while the relay runs |
+| "Relay unavailable. Trying again." | The PC is offline or the relay is down | Open `https://<relay>/health` in a browser. It says `ok` while the relay runs |
 | "This invite was used already or has expired." | An invite works once, for one day | Ask the relay's owner for a new link |
 | "This PC no longer has access to …" | The relay's owner removed you, or the relay lost its data | Ask for a new invite |
 | Away mode through the relay stops until the next month | You reached the relay's monthly limit, shown under Settings, **Use Duet anywhere** | Ask the owner to raise `MONTHLY_GB` |

@@ -54,7 +54,7 @@ namespace Duet
             catch (AggregateException error)
             {
                 socket.Dispose();
-                throw new IOException("Could not connect to " + route + ": " + error.InnerException.Message, error.InnerException);
+                throw new IOException("No connection to " + route + ": " + error.InnerException.Message, error.InnerException);
             }
             catch
             {

@@ -84,7 +84,7 @@ namespace Duet
                 Text("CodeTitle", Link.PairingCode == null ? "Connecting to " + name + "…" : "Confirm on " + name);
                 Text("PairCode", Link.PairingCode == null ? "" : Link.PairingCode.Substring(0, 3) + " " + Link.PairingCode.Substring(3));
                 Show("PairCode", Link.PairingCode != null);
-                Text("CodeHint", Link.PairingCode == null ? "This usually takes a few seconds." : "If the codes match, tap Pair on your phone.");
+                Text("CodeHint", Link.PairingCode == null ? "Usually takes a few seconds." : "If the codes match, tap Pair on your phone.");
                 return;
             }
             var candidates = Link.NearbyPhones;

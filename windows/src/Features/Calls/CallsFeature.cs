@@ -249,7 +249,7 @@ namespace Duet
             }
             if (!Link.Send(Json.Message("call", "number", number)))
             {
-                DialError = "Your phone isn't connected to Duet right now.";
+                DialError = "Phone not connected to Duet.";
                 Notify();
                 return;
             }
@@ -424,8 +424,8 @@ namespace Duet
             var action = message.Str("action");
             ControlError = message.Bool("ok") ? null
                 : error == "no-access" ? (action == "silence" ? "Allow Do Not Disturb access for Duet on the phone to silence the ringer from this PC." : "To answer or decline calls here, grant Duet the Phone permission on your phone.")
-                : error == "no-call" ? "That call is already over."
-                : "Your phone couldn't complete the action. Try again.";
+                : error == "no-call" ? "Call already over."
+                : "Action failed on your phone. Try again.";
             UpdateCard();
             Notify();
         }
@@ -437,7 +437,7 @@ namespace Duet
             DialError = message.Str("message", 200)
                 ?? (error == "emergency" ? "Call emergency numbers from the phone."
                 : error == "no-access" ? "To make calls, grant Duet the Phone permission on your phone."
-                : "The phone could not dial that number.");
+                : "Phone couldn't dial the number.");
             Notify();
         }
 

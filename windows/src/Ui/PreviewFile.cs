@@ -95,7 +95,7 @@ namespace Duet
                         {
                             if (!thumbnail && !prefix && size > Large && size > approvedSize) throw new PreviewSizeChanged(size);
                             total = prefix ? Math.Min(size, TextLimit) : size;
-                            if (!allowTemporary && total > DiskCache.PreviewCap) throw new IOException("This file is too large to open from the cache. Save a copy instead.");
+                            if (!allowTemporary && total > DiskCache.PreviewCap) throw new IOException("File too large to open from cache. Save a copy instead.");
                             FileSafety.EnsureRoom(Log.DataDir, total);
                             progress?.Invoke(0, total);
                         }, stop, prefix ? TextLimit : long.MaxValue, phone);
@@ -177,7 +177,7 @@ namespace Duet
                     }
                 }
             }
-            if (pages.Count == 0) throw new InvalidDataException("The PDF has no pages");
+            if (pages.Count == 0) throw new InvalidDataException("PDF has no pages");
             return pages;
         }
     }

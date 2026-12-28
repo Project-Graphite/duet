@@ -149,10 +149,10 @@ namespace Duet
         {
             switch ((error as RelayRefused)?.Reason)
             {
-                case null: return "Couldn't reach the relay. Check the internet connection and try again.";
-                case "invalid-invite": return "This invite has expired or was already used. Ask for a new one.";
-                case "already-joined": return "This PC already uses this relay.";
-                case "bad-proof": return "The relay name doesn't match the invite link. Contact the relay operator.";
+                case null: return "Relay unavailable. Check the internet connection and try again.";
+                case "invalid-invite": return "Invite expired or already used. Ask for a new one.";
+                case "already-joined": return "Relay already in use on this PC.";
+                case "bad-proof": return "Relay name doesn't match the invite link. Contact the relay operator.";
                 case "too-many-tries": return "Too many tries. Wait a minute.";
                 default: return error.Message + ".";
             }
@@ -245,7 +245,7 @@ namespace Duet
             Text("RelayHost", relay.Host);
             Text("RelayStatus", !Link.Settings.Away ? "Off while Away mode is off."
                 : Link.Settings.ConnectOver != ConnectOver.Auto ? "Away mode needs Connect over set to Auto."
-                : relay.State == RelayState.Unreachable ? "Can't reach the relay. Trying again."
+                : relay.State == RelayState.Unreachable ? "Relay unavailable. Trying again."
                 : relay.State == RelayState.Connecting ? "Connecting…"
                 : "Ready. " + FileTransfer.FormatSize(relay.Used) + (relay.Limit > 0 ? " of " + FileTransfer.FormatSize(relay.Limit) : "") + " used this month.");
             if (owner && !listed) ListPeople();

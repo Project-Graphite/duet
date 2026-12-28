@@ -104,7 +104,7 @@ Sent when a key is pressed. `key` is its `id` from `mods`. The PC replies with `
 ```json
 {"t": "mods", "v": 2,
  "mods": [{"id": "agents", "name": "Agents", "icon": "sparkle", "state": "ready", "words": "",
-           "widgets": [{"id": "sessions", "name": "Agents", "about": "Every agent, with what needs you first", "icon": "sparkle", "page": true, "width": 4, "height": 4}]}],
+           "widgets": [{"id": "sessions", "name": "Agents", "about": "Agents needing your input come first", "icon": "sparkle", "page": true, "width": 4, "height": 4}]}],
  "keys": [{"id": "stagehand.lights", "title": "Lights", "icon": "bulb", "app": "Stagehand", "tile": false, "running": true, "on": false}]}
 ```
 

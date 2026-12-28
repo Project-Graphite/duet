@@ -23,7 +23,7 @@ namespace Duet
         <TextBlock Style='{DynamicResource SettingLabel}' Text='Recent text' VerticalAlignment='Center'/>
       </DockPanel>
       <StackPanel x:Name='RecentRows' Margin='0,8,0,0'/>
-      <TextBlock Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Click an item to copy it again. Duet excludes private text and never saves this list.'/>
+      <TextBlock Style='{DynamicResource Muted}' Margin='0,8,0,0' Text='Click an item to copy again. Duet excludes private text and never saves the list.'/>
     </StackPanel>
   </Border>", "SendButton");
 

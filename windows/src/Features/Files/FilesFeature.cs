@@ -88,7 +88,7 @@ namespace Duet
                 if (fetched.IsFaulted)
                 {
                     Log.Write("file fetch: " + Log.Describe(fetched.Exception));
-                    ReportError("Could not receive " + name, fetched.Exception.GetBaseException().Message);
+                    ReportError("Couldn't receive " + name, fetched.Exception.GetBaseException().Message);
                 }
                 else
                 {
@@ -102,7 +102,7 @@ namespace Duet
         {
             if (!Link.IsConnected)
             {
-                ReportError("Could not send files", "Your phone isn't connected to Duet right now.");
+                ReportError("Couldn't send files", "Phone not connected to Duet.");
                 return;
             }
             var phone = Link.Phone;
@@ -143,7 +143,7 @@ namespace Duet
             }).ContinueWith(sent => Link.OnUi(() =>
             {
                 foreach (var unsent in transfers.Where(transfer => transfer.Moving)) unsent.Finish(null, true);
-                if (skipped.Count > 0) ReportError(files.Count == 1 && chosen.Count == 1 ? "Could not send to " + phone.Name : "Some files weren't sent to " + phone.Name, string.Join(" ", skipped.Take(3)) + (skipped.Count > 3 ? " " + (skipped.Count - 3) + " more weren't sent." : ""));
+                if (skipped.Count > 0) ReportError(files.Count == 1 && chosen.Count == 1 ? "Couldn't send to " + phone.Name : "Some files weren't sent to " + phone.Name, string.Join(" ", skipped.Take(3)) + (skipped.Count > 3 ? " " + (skipped.Count - 3) + " more weren't sent." : ""));
                 else ReportDone("Sent to " + phone.Name, files.Count == 1 ? Path.GetFileName(files[0]) + " is in Downloads/Duet on your phone." : files.Count + " files are in Downloads/Duet on your phone.");
             }));
         }

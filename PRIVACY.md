@@ -480,8 +480,7 @@ from the paired PC, over the encrypted link.
   deletes your name, devices and usage.
 - Turn Away mode off before uninstalling, so Duet removes the port forward from your router. If you
   forwarded a port manually, remove it in your router settings.
-- Remove your mods on the Mods page before uninstalling, with "Delete its settings and what it saved
-  too", which also deletes any saved passwords. Otherwise they remain in `%LOCALAPPDATA%\Graphite\mods`,
+- Remove your mods on the Mods page before uninstalling, with "Also delete settings and saved data", which also deletes any saved passwords. Otherwise they remain in `%LOCALAPPDATA%\Graphite\mods`,
   which other Graphite apps may still use.
 - Uninstall Duet for Windows in Windows Settings, then delete `%LOCALAPPDATA%\Duet` and, if you wish,
   `Downloads\Duet`. Uninstalling removes the service, restores the Ctrl+Alt+Del policy and removes

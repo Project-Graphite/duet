@@ -106,7 +106,7 @@ trusted like any installed program. Duet enforces these boundaries between Duet 
 
 ### Lock screen and administrator prompts
 
-A second PC-only switch, "Also at the lock screen and administrator prompts", is off by default and
+A second PC-only switch, "Include lock screen and administrator prompts", is off by default and
 needs an administrator's approval in Windows to turn on or off. While it is on:
 
 - The `DuetHost` service (DuetService.exe) runs as SYSTEM. During a PC screen session it starts
@@ -152,7 +152,7 @@ first two extras.
 
 - Attacks that need an unlocked phone or a signed-in PC in the attacker's hands, or that start from
   an already compromised device. This includes gaining administrator rights from the same Windows
-  account, or from the paired phone, while "Also at the lock screen and administrator prompts" is
+  account, or from the paired phone, while "Include lock screen and administrator prompts" is
   on (see above).
 - Seeing that the Away mode port is open on a home address, or flooding it or a relay.
 - What a relay's operator can see by design: names, times, addresses and amounts of data.

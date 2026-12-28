@@ -144,7 +144,7 @@ namespace Duet
                     if (!preferBluetooth || !Link.HasStreamRoute)
                     {
                         Set(StreamState.Idle, null, failure.Code);
-                        ReportError("Could not play your phone's audio", failure.Message);
+                        ReportError("Couldn't play your phone's audio", failure.Message);
                         return;
                     }
                     Log.Write("Bluetooth audio unavailable, trying Wi-Fi: " + failure.Message);
@@ -153,7 +153,7 @@ namespace Duet
             if (!NativeMedia.Usable)
             {
                 Set(StreamState.Idle, null, "unavailable");
-                ReportError("Could not play your phone's audio", NativeMedia.UnusableMessage);
+                ReportError("Couldn't play your phone's audio", NativeMedia.UnusableMessage);
                 return;
             }
             var opening = new AudioStream(this);
@@ -199,7 +199,7 @@ namespace Duet
             stream = null;
             from.Channel.Close("player-failed");
             Set(StreamState.Idle, null, "unavailable");
-            ReportError("Could not play your phone's audio", problem);
+            ReportError("Couldn't play your phone's audio", problem);
         }
 
         void OnEnded(AudioStream from, string reason)
@@ -213,7 +213,7 @@ namespace Duet
                 : reason == "silent" ? "Nothing played on the phone for 5 minutes."
                 : reason == "needs-wifi" ? "Audio from the phone needs Wi-Fi."
                 : reason == "connection-lost" || reason == "protocol-error" ? "The connection to the phone dropped."
-                : reason == "busy" || reason == "unavailable" ? "The phone can't share its audio right now."
+                : reason == "busy" || reason == "unavailable" ? "Phone can't share audio right now."
                 : null);
             if (explanation != null) ReportError("Phone audio stopped", explanation);
         }
@@ -221,7 +221,7 @@ namespace Duet
         async Task StartBluetoothAsync(int current)
         {
             if (!BluetoothAudio.Supported) throw new StreamFailure("bluetooth-unavailable", "Bluetooth audio needs Windows 10 version 2004 or later.");
-            if (Link.BluetoothRadio == BluetoothRadio.Missing) throw new StreamFailure("bluetooth-unavailable", "Bluetooth isn't available on this PC.");
+            if (Link.BluetoothRadio == BluetoothRadio.Missing) throw new StreamFailure("bluetooth-unavailable", "Bluetooth unavailable on this PC.");
             if (Link.BluetoothRadio == BluetoothRadio.Off) throw new StreamFailure("bluetooth-unavailable", "Bluetooth is off on this PC. Turn it on in Windows settings, then try again.");
             var name = Link.Phone.Name;
             var notReachable = Link.PhoneBluetooth == "denied" ? "Allow Nearby devices for Duet on " + name + ", then try again."
@@ -280,7 +280,7 @@ namespace Duet
                         Set(StreamState.On, "scrcpy", null);
                         return;
                     }
-                    if (started.ElapsedMilliseconds >= 10000) throw new StreamFailure("unavailable", "scrcpy didn't start playing audio on this PC.");
+                    if (started.ElapsedMilliseconds >= 10000) throw new StreamFailure("unavailable", "scrcpy audio didn't start on this PC.");
                     await Task.Delay(100);
                 }
             }
@@ -289,7 +289,7 @@ namespace Duet
                 if (current != attempt) return;
                 wireless.Stop(this);
                 Set(StreamState.Idle, null, failure.Code);
-                ReportError("Could not play your phone's audio", failure.Message);
+                ReportError("Couldn't play your phone's audio", failure.Message);
             }
         }
 
@@ -378,7 +378,7 @@ namespace Duet
                     sampleRate = parameters.Int("sampleRate") ?? 48000;
                     channels = parameters.Int("channels") ?? 2;
                 }
-                feature.Link.OnUi(() => feature.OnReady(this, result < 0 ? "Windows couldn't open audio playback (0x" + result.ToString("X8") + ")." : null));
+                feature.Link.OnUi(() => feature.OnReady(this, result < 0 ? "Couldn't open audio playback (0x" + result.ToString("X8") + ")." : null));
             }
 
             public void Packet(PacketFlags flags, long pts, byte[] payload, int length)

@@ -290,7 +290,7 @@ namespace Duet
         static string Reason(Exception error) =>
             error is UpdateProblem ? error.Message
             : error is WebException ? "no connection"
-            : error is IOException || error is UnauthorizedAccessException ? "couldn't save the download"
+            : error is IOException || error is UnauthorizedAccessException ? "couldn't save download"
             : "GitHub's answer was unreadable";
 
         void Set(UpdateState state, string problem)
@@ -393,7 +393,7 @@ namespace Duet
         {
             var path = new StringBuilder(1024);
             var length = GetFinalPathNameByHandle(file.SafeFileHandle, path, (uint)path.Capacity, 0);
-            if (length == 0 || length >= path.Capacity) throw new UpdateProblem("the downloaded update couldn't be located");
+            if (length == 0 || length >= path.Capacity) throw new UpdateProblem("downloaded update not found");
             var text = path.ToString();
             return text.StartsWith(@"\\?\UNC\") ? @"\\" + text.Substring(8) : text.StartsWith(@"\\?\") ? text.Substring(4) : text;
         }
@@ -507,7 +507,7 @@ namespace Duet
                 Log.Write("update install: " + (error is UpdateProblem ? error.Message : Log.Describe(error)));
                 Setup = null;
                 updating = true;
-                Set(UpdateState.Failed, error is UpdateProblem ? error.Message : "the update couldn't start");
+                Set(UpdateState.Failed, error is UpdateProblem ? error.Message : "couldn't start the update");
             }
         }
 

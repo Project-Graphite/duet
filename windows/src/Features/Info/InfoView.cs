@@ -16,7 +16,7 @@ namespace Duet
         <Border Style='{DynamicResource Skeleton}'/>
         <Border Style='{DynamicResource Skeleton}' Margin='0'/>
       </StackPanel>
-      <TextBlock x:Name='Waiting' Style='{DynamicResource Muted}' Text='Connect your phone to see this.'/>
+      <TextBlock x:Name='Waiting' Style='{DynamicResource Muted}' Text='Connect your phone to view.'/>
       <Expander x:Name='Facts' Style='{DynamicResource Disclosure}' Header='Details'><StackPanel x:Name='Rows'/></Expander>
     </StackPanel>
   </Border>");

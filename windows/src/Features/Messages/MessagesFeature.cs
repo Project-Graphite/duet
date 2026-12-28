@@ -190,7 +190,7 @@ namespace Duet
         }
 
         static string Explain(string error) =>
-            error == "invalid" ? "that number can't be texted"
+            error == "invalid" ? "number can't be texted"
             : error == "too-many" ? "a message can go to 10 numbers at most"
             : error == "emergency" ? "text emergency numbers directly from your phone"
             : error == "no-access" ? "Duet is not allowed to send texts. Allow SMS for Duet on the phone"

@@ -12,7 +12,7 @@ namespace Duet
             : link.State == LinkState.Pairing ? "Pairing…"
             : link.PhoneReinstalled ? "Reinstalled on the phone"
             : link.State == LinkState.Disconnected ? (link.DisconnectedHere == true ? "Disconnected on this PC" : link.DisconnectedHere == false ? "Disconnected on the phone" : "Disconnected")
-            : link.Failure != null ? "Couldn't connect"
+            : link.Failure != null ? "Connection failed"
             : link.HadSession ? "Reconnecting…"
             : link.State == LinkState.Connecting ? "Connecting…"
             : "Looking for your phone";

@@ -21,7 +21,7 @@ namespace Duet
             {
                 Ringing = message.Bool("ringing");
                 var error = message.Str("error");
-                if (error != null) ReportError("Your phone didn't ring", error == "blocked" ? "Android limited the alarm volume. Open Duet on your phone and try again." : "The phone has no alarm sound it can play.");
+                if (error != null) ReportError("Your phone didn't ring", error == "blocked" ? "Android limited the alarm volume. Open Duet on your phone and try again." : "Phone has no playable alarm sound.");
                 else if (Ringing) ClearResult();
                 Notify();
             });
