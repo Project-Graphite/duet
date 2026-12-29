@@ -3,6 +3,14 @@
 All notable changes to Duet. Update both apps together: a release's Windows and Android apps are
 made for each other.
 
+## 3.3.1 - 2026-12-29
+
+### Changed
+
+- **More texts are short and plain,** in both apps: messages about files, texting, screen sharing, Away mode
+  and mods.
+- **The warning about administrator rights starts with what to do:** turn it on only on a PC you trust.
+
 ## 3.3.0 - 2026-12-28
 
 ### Changed
